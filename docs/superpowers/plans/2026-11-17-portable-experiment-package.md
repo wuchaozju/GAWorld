@@ -445,12 +445,27 @@ def cell_config(
 
 
 def preflight(
-    record: dict[str, Any], *, base_config: dict[str, Any], repo_root: str
+    record: dict[str, Any],
+    *,
+    base_config: dict[str, Any],
+    repo_root: str,
+    preflight_fn: Any = None,
 ) -> dict[str, Any]:
-    """Everything that must hold before the batch may run."""
+    """Everything that must hold before the batch may run.
+
+    *preflight_fn* is the protocol-level check, asked of the layer that
+    knows the caller's quota: the dashboard passes the one that applies the
+    member's own call budget; an exported package runs with no server and
+    has no member budget to apply, so it takes the default.
+    """
     from gaworld.core.comparability import CURRENT_EPOCH
     from gaworld.research import preflight as pf
     from gaworld.research.provider_check import inspect_provider
+
+    def check_protocol(protocol: Protocol, config: dict[str, Any]) -> dict[str, Any]:
+        if preflight_fn is not None:
+            return preflight_fn(protocol, config)
+        return pf.preflight(protocol, base_config=config, repo_root=repo_root)
 
     errors, warnings, checks = [], [], []
     provider_checks = {}
@@ -469,7 +484,7 @@ def preflight(
             config = cell_config(record, cell, base_config=base_config)
             protocol = cell_protocol(record, cell)
             pf.check_runtime_compatibility(protocol, config, repo_root)
-            check = pf.preflight(protocol, base_config=config, repo_root=repo_root)
+            check = check_protocol(protocol, config)
             total += check["budget"]["estimated_calls"]
             errors.extend(f"{cell['id']}: {error}" for error in check["errors"])
             warnings.extend(check["warnings"])
@@ -522,8 +537,15 @@ def preflight(record: dict[str, Any]) -> dict[str, Any]:
         record,
         base_config=_research()._base_config(),
         repo_root=_research()._repo_root(),
+        # The protocol-level check is asked of the layer that keeps the
+        # caller's own quota, so the dashboard's member budget still applies.
+        preflight_fn=lambda protocol, config: _research()._preflight(
+            protocol, base_config=config
+        ),
     )
 ```
+
+**Do not let `gaworld/research/batch_plan.py` import `gaworld/apps/research_api.py`.** The library layer must not reach back into the HTTP layer — that is the whole point of this task. A member's call quota belongs to the request, so it arrives as the injected `preflight_fn` above. `tests/test_research_batch_api.py` stubs `research_api._preflight`, so injecting it is also what keeps that test's call estimate at 40 rather than 100.
 
 Delete the now-unused `from gaworld.research.protocol import DEFAULT_CALL_BUDGET, Protocol` import's `DEFAULT_CALL_BUDGET` (keep `Protocol`, which the delegate's annotation still uses).
 
