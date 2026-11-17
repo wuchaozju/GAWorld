@@ -12,7 +12,7 @@ from gaworld.city.config import city_overrides
 from gaworld.core.comparability import CURRENT_EPOCH
 from gaworld.research import batch_compare, batch_inputs, batches, workspaces
 from gaworld.research.editing import protocol_edit
-from gaworld.research.protocol import DEFAULT_CALL_BUDGET, Protocol
+from gaworld.research.protocol import Protocol
 from gaworld.settings.overrides import deep_update
 
 _LOCK = threading.RLock()
@@ -40,78 +40,30 @@ def read(batch_id: str) -> dict[str, Any]:
 
 
 def cell_protocol(record: dict[str, Any], cell: dict[str, Any]) -> Protocol:
-    data = copy.deepcopy(record["protocol"])
-    entry = record["inputs"][cell["city"]]
-    data["sim_provider"] = cell["provider"]
-    data.setdefault("validity", {})["seeds"] = [cell["seed"]]
-    data["sample"] = {
-        "city": entry["city"],
-        "agent_ids": entry["agent_ids"],
-        "seed_identity": {"city": entry["city"], "sha256": entry["assets"]["csv_path"]["sha256"]},
-    }
-    return Protocol.from_dict(data)
+    from gaworld.research import batch_plan
+
+    return batch_plan.cell_protocol(record, cell)
 
 
 def cell_config(record: dict[str, Any], cell: dict[str, Any]) -> dict[str, Any]:
-    config = batch_inputs.materialize(_research()._base_config(), record["inputs"][cell["city"]])
-    provider = (config.get("llm", {}).get("providers") or {}).get(cell["provider"])
-    if (
-        not provider
-        or batch_inputs.public_model(provider) != record["models"][cell["provider"]]
-        or batch_inputs.model_fingerprint(provider) != record["model_fingerprints"][cell["provider"]]
-    ):
-        raise ValueError("模型配置已变化或本机缺少对应模型，请恢复配置或创建新批次")
-    return config
+    from gaworld.research import batch_plan
+
+    return batch_plan.cell_config(record, cell, base_config=_research()._base_config())
 
 
 def preflight(record: dict[str, Any]) -> dict[str, Any]:
-    from gaworld.research.provider_check import inspect_provider
+    from gaworld.research import batch_plan
 
-    errors, warnings, checks = [], [], []
-    provider_checks = {}
-    total = 0
-    if record["epoch"] != CURRENT_EPOCH:
-        errors.append("实验包的代码可比性版本与本机不同，请使用对应版本的 GAWorld")
-    base = _research()._base_config()
-    for provider in record["matrix"]["providers"]:
-        result = inspect_provider(base, provider, local=True)
-        provider_checks[provider] = result
-        if result["status"] in {"unconfigured", "missing_key", "connection_failed", "model_missing"}:
-            errors.append(f"模型 {provider}: {result['status']}")
-    if any((base.get(key) or {}).get("enabled") for key in ("news", "city_news", "real_work")):
-        warnings.append("外部新闻、网络及真实工作数据可能随时间变化；冻结配置不能保证外部数据完全复现。")
-    for cell in record["cells"]:
-        try:
-            config = cell_config(record, cell)
-            protocol = cell_protocol(record, cell)
-            _research()._check_runtime_compatibility(
-                type("Candidate", (), {"protocol": protocol.to_dict()})(), config
-            )
-            check = _research()._preflight(protocol, base_config=config)
-            total += check["budget"]["estimated_calls"]
-            errors.extend(f"{cell['id']}: {error}" for error in check["errors"])
-            warnings.extend(check["warnings"])
-            checks.append({"cell_id": cell["id"], **check})
-        except (ValueError, OSError) as exc:
-            errors.append(f"{cell['id']}: {exc}")
-    limit = int(
-        (_research()._base_config().get("research_workbench") or {}).get(
-            "batch_call_budget", DEFAULT_CALL_BUDGET
-        )
+    return batch_plan.preflight(
+        record,
+        base_config=_research()._base_config(),
+        repo_root=_research()._repo_root(),
+        # The protocol-level check is asked of the layer that keeps the
+        # caller's own quota, so the dashboard's member budget still applies.
+        preflight_fn=lambda protocol, config: _research()._preflight(
+            protocol, base_config=config
+        ),
     )
-    if total > limit:
-        errors.append(f"批次估算调用量 {total:,} 超过上限 {limit:,}，请减少重复次数、样本或天数")
-    return {
-        "ok": not errors,
-        "errors": errors,
-        "warnings": list(dict.fromkeys(warnings)),
-        "estimated_calls": total,
-        "limit": limit,
-        "tasks": len(record["cells"]),
-        "worlds": len(record["cells"]) * len(record["protocol"]["conditions"]),
-        "checks": checks,
-        "provider_checks": provider_checks,
-    }
 
 
 def create(payload: dict[str, Any]) -> dict[str, Any]:
