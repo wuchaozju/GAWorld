@@ -1002,6 +1002,26 @@ def test_run_package_writes_a_report_and_the_cell_result(tmp_path, monkeypatch):
     assert "batch.json" in written
     assert "report.md" in written
     assert any(name.endswith(".md") and name != "report.md" for name in written)
+
+
+def test_check_only_refuses_a_package_this_machine_cannot_run(tmp_path, monkeypatch):
+    """The check a researcher runs before paying for a single token."""
+    from gaworld.apps import world_paths
+
+    package = write_package(tmp_path / "pkg3")
+    csv_path = tmp_path / "agents.csv"
+    csv_path.write_text("agent_id,name\n1,A\n2,B\n", encoding="utf-8")
+    monkeypatch.setattr(
+        world_paths,
+        "effective_config",
+        lambda root=None: {
+            "csv_path": str(csv_path),
+            "agent_ids": [1, 2],
+            "llm": {"providers": {"a": {"type": "openai", "model": "m"}}},
+        },
+    )
+    # The package was frozen against a fingerprint this machine cannot match.
+    assert standalone.check_package(package, repo_root=str(tmp_path)) == 2
 ```
 
 - [ ] **Step 2: 运行测试确认失败**
@@ -1046,7 +1066,7 @@ from gaworld.research import batch_compare, batches
 from gaworld.research.batch_plan import cell_config, cell_protocol
 from gaworld.research.execution import execute_study
 
-__all__ = ["load_package", "main", "run_package"]
+__all__ = ["check_package", "load_package", "main", "run_package"]
 
 #: The package format this build understands. Version 1 packages drove a
 #: local dashboard over HTTP; version 2 runs in-process.
@@ -1210,6 +1230,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, default=Path("results"))
     parser.add_argument("--workspace", help="含 generative_city_sim.py 的工作区")
     parser.add_argument("--only", nargs="*", help="只跑这些格子 id")
+    parser.add_argument(
+        "--check-only", action="store_true", help="只检查，不调用任何模型"
+    )
     args = parser.parse_args(argv)
     from gaworld.launcher import resolve_workspace
 
@@ -1218,6 +1241,8 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    if args.check_only:
+        return check_package(Path(args.package), repo_root=str(workspace))
     record = run_package(
         Path(args.package),
         output=args.output,
@@ -1228,6 +1253,35 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if record["status"] == "done" else 2
 
 
+def check_package(directory: Path, *, repo_root: str) -> int:
+    """Everything the run would refuse, without calling a model.
+
+    This is the check a researcher runs on a new machine *before* paying for
+    a single token: the package is intact, the models are configured, the
+    population is present and the budget is known.
+    """
+    from gaworld.research import batch_plan
+
+    directory = Path(directory)
+    manifest, assets = load_package(directory)
+    record = _record_from(manifest)
+    from gaworld.apps.world_paths import effective_config
+
+    base_config = effective_config(root=repo_root)
+    result = batch_plan.preflight(record, base_config=base_config, repo_root=repo_root)
+    for error in result["errors"]:
+        print(f"✗ {error}", file=sys.stderr)
+    for warning in result["warnings"]:
+        print(f"! {warning}", file=sys.stderr)
+    print(
+        f"{result['tasks']} 个任务 · {result['worlds']} 个世界 · 预计 {result['estimated_calls']:,} 次模型调用"
+    )
+    if not result["ok"]:
+        return 2
+    print("检查通过。去掉 --check-only 即可运行。")
+    return 0
+
+
 if __name__ == "__main__":
     raise SystemExit(main())
 ```
@@ -1235,7 +1289,7 @@ if __name__ == "__main__":
 - [ ] **Step 4: 运行测试确认通过**
 
 Run: `pytest tests/test_research_standalone.py -x -q`
-Expected: PASS (4 passed)
+Expected: PASS (5 passed)
 
 - [ ] **Step 5: 提交**
 
