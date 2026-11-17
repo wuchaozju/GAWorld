@@ -1334,10 +1334,11 @@ from typing import Any
 
 __all__ = [
     "build_slots",
+    "build_prompt",
     "code_sections",
-    "markdown",
     "resolve_tokens",
     "unbound_numbers",
+    "write_prose",
 ]
 
 #: ``{{H1.mean}}`` — the only way a number may enter the model's prose.
@@ -1643,6 +1644,27 @@ def test_a_not_publishable_study_cannot_be_exported_as_a_submission():
     )
     assert result["submission_ready"] is False
     assert "not_publishable" in result["markdown"]
+
+
+def test_write_prose_returns_the_two_model_sections():
+    slots = manuscript.build_slots(protocol(), evaluation(), None, None)
+    prose = manuscript.write_prose(
+        protocol(),
+        evaluation(),
+        slots,
+        lambda prompt: '{"abstract": "摘要。", "discussion": "讨论。"}',
+    )
+    assert prose["abstract"] == "摘要。"
+    assert prose["discussion"] == "讨论。"
+
+
+def test_write_prose_survives_a_model_that_fails():
+    slots = manuscript.build_slots(protocol(), evaluation(), None, None)
+
+    def boom(prompt):
+        raise RuntimeError("no model today")
+
+    assert manuscript.write_prose(protocol(), evaluation(), slots, boom) == {}
 ```
 
 - [ ] **Step 2: 运行测试确认失败**
@@ -1708,6 +1730,31 @@ def build_prompt(
     return _PROMPT.replace("{{槽位名}}", "槽位名").format(
         table=table, language=language
     )
+
+
+def write_prose(
+    protocol: dict[str, Any],
+    evaluation: dict[str, Any],
+    slots: dict[str, Any],
+    llm_fn: Any,
+) -> dict[str, str]:
+    """The two sections a model may write. A failure leaves them empty.
+
+    The paper does not depend on this call: an empty abstract falls back to
+    the code's template, and an empty discussion falls back to a note that
+    the researcher should write it.
+    """
+    try:
+        raw = llm_fn(build_prompt(protocol, evaluation, slots))
+        answer = json.loads(raw)
+    except Exception:  # noqa: BLE001 - prose is optional, the paper is not
+        return {}
+    if not isinstance(answer, dict):
+        return {}
+    return {
+        "abstract": str(answer.get("abstract") or ""),
+        "discussion": str(answer.get("discussion") or ""),
+    }
 
 
 def build(
@@ -1818,7 +1865,6 @@ git commit -m "feat: a manuscript whose prose can only quote the study's own num
 - Modify: `gaworld/apps/research_api.py`
 - Modify: `gaworld/apps/research_batches_api.py`
 - Modify: `gaworld/apps/openapi.py`
-- Modify: `gaworld/apps/routes.py`
 - Test: `tests/test_research_audit_api.py`
 
 - [ ] **Step 1: 写失败的测试**
@@ -1842,6 +1888,8 @@ def test_the_new_routes_are_documented():
         "/api/research/studies/S20261117-abcdef/submission",
         "/api/research/batches/B0123456789abcdef01234567/audit",
         "/api/research/batches/B0123456789abcdef01234567/manuscript",
+        "/api/research/batches/B0123456789abcdef01234567/submission",
+        "/api/research/audit/context",
     ):
         assert allowed_methods(path), path
 
@@ -1859,9 +1907,34 @@ Expected: FAIL — the routes are not documented
 
 - [ ] **Step 3: 在 `research_api.py` 加路由**
 
+The spec's route table is in `docs/superpowers/specs/2026-11-17-portable-research-outputs-design.md` §7 — implement **all seven** paths, not a subset.
+
 Add to `gaworld/apps/research_api.py`:
 
 ```python
+def audit_context() -> dict[str, Any]:
+    """Which model may act as the reviewer, and what it would cost."""
+    config = _base_config()
+    limits = config.get("research_workbench") or {}
+    configured = str(limits.get("audit_provider") or "")
+    providers = model_provenance.describe_providers()
+    return {
+        "audit_provider": configured,
+        "audit_model": str(limits.get("audit_model") or ""),
+        "providers": providers,
+        "estimated_calls": 1,
+    }
+
+
+def _critic_provider(study: Any) -> str:
+    """The reviewer model. Specified in config, else the study's own model."""
+    limits = _base_config().get("research_workbench") or {}
+    configured = str(limits.get("audit_provider") or "")
+    if configured:
+        return configured
+    return str(study.protocol.get("sim_provider") or "")
+
+
 def study_audit(study_id: str) -> dict[str, Any]:
     """The critique of one study, computed from what it already produced."""
     from gaworld.research import audit
@@ -1876,7 +1949,12 @@ def study_audit(study_id: str) -> dict[str, Any]:
         interpretation=study.interpretation or {},
     )
     checks = audit.run_checks(context)
-    critique_result = {"objections": [], "not_checked": [], "audit_degraded": False, "warnings": []}
+    critique_result = {
+        "objections": [],
+        "not_checked": [],
+        "audit_degraded": False,
+        "warnings": [],
+    }
     verdict, counts = audit.verdict_for(checks, critique_result, evaluation=study.evaluation or {})
     result = {
         "study_id": study_id,
@@ -1889,7 +1967,7 @@ def study_audit(study_id: str) -> dict[str, Any]:
         "severity_counts": counts,
         "markdown": audit.markdown(checks, critique_result, verdict=verdict, counts=counts),
     }
-    directory = study_mod_dir(study_id)
+    directory = _study_dir(study_id)
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "audit.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -1898,117 +1976,208 @@ def study_audit(study_id: str) -> dict[str, Any]:
     return result
 
 
-def study_mod_dir(study_id: str) -> Path:
+def _study_dir(study_id: str) -> Path:
     from gaworld.research import study as study_mod
 
     return study_mod.study_dir(study_id)
 ```
 
-And the manuscript:
+**The model layer runs in a background job**, because it is the slow part and the workbench already has the machinery. Mirror `_launch_run` (research_api.py:1215):
 
 ```python
-def study_manuscript(study_id: str) -> dict[str, Any]:
-    """The manuscript of one study."""
+def _launch_audit(study_id: str) -> str:
+    study = _load_study(study_id)
+    job_id = _new_job("audit")
+    _update_job(job_id, study_id=study_id)
+
+    def work(report: Any) -> dict[str, Any]:
+        from gaworld.research import audit
+
+        report(0.1, "正在跑代码检查…")
+        context = audit.Context(
+            scope="study",
+            protocol=study.protocol,
+            evaluation=study.evaluation or {},
+            comparison=None,
+            batch=None,
+            interpretation=study.interpretation or {},
+        )
+        checks = audit.run_checks(context)
+        report(0.4, "正在请审稿人模型挑刺…")
+        provider = _critic_provider(study)
+        critique_result = audit.critique(context, checks, _llm(provider, audit.MAX_TOKENS))
+        verdict, counts = audit.verdict_for(checks, critique_result, evaluation=study.evaluation or {})
+        result = {
+            "study_id": study_id,
+            "checks": checks,
+            **critique_result,
+            "verdict": verdict,
+            "severity_counts": counts,
+            "critic_provider": provider,
+            "markdown": audit.markdown(checks, critique_result, verdict=verdict, counts=counts),
+        }
+        directory = _study_dir(study_id)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "audit.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        (directory / "audit.md").write_text(result["markdown"], encoding="utf-8")
+        report(0.95, "完成")
+        return result
+
+    _run_in_background(job_id, work)
+    return job_id
+```
+
+The manuscript job does the same, then asks the model for the abstract and the discussion:
+
+```python
+def _launch_manuscript(study_id: str) -> str:
     from gaworld.research import manuscript
 
     study = _load_study(study_id)
-    audit_result = study_audit(study_id)
-    result = manuscript.build(
-        study.protocol,
-        study.evaluation or {},
-        None,
-        audit_result,
-    )
-    directory = study_mod_dir(study_id)
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "manuscript.md").write_text(result["markdown"], encoding="utf-8")
-    (directory / "manuscript.json").write_text(
-        json.dumps(
-            {"sections": result["sections"], "verdict": result["verdict"], "warnings": result["warnings"]},
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
-    return result
+    job_id = _new_job("manuscript")
+    _update_job(job_id, study_id=study_id)
+
+    def work(report: Any) -> dict[str, Any]:
+        report(0.1, "正在整理审计…")
+        audit_result = _run_audit_sync(study)
+        report(0.5, "正在写摘要与讨论…")
+        slots = manuscript.build_slots(
+            study.protocol, study.evaluation or {}, None, audit_result
+        )
+        provider = _critic_provider(study)
+        prose = manuscript.write_prose(
+            study.protocol,
+            study.evaluation or {},
+            slots,
+            _llm(provider, manuscript.MAX_TOKENS),
+        )
+        result = manuscript.build(
+            study.protocol,
+            study.evaluation or {},
+            None,
+            audit_result,
+            prose=prose,
+        )
+        directory = _study_dir(study_id)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "manuscript.md").write_text(result["markdown"], encoding="utf-8")
+        (directory / "manuscript.json").write_text(
+            json.dumps(
+                {
+                    "sections": result["sections"],
+                    "verdict": result["verdict"],
+                    "warnings": result["warnings"],
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        report(0.95, "完成")
+        return result
+
+    _run_in_background(job_id, work)
+    return job_id
+```
+
+`_run_audit_sync(study)` is the body of `_launch_audit`'s `work`, called directly instead of through a job — factor it so both use one implementation.
+
+**The readers.** GET reads what the last POST wrote; it never recomputes:
+
+```python
+def study_audit_result(study_id: str) -> dict[str, Any]:
+    path = _study_dir(study_id) / "audit.json"
+    if not path.is_file():
+        raise LookupError("还没有审计结果，请先运行审计")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def study_manuscript_result(study_id: str) -> dict[str, Any]:
+    path = _study_dir(study_id) / "manuscript.md"
+    if not path.is_file():
+        raise LookupError("还没有论文，请先生成论文")
+    return {"study_id": study_id, "markdown": path.read_text(encoding="utf-8")}
 
 
 def study_submission(study_id: str) -> dict[str, Any]:
     """The submission draft. A study its own critique blocked cannot ship."""
-    result = study_manuscript(study_id)
-    if not result.get("submission_ready"):
+    result = study_manuscript_result(study_id)
+    audit_result = study_audit_result(study_id)
+    verdict = str(audit_result.get("verdict") or "")
+    if verdict == "not_publishable":
         raise ValueError("评审判定为不建议发表，不能导出投稿稿；请先处理评审提出的问题")
-    return {"filename": f"{study_id}-submission.md", "markdown": result["markdown"]}
+    banner = ""
+    if verdict == "major_revision":
+        banner = (
+            "> **本稿的评审判定为「需大修」。** 这是未经修订的初稿，请勿直接投稿。\n\n"
+        )
+    return {
+        "filename": f"{study_id}-submission.md",
+        "markdown": banner + str(result.get("markdown") or ""),
+    }
 ```
 
-Wire them into `handle_get` / `handle_post` of `research_api.py`, following the module's existing pattern (a `parts[1:]` comparison, `LookupError` → 404, `ValueError` → 400).
+`LookupError` must be caught in `handle_get` and turned into `{"error": "Unknown study"}, 404` — the module already catches `StudyNotFound`; add a `LookupError` branch next to it, or raise `StudyNotFound` instead (whichever the module already imports).
 
-- [ ] **Step 4: 在 `research_batches_api.py` 加批次路由**
+**The manuscript module's prose function** — `write_prose(protocol, evaluation, slots, llm_fn)` — is already defined by Task B5 in `gaworld/research/manuscript.py`. Call it; do not define it again here.
 
-Add the batch equivalents to `gaworld/apps/research_batches_api.py`, reusing `batch_compare.compare(record)` for the comparison and `record` for the batch context:
+- [ ] **Step 4: 接上 dispatch**
+
+In `gaworld/apps/research_api.py`'s `handle_get`, inside the `if path.startswith("/api/research/studies/"):` block (around line 1619), add before the `if not action:` line:
 
 ```python
-def batch_audit(record: dict[str, Any]) -> dict[str, Any]:
-    from gaworld.research import audit
-
-    context = audit.Context(
-        scope="batch",
-        protocol=record["protocol"],
-        evaluation=_batch_evaluation(record),
-        comparison=batch_compare.compare(record),
-        batch=record,
-        interpretation={},
-    )
-    checks = audit.run_checks(context)
-    critique_result = {"objections": [], "not_checked": [], "audit_degraded": False, "warnings": []}
-    verdict, counts = audit.verdict_for(checks, critique_result, evaluation=context.evaluation)
-    result = {
-        "batch_id": record["id"],
-        "checks": checks,
-        "objections": critique_result["objections"],
-        "not_checked": critique_result["not_checked"],
-        "audit_degraded": critique_result["audit_degraded"],
-        "warnings": critique_result["warnings"],
-        "verdict": verdict,
-        "severity_counts": counts,
-        "markdown": audit.markdown(checks, critique_result, verdict=verdict, counts=counts),
-    }
-    directory = batches.directory(record["id"])
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "audit.json").write_text(
-        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    (directory / "audit.md").write_text(result["markdown"], encoding="utf-8")
-    return result
-
-
-def _batch_evaluation(record: dict[str, Any]) -> dict[str, Any]:
-    """One evaluation for the whole batch: the hypotheses of its cells."""
-    hypotheses: dict[str, dict[str, Any]] = {}
-    for cell in record.get("cells") or []:
-        for row in (cell.get("result") or {}).get("hypotheses") or []:
-            name = row.get("id")
-            if name and name not in hypotheses:
-                hypotheses[name] = row
-    return {
-        "hypotheses": list(hypotheses.values()),
-        "seeds": sorted({cell.get("seed") for cell in record.get("cells") or [] if cell.get("seed")}),
-        "comparability": {"mixed": False, "mixed_runtime": False, "epochs": {}},
-    }
+            if action == "audit":
+                return study_audit_result(study_id), 200
+            if action == "manuscript":
+                return study_manuscript_result(study_id), 200
+            if action == "submission":
+                return study_submission(study_id), 200
 ```
 
-And a `batch_manuscript(record)` that calls `manuscript.build(record["protocol"], _batch_evaluation(record), batch_compare.compare(record), batch_audit(record))`.
+In `handle_post`, the study block parses the action the same way (around line 1662) — add:
+
+```python
+            if action == "audit":
+                return {"study_id": study_id, "job_id": _launch_audit(study_id)}, 202
+            if action == "manuscript":
+                return {"study_id": study_id, "job_id": _launch_manuscript(study_id)}, 202
+```
+
+And a top-level branch for the context route, next to `if path == "/api/research/context":`:
+
+```python
+        if path == "/api/research/audit/context":
+            return audit_context(), 200
+```
+
+In `gaworld/apps/research_batches_api.py`, add the batch equivalents: `batch_audit(record)`, `batch_manuscript(record)`, `batch_submission(record)`, and the matching POST branches. The batch context is `audit.Context(scope="batch", protocol=record["protocol"], evaluation=_batch_evaluation(record), comparison=batch_compare.compare(record), batch=record, interpretation={})`.
+
+`_batch_evaluation(record)` is the helper Task B7 puts in `gaworld/research/batch_plan.py` — put it there first so both modules import it rather than copying it.
 
 - [ ] **Step 5: 写 openapi 文档条目**
 
-In `gaworld/apps/openapi.py`, add these entries next to the other research paths (after the `"/api/research/studies/{study_id}/logs"` block, and after the `"/api/research/batches/{batch_id}/export"` block). The path parameters are `{study_id}` and `{batch_id}`, matching the existing entries — `_templates()` turns each `{...}` segment into `[^/]+`:
+In `gaworld/apps/openapi.py`, add these entries next to the other research paths. The path parameters are `{study_id}` and `{batch_id}`, matching the existing entries — `_templates()` turns each `{...}` segment into `[^/]+`:
 
 ```python
         "/api/research/studies/{study_id}/audit": {
-            "get": _op("research", "The critique of one study", errors={"404": "Unknown study"})
+            "get": _op("research", "One study's critique", errors={"404": "Unknown study"}),
+            "post": _op(
+                "research",
+                "Run the critique (background job)",
+                status="202",
+                errors={"404": "Unknown study"},
+            ),
         },
         "/api/research/studies/{study_id}/manuscript": {
-            "get": _op("research", "One study's manuscript", errors={"404": "Unknown study"})
+            "get": _op("research", "One study's manuscript", errors={"404": "Unknown study"}),
+            "post": _op(
+                "research",
+                "Write the manuscript (background job)",
+                status="202",
+                errors={"404": "Unknown study"},
+            ),
         },
         "/api/research/studies/{study_id}/submission": {
             "get": _op(
@@ -2017,20 +2186,42 @@ In `gaworld/apps/openapi.py`, add these entries next to the other research paths
                 errors={"404": "Unknown study", "400": "The critique blocked this submission"},
             )
         },
+        "/api/research/audit/context": {
+            "get": _op("research", "Reviewer models and what a critique would cost")
+        },
 ```
 
 and, for the batches:
 
 ```python
         "/api/research/batches/{batch_id}/audit": {
-            "get": _op("research", "The critique of one batch", errors={"404": "Unknown batch"})
+            "get": _op("research", "One batch's critique", errors={"404": "Unknown batch"}),
+            "post": _op(
+                "research",
+                "Run the batch critique (background job)",
+                status="202",
+                errors={"404": "Unknown batch"},
+            ),
         },
         "/api/research/batches/{batch_id}/manuscript": {
-            "get": _op("research", "One batch's manuscript", errors={"404": "Unknown batch"})
+            "get": _op("research", "One batch's manuscript", errors={"404": "Unknown batch"}),
+            "post": _op(
+                "research",
+                "Write the batch manuscript (background job)",
+                status="202",
+                errors={"404": "Unknown batch"},
+            ),
+        },
+        "/api/research/batches/{batch_id}/submission": {
+            "get": _op(
+                "research",
+                "One batch's submission draft; refused when the critique says do not publish",
+                errors={"404": "Unknown batch", "400": "The critique blocked this submission"},
+            )
         },
 ```
 
-The `POST` forms are the module's existing `study_actions` / batch-action families: add `("audit", ("Question the study's result", _obj(()), "200"))` and `("manuscript", ("Write the study's manuscript", _obj(()), "200"))` to the `study_actions` dict, and the same two entries to the batch action dict. Read the two dicts first — they map an action name to `(summary, body, status)` and are expanded into `f"/api/research/studies/{{study_id}}/{action}"` and `f"/api/research/batches/{{batch_id}}/{action}"` templates.
+**Do not** add these to the `study_actions` / batch-action dicts in `openapi.py`'s `_studies()` — that dict is for the *existing* study actions (`update`, `run`, `stop`, …) and its entries are expanded into `f"/api/research/studies/{{study_id}}/{action}"` templates. The new paths above are explicit entries with both GET and POST; putting them in that dict too would document them twice and produce a duplicate-path document.
 
 - [ ] **Step 6: 确认 `routes.py` 不需要新增行**
 
@@ -2043,41 +2234,15 @@ The `POST` forms are the module's existing `study_actions` / batch-action famili
 
 The new paths are under those prefixes, so **no route line is added**. Read `routes.py:40-110` and confirm; only if a new prefix were needed would a line go there.
 
-- [ ] **Step 7: 接上 dispatch**
-
-In `gaworld/apps/research_api.py`'s `handle_get`, inside the `if path.startswith("/api/research/studies/"):` block (line 1619), add before the `if not action:` line:
-
-```python
-            if action == "audit":
-                return study_audit(study_id), 200
-            if action == "manuscript":
-                return study_manuscript(study_id), 200
-            if action == "submission":
-                return study_submission(study_id), 200
-```
-
-In `handle_post`, the study block parses the action the same way — add the matching branches there.
-
-In `gaworld/apps/research_batches_api.py`'s `handle_get` / `handle_post`, inside the `if parts[1:] == ["compare"]:` style chain, add:
-
-```python
-            if parts[1:] == ["audit"]:
-                return batch_audit(record), 200
-            if parts[1:] == ["manuscript"]:
-                return batch_manuscript(record), 200
-```
-
-and the matching POST branches.
-
-- [ ] **Step 8: 运行测试**
+- [ ] **Step 7: 运行测试**
 
 Run: `pytest tests/test_research_audit_api.py tests/test_openapi.py -q`
 Expected: PASS
 
-- [ ] **Step 9: 提交**
+- [ ] **Step 8: 提交**
 
 ```bash
-git add gaworld/apps/research_api.py gaworld/apps/research_batches_api.py gaworld/apps/openapi.py tests/test_research_audit_api.py
+git add gaworld/apps/research_api.py gaworld/apps/research_batches_api.py gaworld/apps/openapi.py gaworld/research/manuscript.py tests/test_research_audit_api.py
 git commit -m "feat: serve the critique and the manuscript over HTTP"
 ```
 
