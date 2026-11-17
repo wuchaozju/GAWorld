@@ -967,6 +967,10 @@ def critique(
 
 Add `import json` to the module's imports.
 
+**The module already exists** — Task B1 created `gaworld/research/audit.py` with `__all__ = ["Context", "run_checks"]`. Append to it; do not rewrite it. After this task, `__all__` must be `["Context", "build_prompt", "critique", "run_checks"]` — `verdict_for` and `markdown` arrive with Task B3, and ruff's F822 flags an `__all__` entry that does not exist, so do not list them yet.
+
+`tests/test_research_audit.py` also already exists (Task B1). It has **no `import pytest`** — ruff F401 would flag an unused one. B2's appended tests do not need pytest, so do not add the import. The file already defines the helpers `evaluation()`, `protocol()`, `context(**over)` and `by_id(result, check_id)`; reuse them.
+
 - [ ] **Step 4: 运行测试确认通过**
 
 Run: `pytest tests/test_research_audit.py -x -q`
@@ -1063,6 +1067,10 @@ Run: `pytest tests/test_research_audit.py -x -q`
 Expected: FAIL — `AttributeError: module 'gaworld.research.audit' has no attribute 'verdict_for'`
 
 - [ ] **Step 3: 写判定与渲染**
+
+**The module already exists** — Task B1 created `gaworld/research/audit.py` and Task B2 added `critique` / `build_prompt` / `audit_objection` to it. Append to it; do not rewrite it. After this task `__all__` must be `["Context", "build_prompt", "critique", "markdown", "run_checks", "verdict_for"]` — ruff's F822 flags an `__all__` entry that does not exist, so the list and the code must agree.
+
+`tests/test_research_audit.py` already exists (Task B1) and has **no `import pytest`** — do not add it unless a test you write actually uses pytest. Reuse the helpers it defines: `evaluation()`, `protocol()`, `context(**over)` and `by_id(result, check_id)`.
 
 Append to `gaworld/research/audit.py`:
 
@@ -1694,7 +1702,13 @@ _PROMPT = """你是 GAWorld 平台的研究写作助手。下面是一项已经�
 - 判定为 inconclusive / unmeasured 的假设，不能在摘要里说成有效应；
 - 方向性指标（direction_only）只说方向，不说大小；
 - 这是代理人仿真，不是真人研究，摘要里必须点明这一点；
-- 只输出一个 JSON 对象：{{"abstract": "…", "discussion": "…"}}"""
+- 只输出一个 JSON 对象：{{"abstract": "…", "discussion": "…"}}
+
+输出语言：{language}。
+
+可用槽位（数字只能从这里取，值不要自己写）：
+{table}
+"""
 
 _ABSTRACT_TEMPLATE = """本研究是一项代理人仿真。研究在 {conditions} 条件下比较 {hypotheses}，共 {seeds} 个种子、{agents} 位居民。按代码判定，{supported}。本摘要由代码模板生成。"""
 
@@ -1726,7 +1740,7 @@ def build_prompt(
     *,
     language: str = "简体中文",
 ) -> str:
-    table = "\n".join(f"- {key} = {value}" for key, value in sorted(slots.items()))
+    table = "\n".join(f"- {key}" for key in sorted(slots))
     return _PROMPT.replace("{{槽位名}}", "槽位名").format(
         table=table, language=language
     )
@@ -1844,6 +1858,15 @@ def build(
         },
     }
 ```
+
+**The module already exists** — Task B4 created `gaworld/research/manuscript.py` with `__all__ = ["build_slots", "code_sections", "resolve_tokens", "unbound_numbers"]`. Append to it; do not rewrite it. After this task `__all__` must be `["build", "build_prompt", "build_slots", "code_sections", "resolve_tokens", "unbound_numbers", "write_prose"]` — ruff's F822 flags an `__all__` entry that does not exist, so the list and the code must agree.
+
+Two facts about the existing module that this task must respect:
+
+- `resolve_tokens(text, slots)` returns a **tuple** `(text, unknown)`, and `unbound_numbers` accepts either a string or that tuple. Keep both behaviours; B4's tests depend on them.
+- The slot keys for batch data are `batch.{provider}.{city}.{hypothesis}.*` and `contrast.{kind}.{hypothesis}.{left}.{right}.*` (provider/city/left/right ASCII-slugged), **not** the shorter forms written in Task B4's sketch. Do not "fix" them back.
+
+`tests/test_research_manuscript.py` also already exists (Task B4). It has **no `import pytest`** — ruff F401 would flag an unused one, so do not add it unless a test you write actually uses pytest.
 
 - [ ] **Step 4: 运行测试确认通过**
 
