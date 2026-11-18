@@ -1262,7 +1262,7 @@ def _run_study(study_id: str, report: Any) -> dict[str, Any]:
     from gaworld.llm.call_scope import ModelWaitTimeout, limit
     from gaworld.research import backends
     from gaworld.research import study as study_mod
-    from gaworld.research.evaluate import evaluate, has_comparable_data
+    from gaworld.research.evaluate import has_comparable_data
     from gaworld.research.interpret import INTERPRET_MAX_TOKENS, interpret
     from gaworld.research.protocol import Protocol
     from gaworld.research.report import render_study_markdown
@@ -1291,19 +1291,22 @@ def _run_study(study_id: str, report: Any) -> dict[str, Any]:
     active["on_prepared"] = prepared
 
     try:
-        runs = backends.run_protocol(
+        from gaworld.research import execution
+
+        result = execution.execute_study(
             protocol,
-            run_seed=_seed_runner(study),
-            run_survey=_survey_runner(study) if protocol.kind == "composite" else None,
+            seed_runner=_seed_runner(study),
+            active=active,
+            survey=_survey_runner(study) if protocol.kind == "composite" else None,
             report=lambda p, m: report(p * 0.85, m),
+            name=study.title,
             stop=stop,
             pause=pause,
-            name=study.title,
         )
-        study.runs = backends.slim_runs(runs)
+        study.runs = backends.slim_runs(result["runs"])
         checkpoint()
         report(0.86, "正在判定假设…")
-        study.evaluation = evaluate(protocol, runs)
+        study.evaluation = result["evaluation"]
         checkpoint()
         if not has_comparable_data(study.evaluation):
             raise ResearchError("运行失败：没有可用于判定假设的数据，请查看执行记录和运行日志。")
