@@ -162,12 +162,19 @@ def atomic_write_json(path: str, payload: Any) -> None:
     os.replace(tmp_path, path)
 
 
-def dashboard_config() -> dict[str, Any]:
-    payload = read_json_file(DASHBOARD_CONFIG_PATH, {})
+def dashboard_config(root: str | None = None) -> dict[str, Any]:
+    """The dashboard's own settings file; *root* moves where it is read from.
+
+    Without a root the module constant is the path — the single lever the
+    settings panel, the tests and a deployment redirect. A root (an exported
+    experiment package's workspace) reads that directory's own file instead.
+    """
+    path = DASHBOARD_CONFIG_PATH if root is None else os.path.join(root, "dashboard_config.json")
+    payload = read_json_file(path, {})
     return payload if isinstance(payload, dict) else {}
 
 
-def effective_config() -> dict[str, Any]:
+def effective_config(root: str | None = None) -> dict[str, Any]:
     """The configuration a fresh process would load, as of right now.
 
     Deliberately *not* ``deepcopy(CONFIG)``. ``CONFIG`` is assembled once at
@@ -183,20 +190,25 @@ def effective_config() -> dict[str, Any]:
     the environment file). The dashboard layer comes from
     ``dashboard_config()`` rather than the loader's relative path, keeping
     the module path constants the single lever over where it reads.
+
+    *root* moves where the machine-local files are read from: the dashboard
+    passes nothing and gets its own repository, an exported experiment
+    package passes the workspace it resolved.
     """
     from gaworld.city.config import apply_city
     from gaworld.settings.defaults import build_default_config
     from gaworld.settings.overrides import load_env_override, load_environment_config
 
+    base = root or REPO_ROOT
     cfg = build_default_config()
     env_override = load_env_override()
     world = current_world()
-    deep_update(cfg, dashboard_config())
+    deep_update(cfg, dashboard_config(root))
     if world:
         deep_update(cfg, worlds.read_config(REPO_ROOT, world["id"]))
     deep_update(cfg, env_override)
     deep_update(cfg, load_environment_config(cfg.get("environment_config_path")))
-    apply_city(cfg, root=REPO_ROOT)
+    apply_city(cfg, root=base)
     if world:
         # Last but the environment: a world's paths beat the city's run root.
         deep_update(cfg, worlds.overrides(world["id"]))

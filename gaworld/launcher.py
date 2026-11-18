@@ -61,6 +61,27 @@ def initialize_workspace(destination: Path, bundle: Path | None = None) -> Path:
     return destination
 
 
+def resolve_workspace() -> Path:
+    """Where the engine lives: the script the worlds are forked with.
+
+    The order is the same as the launcher's: an explicit environment
+    variable, the current directory if it is a workspace, a source
+    checkout, and finally a freshly unpacked runtime bundle.
+    """
+    selected = os.environ.get("GAWORLD_WORKSPACE", "").strip()
+    if selected:
+        root = Path(selected).expanduser().resolve()
+        if not (root / "generative_city_sim.py").is_file():
+            raise ValueError("GAWORLD_WORKSPACE must point to an initialized workspace.")
+        return root
+    source_root = Path(__file__).resolve().parents[1]
+    if (Path.cwd() / MARKER).is_file():
+        return Path.cwd().resolve()
+    if (source_root / "pyproject.toml").is_file() and (source_root / "site/dashboard/index.html").is_file():
+        return source_root
+    return initialize_workspace(Path.home() / ".local/share/gaworld/workspaces/default")
+
+
 def main() -> int:
     """CLI entrypoint; cloud model calls remain explicitly user-configured."""
     arguments = sys.argv[1:]
@@ -75,23 +96,11 @@ def main() -> int:
             return 2
         print(f"GAWorld workspace ready: {root}\nRun: cd {root}\n     gaworld dashboard")
         return 0
-    source_root = Path(__file__).resolve().parents[1]
-    selected = os.environ.get("GAWORLD_WORKSPACE", "").strip()
-    if selected:
-        root = Path(selected).expanduser().resolve()
-        if not (root / "generative_city_sim.py").is_file():
-            print("GAWORLD_WORKSPACE must point to an initialized workspace.", file=sys.stderr)
-            return 2
-    elif (Path.cwd() / MARKER).is_file():
-        root = Path.cwd()
-    elif (source_root / "pyproject.toml").is_file() and (source_root / "site/dashboard/index.html").is_file():
-        root = source_root
-    else:
-        try:
-            root = initialize_workspace(Path.home() / ".local/share/gaworld/workspaces/default")
-        except (OSError, ValueError) as error:
-            print(str(error), file=sys.stderr)
-            return 2
+    try:
+        root = resolve_workspace()
+    except (OSError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        return 2
     env = dict(os.environ)
     env["PYTHONPATH"] = str(root) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     command = [sys.executable, str(root / "generative_city_sim.py"), *arguments]
