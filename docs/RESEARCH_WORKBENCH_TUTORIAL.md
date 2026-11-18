@@ -17,27 +17,32 @@
 
 ### 在研究者本机运行导出的实验
 
-解压 **下载 Python 实验包** 得到 `run_experiment.py`、标准库 HTTP 客户端、`experiment.json`、`inputs/` 和 `README.md`。
-本机须安装对应版本 GAWorld、配置同名 provider 及相同模型/公开生成参数，并启动服务：
+解压 **下载 Python 实验包** 得到 `run_experiment.py`、`experiment.json`、`inputs/` 和 `README.md`。
+
+**本机不需要启动 GAWorld 服务**——仿真在本机直接跑。
 
 ```bash
-python -m gaworld.apps.dashboard_server --port 8766
-python run_experiment.py --check-only
-python run_experiment.py --batch-id <检查时显示的批次ID>
+pip install gaworld                 # 与来源相同版本
+gaworld init ./gaworld-workspace    # 准备含 generative_city_sim.py 的工作区
+export GAWORLD_WORKSPACE=./gaworld-workspace
+
+python run_experiment.py --check-only    # 只检查，不调用模型
+python run_experiment.py                 # 跑完整批次
+python run_experiment.py --only m0-c0-r1 # 只跑一个格子
 ```
 
-脚本通过本机 `http://127.0.0.1:8766` 的 API 导入协议及快照、检查、启动并下载结果，**仿真计算在本机服务执行**。
-需要账号时在本机设置 `GAWORLD_USER` / `GAWORLD_PASSWORD` 或 `GAWORLD_DASHBOARD_TOKEN`；可用 `--world <id>` 选择有权限的本地世界。
+本机须配置同名 provider 及相同模型/公开生成参数；密钥只在本机设置。
+可用 `--workspace` 直接指定工作区，或用 `GAWORLD_WORKSPACE` 环境变量。
+
+结果写入 `results/`：`batch.json`、`report.md`、`audit.md`（代码检查与审稿人质疑）、`manuscript.md`（论文草稿），以及每个格子的 JSON。
+Ctrl-C 请求停止并保留结果；已完成的格子不会因为后面的失败而丢失。
+`--check-only` 只做检查，不进行模型生成：它验证实验包完整、模型已配置、人口样本在场，并给出预计的调用次数。
+
 包内没有模型密钥。缺少模型或可比性版本不匹配会明确阻止运行；本机代码、依赖与默认配置也应与来源保持一致。
 安全的仿真参数随包保存；不传输的服务或插件配置通过指纹检查，配置不符时不能启动。仍启用外部新闻、网络或真实工作时，跑前检查会说明这些外部数据无法由配置快照保证完全复现。
 完整性哈希不提供来源认证；只运行自己认可的实验协议。
 
-结果写入 `results/<批次ID>/batch.json`、`report.md` 以及每次子研究的 JSON/报告。
-Ctrl-C 请求停止并保留结果；通过同一 `--batch-id` 继续未运行任务，`--retry-failed` 显式重试失败任务。
-`--check-only` 不进行模型生成。单独运行脚本且不指定批次 ID 会新建独立批次。
-
-API：`GET/POST /api/research/batches`；`GET /context`；`POST /import`；`GET /{id}`、`/{id}/report`、`/{id}/export`；
-`POST /{id}/run`、`pause`、`resume`、`stop`、`compare`。`compare` 的 `cells` 参数为要比较的任务 ID 列表。
+> 实验包格式为 schema 2。schema 1 的包通过 HTTP 连接本机服务运行，已不再支持，请重新导出。
 
 > 把一个研究想法或一篇社会科学论文，变成一份能在 GAWorld 里执行的实验方案；再把方案编译成预注册协议，
 > 按种子跑平行世界，由代码判定每条假设，最后出一份报告。
@@ -68,6 +73,7 @@ API：`GET/POST /api/research/batches`；`GET /context`；`POST /import`；`GET 
 - [15. 社会调查/实验拟合度](#15-社会调查实验拟合度)
 - [16. 平行世界 · 反事实推断](#16-平行世界--反事实推断)
 - [18. 偏向性与适用范围检查](#18-偏向性与适用范围检查)
+- [21. 质疑性评审与自动写论文](#21-质疑性评审与自动写论文)
 
 ---
 
@@ -517,6 +523,13 @@ python -m gaworld.apps.dashboard_server --port 8766
 | GET | `/api/research/studies/<id>` | 研究详情 |
 | GET | `/api/research/studies/<id>/report` | 报告 Markdown |
 | POST | `/api/research/studies/<id>/<动作>` | `update` / `approve`（`{run?, force?}`）/ `run` / `pause` / `resume` / `stop` / `reset`（`{run?}`）/ `delete` |
+| GET | `/api/research/audit/context` | 审稿人模型是谁、这次评审要花多少调用 |
+| GET/POST | `/api/research/studies/<id>/audit` | 读评审结果 / 重新跑一次评审（任务） |
+| GET/POST | `/api/research/studies/<id>/manuscript` | 读论文 / 重新生成一篇论文（任务） |
+| GET | `/api/research/studies/<id>/submission` | 投稿稿；判定为「不建议发表」时拒绝 |
+| GET/POST | `/api/research/batches/<id>/audit` | 读批次评审 / 重新跑一次评审（任务） |
+| GET/POST | `/api/research/batches/<id>/manuscript` | 读批次论文 / 重新生成论文（任务） |
+| GET | `/api/research/batches/<id>/submission` | 批次投稿稿 |
 
 用 curl 走一遍论文两步流程：
 
@@ -985,3 +998,39 @@ curl -s -X POST http://127.0.0.1:8766/api/research/studies -H 'Content-Type: app
 指标用 concept_id、definition_version、定义、单位、尺度、方向与计算方法识别。不同含义不能只统一显示名后混合比较；旧数据不自动重命名。默认按第一轮至最后一轮显示，结局和复盘在后；主持 Markdown 导出附冻结定义、私人收益、规则和干预审计，不含座位令牌。
 
 仅本角色与主持能读取其私有字段；智能体公开发言仍可能主动透露信息，结构化披露与提示词不构成完整语义防泄漏保证。“未公开的决策记录”是模型生成的解释，不是对真实心理的测量。
+
+---
+
+## 21. 质疑性评审与自动写论文
+
+研究跑完后，控制台的 **论文与评审** 面板给出三样东西：
+
+- **代码检查**（14 条）：稳健性证据是否足够、结论有没有挂在假设上、区间有没有排除零、
+  换个模型结论还成立吗、跨城差异是不是只有均值之差、失败的任务是不是还在账上、
+  代码版本有没有混、指标是不是被处理直接写出来的。每条带严重度（致命 / 重要 / 次要）。
+- **审稿人质疑**：一个独立的审稿人模型，只能针对上面的检查写批注。
+  每条批注必须锚定到一个检查或一个具体数字；代码会核对数字，**与代码算出的值不符的批注被剔除**，
+  锚点解析不了的批注保留但不计入判定，严重度由代码封顶。
+  模型还必须自陈盲区（`not_checked`）。
+- **发表判定**：由代码算，不由模型给。致命 ≥ 1 → 不建议发表；重要 ≥ 1 → 需大修；
+  次要 ≥ 1 → 可发表（有次要问题）。全部假设都是 inconclusive 时，判定不得高于「需大修」。
+
+判定为「不建议发表」时，论文照常生成、照常看得见，但**不允许导出投稿稿**。
+
+### 论文是怎么写出来的
+
+- **方法 / 结果 / 局限 / 结论** 四节由代码生成：设计、表格、严重度与判定都在这里。
+- **摘要 / 讨论** 由模型写散文，但数字只能走 `{{槽位名}}`（例如 `{{H1.mean}}`）。
+  代码解析槽位；解析不到的槽位让摘要回落到代码模板；散文里出现的裸数字会被标出来。
+- 附录 A 是预注册协议原文，附录 B 是完整的质疑性评审。
+
+### 审稿人模型
+
+在 `research_workbench.audit_provider` 里指定一个 provider，作为审稿人模型；
+不指定就沿用该研究的模型。用的是哪个模型会写进论文的方法节。
+
+> 审稿人模型调用失败时，评审降级为只做代码检查，论文照出，局限节会说明。
+
+API：`GET/POST /api/research/studies/{id}/audit`；`GET/POST /api/research/studies/{id}/manuscript`；
+`GET /api/research/studies/{id}/submission`；`GET/POST /api/research/batches/{id}/audit`；
+`GET/POST /api/research/batches/{id}/manuscript`。
