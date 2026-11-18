@@ -221,9 +221,11 @@ README = """# GAWorld 实验包
 python run_experiment.py                 # 跑完整批次
 python run_experiment.py --check-only    # 只检查，不调用模型
 python run_experiment.py --only m0-c0-r1 # 只跑指定格子
+python run_experiment.py --reviewer      # 另请一个审稿人模型写质疑
 ```
 
-结果写在 `results/` 下：`batch.json`、`report.md`、每个格子的 JSON 与报告。
+结果写在 `results/` 下：`batch.json`、`report.md`、`audit.md`（代码检查与质疑）、
+`manuscript.md`（论文草稿）、每个格子的 JSON 与报告。
 Ctrl-C 会请求停止并保留已完成的结果。
 
 ## 边界
