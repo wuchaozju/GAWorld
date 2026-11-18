@@ -254,3 +254,120 @@ def test_the_prompt_carries_the_checks_and_the_verdicts():
     assert "H1" in prompt
     # The reviewer needs the code's numbers to argue about them.
     assert "-0.4" in prompt
+
+
+# ---------------------------------------------------------------------------
+# The verdict: the code grades, the model may only raise a problem
+# ---------------------------------------------------------------------------
+
+
+def test_the_verdict_is_the_codes_not_the_models():
+    ctx = context()
+    checks = audit.run_checks(ctx)
+    assert audit.verdict_for(checks, {"objections": []})[0] == "major_revision"
+
+
+def test_a_fatal_check_stops_publication():
+    ctx = context(evaluation=evaluation(comparability={"mixed": True, "mixed_runtime": False}))
+    checks = audit.run_checks(ctx)
+    assert audit.verdict_for(checks, {"objections": []})[0] == "not_publishable"
+
+
+def test_an_inconclusive_study_cannot_be_publishable():
+    ctx = context(
+        evaluation=evaluation(
+            seeds=[42, 43],
+            hypotheses=[
+                {
+                    "id": "H1",
+                    "verdict": "inconclusive",
+                    "direction": "decrease",
+                    "mean_effect": -0.4,
+                    "seed_ci": [-0.6, -0.2],
+                    "seeds_with_data": 2,
+                    "direction_only": False,
+                    "effects": [{"seed": 42, "effect": -0.4}, {"seed": 43, "effect": -0.5}],
+                }
+            ],
+        )
+    )
+    checks = audit.run_checks(ctx)
+    # The code's own checks find nothing here, so the gate that holds the
+    # verdict back is the one that reads the hypotheses.
+    assert by_id(checks, "A01")["status"] == "stable"
+    verdict, _ = audit.verdict_for(checks, {"objections": []}, evaluation=ctx.evaluation)
+    assert verdict != "publishable"
+
+
+def test_a_clean_study_is_publishable():
+    ctx = context(
+        evaluation=evaluation(
+            seeds=[42, 43],
+            hypotheses=[
+                {
+                    "id": "H1",
+                    "verdict": "supported",
+                    "direction": "decrease",
+                    "mean_effect": -0.4,
+                    "seed_ci": [-0.6, -0.2],
+                    "seeds_with_data": 2,
+                    "direction_only": False,
+                    "effects": [{"seed": 42, "effect": -0.4}, {"seed": 43, "effect": -0.5}],
+                }
+            ],
+        )
+    )
+    checks = audit.run_checks(ctx)
+    assert audit.verdict_for(checks, {"objections": []})[0] == "publishable"
+
+
+def test_the_audit_markdown_names_every_check():
+    ctx = context()
+    checks = audit.run_checks(ctx)
+    text = audit.markdown(checks, {"objections": [], "not_checked": [], "audit_degraded": False})
+    for check_id, _, _ in audit.CHECKS:
+        assert check_id in text
+    assert "发表判定" in text
+
+
+def test_only_a_grounded_objection_moves_the_verdict():
+    ctx = context(
+        evaluation=evaluation(
+            seeds=[42, 43],
+            hypotheses=[
+                {
+                    "id": "H1",
+                    "verdict": "supported",
+                    "direction": "decrease",
+                    "mean_effect": -0.4,
+                    "seed_ci": [-0.6, -0.2],
+                    "seeds_with_data": 2,
+                    "direction_only": False,
+                    "effects": [{"seed": 42, "effect": -0.4}, {"seed": 43, "effect": -0.5}],
+                }
+            ],
+        )
+    )
+    checks = audit.run_checks(ctx)
+    assert audit.verdict_for(checks, {"objections": []}, evaluation=ctx.evaluation)[0] == "publishable"
+    # An objection the code could not resolve does not count.
+    unresolved = {
+        "objections": [
+            {"grounded": False, "status": "unresolved", "severity": "fatal", "objection": "没锚上"}
+        ]
+    }
+    assert audit.verdict_for(checks, unresolved, evaluation=ctx.evaluation)[0] == "publishable"
+    # Nor does one that contradicts what the code computed.
+    contradicted = {
+        "objections": [
+            {"grounded": True, "status": "contradicted", "severity": "fatal", "objection": "与事实矛盾"}
+        ]
+    }
+    assert audit.verdict_for(checks, contradicted, evaluation=ctx.evaluation)[0] == "publishable"
+    # A grounded objection does count.
+    kept = {
+        "objections": [{"grounded": True, "status": "kept", "severity": "major", "objection": "指标可能不稳"}]
+    }
+    verdict, counts = audit.verdict_for(checks, kept, evaluation=ctx.evaluation)
+    assert verdict == "major_revision"
+    assert counts["major"] == 1

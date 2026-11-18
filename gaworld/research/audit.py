@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-__all__ = ["Context", "build_prompt", "critique", "run_checks"]
+__all__ = ["Context", "build_prompt", "critique", "markdown", "run_checks", "verdict_for"]
 
 #: Severity, worst first. A model may not exceed the cap the code sets.
 SEVERITIES = ("fatal", "major", "minor")
@@ -680,3 +680,142 @@ def critique(
         "audit_degraded": False,
         "warnings": [],
     }
+
+
+# ---------------------------------------------------------------------------
+# The verdict, and the document
+# ---------------------------------------------------------------------------
+
+VERDICTS = ("publishable", "publishable_with_minor", "major_revision", "not_publishable")
+VERDICT_LABELS = {
+    "publishable": "可发表",
+    "publishable_with_minor": "可发表（有次要问题）",
+    "major_revision": "需大修",
+    "not_publishable": "不建议发表",
+}
+STATUS_LABELS = {
+    "detected": "检出问题",
+    "stable": "未检出",
+    "insufficient": "证据不足",
+    "not_applicable": "不适用",
+}
+SEVERITY_LABELS = {"fatal": "致命", "major": "重要", "minor": "次要"}
+
+
+def _inconclusive_only(evaluation: dict[str, Any]) -> bool:
+    """Nothing in this study was settled."""
+    verdicts = {h.get("verdict") for h in evaluation.get("hypotheses") or [] if h.get("verdict")}
+    return bool(verdicts) and verdicts <= {"inconclusive", "unmeasured"}
+
+
+def _bump(counts: dict[str, int], severity: str | None) -> None:
+    """Count one finding. A severity the contract does not name is the mildest."""
+    key = severity if severity in SEVERITIES else "minor"
+    counts[key] = counts.get(key, 0) + 1
+
+
+def verdict_for(
+    checks: dict[str, Any], critique_result: dict[str, Any], *, evaluation: dict[str, Any] | None = None
+) -> tuple[str, dict[str, int]]:
+    """The code's verdict. A model may raise a problem; it may not grade itself."""
+    counts = {"fatal": 0, "major": 0, "minor": 0}
+    for row in checks.get("checks") or []:
+        if row.get("status") == "detected":
+            _bump(counts, row.get("severity"))
+    for objection in critique_result.get("objections") or []:
+        # An objection the code could not resolve, and one that contradicts
+        # what the code computed, do not move the verdict.
+        if objection.get("status") in {"contradicted", "unresolved"} or not objection.get("grounded"):
+            continue
+        _bump(counts, objection.get("severity"))
+    if counts["fatal"]:
+        verdict = "not_publishable"
+    elif counts["major"]:
+        verdict = "major_revision"
+    elif counts["minor"]:
+        verdict = "publishable_with_minor"
+    else:
+        verdict = "publishable"
+    if (
+        evaluation is not None
+        and _inconclusive_only(evaluation)
+        and verdict in {"publishable", "publishable_with_minor"}
+    ):
+        # Nothing was settled: the verdict may be no better than "需大修".
+        verdict = "major_revision"
+        counts["major"] += 1
+    return verdict, counts
+
+
+def markdown(
+    checks: dict[str, Any],
+    critique_result: dict[str, Any],
+    *,
+    verdict: str = "",
+    counts: dict[str, int] | None = None,
+) -> str:
+    lines = ["# 质疑性评审", ""]
+    if critique_result.get("audit_degraded"):
+        lines += [
+            "> 审稿人模型未成功调用，本次只做了代码检查。",
+            "",
+        ]
+    lines += ["## 发表判定", ""]
+    if verdict:
+        lines.append(f"**{VERDICT_LABELS.get(verdict, verdict)}**（{verdict}）")
+        if counts:
+            lines.append("")
+            lines.append(
+                "致命 {} · 重要 {} · 次要 {}".format(
+                    counts.get("fatal", 0), counts.get("major", 0), counts.get("minor", 0)
+                )
+            )
+        lines.append("")
+    lines += ["## 代码检查", "", "| 检查 | 状态 | 严重度 | 说明 |", "|---|---|---|---|"]
+    for row in checks.get("checks") or []:
+        lines.append(
+            "| {id} {label} | {status} | {severity} | {detail} |".format(
+                id=row.get("id"),
+                label=row.get("label"),
+                status=STATUS_LABELS.get(row.get("status"), row.get("status")),
+                severity=SEVERITY_LABELS.get(row.get("severity"), row.get("severity")),
+                detail=str(row.get("detail") or "").replace("|", "\\|"),
+            )
+        )
+    objections = critique_result.get("objections") or []
+    lines += ["", "## 审稿人质疑", ""]
+    if not objections:
+        lines.append("（无）")
+    for objection in objections:
+        marks = []
+        if not objection.get("grounded"):
+            marks.append("未锚定")
+        if objection.get("status") == "contradicted":
+            marks.append("与代码事实矛盾")
+        if objection.get("note"):
+            marks.append(str(objection["note"]))
+        suffix = ("（" + "；".join(marks) + "）") if marks else ""
+        lines.append(
+            "- **{severity}** {objection}{suffix}".format(
+                severity=SEVERITY_LABELS.get(objection.get("severity"), objection.get("severity")),
+                objection=str(objection.get("objection") or ""),
+                suffix=suffix,
+            )
+        )
+        if objection.get("why_it_matters"):
+            lines.append(f"  - 为什么重要：{objection['why_it_matters']}")
+        if objection.get("improvement"):
+            lines.append(f"  - 怎么改：{objection['improvement']}")
+    not_checked = critique_result.get("not_checked") or []
+    lines += ["", "## 未覆盖的方面", ""]
+    if not_checked:
+        lines += [f"- {item}" for item in not_checked]
+    else:
+        lines.append("- （无）")
+    for warning in critique_result.get("warnings") or []:
+        lines += ["", f"> {warning}"]
+    lines += [
+        "",
+        "这些是仿真稳健性分析，不能直接证明现实效力。",
+    ]
+    return "\n".join(lines) + "\n"
