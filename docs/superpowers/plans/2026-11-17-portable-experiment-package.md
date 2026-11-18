@@ -1524,7 +1524,9 @@ def test_package_runs_in_process_and_produces_a_report(env, tmp_path, monkeypatc
             "root": f"output/parallel_worlds/{spec.name}",
             "id": spec.name,
             "status": "done",
-            "world_status": {world: "done" for world in spec.worlds},
+            # ``spec.worlds`` holds WorldSpec dataclasses, which are
+            # unhashable — the status map is keyed by world id.
+            "world_status": {world.id: "done" for world in spec.worlds},
             "report": {},
         }
 
@@ -1541,6 +1543,23 @@ def test_package_runs_in_process_and_produces_a_report(env, tmp_path, monkeypatc
     assert (output / "report.md").is_file()
     report = (output / "report.md").read_text(encoding="utf-8")
     assert "批次比较" in report
+
+
+def test_check_only_reads_the_package_without_calling_a_model(env, tmp_path):
+    """The check a researcher runs before paying for a single token."""
+    root, source, config = env
+    exported = batch_export.export_zip(create(source))
+    archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(exported["data"])))
+    package = root / "package"
+    archive.extractall(package)
+
+    from gaworld.apps import research_api
+
+    assert standalone.check_package(
+        package,
+        repo_root=str(root),
+        base_config=research_api._base_config(),
+    ) == 0
 ```
 
 - [ ] **Step 2: 运行测试**
