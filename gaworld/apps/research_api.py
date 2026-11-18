@@ -1569,16 +1569,10 @@ def _write_audit(study_id: str, result: dict[str, Any]) -> None:
 
 
 def _manuscript_audit(audit_result: dict[str, Any]) -> dict[str, Any]:
-    """The critique as the manuscript reads it: its check rows, not the card.
+    """The critique as the manuscript reads it. One view, two readers."""
+    from gaworld.research import manuscript
 
-    The critique is stored with the whole check card under ``checks`` — the
-    card carries its version and the code's own severity counts — while the
-    manuscript's limitations section walks the rows themselves. One view, two
-    readers.
-    """
-    checks = audit_result.get("checks")
-    rows = checks.get("checks") if isinstance(checks, dict) else checks
-    return {**audit_result, "checks": rows or []}
+    return manuscript.checks_view(audit_result)
 
 
 def study_audit(study_id: str) -> dict[str, Any]:

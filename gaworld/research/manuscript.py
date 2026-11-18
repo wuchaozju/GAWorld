@@ -20,6 +20,7 @@ __all__ = [
     "build",
     "build_prompt",
     "build_slots",
+    "checks_view",
     "code_sections",
     "resolve_tokens",
     "unbound_numbers",
@@ -245,6 +246,20 @@ def _results(evaluation: dict[str, Any], comparison: dict[str, Any] | None) -> s
         lines.append("")
         lines.append("（没有可报告的假设结果）")
     return "\n".join(lines)
+
+
+def checks_view(audit_result: dict[str, Any]) -> dict[str, Any]:
+    """The critique as the manuscript reads it: its check rows, not the card.
+
+    The critique is stored with the whole check card under ``checks`` — the
+    card carries its version and the code's own severity counts — while the
+    manuscript's limitations section walks the rows themselves. One view, two
+    readers: the study's HTTP layer and the standalone package both come
+    through here, so a study and a batch are read the same way.
+    """
+    checks = audit_result.get("checks")
+    rows = checks.get("checks") if isinstance(checks, dict) else checks
+    return {**audit_result, "checks": rows or []}
 
 
 def _limitations(audit: dict[str, Any] | None, evaluation: dict[str, Any]) -> str:

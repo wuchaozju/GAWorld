@@ -11,6 +11,11 @@ share the module-level config — so what this module provides is the
 (the package is already frozen), runs one cell at a time and writes the
 results down.
 
+The results come with a critique and a paper, because a number nobody
+questioned is not a result yet: the code's own checks decide what is wrong
+with the run, and the reviewer model — optional, and off by default — may
+only annotate them.
+
 Nothing here talks to a server, and nothing here writes into a city bundle.
 """
 
@@ -28,7 +33,7 @@ from typing import Any
 
 from gaworld.core.comparability import CURRENT_EPOCH
 from gaworld.research import batch_compare, batches
-from gaworld.research.batch_plan import cell_config, cell_protocol
+from gaworld.research.batch_plan import _batch_evaluation, cell_config, cell_protocol
 from gaworld.research.execution import execute_study
 from gaworld.research.protocol import Protocol
 
@@ -150,6 +155,148 @@ def _cell_result(
     }
 
 
+# ---------------------------------------------------------------------------
+# The critique and the manuscript
+#
+# A package ships its results with a critique and a paper: the code's own
+# checks say what is wrong with the run, and the reviewer model may only
+# annotate those checks — the verdict is the code's. The reviewer model is
+# optional: a package may run on a machine where no model is configured at
+# all, so the audit and the manuscript are written either way.
+# ---------------------------------------------------------------------------
+
+
+def _critic_provider(record: dict[str, Any], base_config: dict[str, Any]) -> str:
+    """The reviewer model for this package: the configured one, else the package's first model."""
+    limits = base_config.get("research_workbench") or {}
+    configured = str(limits.get("audit_provider") or "")
+    if configured:
+        return configured
+    providers = (record.get("matrix") or {}).get("providers") or []
+    return str(providers[0]) if providers else ""
+
+
+def _reviewer_llm(provider: str, max_tokens: int) -> Any:
+    """One reviewer model call, bounded like the dashboard's research calls."""
+    from gaworld.llm.call_scope import bounded_call, limit
+    from gaworld.llm.providers import call_llm
+
+    def call(prompt: str) -> str:
+        with limit(300):
+            return bounded_call(
+                lambda: call_llm(prompt, task="research", provider=provider, max_tokens=max_tokens)
+            )
+
+    return call
+
+
+def _critique(context: Any, checks: dict[str, Any], provider: str) -> dict[str, Any]:
+    """The reviewer model's objections, when a reviewer model was asked for.
+
+    The audit does not depend on it: the code's own checks are the audit's
+    spine, and the reviewer model only annotates them. A model that fails
+    leaves the audit whole and says so — the same contract the HTTP layer
+    has, so one run and one batch are judged the same way.
+    """
+    from gaworld.research import audit
+
+    if not provider:
+        return {
+            "objections": [],
+            "not_checked": [],
+            "audit_degraded": False,
+            "warnings": ["本次只做了代码检查，没有审稿人模型的补充质疑。"],
+        }
+    return audit.critique(context, checks, _reviewer_llm(provider, audit.MAX_TOKENS))
+
+
+def _manuscript_audit(audit_result: dict[str, Any]) -> dict[str, Any]:
+    """The critique as the manuscript reads it. One view, two readers."""
+    from gaworld.research import manuscript
+
+    return manuscript.checks_view(audit_result)
+
+
+def _write_audit_and_manuscript(
+    record: dict[str, Any],
+    comparison: dict[str, Any],
+    output: Path,
+    *,
+    base_config: dict[str, Any] | None = None,
+    reviewer: bool = False,
+) -> dict[str, Any]:
+    """The critique and the paper that ship with the package's results.
+
+    The batch's own runs are judged the way a study's are: the code's checks
+    first, the reviewer model annotating them when one was asked for, and
+    the verdict the code's. *reviewer* is off by default — a package runs on
+    a machine with no model configured — so both documents are written from
+    the code's checks alone when it is off.
+    """
+    from gaworld.research import audit, manuscript
+
+    context = audit.Context(
+        scope="batch",
+        protocol=record["protocol"],
+        evaluation=_batch_evaluation(record),
+        comparison=comparison,
+        batch=record,
+        interpretation={},
+        base_config=base_config,
+    )
+    checks = audit.run_checks(context)
+    provider = _critic_provider(record, base_config) if reviewer and base_config else ""
+    critique_result = _critique(context, checks, provider)
+    verdict, counts = audit.verdict_for(checks, critique_result, evaluation=context.evaluation)
+    audit_result = {
+        "batch_id": record["id"],
+        "checks": checks,
+        **critique_result,
+        "verdict": verdict,
+        "severity_counts": counts,
+        "critic_provider": provider,
+        "markdown": audit.markdown(checks, critique_result, verdict=verdict, counts=counts),
+    }
+    (output / "audit.json").write_text(
+        json.dumps(audit_result, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    (output / "audit.md").write_text(str(audit_result["markdown"]), encoding="utf-8")
+
+    evaluation = context.evaluation
+    slots = manuscript.build_slots(record["protocol"], evaluation, comparison, audit_result)
+    prose = (
+        manuscript.write_prose(
+            record["protocol"],
+            evaluation,
+            slots,
+            _reviewer_llm(provider, manuscript.MAX_TOKENS),
+        )
+        if provider
+        else {}
+    )
+    paper = manuscript.build(
+        record["protocol"],
+        evaluation,
+        comparison,
+        _manuscript_audit(audit_result),
+        prose=prose,
+    )
+    (output / "manuscript.md").write_text(str(paper["markdown"]), encoding="utf-8")
+    (output / "manuscript.json").write_text(
+        json.dumps(
+            {
+                "sections": paper["sections"],
+                "verdict": paper["verdict"],
+                "warnings": paper["warnings"],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return audit_result
+
+
 def run_package(
     directory: Path,
     *,
@@ -158,11 +305,14 @@ def run_package(
     base_config: dict[str, Any] | None = None,
     only: list[str] | None = None,
     report: Any = None,
+    reviewer: bool = False,
 ) -> dict[str, Any]:
     """Run every cell of the package and write the results down.
 
     *base_config* is the machine's config; without one it is rebuilt from
     the workspace. *only* restricts the run to the named cell ids.
+    *reviewer* asks the reviewer model to annotate the code's checks; it is
+    off by default, so a package runs where no model is configured at all.
     """
     from gaworld.research.backends import default_seed_runner, slim_runs
 
@@ -229,6 +379,7 @@ def run_package(
     comparison = batch_compare.compare(record)
     (output / "batch.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
     (output / "report.md").write_text(batch_compare.markdown(record, comparison), encoding="utf-8")
+    _write_audit_and_manuscript(record, comparison, output, base_config=base_config, reviewer=reviewer)
     return record
 
 
@@ -277,6 +428,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, default=Path("results"))
     parser.add_argument("--workspace", help="含 generative_city_sim.py 的工作区")
     parser.add_argument("--only", nargs="*", help="只跑这些格子 id")
+    parser.add_argument(
+        "--reviewer",
+        action="store_true",
+        help="让审稿人模型在代码检查之上补充质疑（需要本机已配置模型）",
+    )
     parser.add_argument("--check-only", action="store_true", help="只检查，不调用任何模型")
     args = parser.parse_args(argv)
     from gaworld.launcher import resolve_workspace
@@ -293,6 +449,7 @@ def main(argv: list[str] | None = None) -> int:
         output=args.output,
         repo_root=str(workspace),
         only=args.only,
+        reviewer=args.reviewer,
     )
     print(record["status"])
     return 0 if record["status"] == "done" else 2
