@@ -598,73 +598,29 @@ def _member() -> bool:
     return user is not None and user.get("role") != "admin"
 
 
-def _budget_policy(config: dict[str, Any], protocol: dict[str, Any]) -> dict[str, Any]:
+def _member_limit() -> int | None:
     from gaworld import accounts
-    from gaworld.research.budget import resolve_budget
 
     store = accounts.enabled_store(_repo_root()) if _member() else None
-    limit = store.get_setting("research_call_budget", 50_000) if store else None
-    return resolve_budget(config, protocol, member=_member(), member_limit=limit)
+    return store.get_setting("research_call_budget", 50_000) if store else None
+
+
+def _budget_policy(config: dict[str, Any], protocol: dict[str, Any]) -> dict[str, Any]:
+    from gaworld.research import preflight as pf
+
+    return pf.budget_policy(config, protocol, member=_member(), member_limit=_member_limit())
 
 
 def _preflight(protocol: Any, *, base_config: dict[str, Any] | None = None) -> dict[str, Any]:
-    import copy
+    from gaworld.research import preflight as pf
 
-    from gaworld.accounts import policy
-    from gaworld.llm import credentials
-    from gaworld.research import protocol as protocol_mod
-
-    source_config = _base_config() if base_config is None else base_config
-    from gaworld.research.budget import budget_candidates, mode_checks
-
-    policy_error = ""
-    try:
-        budget_policy = _budget_policy(source_config, protocol.to_dict())
-    except ValueError as exc:
-        policy_error = str(exc)
-        budget_policy = _budget_policy(source_config, {})
-    agents = _default_agents(source_config)
-    check = protocol_mod.preflight(protocol, default_agents=agents, call_budget=budget_policy["call_budget"])
-    check["budget"].update(
-        http_budget=budget_policy["http_budget"],
-        maximum=budget_policy["maximum"],
-        policy_version=budget_policy["version"],
+    return pf.preflight(
+        protocol,
+        base_config=_base_config() if base_config is None else base_config,
+        repo_root=_repo_root(),
+        member=_member(),
+        member_limit=_member_limit(),
     )
-    protocol.budget = dict(check["budget"])
-    if policy_error:
-        check["errors"].append(policy_error)
-    check["policy"] = budget_policy
-    check["modes"] = mode_checks(
-        protocol, source_config, agents=agents, call_budget=budget_policy["call_budget"]
-    )
-    check["candidates"] = budget_candidates(
-        protocol, source_config, call_budget=budget_policy["call_budget"], repo_root=_repo_root()
-    )
-    if _member():
-        # Model-generated patches are untrusted input, just like HTTP patches.
-        def inspect(value: Any, path: str) -> None:
-            if isinstance(value, dict) and value:
-                for key, item in value.items():
-                    inspect(item, f"{path}.{key}" if path else str(key))
-            else:
-                reason = policy.config_update_refusal(path, value)
-                if reason:
-                    check["errors"].append(reason)
-
-        for condition in protocol.conditions:
-            for key, value in (condition.get("config") or {}).items():
-                inspect(value, str(key))
-    config = copy.deepcopy(source_config)
-    if protocol.sim_provider:
-        routing = config.setdefault("llm", {}).setdefault("routing", {})
-        routing["default"] = protocol.sim_provider
-        routing["tasks"] = dict.fromkeys(routing.get("tasks") or {}, protocol.sim_provider)
-    try:
-        credentials.validate_launch(config)
-    except ValueError as exc:
-        check["errors"].append(str(exc))
-    check["ok"] = not check["errors"]
-    return check
 
 
 def _bind_approval(study: Any, config: dict[str, Any]) -> None:
@@ -1193,22 +1149,10 @@ def approve_study(study_id: str, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _check_runtime_compatibility(study: Any, config: dict[str, Any]) -> dict[str, Any]:
-    from gaworld.research.editing import validate_code_overrides
+    from gaworld.research import preflight as pf
     from gaworld.research.protocol import Protocol
-    from gaworld.research.quick import compatibility_errors, validate_sample
 
-    protocol = Protocol.from_dict(study.protocol)
-    for condition in protocol.conditions:
-        patch = condition.get("config") or {}
-        validate_code_overrides(patch)
-        forbidden = set(patch) & {"city", "csv_path", "md_path", "map_path", "agent_ids", "llm", "long_run"}
-        if forbidden:
-            raise ValueError(f"研究条件不能替换共享人口、模型或运行引擎：{', '.join(sorted(forbidden))}")
-    if protocol.mode == "daily_brief":
-        errors = compatibility_errors(protocol, config)
-        if errors:
-            raise ValueError("；".join(errors))
-    return validate_sample(protocol, config, _repo_root())
+    return pf.check_runtime_compatibility(Protocol.from_dict(study.protocol), config, _repo_root())
 
 
 @_mutation
