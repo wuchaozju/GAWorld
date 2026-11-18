@@ -937,6 +937,7 @@ Create `tests/test_research_standalone.py`:
 ```python
 """The exported package runs in this process, with no server anywhere."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -952,6 +953,8 @@ def write_package(directory: Path, *, schema: int = 2, epoch: int | None = None)
 
     directory.mkdir(parents=True, exist_ok=True)
     record = batches.new(protocol_data(), {"providers": ["a"], "cities": [""], "repeats": 1})
+    csv = b"agent_id,name\n1,A\n2,B\n"
+    (directory / "agents.csv").write_bytes(csv)
     manifest = {
         "schema": schema,
         "epoch": CURRENT_EPOCH if epoch is None else epoch,
@@ -969,7 +972,12 @@ def write_package(directory: Path, *, schema: int = 2, epoch: int | None = None)
                 "parameters": {},
                 "sample_hash": "s",
                 "nonportable_hash": "n",
-                "assets": {},
+                "assets": {
+                    "csv_path": {
+                        "name": "agents.csv",
+                        "sha256": hashlib.sha256(csv).hexdigest(),
+                    }
+                },
             }
         },
     }
@@ -984,6 +992,7 @@ def test_load_package_checks_the_schema_and_the_integrity(tmp_path):
     good = write_package(tmp_path / "good")
     manifest, files = standalone.load_package(good)
     assert manifest["matrix"]["providers"] == ["a"]
+    assert files["agents.csv"].startswith(b"agent_id")
 
     old = write_package(tmp_path / "old", schema=1)
     with pytest.raises(ValueError, match="schema"):
@@ -1005,62 +1014,30 @@ def test_load_package_rejects_an_epoch_that_does_not_match(tmp_path):
         standalone.load_package(package)
 
 
-def test_run_package_writes_a_report_and_the_cell_result(tmp_path, monkeypatch):
+def test_load_package_rejects_a_frozen_input_that_was_changed(tmp_path):
     package = write_package(tmp_path / "pkg")
-    output = tmp_path / "out"
-    calls = []
-
-    def fake_execute(protocol, **kwargs):
-        calls.append(protocol.sim_provider)
-        return {
-            "runs": [{"seed": 42, "root": "output/x", "id": "x", "status": "done", "world_status": {}}],
-            "evaluation": {
-                "hypotheses": [
-                    {
-                        "id": "H1",
-                        "verdict": "supported",
-                        "direction": "decrease",
-                        "mean_effect": -0.5,
-                        "seeds_with_data": 1,
-                        "direction_only": False,
-                        "effects": [],
-                    }
-                ],
-                "summary": {"supported": 1},
-                "comparability": {"mixed": False, "mixed_runtime": False, "epochs": {42: 1}},
-                "execution_mode": "daily_brief",
-            },
-        }
-
-    monkeypatch.setattr(standalone, "execute_study", fake_execute)
-    result = standalone.run_package(package, output=output, repo_root=str(tmp_path))
-    assert result["status"] == "done"
-    assert calls == ["a"]
-    written = sorted(p.name for p in output.rglob("*") if p.is_file())
-    assert "batch.json" in written
-    assert "report.md" in written
-    assert any(name.endswith(".md") and name != "report.md" for name in written)
+    (package / "agents.csv").write_bytes(b"agent_id,name\n1,TAMPERED\n")
+    with pytest.raises(ValueError, match="被修改"):
+        standalone.load_package(package)
 
 
-def test_check_only_refuses_a_package_this_machine_cannot_run(tmp_path, monkeypatch):
-    """The check a researcher runs before paying for a single token."""
-    from gaworld.apps import world_paths
-
-    package = write_package(tmp_path / "pkg3")
-    csv_path = tmp_path / "agents.csv"
-    csv_path.write_text("agent_id,name\n1,A\n2,B\n", encoding="utf-8")
-    monkeypatch.setattr(
-        world_paths,
-        "effective_config",
-        lambda root=None: {
-            "csv_path": str(csv_path),
-            "agent_ids": [1, 2],
-            "llm": {"providers": {"a": {"type": "openai", "model": "m"}}},
-        },
-    )
-    # The package was frozen against a fingerprint this machine cannot match.
-    assert standalone.check_package(package, repo_root=str(tmp_path)) == 2
+def test_load_package_refuses_an_input_that_points_outside_the_package(tmp_path):
+    package = write_package(tmp_path / "pkg")
+    payload = json.loads((package / "experiment.json").read_text(encoding="utf-8"))
+    payload["inputs"][""]["assets"]["csv_path"]["name"] = "../escape.csv"
+    payload.pop("integrity")
+    payload["integrity"] = __import__("gaworld.research.batches", fromlist=["digest"]).digest(payload)
+    (package / "experiment.json").write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="越界"):
+        standalone.load_package(package)
 ```
+
+**The run itself is not tested here.** A hand-built manifest cannot survive
+`batch_inputs.materialize`: it refuses a `nonportable_hash` that does not
+match the running machine's config, and it wants a real frozen `csv_path`
+asset. Building a package that survives it needs the *real* exporter and the
+*real* config, so the run and the `--check-only` check are tested in Task A7,
+where the package comes out of `batch_export.export_zip`.
 
 - [ ] **Step 2: 运行测试确认失败**
 
@@ -1291,21 +1268,27 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if record["status"] == "done" else 2
 
 
-def check_package(directory: Path, *, repo_root: str) -> int:
+def check_package(
+    directory: Path, *, repo_root: str, base_config: dict[str, Any] | None = None
+) -> int:
     """Everything the run would refuse, without calling a model.
 
     This is the check a researcher runs on a new machine *before* paying for
     a single token: the package is intact, the models are configured, the
     population is present and the budget is known.
+
+    *base_config* is the machine's config; without one it is rebuilt from
+    the workspace.
     """
     from gaworld.research import batch_plan
 
     directory = Path(directory)
     manifest, assets = load_package(directory)
     record = _record_from(manifest)
-    from gaworld.apps.world_paths import effective_config
+    if base_config is None:
+        from gaworld.apps.world_paths import effective_config
 
-    base_config = effective_config(root=repo_root)
+        base_config = effective_config(root=repo_root)
     result = batch_plan.preflight(record, base_config=base_config, repo_root=repo_root)
     for error in result["errors"]:
         print(f"✗ {error}", file=sys.stderr)
