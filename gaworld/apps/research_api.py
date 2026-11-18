@@ -1503,6 +1503,244 @@ def delete_study(study_id: str) -> dict[str, Any]:
     return {"deleted": study_mod.delete_study(study_id), "study_id": study_id}
 
 
+# ---------------------------------------------------------------------------
+# The critique and the manuscript
+#
+# Two layers, one verdict. The code's fourteen checks are free and instant;
+# the reviewer model is slow and may only annotate what the code found. The
+# verdict is the code's, never the model's.
+#
+# The GET readers read what the last POST wrote — they never recompute, so a
+# study's critique is the same document every time it is read.
+# ---------------------------------------------------------------------------
+
+
+def audit_context() -> dict[str, Any]:
+    """Which model may act as the reviewer, and what it would cost."""
+    from gaworld.research import model_provenance
+
+    config = _base_config()
+    limits = config.get("research_workbench") or {}
+    configured = str(limits.get("audit_provider") or "")
+    providers = model_provenance.describe_providers()
+    return {
+        "audit_provider": configured,
+        "audit_model": str(limits.get("audit_model") or ""),
+        "providers": providers,
+        "estimated_calls": 1,
+    }
+
+
+def _critic_provider(study: Any) -> str:
+    """The reviewer model. Specified in config, else the study's own model."""
+    limits = _base_config().get("research_workbench") or {}
+    configured = str(limits.get("audit_provider") or "")
+    if configured:
+        return configured
+    return str(study.protocol.get("sim_provider") or "")
+
+
+def _study_dir(study_id: str) -> Path:
+    from gaworld.research import study as study_mod
+
+    return study_mod.study_dir(study_id)
+
+
+def _audit_context(study: Any) -> Any:
+    """Everything the critique of one study is allowed to look at."""
+    from gaworld.research import audit
+
+    return audit.Context(
+        scope="study",
+        protocol=study.protocol,
+        evaluation=study.evaluation or {},
+        comparison=None,
+        batch=None,
+        interpretation=study.interpretation or {},
+    )
+
+
+def _write_audit(study_id: str, result: dict[str, Any]) -> None:
+    """The critique on disk: the machine-readable one and the readable one."""
+    directory = _study_dir(study_id)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "audit.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    (directory / "audit.md").write_text(str(result.get("markdown") or ""), encoding="utf-8")
+
+
+def _manuscript_audit(audit_result: dict[str, Any]) -> dict[str, Any]:
+    """The critique as the manuscript reads it: its check rows, not the card.
+
+    The critique is stored with the whole check card under ``checks`` — the
+    card carries its version and the code's own severity counts — while the
+    manuscript's limitations section walks the rows themselves. One view, two
+    readers.
+    """
+    checks = audit_result.get("checks")
+    rows = checks.get("checks") if isinstance(checks, dict) else checks
+    return {**audit_result, "checks": rows or []}
+
+
+def study_audit(study_id: str) -> dict[str, Any]:
+    """The critique of one study, computed from what it already produced.
+
+    The code's checks alone: no model is called, so this costs nothing and
+    says only what the code can see. The reviewer model's objections are a
+    second layer on top of it (:func:`_run_audit_sync`).
+    """
+    from gaworld.research import audit
+
+    study = _load_study(study_id)
+    context = _audit_context(study)
+    checks = audit.run_checks(context)
+    critique_result = {
+        "objections": [],
+        "not_checked": [],
+        "audit_degraded": False,
+        "warnings": [],
+    }
+    verdict, counts = audit.verdict_for(checks, critique_result, evaluation=study.evaluation or {})
+    result = {
+        "study_id": study_id,
+        "checks": checks,
+        **critique_result,
+        "verdict": verdict,
+        "severity_counts": counts,
+        "markdown": audit.markdown(checks, critique_result, verdict=verdict, counts=counts),
+    }
+    _write_audit(study_id, result)
+    return result
+
+
+def _run_audit_sync(study: Any, report: Any = None) -> dict[str, Any]:
+    """The critique of one study, with the reviewer model asked to annotate it.
+
+    This is the body of :func:`_launch_audit`'s job and the first half of the
+    manuscript job: one implementation, so the manuscript's appendix B is the
+    same critique the audit route produced.
+    """
+    from gaworld.research import audit
+
+    context = _audit_context(study)
+    if report is not None:
+        report(0.1, "正在跑代码检查…")
+    checks = audit.run_checks(context)
+    if report is not None:
+        report(0.4, "正在请审稿人模型挑刺…")
+    provider = _critic_provider(study)
+    critique_result = audit.critique(context, checks, _llm(provider, audit.MAX_TOKENS))
+    verdict, counts = audit.verdict_for(checks, critique_result, evaluation=study.evaluation or {})
+    result = {
+        "study_id": study.id,
+        "checks": checks,
+        **critique_result,
+        "verdict": verdict,
+        "severity_counts": counts,
+        "critic_provider": provider,
+        "markdown": audit.markdown(checks, critique_result, verdict=verdict, counts=counts),
+    }
+    _write_audit(study.id, result)
+    if report is not None:
+        report(0.95, "完成")
+    return result
+
+
+def _launch_audit(study_id: str) -> str:
+    """Run the critique as a job: the model layer is the slow part."""
+    study = _load_study(study_id)
+    job_id = _new_job("audit")
+    _update_job(job_id, study_id=study_id)
+
+    def work(report: Any) -> dict[str, Any]:
+        return _run_audit_sync(study, report)
+
+    _run_in_background(job_id, work)
+    return job_id
+
+
+def _launch_manuscript(study_id: str) -> str:
+    """Write the manuscript as a job: the critique first, then the prose."""
+    from gaworld.research import manuscript
+
+    study = _load_study(study_id)
+    job_id = _new_job("manuscript")
+    _update_job(job_id, study_id=study_id)
+
+    def work(report: Any) -> dict[str, Any]:
+        report(0.1, "正在整理审计…")
+        audit_result = _run_audit_sync(study)
+        report(0.5, "正在写摘要与讨论…")
+        slots = manuscript.build_slots(study.protocol, study.evaluation or {}, None, audit_result)
+        provider = _critic_provider(study)
+        prose = manuscript.write_prose(
+            study.protocol,
+            study.evaluation or {},
+            slots,
+            _llm(provider, manuscript.MAX_TOKENS),
+        )
+        result = manuscript.build(
+            study.protocol,
+            study.evaluation or {},
+            None,
+            _manuscript_audit(audit_result),
+            prose=prose,
+        )
+        directory = _study_dir(study_id)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "manuscript.md").write_text(str(result["markdown"]), encoding="utf-8")
+        (directory / "manuscript.json").write_text(
+            json.dumps(
+                {
+                    "sections": result["sections"],
+                    "verdict": result["verdict"],
+                    "warnings": result["warnings"],
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        report(0.95, "完成")
+        return result
+
+    _run_in_background(job_id, work)
+    return job_id
+
+
+def study_audit_result(study_id: str) -> dict[str, Any]:
+    """The critique the last run left behind. It is read, never recomputed."""
+    _load_study(study_id)
+    path = _study_dir(study_id) / "audit.json"
+    if not path.is_file():
+        raise LookupError("还没有审计结果，请先运行审计")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def study_manuscript_result(study_id: str) -> dict[str, Any]:
+    """The manuscript the last run left behind. It is read, never recomputed."""
+    _load_study(study_id)
+    path = _study_dir(study_id) / "manuscript.md"
+    if not path.is_file():
+        raise LookupError("还没有论文，请先生成论文")
+    return {"study_id": study_id, "markdown": path.read_text(encoding="utf-8")}
+
+
+def study_submission(study_id: str) -> dict[str, Any]:
+    """The submission draft. A study its own critique blocked cannot ship."""
+    result = study_manuscript_result(study_id)
+    audit_result = study_audit_result(study_id)
+    verdict = str(audit_result.get("verdict") or "")
+    if verdict == "not_publishable":
+        raise ValueError("评审判定为不建议发表，不能导出投稿稿；请先处理评审提出的问题")
+    banner = ""
+    if verdict == "major_revision":
+        banner = "> **本稿的评审判定为「需大修」。** 这是未经修订的初稿，请勿直接投稿。\n\n"
+    return {
+        "filename": f"{study_id}-submission.md",
+        "markdown": banner + str(result.get("markdown") or ""),
+    }
+
+
 def _study_route(path: str) -> tuple[str, str]:
     """``/api/research/studies/<id>[/<action>]`` → ``(id, action)``."""
     parts = path.strip("/").split("/")
@@ -1545,6 +1783,8 @@ def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str
             if isinstance(request_id, list):
                 request_id = request_id[0] if request_id else ""
             return context(str(request_id)), 200
+        if path == "/api/research/audit/context":
+            return audit_context(), 200
         if path == "/api/research/plans":
             return plans(), 200
         if path.startswith("/api/research/jobs/"):
@@ -1569,10 +1809,19 @@ def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str
                 return export_study_report(study_id), 200
             if action == "logs":
                 return study_logs(study_id, query or {}), 200
+            if action == "audit":
+                return study_audit_result(study_id), 200
+            if action == "manuscript":
+                return study_manuscript_result(study_id), 200
+            if action == "submission":
+                return study_submission(study_id), 200
             if not action:
                 return study_detail(study_id), 200
     except StudyNotFound:
         return {"error": "Unknown study"}, 404
+    except LookupError as exc:
+        # The critique or the manuscript has not been written yet.
+        return {"error": str(exc)}, 404
     except ValueError as exc:
         return {"error": str(exc)}, 400
     return {"error": "Unknown endpoint"}, 404
@@ -1620,6 +1869,10 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
                 return result, (202 if "run_job_id" in result else 200)
             if action == "run":
                 return {"study_id": study_id, "job_id": _launch_run(study_id)}, 202
+            if action == "audit":
+                return {"study_id": study_id, "job_id": _launch_audit(study_id)}, 202
+            if action == "manuscript":
+                return {"study_id": study_id, "job_id": _launch_manuscript(study_id)}, 202
             if action == "stop":
                 return stop_study(study_id), 200
             if action == "pause":
@@ -1647,6 +1900,7 @@ __all__ = [
     "StudyBusy",
     "StudyNotFound",
     "approve_study",
+    "audit_context",
     "context",
     "delete",
     "delete_study",
@@ -1665,6 +1919,10 @@ __all__ = [
     "start_study",
     "stop_study",
     "studies",
+    "study_audit",
+    "study_audit_result",
     "study_detail",
+    "study_manuscript_result",
+    "study_submission",
     "update_study",
 ]

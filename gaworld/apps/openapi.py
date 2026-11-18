@@ -1604,6 +1604,16 @@ def _studies() -> dict[str, Any]:
         "/api/research/organization-intelligence/{study_id}/export": {
             "get": _op("research", "Export the study report as Markdown")
         },
+        # The critique and the manuscript: batch paths.
+        "/api/research/batches/{batch_id}/audit": {
+            "get": _op("research", "One batch's critique", errors={"404": "Unknown batch"}),
+            "post": _op(
+                "research",
+                "Run the batch critique (background job)",
+                status="202",
+                errors={"404": "Unknown batch"},
+            ),
+        },
         "/api/research/batches": {
             "get": _op("research", "Owned experiment batches"),
             "post": _op("research", "Freeze a model/city/repetition matrix without running models", status="201",
@@ -1679,6 +1689,16 @@ def _studies() -> dict[str, Any]:
                 "Compile a plan's design into a pre-registered study",
                 _obj(("plan_id",), plan_id=STR, design_index=INT, autopilot=BOOL, provider=STR,
                      request_id=_d(STR, "Optional scoped idempotency key for refresh and lost-response recovery")),
+            ),
+        },
+        # The critique and the manuscript: study paths.
+        "/api/research/studies/{study_id}/audit": {
+            "get": _op("research", "One study's critique", errors={"404": "Unknown study"}),
+            "post": _op(
+                "research",
+                "Run the critique (background job)",
+                status="202",
+                errors={"404": "Unknown study"},
             ),
         },
         "/api/research/studies/{study_id}": {
