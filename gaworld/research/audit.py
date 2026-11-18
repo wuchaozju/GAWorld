@@ -14,11 +14,12 @@ The verdict is the code's, not the model's.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any
 
-__all__ = ["Context", "run_checks"]
+__all__ = ["Context", "build_prompt", "critique", "run_checks"]
 
 #: Severity, worst first. A model may not exceed the cap the code sets.
 SEVERITIES = ("fatal", "major", "minor")
@@ -445,4 +446,237 @@ def run_checks(ctx: Context) -> dict[str, Any]:
             severity: sum(1 for row in rows if row["status"] == "detected" and row["severity"] == severity)
             for severity in SEVERITIES
         },
+    }
+
+
+# ---------------------------------------------------------------------------
+# The second layer: a model that may only annotate the checks
+# ---------------------------------------------------------------------------
+
+MAX_TOKENS = 3_000
+
+_PROMPT = """你是 GAWorld 平台的审稿人。下面是一项已经跑完、并且已经由代码判定过的仿真研究，以及代码已经做过的检查。
+
+你的任务**只**是针对这些检查提出质疑，不是重新判定研究，也不是重新做统计。
+
+规则：
+- 每条质疑必须锚定到一个检查 id（如 A05）或一个具体数字（如 H1.mean）；
+- 只能质疑上面列出的检查；代码没有检查过的方面请放进 not_checked；
+- severity 只能是 fatal / major / minor，含义是「如果这个问题成立，这项研究能不能发」；
+- improvement 必须是可执行的动作（「换第二个模型重跑」「改用 X 指标重新测量」），不要写「需要更谨慎」；
+- 不要重复检查卡里已经写明的细节，直接说问题在哪、为什么重要、怎么改。
+
+## 研究设计
+{design}
+
+## 逐假设判定
+{hypotheses}
+
+## 代码检查卡
+{checks}
+
+## 批次比较
+{comparison}
+
+## 已有解读
+{interpretation}
+
+输出语言：{language}。只输出一个 JSON 对象：
+{{"objections": [{{"anchor": {{"kind": "check", "id": "A05"}}, "severity": "major", "objection": "…", "why_it_matters": "…", "improvement": "…"}}], "not_checked": ["…"]}}"""
+
+
+def _format_hypotheses(evaluation: dict[str, Any]) -> str:
+    lines = []
+    for hypothesis in evaluation.get("hypotheses") or []:
+        lines.append(
+            "| {id} | {verdict} | {direction} | {mean} | {ci} | n={n} | {label} |".format(
+                id=hypothesis.get("id"),
+                verdict=hypothesis.get("verdict"),
+                direction=hypothesis.get("direction"),
+                mean=hypothesis.get("mean_effect"),
+                ci=hypothesis.get("seed_ci"),
+                n=hypothesis.get("seeds_with_data"),
+                label=hypothesis.get("measure_label") or "",
+            )
+        )
+    return "\n".join(lines) or "（无）"
+
+
+def _format_checks(checks: dict[str, Any]) -> str:
+    lines = []
+    for row in checks.get("checks") or []:
+        lines.append(f"- {row['id']} {row['label']}：{row['status']}（{row['severity']}）— {row['detail']}")
+    return "\n".join(lines) or "（无）"
+
+
+def build_prompt(ctx: Context, checks: dict[str, Any], *, language: str = "简体中文") -> str:
+    conditions = ctx.protocol.get("conditions") or []
+    design = "\n".join(
+        f"- {c.get('id')}（{c.get('role') or ''}）：{c.get('label') or ''}" for c in conditions
+    )
+    comparison = ctx.comparison or {}
+    return _PROMPT.format(
+        design=design or "（无）",
+        hypotheses=_format_hypotheses(ctx.evaluation),
+        checks=_format_checks(checks),
+        comparison=json.dumps(comparison.get("contrasts") or [], ensure_ascii=False)[:4000] or "（无）",
+        interpretation=json.dumps(ctx.interpretation, ensure_ascii=False)[:4000] or "（无）",
+        language=language,
+    )
+
+
+def _severity_rank(severity: str) -> int:
+    try:
+        return SEVERITIES.index(severity)
+    except ValueError:
+        return len(SEVERITIES)
+
+
+def _cap(model_severity: str, ceiling: str) -> str:
+    """The model may not report worse than the code allows.
+
+    A severity the contract does not name is not a severity: it is read as
+    the mildest of the three, so a model cannot smuggle in "catastrophic"
+    and have it survive to the verdict.
+    """
+    if model_severity not in SEVERITIES:
+        model_severity = "minor"
+    return model_severity if _severity_rank(model_severity) >= _severity_rank(ceiling) else ceiling
+
+
+def _ceiling(row: dict[str, Any]) -> str:
+    """How serious the model is allowed to call the thing this check is about.
+
+    A check that found something: the code's own severity is the cap. A
+    check that looked and found nothing: the model may note a residual
+    doubt, but not call it serious. A check that has nothing to say here
+    (``not_applicable``) or could not decide (``insufficient``): the
+    check's own severity is the cap, because the code has no opinion.
+    """
+    severity = str(row.get("severity") or "minor")
+    if row.get("status") == "stable":
+        return "minor"
+    return severity
+
+
+def _slot_value(ctx: Context, ref: str) -> tuple[bool, Any]:
+    """The code's own value for a number the model quoted."""
+    if ref.startswith("H") and "." in ref:
+        head, _, tail = ref.partition(".")
+        for hypothesis in ctx.evaluation.get("hypotheses") or []:
+            if hypothesis.get("id") != head:
+                continue
+            if tail == "mean":
+                return hypothesis.get("mean_effect") is not None, hypothesis.get("mean_effect")
+            if tail == "verdict":
+                return True, hypothesis.get("verdict")
+            if tail == "seeds_with_data":
+                return True, hypothesis.get("seeds_with_data")
+            if tail == "direction":
+                return True, hypothesis.get("direction")
+    return False, None
+
+
+def audit_objection(objection: dict[str, Any], checks: dict[str, Any], ctx: Context) -> dict[str, Any]:
+    """Resolve one objection against the code's own facts."""
+    result = {
+        **objection,
+        "grounded": False,
+        "status": "unresolved",
+        "note": "",
+    }
+    anchor = objection.get("anchor") or {}
+    kind = anchor.get("kind")
+    if kind == "check":
+        row = next((r for r in checks.get("checks") or [] if r.get("id") == anchor.get("id")), None)
+        if row is None:
+            result["note"] = f"检查 {anchor.get('id')} 不存在，这条质疑不计入判定"
+            return result
+        result["grounded"] = True
+        ceiling = _ceiling(row)
+        result["status"] = "kept"
+        result["severity"] = _cap(str(result.get("severity") or "minor"), ceiling)
+        if row.get("status") == "stable":
+            result["note"] = "代码未在该检查上检出问题，严重度已降为 minor"
+        return result
+    if kind == "number":
+        found, value = _slot_value(ctx, str(anchor.get("ref") or ""))
+        if not found:
+            result["note"] = f"数字 {anchor.get('ref')} 不在结果里，这条质疑不计入判定"
+            return result
+        quoted = anchor.get("value")
+        if quoted is not None and value is not None and abs(float(quoted) - float(value)) > 1e-9:
+            result["status"] = "contradicted"
+            result["note"] = f"模型引用的 {quoted} 与代码算出的 {value} 不符，这条质疑被剔除"
+            return result
+        result["grounded"] = True
+        result["status"] = "kept"
+        # A number may be called major; only the code may call something fatal.
+        result["severity"] = _cap(str(result.get("severity") or "minor"), "major")
+        return result
+    result["note"] = "质疑没有锚点，这条质疑不计入判定"
+    return result
+
+
+def critique(
+    ctx: Context,
+    checks: dict[str, Any],
+    llm_fn: Any,
+) -> dict[str, Any]:
+    """Ask the reviewer model for objections, then audit what it said.
+
+    A model that fails is not a failed audit: the deterministic checks stay,
+    ``audit_degraded`` says so, and the paper still gets written.
+    """
+    try:
+        raw = llm_fn(build_prompt(ctx, checks))
+    except Exception as exc:
+        return {
+            "objections": [],
+            "not_checked": [],
+            "audit_degraded": True,
+            "warnings": [f"审稿人模型调用失败，本次只做代码检查：{exc}"],
+        }
+    try:
+        answer = json.loads(raw)
+    except (TypeError, ValueError):
+        return {
+            "objections": [],
+            "not_checked": [],
+            "audit_degraded": True,
+            "warnings": ["审稿人模型没有返回可解析的 JSON，本次只做代码检查"],
+        }
+    if not isinstance(answer, dict):
+        answer = {}
+    raw_objections = answer.get("objections")
+    objections = []
+    for item in raw_objections if isinstance(raw_objections, list) else []:
+        if not isinstance(item, dict):
+            continue
+        text = str(item.get("objection") or "").strip()
+        if not text:
+            continue
+        objections.append(
+            audit_objection(
+                {
+                    "anchor": item.get("anchor") or {},
+                    "severity": str(item.get("severity") or "minor"),
+                    "objection": text[:800],
+                    "why_it_matters": str(item.get("why_it_matters") or "")[:600],
+                    "improvement": str(item.get("improvement") or "")[:600],
+                },
+                checks,
+                ctx,
+            )
+        )
+    not_checked = [str(x)[:400] for x in (answer.get("not_checked") or []) if str(x).strip()]
+    if not not_checked:
+        # The honesty field is mandatory. An answer that declares no blind
+        # spot says so, rather than reading as "there are none".
+        not_checked = ["（模型未说明盲区）"]
+    return {
+        "objections": objections,
+        "not_checked": not_checked,
+        "audit_degraded": False,
+        "warnings": [],
     }

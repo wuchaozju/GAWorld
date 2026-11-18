@@ -1,5 +1,7 @@
 """The deterministic half of the critique: fourteen checks, code-decided."""
 
+import json
+
 from gaworld.research import audit
 
 
@@ -130,3 +132,125 @@ def test_checks_never_call_a_model(monkeypatch):
 
     monkeypatch.setattr(audit, "call_llm", boom, raising=False)
     audit.run_checks(context())
+
+
+# ---------------------------------------------------------------------------
+# The second layer: a model that may only annotate the checks
+# ---------------------------------------------------------------------------
+
+
+def test_model_objections_are_audited_by_the_code():
+    ctx = context()
+    checks = audit.run_checks(ctx)
+    answer = {
+        "objections": [
+            {
+                "anchor": {"kind": "check", "id": "A01"},
+                "severity": "fatal",
+                "objection": "换个模型结论可能就不成立",
+                "why_it_matters": "结论依赖模型选择",
+                "improvement": "用第二个模型重跑同一协议",
+            },
+            {
+                "anchor": {"kind": "check", "id": "A99"},
+                "severity": "fatal",
+                "objection": "指向一个不存在的检查",
+                "why_it_matters": "…",
+                "improvement": "…",
+            },
+        ],
+        "not_checked": ["没查交互效应"],
+    }
+    result = audit.critique(ctx, checks, lambda prompt: json.dumps(answer))
+    first, second = result["objections"]
+    assert first["grounded"] is True
+    # A01 is detected and the code rates it major, so "fatal" is capped.
+    assert first["severity"] == "major"
+    assert second["grounded"] is False
+    assert second["status"] == "unresolved"
+
+
+def test_a_number_anchor_that_quotes_the_wrong_value_is_contradicted():
+    ctx = context()
+    checks = audit.run_checks(ctx)
+    answer = {
+        "objections": [
+            {
+                "anchor": {"kind": "number", "ref": "H1.mean", "value": -9.9},
+                "severity": "major",
+                "objection": "效应其实很小",
+                "why_it_matters": "…",
+                "improvement": "…",
+            }
+        ],
+        "not_checked": [],
+    }
+    result = audit.critique(ctx, checks, lambda prompt: json.dumps(answer))
+    objection = result["objections"][0]
+    assert objection["status"] == "contradicted"
+
+
+def test_a_healthy_study_has_no_deadbeat_objections():
+    ctx = context()
+    checks = audit.run_checks(ctx)
+    result = audit.critique(ctx, checks, lambda prompt: '{"objections": [], "not_checked": []}')
+    assert result["objections"] == []
+    # The honesty field is mandatory: an answer that declares no blind spot
+    # says so, rather than reading as "there are none".
+    assert result["not_checked"] == ["（模型未说明盲区）"]
+
+
+def test_an_objection_to_a_check_the_code_found_stable_is_capped_at_minor():
+    ctx = context()
+    checks = audit.run_checks(ctx)
+    answer = {
+        "objections": [
+            {
+                "anchor": {"kind": "check", "id": "A04"},
+                "severity": "fatal",
+                "objection": "这个区间还是太宽了",
+                "why_it_matters": "…",
+                "improvement": "…",
+            }
+        ],
+        "not_checked": [],
+    }
+    # A04 is stable here (the interval excludes zero): the code looked and
+    # found nothing, so the model may note a doubt but not call it serious.
+    assert by_id(checks, "A04")["status"] == "stable"
+    result = audit.critique(ctx, checks, lambda prompt: json.dumps(answer))
+    objection = result["objections"][0]
+    assert objection["status"] == "kept"
+    assert objection["severity"] == "minor"
+    assert "minor" in objection["note"]
+
+
+def test_a_failing_reviewer_model_degrades_to_the_code_checks():
+    ctx = context()
+    checks = audit.run_checks(ctx)
+
+    def boom(prompt):
+        raise RuntimeError("no model today")
+
+    result = audit.critique(ctx, checks, boom)
+    assert result["objections"] == []
+    assert result["audit_degraded"] is True
+    assert result["warnings"]
+
+
+def test_a_reviewer_that_answers_with_rubbish_degrades_too():
+    ctx = context()
+    checks = audit.run_checks(ctx)
+    result = audit.critique(ctx, checks, lambda prompt: "not json at all")
+    assert result["objections"] == []
+    assert result["audit_degraded"] is True
+
+
+def test_the_prompt_carries_the_checks_and_the_verdicts():
+    ctx = context()
+    checks = audit.run_checks(ctx)
+    prompt = audit.build_prompt(ctx, checks)
+    assert "A01" in prompt
+    assert "H1" in prompt
+    # The reviewer needs the code's numbers to argue about them.
+    assert "-0.4" in prompt
