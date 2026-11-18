@@ -684,7 +684,7 @@ def test_model_objections_are_audited_by_the_code():
     answer = {
         "objections": [
             {
-                "anchor": {"kind": "check", "id": "A05"},
+                "anchor": {"kind": "check", "id": "A01"},
                 "severity": "fatal",
                 "objection": "换个模型结论可能就不成立",
                 "why_it_matters": "结论依赖模型选择",
@@ -700,10 +700,10 @@ def test_model_objections_are_audited_by_the_code():
         ],
         "not_checked": ["没查交互效应"],
     }
-    result = audit.critique(ctx, checks, lambda prompt: __import__("json").dumps(answer))
+    result = audit.critique(ctx, checks, lambda prompt: json.dumps(answer))
     first, second = result["objections"]
     assert first["grounded"] is True
-    assert first["severity"] == "major"  # A05 is major in the code, so fatal is capped
+    assert first["severity"] == "major"  # A01 is detected and rated major, so fatal is capped
     assert second["grounded"] is False
     assert second["status"] == "unresolved"
 
@@ -723,7 +723,7 @@ def test_a_number_anchor_that_quotes_the_wrong_value_is_contradicted():
         ],
         "not_checked": [],
     }
-    result = audit.critique(ctx, checks, lambda prompt: __import__("json").dumps(answer))
+    result = audit.critique(ctx, checks, lambda prompt: json.dumps(answer))
     objection = result["objections"][0]
     assert objection["status"] == "contradicted"
 
@@ -733,8 +733,30 @@ def test_a_healthy_study_has_no_deadbeat_objections():
     checks = audit.run_checks(ctx)
     result = audit.critique(ctx, checks, lambda prompt: '{"objections": [], "not_checked": []}')
     assert result["objections"] == []
-    assert result["not_checked"] == []
+    # The honesty field is mandatory: an answer that declares no blind spot
+    # says so, rather than reading as "there are none".
+    assert result["not_checked"] == ["（模型未说明盲区）"]
 ```
+
+**Two corrections to the plan as first written**, both settled against the
+spec (`docs/superpowers/specs/2026-11-17-portable-research-outputs-design.md` §5.2):
+
+- The first objection anchors to **A01**, not A05. A05 has no object in a
+  single study — it is `not_applicable` there — and a check that found
+  nothing carries the severity `minor`, not `major`. A01 *is* detected in
+  this fixture and *is* rated major, which is what the test is about: the
+  model says `fatal`, the code caps it at `major`.
+- `not_checked` stays `["（模型未说明盲区）"]` when the model's answer
+  declares no blind spot. The spec calls the field 必填: an answer that
+  says nothing about its blind spots must be readable as such, and not as
+  "there are none".
+
+The severity cap is `min(模型值, 上限)`, where the code sets the ceiling:
+a check that found something caps at its own severity, a check that looked
+and found nothing caps at `minor`, and a check with nothing to say
+(`not_applicable`, `insufficient`) caps at its own severity — the code has
+no opinion there. A severity the contract does not name is read as
+`minor`, so a model cannot smuggle one past the cap.
 
 - [ ] **Step 2: 运行测试确认失败**
 
@@ -833,7 +855,30 @@ def _severity_rank(severity: str) -> int:
 
 
 def _cap(model_severity: str, ceiling: str) -> str:
+    """The model may not report worse than the code allows.
+
+    A severity the contract does not name is not a severity: it is read as
+    the mildest of the three, so a model cannot smuggle in "catastrophic"
+    and have it survive to the verdict.
+    """
+    if model_severity not in SEVERITIES:
+        model_severity = "minor"
     return model_severity if _severity_rank(model_severity) >= _severity_rank(ceiling) else ceiling
+
+
+def _ceiling(row: dict[str, Any]) -> str:
+    """How serious the model is allowed to call the thing this check is about.
+
+    A check that found something: the code's own severity is the cap. A
+    check that looked and found nothing: the model may note a residual
+    doubt, but not call it serious. A check that has nothing to say here
+    (``not_applicable``) or could not decide (``insufficient``): the
+    check's own severity is the cap, because the code has no opinion.
+    """
+    severity = str(row.get("severity") or "minor")
+    if row.get("status") == "stable":
+        return "minor"
+    return severity
 
 
 def _slot_value(ctx: Context, ref: str) -> tuple[bool, Any]:
@@ -874,15 +919,11 @@ def audit_objection(
             result["note"] = f"检查 {anchor.get('id')} 不存在，这条质疑不计入判定"
             return result
         result["grounded"] = True
-        if row.get("status") == "detected":
-            result["status"] = "kept"
-            result["severity"] = _cap(result.get("severity") or "minor", row.get("severity") or "minor")
-            return result
-        # The code says there is no problem here. The model may still see
-        # something a rule cannot — but it may not call it serious.
+        ceiling = _ceiling(row)
         result["status"] = "kept"
-        result["severity"] = "minor"
-        result["note"] = f"代码未在该检查上检出问题，严重度已降为 minor"
+        result["severity"] = _cap(str(result.get("severity") or "minor"), ceiling)
+        if row.get("status") == "stable":
+            result["note"] = "代码未在该检查上检出问题，严重度已降为 minor"
         return result
     if kind == "number":
         found, value = _slot_value(ctx, str(anchor.get("ref") or ""))
