@@ -87,3 +87,76 @@ def test_the_results_section_is_a_table_with_the_studys_numbers():
 def test_the_method_section_says_it_is_a_simulation():
     sections = manuscript.code_sections(protocol(), evaluation(), None, None)
     assert "仿真" in sections["method"]
+
+
+def test_the_model_only_writes_the_abstract_and_the_discussion():
+    result = manuscript.build(
+        protocol(),
+        evaluation(),
+        None,
+        {"verdict": "publishable", "checks": [], "warnings": []},
+        prose={"abstract": "本研究发现处理组压力更低（{{H1.mean}}）。", "discussion": "机制可能与作息有关。"},
+    )
+    text = result["markdown"]
+    assert "## 2 方法" in text
+    assert "## 3 结果" in text
+    assert "## 5 局限" in text
+    assert "## 6 结论" in text
+    assert "-0.4200" in text
+
+
+def test_an_unresolvable_token_falls_back_to_the_code_template():
+    result = manuscript.build(
+        protocol(),
+        evaluation(),
+        None,
+        None,
+        prose={"abstract": "效应 {{H9.mean}} 很大。", "discussion": "讨论。"},
+    )
+    text = result["markdown"]
+    assert "{{H9.mean}}" not in text
+    assert "本摘要由代码模板生成" in text
+
+
+def test_a_bare_number_in_the_prose_is_listed_as_a_warning():
+    result = manuscript.build(
+        protocol(),
+        evaluation(),
+        None,
+        None,
+        prose={"abstract": "效应 {{H1.mean}}，样本 12 人。", "discussion": "讨论。"},
+    )
+    assert "12" in result["warnings"]["unbound_numbers"]
+
+
+def test_a_not_publishable_study_cannot_be_exported_as_a_submission():
+    result = manuscript.build(
+        protocol(),
+        evaluation(),
+        None,
+        {"verdict": "not_publishable", "checks": [], "warnings": []},
+        prose={},
+    )
+    assert result["submission_ready"] is False
+    assert "not_publishable" in result["markdown"]
+
+
+def test_write_prose_returns_the_two_model_sections():
+    slots = manuscript.build_slots(protocol(), evaluation(), None, None)
+    prose = manuscript.write_prose(
+        protocol(),
+        evaluation(),
+        slots,
+        lambda prompt: '{"abstract": "摘要。", "discussion": "讨论。"}',
+    )
+    assert prose["abstract"] == "摘要。"
+    assert prose["discussion"] == "讨论。"
+
+
+def test_write_prose_survives_a_model_that_fails():
+    slots = manuscript.build_slots(protocol(), evaluation(), None, None)
+
+    def boom(prompt):
+        raise RuntimeError("no model today")
+
+    assert manuscript.write_prose(protocol(), evaluation(), slots, boom) == {}

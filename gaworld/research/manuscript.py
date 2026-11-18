@@ -17,10 +17,13 @@ from typing import Any
 #: ``build_prompt`` / ``write_prose`` — the model's two sections — arrive with
 #: the prose task; they are not part of the code's own four sections yet.
 __all__ = [
+    "build",
+    "build_prompt",
     "build_slots",
     "code_sections",
     "resolve_tokens",
     "unbound_numbers",
+    "write_prose",
 ]
 
 #: ``{{H1.mean}}`` — the only way a number may enter the model's prose.
@@ -284,9 +287,9 @@ def _conclusion(evaluation: dict[str, Any], audit: dict[str, Any] | None) -> str
         # here and not at the top: this module stays usable (and testable) on
         # its own. A catalogue that is not there yet costs the Chinese label,
         # not the manuscript.
-        from gaworld.research import audit
+        from gaworld.research import audit as audit_module
 
-        labels = getattr(audit, "VERDICT_LABELS", {})
+        labels = getattr(audit_module, "VERDICT_LABELS", {})
         lines.append(f"- 评审判定：**{labels.get(verdict, verdict)}**（{verdict}）。")
     return "\n".join(lines)
 
@@ -303,4 +306,188 @@ def code_sections(
         "results": _results(evaluation, comparison),
         "limitations": _limitations(audit, evaluation),
         "conclusion": _conclusion(evaluation, audit),
+    }
+
+
+# ---------------------------------------------------------------------------
+# The two sections a model may write
+# ---------------------------------------------------------------------------
+
+MAX_TOKENS = 3_000
+
+_PROMPT = """你是 GAWorld 平台的研究写作助手。下面是一项已经跑完、并且已经由代码判定过的仿真研究。
+
+请写两段：
+1. 摘要（abstract）：三到五句话，说明研究做了什么、代码判定了什么、有什么局限。
+2. 讨论（discussion）：两到四句话，解释结果的可能机制与外部效度边界。
+
+规则：
+- **任何数字都必须写成 {{槽位名}} 的形式**，槽位名从下面这张表里取；不能自己写数字；
+- 判定为 inconclusive / unmeasured 的假设，不能在摘要里说成有效应；
+- 方向性指标（direction_only）只说方向，不说大小；
+- 这是代理人仿真，不是真人研究，摘要里必须点明这一点；
+- 只输出一个 JSON 对象：{{"abstract": "…", "discussion": "…"}}
+
+输出语言：{language}。
+
+可用槽位（数字只能从这里取，值不要自己写）：
+{table}
+"""
+
+_ABSTRACT_TEMPLATE = (
+    "本研究是一项代理人仿真。研究在 {conditions} 条件下比较 {hypotheses}，"
+    "共 {seeds} 个种子、{agents} 位居民。按代码判定，{supported}。本摘要由代码模板生成。"
+)
+
+
+def _abstract_template(protocol: dict[str, Any], evaluation: dict[str, Any]) -> str:
+    """The abstract the code writes when the model did not write a usable one."""
+    conditions = (
+        "、".join(str(c.get("label") or c.get("id")) for c in protocol.get("conditions") or []) or "—"
+    )
+    hypotheses = (
+        "、".join(str(h.get("statement") or h.get("id")) for h in protocol.get("hypotheses") or []) or "—"
+    )
+    supported = (
+        "、".join(
+            h.get("id")
+            for h in evaluation.get("hypotheses") or []
+            if h.get("verdict") in {"supported", "contradicted"}
+        )
+        or "没有假设被判定为有效应"
+    )
+    return _ABSTRACT_TEMPLATE.format(
+        conditions=conditions,
+        hypotheses=hypotheses,
+        seeds=len(evaluation.get("seeds") or []),
+        agents=len((protocol.get("sample") or {}).get("agent_ids") or []),
+        supported=supported,
+    )
+
+
+def build_prompt(
+    protocol: dict[str, Any],
+    evaluation: dict[str, Any],
+    slots: dict[str, Any],
+    *,
+    language: str = "简体中文",
+) -> str:
+    """The writer's prompt: the slot names, never the slot values."""
+    table = "\n".join(f"- {key}" for key in sorted(slots))
+    return _PROMPT.replace("{{槽位名}}", "槽位名").format(table=table, language=language)
+
+
+def write_prose(
+    protocol: dict[str, Any],
+    evaluation: dict[str, Any],
+    slots: dict[str, Any],
+    llm_fn: Any,
+) -> dict[str, str]:
+    """The two sections a model may write. A failure leaves them empty.
+
+    The paper does not depend on this call: an empty abstract falls back to
+    the code's template, and an empty discussion falls back to a note that
+    the researcher should write it.
+    """
+    try:
+        raw = llm_fn(build_prompt(protocol, evaluation, slots))
+        answer = json.loads(raw)
+    except Exception:
+        # The prose is optional; the paper is not. A model that fails, or
+        # answers with something that is not JSON, leaves the code's own
+        # sections untouched.
+        return {}
+    if not isinstance(answer, dict):
+        return {}
+    return {
+        "abstract": str(answer.get("abstract") or ""),
+        "discussion": str(answer.get("discussion") or ""),
+    }
+
+
+def build(
+    protocol: dict[str, Any],
+    evaluation: dict[str, Any],
+    comparison: dict[str, Any] | None,
+    audit: dict[str, Any] | None,
+    *,
+    prose: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Assemble the manuscript.
+
+    *prose* is what the model wrote (``abstract`` and ``discussion``). It may
+    be missing, partial, or full of tokens that do not resolve — in every
+    case the document is still produced, and what went wrong is reported in
+    ``warnings``.
+    """
+    slots = build_slots(protocol, evaluation, comparison, audit)
+    sections = code_sections(protocol, evaluation, comparison, audit)
+    prose = prose or {}
+    unknown: list[str] = []
+    unbound: list[str] = []
+    abstract_source = str(prose.get("abstract") or "").strip()
+    if abstract_source:
+        resolved, missing = resolve_tokens(abstract_source, slots)
+        unknown.extend(missing)
+        if missing:
+            abstract = _abstract_template(protocol, evaluation)
+        else:
+            abstract = resolved
+            unbound.extend(unbound_numbers(resolved, slots))
+    else:
+        abstract = _abstract_template(protocol, evaluation)
+    discussion_source = str(prose.get("discussion") or "").strip()
+    if discussion_source:
+        resolved, missing = resolve_tokens(discussion_source, slots)
+        unknown.extend(missing)
+        discussion = resolved
+        unbound.extend(unbound_numbers(resolved, slots))
+    else:
+        discussion = ""
+    title = str(protocol.get("title") or "研究")
+    lines = [
+        f"# {title}",
+        "",
+        "## 摘要",
+        "",
+        abstract,
+        "",
+        "## 1 引言",
+        "",
+        "（引言由研究者补写。）",
+        "",
+        sections["method"],
+        "",
+        sections["results"],
+        "",
+        "## 4 讨论",
+        "",
+        discussion or "（讨论由研究者补写。）",
+        "",
+        sections["limitations"],
+        "",
+        sections["conclusion"],
+        "",
+        "## 附录 A 预注册协议",
+        "",
+        "```json",
+        json.dumps(protocol, ensure_ascii=False, indent=2),
+        "```",
+        "",
+        "## 附录 B 质疑性评审",
+        "",
+        "见同目录的 `audit.md`。",
+    ]
+    markdown_text = "\n".join(lines) + "\n"
+    verdict = (audit or {}).get("verdict") or ""
+    return {
+        "markdown": markdown_text,
+        "sections": {**sections, "abstract": abstract, "discussion": discussion},
+        "slots": slots,
+        "verdict": verdict,
+        "submission_ready": verdict != "not_publishable",
+        "warnings": {
+            "unresolved_tokens": sorted(set(unknown)),
+            "unbound_numbers": sorted(set(unbound)),
+        },
     }
