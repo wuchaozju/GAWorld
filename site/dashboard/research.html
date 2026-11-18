@@ -42,6 +42,7 @@
       <button type="button" class="rw-tab" role="tab" id="rwTabPolicy" data-tab="policy" aria-selected="false" aria-controls="rwPanePolicy" data-i18n="research.tab_policy">政策仿真与优化</button>
       <button type="button" class="rw-tab" role="tab" id="rwTabReplication" data-tab="replication" aria-selected="false" aria-controls="rwPaneReplication" data-i18n="research.tab_replication">社会调查/实验拟合度</button>
       <button type="button" class="rw-tab" role="tab" id="rwTabWorlds" data-tab="worlds" aria-selected="false" aria-controls="rwPaneWorlds" data-i18n="research.tab_worlds">平行世界 · 反事实推断</button>
+      <button type="button" class="rw-tab" role="tab" id="rwTabManuscript" data-tab="manuscript" aria-selected="false" aria-controls="rwPaneManuscript" data-i18n="research.tab_manuscript">论文与评审</button>
       <button type="button" class="rw-tab" role="tab" id="rwTabOrganizationIntelligence" data-tab="organization-intelligence" aria-selected="false" aria-controls="rwPaneOrganizationIntelligence" data-i18n="oi3.tab">组织智能</button>
     </nav>
 
@@ -569,6 +570,46 @@
           <button class="button primary" id="pwRun" type="button" data-i18n="worlds.run">运行平行世界</button>
         </div>
       </footer>
+    </section>
+    <!-- 论文与评审. Driven by research.js against /api/research/studies/*/audit and /manuscript. -->
+    <section class="studio-main rw-main" id="rwPaneManuscript" role="tabpanel" aria-labelledby="rwTabManuscript" hidden>
+      <div class="rw-panel">
+        <div class="rw-card">
+          <h3 data-i18n="research.manuscript_audit">质疑性评审</h3>
+          <p class="rw-hint" data-i18n="research.manuscript_audit_hint">14 条代码检查，加上一个审稿人模型的批注。发表判定由代码给出，不由模型给。</p>
+          <div class="rw-row">
+            <label class="rw-field rw-field-model">
+              <span data-i18n="research.manuscript_study">研究</span>
+              <select id="rwManuscriptStudy"></select>
+            </label>
+            <button type="button" class="btn" id="rwAuditRun" data-i18n="research.manuscript_run_audit">运行评审</button>
+            <button type="button" class="btn" id="rwManuscriptRun" data-i18n="research.manuscript_run_paper">生成论文</button>
+          </div>
+          <p class="rw-progress" id="rwManuscriptProgress" aria-live="polite"></p>
+          <div id="rwAuditVerdict" class="rw-verdict"></div>
+          <div id="rwAuditChecks"></div>
+          <div id="rwAuditObjections"></div>
+          <details class="rw-material" id="rwAuditReportBox" hidden>
+            <summary data-i18n="research.manuscript_report">评审报告（Markdown）</summary>
+            <div id="rwAuditReport" class="md-body"></div>
+          </details>
+        </div>
+
+        <div class="rw-card">
+          <h3 data-i18n="research.manuscript_paper">论文</h3>
+          <div id="rwManuscriptBody" class="md-body"></div>
+          <div class="rw-row">
+            <button type="button" class="btn" id="rwSubmissionExport" data-i18n="research.manuscript_export" disabled>导出投稿稿</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="rw-side">
+        <div class="rw-side-card">
+          <h3 data-i18n="research.how_title">它是怎么工作的</h3>
+          <p class="rw-hint" data-i18n="research.manuscript_how_body">评审分两层：第一层是 14 条确定性检查，代码读这份研究已经产出的东西，说出哪里不成立；第二层是一个独立的审稿人模型，只能针对这些检查写批注，每条批注必须挂到一个检查或一个具体数字，与代码算出的值矛盾的批注会被剔除，锚点解析不了的批注保留但不计入判定。论文里，摘要与讨论由模型写，方法、结果、局限与结论由代码写——数字与判定所在的地方不交给模型。评审判定为「不建议发表」时不导出投稿稿。</p>
+        </div>
+      </aside>
     </section>
   </main>
   <script src="/site/dashboard/i18n.js"></script>

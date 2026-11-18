@@ -59,6 +59,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     providerResult: null,
     logSource: "",
     autoScroll: true,
+    manuscript: { studyId: "", audit: null, paper: null, busy: false, trackers: {} },
   };
 
   var logStream = window.GAResearchRuntime.createLogStream({ api: api,
@@ -1283,6 +1284,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   function renderStudies() {
     var host = $("rwStudies");
+    renderManuscriptStudies();
     if (!host) return;
     if (!state.studies.length) {
       host.innerHTML = gwHTML("<p class=\"rw-hint\">" + esc(t("no_studies", "还没有研究。")) + "</p>");
@@ -1314,6 +1316,371 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
           return refreshStudies();
         }).catch(function (err) { setProgress(err.message, "error"); });
       });
+    });
+  }
+
+  /* ------------------------------------------------------------ 论文与评审 */
+  /* 评审与论文都由后台任务产出：这个面板负责发起任务、看着任务跑，再把落盘的
+   * 结果读回来。还没有结果不是错误，是「还没跑」——下一步就是按那个按钮。 */
+
+  function manuscriptStorage() {
+    try { return window.localStorage; } catch (_) { return null; }
+  }
+
+  function setManuscriptProgress(text, mode) {
+    var el = $("rwManuscriptProgress");
+    if (!el) return;
+    el.textContent = text || "";
+    el.classList.toggle("is-live", mode === "live");
+    el.classList.toggle("is-error", mode === "error");
+  }
+
+  function manuscriptBusy(busy) {
+    state.manuscript.busy = busy;
+    ["rwAuditRun", "rwManuscriptRun"].forEach(function (id) {
+      if ($(id)) $(id).disabled = busy;
+    });
+  }
+
+  function auditVerdictLabel(verdict) {
+    return {
+      publishable: t("manuscript_verdict_publishable", "可发表"),
+      publishable_with_minor: t("manuscript_verdict_publishable_minor", "可发表（有次要问题）"),
+      major_revision: t("manuscript_verdict_major_revision", "需大修"),
+      not_publishable: t("manuscript_verdict_not_publishable", "不建议发表"),
+    }[verdict] || verdict || "—";
+  }
+
+  function severityLabel(severity) {
+    return {
+      fatal: t("manuscript_severity_fatal", "致命"),
+      major: t("manuscript_severity_major", "重要"),
+      minor: t("manuscript_severity_minor", "次要"),
+    }[severity] || severity || "—";
+  }
+
+  function checkStatusLabel(status) {
+    return {
+      detected: t("manuscript_status_detected", "发现问题"),
+      stable: t("manuscript_status_stable", "通过"),
+      insufficient: t("manuscript_status_insufficient", "证据不足"),
+      not_applicable: t("manuscript_status_na", "不适用"),
+    }[status] || status || "—";
+  }
+
+  /* 论文是 Markdown。这里只渲染它实际用到的那几种写法：标题、段落、无序列表、
+   * 表格、引用、分隔线，以及行内的粗体、斜体和代码；表格沿用页面的 .rw-table，
+   * 段落与标题沿用 .md-body，所以这一块不用另画一张浅色的面。 */
+  function mdInline(text) {
+    return esc(text)
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>");
+  }
+
+  function mdCells(line) {
+    return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(function (cell) {
+      return cell.trim();
+    });
+  }
+
+  function mdSeparator(line) {
+    return line.indexOf("|") >= 0 && line.indexOf("-") >= 0 && /^[\s|:-]+$/.test(line);
+  }
+
+  function renderMarkdown(md) {
+    var lines = String(md || "").replace(/\r\n?/g, "\n").split("\n");
+    var html = "";
+    var list = "";
+    function closeList() {
+      if (list) { html += "</" + list + ">"; list = ""; }
+    }
+    for (var n = 0; n < lines.length; n += 1) {
+      var line = lines[n];
+      if (!line.trim()) { closeList(); continue; }
+      if (/^\s*```/.test(line)) {
+        closeList();
+        var code = [];
+        n += 1;
+        while (n < lines.length && !/^\s*```/.test(lines[n])) { code.push(lines[n]); n += 1; }
+        html += "<pre><code>" + esc(code.join("\n")) + "</code></pre>";
+        continue;
+      }
+      var heading = line.match(/^(#{1,4})\s+(.*)$/);
+      if (heading) {
+        closeList();
+        var level = Math.min(heading[1].length + 1, 4);
+        html += "<h" + level + ">" + mdInline(heading[2]) + "</h" + level + ">";
+        continue;
+      }
+      if (line.indexOf("|") >= 0 && n + 1 < lines.length && mdSeparator(lines[n + 1])) {
+        closeList();
+        var head = mdCells(line);
+        n += 2;
+        var rows = "";
+        while (n < lines.length && lines[n].trim() && lines[n].indexOf("|") >= 0) {
+          rows += "<tr>" + mdCells(lines[n]).map(function (cell) {
+            return "<td>" + mdInline(cell) + "</td>";
+          }).join("") + "</tr>";
+          n += 1;
+        }
+        n -= 1;
+        html += "<table class=\"rw-table\"><thead><tr>" + head.map(function (cell) {
+          return "<th>" + mdInline(cell) + "</th>";
+        }).join("") + "</tr></thead><tbody>" + rows + "</tbody></table>";
+        continue;
+      }
+      var bullet = line.match(/^\s*[-*]\s+(.*)$/);
+      var numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+      if (bullet || numbered) {
+        var tag = bullet ? "ul" : "ol";
+        if (list !== tag) { closeList(); html += "<" + tag + ">"; list = tag; }
+        html += "<li>" + mdInline((bullet || numbered)[1]) + "</li>";
+        continue;
+      }
+      var quote = line.match(/^\s*>\s?(.*)$/);
+      if (quote) {
+        closeList();
+        html += "<blockquote>" + mdInline(quote[1]) + "</blockquote>";
+        continue;
+      }
+      if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
+        closeList();
+        html += "<hr />";
+        continue;
+      }
+      closeList();
+      var para = [line];
+      while (n + 1 < lines.length && lines[n + 1].trim()
+        && !/^(#{1,4}\s|\s*[-*]\s|\s*\d+[.)]\s|\s*>|\s*```)/.test(lines[n + 1])
+        && !mdSeparator(lines[n + 1])
+        && !(lines[n + 1].indexOf("|") >= 0 && n + 2 < lines.length && mdSeparator(lines[n + 2]))) {
+        n += 1;
+        para.push(lines[n]);
+      }
+      html += "<p>" + para.map(function (text) { return mdInline(text); }).join("<br />") + "</p>";
+    }
+    closeList();
+    return html;
+  }
+
+  function renderManuscriptStudies() {
+    var select = $("rwManuscriptStudy");
+    if (!select) return;
+    var studies = state.studies || [];
+    var signature = studies.map(function (item) { return item.id + ":" + (item.stage || ""); }).join("|");
+    if (select.dataset.signature !== signature) {
+      select.dataset.signature = signature;
+      select.innerHTML = gwHTML(studies.length
+        ? studies.map(function (item) {
+            return "<option value=\"" + esc(item.id) + "\">" +
+              esc((item.title || item.id) + " · " + stageLabel(item.stage)) + "</option>";
+          }).join("")
+        : "<option value=\"\">" + esc(t("manuscript_no_studies", "还没有研究")) + "</option>");
+    }
+    var wanted = state.manuscript.studyId || (state.study && state.study.id) || "";
+    if (wanted && select.value !== wanted && studies.some(function (item) { return item.id === wanted; })) {
+      select.value = wanted;
+    }
+    state.manuscript.studyId = select.value || "";
+  }
+
+  function renderAudit(audit) {
+    var verdict = $("rwAuditVerdict");
+    var checks = $("rwAuditChecks");
+    var objections = $("rwAuditObjections");
+    var reportBox = $("rwAuditReportBox");
+    var report = $("rwAuditReport");
+    if (!audit) {
+      if (verdict) verdict.textContent = "";
+      if (checks) checks.innerHTML = gwHTML("<p class=\"rw-hint\">" + esc(t("manuscript_no_audit", "还没有评审，先运行一次。")) + "</p>");
+      if (objections) objections.innerHTML = gwHTML("");
+      if (reportBox) reportBox.hidden = true;
+      return;
+    }
+    if (verdict) {
+      verdict.textContent = t("manuscript_verdict", "发表判定") + " · " + auditVerdictLabel(audit.verdict);
+      verdict.dataset.verdict = audit.verdict || "";
+    }
+    var counts = audit.severity_counts || {};
+    if (checks) {
+      var rows = (audit.checks || []).map(function (row) {
+        return "<tr><td class=\"rw-feature\">" + esc(row.id) + "</td><td>" + esc(row.label || "") + "</td>" +
+          "<td>" + esc(checkStatusLabel(row.status)) + "</td><td>" + esc(severityLabel(row.severity)) + "</td>" +
+          "<td>" + esc(row.detail || "") + "</td></tr>";
+      }).join("");
+      checks.innerHTML = gwHTML("<p class=\"rw-hint\">" + esc(
+        severityLabel("fatal") + " " + (counts.fatal || 0) + " · " +
+        severityLabel("major") + " " + (counts.major || 0) + " · " +
+        severityLabel("minor") + " " + (counts.minor || 0)) + "</p>" +
+        "<table class=\"rw-table\"><thead><tr><th>id</th><th>" + esc(t("manuscript_check", "检查")) + "</th>" +
+        "<th>" + esc(t("manuscript_status", "状态")) + "</th><th>" + esc(t("manuscript_severity", "严重度")) + "</th>" +
+        "<th>" + esc(t("manuscript_detail", "说明")) + "</th></tr></thead><tbody>" + rows + "</tbody></table>");
+    }
+    if (objections) {
+      var items = (audit.objections || []).map(function (item) {
+        var marks = "";
+        if (item.grounded === false) {
+          marks += " <span class=\"rw-warn\">" + esc(t("manuscript_ungrounded", "未挂到具体检查或数字，不计入判定")) + "</span>";
+        }
+        if (item.status === "contradicted") {
+          marks += " <span class=\"rw-warn\">" + esc(t("manuscript_contradicted", "与代码算出的事实矛盾，已剔除")) + "</span>";
+        }
+        return "<li><b>" + esc(severityLabel(item.severity)) + "</b> " + esc(item.objection || "") + marks +
+          (item.why_it_matters ? "<div class=\"rw-reasons\">" + esc(item.why_it_matters) + "</div>" : "") +
+          (item.improvement ? "<div class=\"rw-reasons\">" + esc(item.improvement) + "</div>" : "") + "</li>";
+      }).join("");
+      var html = items
+        ? "<ul class=\"rw-list\">" + items + "</ul>"
+        : "<p class=\"rw-hint\">" + esc(t("manuscript_no_objections", "（无质疑）")) + "</p>";
+      if ((audit.not_checked || []).length) {
+        html += section(t("manuscript_not_checked", "审稿人自陈的盲区"), list(audit.not_checked));
+      }
+      if (audit.audit_degraded) {
+        html += "<p class=\"rw-hint rw-warn\">" + esc(t("manuscript_degraded", "审稿人模型没有成功，这次只有代码检查。")) + "</p>";
+      }
+      if ((audit.warnings || []).length) {
+        html += section(t("manuscript_warnings", "警告"), list(audit.warnings));
+      }
+      objections.innerHTML = gwHTML(html);
+    }
+    if (reportBox) {
+      reportBox.hidden = !audit.markdown;
+      if (report && audit.markdown) report.innerHTML = gwHTML(renderMarkdown(audit.markdown));
+    }
+  }
+
+  function renderPaper(paper) {
+    var body = $("rwManuscriptBody");
+    if (body) {
+      body.innerHTML = gwHTML(renderMarkdown(paper.markdown || ""));
+      var warnings = paper.warnings || {};
+      var notes = (warnings.unresolved_tokens || []).concat(warnings.unbound_numbers || []);
+      if (notes.length) {
+        body.innerHTML += gwHTML("<p class=\"rw-hint rw-warn\">" +
+          esc(t("manuscript_warnings", "警告") + "：" + notes.join("；")) + "</p>");
+      }
+    }
+    var exportButton = $("rwSubmissionExport");
+    if (exportButton) {
+      var ready = paper.submission_ready;
+      if (ready === undefined) ready = paper.verdict !== "not_publishable";
+      exportButton.disabled = !ready;
+    }
+  }
+
+  function loadManuscriptPane(studyId) {
+    var checks = $("rwAuditChecks");
+    var body = $("rwManuscriptBody");
+    if (!checks || !body) return Promise.resolve();
+    var id = studyId || state.manuscript.studyId;
+    state.manuscript.studyId = id || "";
+    if (!id) {
+      renderAudit(null);
+      body.innerHTML = gwHTML("");
+      var emptyButton = $("rwSubmissionExport");
+      if (emptyButton) emptyButton.disabled = true;
+      return Promise.resolve();
+    }
+    checks.textContent = t("manuscript_loading", "正在读取…");
+    return api("GET", "/api/research/studies/" + encodeURIComponent(id) + "/audit")
+      .then(function (audit) {
+        state.manuscript.audit = audit;
+        renderAudit(audit);
+      })
+      .catch(function (err) {
+        state.manuscript.audit = null;
+        renderAudit(null);
+        if (err.status !== 404) setManuscriptProgress(err.message, "error");
+      })
+      .then(function () {
+        return api("GET", "/api/research/studies/" + encodeURIComponent(id) + "/manuscript")
+          .then(function (paper) {
+            state.manuscript.paper = paper;
+            renderPaper(paper);
+          })
+          .catch(function (err) {
+            state.manuscript.paper = null;
+            body.innerHTML = gwHTML(err.status === 404
+              ? "<p class=\"rw-hint\">" + esc(t("manuscript_no_paper", "还没有论文，先生成一份。")) + "</p>"
+              : "<p class=\"rw-hint rw-warn\">" + esc(err.message) + "</p>");
+            var button = $("rwSubmissionExport");
+            if (button) button.disabled = true;
+          });
+      });
+  }
+
+  function manuscriptTracker(kind, studyId) {
+    var key = kind + ":" + studyId;
+    if (!state.manuscript.trackers[key]) {
+      state.manuscript.trackers[key] = window.GAResearchRuntime.createJobTracker({
+        api: api,
+        storage: manuscriptStorage(),
+        storageKey: "gaworld.research." + kind + ":" + studyId,
+        missingMessage: t("manuscript_job_missing", "未找到这次任务；可以重新运行一次。"),
+        isHidden: function () { return document.hidden; },
+        onUpdate: function (job) {
+          setManuscriptProgress(jobProgress(job), job.status === "running" ? "live" : "");
+        },
+        onError: function (err) {
+          manuscriptBusy(false);
+          setManuscriptProgress(err.message, "error");
+        },
+        onDone: function () {
+          manuscriptBusy(false);
+          setManuscriptProgress(t("manuscript_done", "完成了。"), "");
+          return loadManuscriptPane(studyId);
+        },
+      });
+    }
+    return state.manuscript.trackers[key];
+  }
+
+  function restoreManuscriptJobs(studyId) {
+    return Promise.all(["audit", "manuscript"].map(function (kind) {
+      return manuscriptTracker(kind, studyId).restore().catch(function () { return false; });
+    }));
+  }
+
+  function runManuscriptJob(kind) {
+    var studyId = state.manuscript.studyId;
+    if (!studyId || state.manuscript.busy) return Promise.resolve();
+    manuscriptBusy(true);
+    setManuscriptProgress(t("manuscript_starting", "正在提交…"), "live");
+    return api("POST", "/api/research/studies/" + encodeURIComponent(studyId) + "/" + kind, {})
+      .then(function (data) {
+        return manuscriptTracker(kind, studyId).watch(data.job_id, kind);
+      })
+      .catch(function (err) {
+        manuscriptBusy(false);
+        setManuscriptProgress(err.message, "error");
+      });
+  }
+
+  function exportSubmission() {
+    var studyId = state.manuscript.studyId;
+    if (!studyId) return;
+    setManuscriptProgress(t("manuscript_exporting", "正在导出…"), "live");
+    api("GET", "/api/research/studies/" + encodeURIComponent(studyId) + "/submission")
+      .then(function (data) {
+        var payload = { filename: data.filename, markdown: data.markdown || "" };
+        payload.bytes = new Blob([payload.markdown]).size;
+        setManuscriptProgress(saveMarkdown(payload), "");
+      })
+      .catch(function (err) {
+        setManuscriptProgress(err.message, "error");
+      });
+  }
+
+  function openManuscriptPane() {
+    renderManuscriptStudies();
+    var studyId = state.manuscript.studyId;
+    if (!studyId) {
+      loadManuscriptPane("");
+      return Promise.resolve();
+    }
+    return restoreManuscriptJobs(studyId).then(function () {
+      return loadManuscriptPane(studyId);
     });
   }
 
@@ -1619,6 +1986,27 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       runAnalysis(null);
     });
 
+    /* 论文与评审这个 tab 的切换由页面自己的切换器（serious-game.js）负责，
+     * 它按 aria-controls 找面板，所以这里只管这个面板自己的内容。 */
+    var manuscriptTab = document.querySelector('.rw-tab[data-tab="manuscript"]');
+    if (manuscriptTab) {
+      manuscriptTab.addEventListener("click", openManuscriptPane);
+      // 切换器认识别的 tab，不认识这个：URL 里带着 ?tab=manuscript 打开时，
+      // 按一下这个按钮让它切过去（切换器在别的脚本里初始化，所以要等它装好）。
+      if (new URLSearchParams(location.search).get("tab") === "manuscript") {
+        setTimeout(function () { manuscriptTab.click(); }, 0);
+      }
+    }
+    if ($("rwManuscriptStudy")) {
+      $("rwManuscriptStudy").addEventListener("change", function () {
+        state.manuscript.studyId = this.value;
+        loadManuscriptPane(this.value);
+      });
+    }
+    if ($("rwAuditRun")) $("rwAuditRun").addEventListener("click", function () { runManuscriptJob("audit"); });
+    if ($("rwManuscriptRun")) $("rwManuscriptRun").addEventListener("click", function () { runManuscriptJob("manuscript"); });
+    if ($("rwSubmissionExport")) $("rwSubmissionExport").addEventListener("click", exportSubmission);
+
     document.addEventListener("locale-changed", function () {
       fillProviders();
       syncKindPlaceholder();
@@ -1631,6 +2019,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       renderStudies();
       renderTopMeta();
       syncRunLabel();
+      if (state.manuscript.audit) renderAudit(state.manuscript.audit);
+      if (state.manuscript.paper) renderPaper(state.manuscript.paper);
     });
 
     loadContext();
