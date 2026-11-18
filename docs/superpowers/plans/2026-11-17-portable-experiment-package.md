@@ -660,6 +660,9 @@ from gaworld.research.protocol import Protocol
 
 __all__ = ["execute_study"]
 
+#: "not given" — distinct from None, which is a real answer here.
+_UNSET: Any = object()
+
 
 def execute_study(
     protocol: Protocol,
@@ -669,6 +672,8 @@ def execute_study(
     survey: Any = None,
     report: Any = None,
     name: str = "",
+    stop: Any = _UNSET,
+    pause: Any = _UNSET,
 ) -> dict[str, Any]:
     """Run every seed of *protocol* and judge the hypotheses.
 
@@ -678,6 +683,11 @@ def execute_study(
     events, and the runner writes its live handle back into it so the
     caller can stop a run in flight.
 
+    *stop* and *pause* default to the ones on *active*. They are separate
+    arguments because the dashboard resolves a stop event of its own when
+    the study is not registered as active, and that event must reach the
+    runner — not the one that happens to be on the dict.
+
     Returns ``{"runs": [...], "evaluation": {...}}``. Nothing is written to
     disk here — the record is the caller's.
     """
@@ -686,8 +696,8 @@ def execute_study(
         run_seed=seed_runner,
         run_survey=survey,
         report=report,
-        stop=active.get("stop"),
-        pause=active.get("pause"),
+        stop=active.get("stop") if stop is _UNSET else stop,
+        pause=active.get("pause") if pause is _UNSET else pause,
         name=name or protocol.title,
     )
     return {"runs": runs, "evaluation": evaluate(protocol, runs)}
@@ -708,6 +718,8 @@ In `gaworld/apps/research_api.py`, inside `_run_study` (line 1317), replace the 
             survey=_survey_runner(study) if protocol.kind == "composite" else None,
             report=lambda p, m: report(p * 0.85, m),
             name=study.title,
+            stop=stop,
+            pause=pause,
         )
         study.runs = backends.slim_runs(result["runs"])
         checkpoint()
@@ -717,6 +729,10 @@ In `gaworld/apps/research_api.py`, inside `_run_study` (line 1317), replace the 
 ```
 
 Leave the rest of `_run_study` (the `has_comparable_data` check, the stage transitions, the interpretation, the report rendering) exactly as it is.
+
+**Two things must not change.** `_seed_runner` stays a module-level function in `research_api.py` — many tests monkeypatch `research_api._seed_runner` (`tests/test_research_study.py`, `tests/test_research_batch_execution.py`, `tests/test_research_member_access.py`), so it must keep its name and its place. And `active["on_prepared"]` keeps working without being forwarded: `_seed_runner` captures the very same `active` dict out of `_ACTIVE_STUDIES`, so the hook still fires.
+
+`stop` and `pause` are passed explicitly because `_run_study` resolves `stop = active.get("stop") or threading.Event()` — a study that is not registered as active gets an event of its own, and that event is what must reach the runner.
 
 - [ ] **Step 5: 运行测试确认通过**
 
