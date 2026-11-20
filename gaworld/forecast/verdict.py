@@ -77,6 +77,8 @@ def resident_rate(rehearsal: dict[str, Any] | None) -> dict[str, Any]:
         "mean_confidence": rehearsal.get("mean_confidence"),
         "forms": rehearsal.get("forms") or {},
         "responses": rehearsal.get("responses") or {},
+        # The reader's words for the codes, so nothing is shown raw.
+        "labels": rehearsal.get("labels") or {},
     }
 
 

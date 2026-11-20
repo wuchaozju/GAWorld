@@ -55,6 +55,28 @@ class ResidentTests(unittest.TestCase):
         self.assertIsNone(summary["rate"])
         self.assertEqual(summary["n"], 0)
 
+    def test_every_code_has_a_reader_word(self):
+        """A code goes to the model; the reader gets a word, never the code."""
+        for vocabulary, codes in (
+            ("occurs", fcr.OCCURS),
+            ("onset", fcr.ONSET),
+            ("who_hit", fcr.WHO_HIT),
+            ("duration", fcr.DURATION),
+            ("response", fcr.RESPONSE),
+        ):
+            words = fcr.LABELS[vocabulary]
+            for code in codes:
+                self.assertIn(code, words, f"{vocabulary}.{code} has no word")
+                self.assertNotEqual(fcr.label(vocabulary, code), code, f"{vocabulary}.{code}")
+        self.assertEqual(fcr.label("response", "prepare"), "提前准备")
+
+    def test_an_unknown_code_is_shown_as_itself(self):
+        self.assertEqual(fcr.label("response", "invented"), "invented")
+
+    def test_the_summary_carries_the_words(self):
+        summary = fcr.aggregate([{"occurs": "yes", "response": ["prepare"]}])
+        self.assertEqual(summary["labels"]["response"]["prepare"], "提前准备")
+
     def test_rehearsal_never_shows_another_resident(self):
         prompts = []
 

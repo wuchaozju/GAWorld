@@ -127,7 +127,11 @@ def export_markdown(run: dict[str, Any]) -> str:
         lines.append("")
     responses = resident.get("responses") or {}
     if responses:
-        lines.append("应对方式：" + "、".join(f"{name}（{count}）" for name, count in responses.items()))
+        words = (resident.get("labels") or {}).get("response") or {}
+        lines.append(
+            "应对方式："
+            + "、".join(f"{words.get(name) or name}（{count}）" for name, count in responses.items())
+        )
         lines.append("")
     cost = run.get("cost") or {}
     lines += ["## 这次跑了多少", "", f"- 预计模型调用：约 {cost.get('total') or 0} 次", ""]

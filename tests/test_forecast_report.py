@@ -83,6 +83,19 @@ class ReportTests(unittest.TestCase):
         text = fcrp.export_markdown(run)
         self.assertIn("区间退化", text)
 
+    def test_the_report_names_the_residents_responses(self):
+        """A code is what the model answers in; the reader gets a word."""
+        run = dict(self.RUN)
+        run["resident"] = dict(self.RUN["resident"])
+        run["resident"]["labels"] = {"response": {"prepare": "提前准备"}}
+        text = fcrp.export_markdown(run)
+        self.assertIn("提前准备", text)
+        self.assertNotIn("prepare（", text)
+
+    def test_an_unlabelled_code_is_still_shown(self):
+        text = fcrp.export_markdown(self.RUN)
+        self.assertIn("prepare（5）", text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -272,6 +272,7 @@
     var resident = run.resident || {};
     var forms = resident.forms || {};
     var responses = resident.responses || {};
+    var words = (resident.labels || {}).response || {};
     var html = "";
     if (Object.keys(forms).length) {
       html += "<p>" + esc(t("forecast.forms", "具体形式：")) + esc(
@@ -279,7 +280,9 @@
     }
     if (Object.keys(responses).length) {
       html += "<p>" + esc(t("forecast.responses", "应对方式：")) + esc(
-        Object.keys(responses).map(function (name) { return name + "（" + responses[name] + "）"; }).join("、")) + "</p>";
+        Object.keys(responses).map(function (name) {
+          return (words[name] || name) + "（" + responses[name] + "）";
+        }).join("、")) + "</p>";
     }
     box.innerHTML = html || "<p>" + esc(t("forecast.no_residents", "没有可读的居民回答。")) + "</p>";
   }

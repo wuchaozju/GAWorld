@@ -26,6 +26,51 @@ WHO_HIT = ("self", "family", "colleague", "neighbour", "employer", "none")
 DURATION = ("days", "weeks", "months", "long")
 RESPONSE = ("prepare", "hoard", "seek_care", "stay_home", "relocate", "job_hunt", "seek_help", "wait")
 
+#: What the codes read as in a Chinese report. The codes go to the model
+#: (one vocabulary for every answer, so they can be counted); the reader
+#: gets words. A code with no label is shown as the code itself.
+OCCURS_LABELS = {"yes": "会发生", "no": "不会发生", "partial": "部分发生"}
+ONSET_LABELS = {
+    "already": "已经在发生",
+    "within_month": "一个月内",
+    "within_half_year": "半年内",
+    "never": "不会发生",
+}
+WHO_HIT_LABELS = {
+    "self": "自己",
+    "family": "家人",
+    "colleague": "同事",
+    "neighbour": "邻居",
+    "employer": "雇主",
+    "none": "没有人",
+}
+DURATION_LABELS = {"days": "几天", "weeks": "几周", "months": "几个月", "long": "长期"}
+RESPONSE_LABELS = {
+    "prepare": "提前准备",
+    "hoard": "囤货",
+    "seek_care": "就医",
+    "stay_home": "减少外出",
+    "relocate": "搬走",
+    "job_hunt": "找工作",
+    "seek_help": "求助",
+    "wait": "等待",
+}
+
+#: Every vocabulary's labels, keyed by the vocabulary's name.
+LABELS = {
+    "occurs": OCCURS_LABELS,
+    "onset": ONSET_LABELS,
+    "who_hit": WHO_HIT_LABELS,
+    "duration": DURATION_LABELS,
+    "response": RESPONSE_LABELS,
+}
+
+
+def label(vocabulary: str, code: str) -> str:
+    """The reader's word for a code; the code itself when there is none."""
+    return (LABELS.get(vocabulary) or {}).get(str(code or ""), str(code or ""))
+
+
 #: The answer contract, written into the prompt.
 ANSWER_SCHEMA = {
     "occurs": list(OCCURS),
@@ -141,6 +186,8 @@ def aggregate(answers: list[dict[str, Any]]) -> dict[str, Any]:
         "mean_confidence": (sum(confidences) / len(confidences)) if confidences else None,
         "forms": dict(sorted(forms.items(), key=lambda item: -item[1])),
         "responses": dict(sorted(responses.items(), key=lambda item: -item[1])),
+        # The reader's words for the codes, so nothing has to be shown raw.
+        "labels": {name: dict(values) for name, values in LABELS.items()},
     }
 
 
@@ -241,12 +288,19 @@ def run_rehearsal(
 __all__ = [
     "ANSWER_SCHEMA",
     "DURATION",
+    "DURATION_LABELS",
+    "LABELS",
     "OCCURS",
+    "OCCURS_LABELS",
     "ONSET",
+    "ONSET_LABELS",
     "RESPONSE",
+    "RESPONSE_LABELS",
     "WHO_HIT",
+    "WHO_HIT_LABELS",
     "aggregate",
     "build_prompt",
+    "label",
     "parse_answer",
     "persona_text",
     "run_rehearsal",

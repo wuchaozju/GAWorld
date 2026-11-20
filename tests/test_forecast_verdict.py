@@ -49,6 +49,23 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(fcv.agreement(0.5, 0.9), "consistent")
         self.assertEqual(fcv.agreement(0.5, 0.1), "divergent")
 
+    def test_the_residents_words_survive_the_reading(self):
+        """The codes are what the model answers in; the reader gets words."""
+        reading = fcv.resident_rate(
+            {
+                "rate": 1.0,
+                "n": 6,
+                "invalid": 0,
+                "responses": {"prepare": 6},
+                "labels": {"response": {"prepare": "提前准备"}},
+            }
+        )
+        self.assertEqual(reading["labels"]["response"]["prepare"], "提前准备")
+
+    def test_a_reading_without_words_is_still_readable(self):
+        reading = fcv.resident_rate({"rate": 0.5, "n": 2, "invalid": 0})
+        self.assertEqual(reading["labels"], {})
+
 
 if __name__ == "__main__":
     unittest.main()
