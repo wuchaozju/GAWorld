@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/research.css" />
   <link rel="stylesheet" href="/site/dashboard/organization-intelligence.css" />
+  <link rel="stylesheet" href="/site/dashboard/forecast.css" />
   <link rel="stylesheet" href="/site/dashboard/organization-comparison.css" />
   <link rel="stylesheet" href="/site/dashboard/worlds.css" />
   <link rel="stylesheet" href="/site/brand.css" />
@@ -31,6 +32,8 @@
           </p>
           <h1 class="rw-organization-intro" data-i18n="oi3.headline">哪种组织方式，更适合解决这类问题？</h1>
           <p class="sub rw-organization-intro" data-i18n="oi3.sub">从论文或组织描述出发，与基本组织方式做对照实验，再将规则用于合作任务。</p>
+          <h1 class="rw-forecast-intro" data-i18n="forecast.headline">这件事，会在这座城市发生吗？</h1>
+          <p class="sub rw-forecast-intro" data-i18n="forecast.sub">选一个城市、一个未来的时刻、一个事件，用仿真（不是讨论）预测它会不会发生，以及发生时会是什么样。</p>
         </div>
       </div>
       <div class="rw-topmeta" id="rwTopMeta"></div>
@@ -42,6 +45,7 @@
       <button type="button" class="rw-tab" role="tab" id="rwTabPolicy" data-tab="policy" aria-selected="false" aria-controls="rwPanePolicy" data-i18n="research.tab_policy">政策仿真与优化</button>
       <button type="button" class="rw-tab" role="tab" id="rwTabReplication" data-tab="replication" aria-selected="false" aria-controls="rwPaneReplication" data-i18n="research.tab_replication">社会调查/实验拟合度</button>
       <button type="button" class="rw-tab" role="tab" id="rwTabWorlds" data-tab="worlds" aria-selected="false" aria-controls="rwPaneWorlds" data-i18n="research.tab_worlds">平行世界 · 反事实推断</button>
+      <button type="button" class="rw-tab" role="tab" id="rwTabForecast" data-tab="forecast" aria-selected="false" aria-controls="rwPaneForecast" data-i18n="forecast.tab">未来预测</button>
       <button type="button" class="rw-tab" role="tab" id="rwTabManuscript" data-tab="manuscript" aria-selected="false" aria-controls="rwPaneManuscript" data-i18n="research.tab_manuscript">论文与评审</button>
       <button type="button" class="rw-tab" role="tab" id="rwTabOrganizationIntelligence" data-tab="organization-intelligence" aria-selected="false" aria-controls="rwPaneOrganizationIntelligence" data-i18n="oi3.tab">组织智能</button>
     </nav>
@@ -571,6 +575,39 @@
         </div>
       </footer>
     </section>
+    <section class="studio-main rw-main fc-pane" id="rwPaneForecast" role="tabpanel" aria-labelledby="rwTabForecast" hidden>
+      <div class="fc-form">
+        <div class="fc-field"><label for="fcCity" data-i18n="forecast.city">城市</label><select id="fcCity"></select></div>
+        <div class="fc-field"><label for="fcHorizon" data-i18n="forecast.horizon">目标时刻</label><select id="fcHorizon"></select></div>
+        <div class="fc-field"><label for="fcEvent" data-i18n="forecast.event">事件</label><select id="fcEvent"></select></div>
+        <div class="fc-field"><label for="fcSeeds" data-i18n="forecast.seeds">种子组数</label><select id="fcSeeds"></select></div>
+        <div class="fc-field"><label for="fcSample" data-i18n="forecast.residents">居民样本</label><select id="fcSample"></select></div>
+        <div class="fc-field"><label for="fcProvider" data-i18n="forecast.provider">模型</label><select id="fcProvider"></select></div>
+      </div>
+      <div class="fc-field" id="fcCustomWrap" hidden>
+        <label for="fcCustomName" data-i18n="forecast.custom_name">自定义事件名</label>
+        <input id="fcCustomName" type="text" />
+        <label for="fcCustomDescription" data-i18n="forecast.custom_description">描述</label>
+        <textarea id="fcCustomDescription" rows="2"></textarea>
+        <label for="fcCustomOrigin" data-i18n="forecast.custom_origin">来源</label>
+        <select id="fcCustomOrigin">
+          <option value="exogenous" data-i18n="forecast.exogenous">外生（只能注入）</option>
+          <option value="endogenous" data-i18n="forecast.endogenous">内生（城市可能自己长出来）</option>
+        </select>
+        <label for="fcCustomKeywords" data-i18n="forecast.custom_keywords">签名关键词（内生必填，逗号分隔）</label>
+        <input id="fcCustomKeywords" type="text" />
+      </div>
+      <p id="fcEventNote" class="fc-note"></p>
+      <p id="fcEstimate" class="fc-note"></p>
+      <p id="fcProgress" class="fc-note"></p>
+      <button type="button" id="fcStart" class="rw-btn" data-i18n="forecast.start">开始预测</button>
+      <div id="fcVerdict"></div>
+      <div id="fcTracks" class="fc-tracks"></div>
+      <h3 data-i18n="forecast.impact">冲击轨 · 注入之后会怎样</h3>
+      <div id="fcImpact"></div>
+      <h3 data-i18n="forecast.resident_track">居民轨 · 他们自己怎么说</h3>
+      <div id="fcResidentTrack"></div>
+    </section>
     <!-- 论文与评审. Driven by research.js against /api/research/studies/*/audit and /manuscript. -->
     <section class="studio-main rw-main" id="rwPaneManuscript" role="tabpanel" aria-labelledby="rwTabManuscript" hidden>
       <div class="rw-panel">
@@ -630,6 +667,7 @@
   <script src="/site/dashboard/organization-comparison.js"></script>
   <script src="/site/dashboard/serious-game.js"></script>
   <script src="/site/dashboard/policy-sim.js"></script>
+  <script src="/site/dashboard/forecast.js"></script>
   <script src="/site/dashboard/resident-filters.js"></script>
   <script src="/site/dashboard/replication.js"></script>
   <script src="/site/dashboard/worlds.js"></script>

@@ -1,0 +1,21 @@
+/* 未来预测 tab — the three evidence tracks sit side by side, and every
+   surface names a token so the dark theme stays readable. */
+/* One column: the pane's children are a flat stack, so the two-column grid
+   .rw-main inherits from the workbench would interleave them. */
+.fc-pane { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.fc-form { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+.fc-field { display: grid; gap: .3rem; }
+.fc-field label { color: var(--muted); font-size: .86rem; }
+.fc-tracks { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.fc-track { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; }
+.fc-track h4 { margin: 0 0 .5rem; font-size: .95rem; }
+.fc-big { font-size: 2rem; font-weight: 700; margin: .25rem 0 .5rem; }
+.fc-note { color: var(--muted); font-size: .88rem; line-height: 1.6; margin: .25rem 0; }
+.fc-note-dim { opacity: .8; }
+.fc-disclaimer { color: var(--muted); font-size: .88rem; line-height: 1.7; }
+.fc-agreement { font-weight: 600; }
+.fc-tracks .fc-agreement { grid-column: 1 / -1; margin: 0; }
+.rw-forecast-intro { display: none; }
+.studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-default-intro,
+.studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-topmeta { display: none; }
+.studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-forecast-intro { display: block; }
