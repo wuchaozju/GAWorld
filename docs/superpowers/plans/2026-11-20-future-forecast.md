@@ -84,6 +84,29 @@ answers about is still twelve months.
 
 ---
 
+## Execution order
+
+The tasks are executed by a fresh subagent each, reviewed between tasks. The
+backend tests are split one file per module instead of one long file, so the
+tasks that do not depend on each other can run at the same time without two
+agents writing the same file:
+
+| Batch | Tasks | Files each agent owns |
+|---|---|---|
+| 1 | 1+2+3 (the domain layer), 4, 6, 7, 8 | `gaworld/forecast/{events,scenario,signature}.py` + `tests/test_forecast.py`; `gaworld/events/life.py` + `tests/test_forecast_life.py`; `gaworld/forecast/effects.py` + `tests/test_forecast_effects.py`; `gaworld/forecast/residents.py` + `tests/test_forecast_residents.py`; `gaworld/forecast/verdict.py` + `tests/test_forecast_verdict.py` |
+| 2 | 5, 9 | `gaworld/forecast/simulation.py` + `tests/test_forecast_sim.py`; `gaworld/forecast/report.py` + `tests/test_forecast_report.py` |
+| 3 | 10 | `gaworld/forecast/run.py` + `tests/test_forecast_run.py` |
+| 4 | 11 | `gaworld/apps/forecast_api.py` + the four wiring files + `tests/test_forecast_api.py` |
+| 5 | 12 | `site/dashboard/forecast.{js,css,test.js}` + the page, the locales |
+| 6 | 13 | the three docs |
+
+`gaworld/forecast/__init__.py` is created before Batch 1 so the agents do not
+race on the package directory. **No agent commits** — the coordinator stages
+and commits each batch, because concurrent `git commit`s would fight over
+the index lock.
+
+---
+
 ### Task 1: The event bank
 
 **Files:**
@@ -324,7 +347,7 @@ EVENT_BANK: tuple[EventSpec, ...] = (
         origin=ORIGIN_ENDOGENOUS,
         summary="连续数日极端高温，电力负荷与健康压力上升。",
         honest_note="高温是天气状态池里的常驻条目，仓库没有健康变量，只能通过压力与需求间接观察。",
-        shock_text="本市已连续多日最高气温超过 37℃，今天仍无明显缓解，空��与户外作业压力显著。",
+        shock_text="本市已连续多日最高气温超过 37℃，今天仍无明显缓解，空调与户外作业压力显著。",
         severity=0.6,
         forms=("连续高温", "夜间不降温", "用电高峰", "户外作业限制"),
         signature=_sig("natural", "weather", ["高温", "热浪", "酷暑"], 0.4),
@@ -1035,7 +1058,16 @@ class SignatureTests(unittest.TestCase):
         self.assertFalse(result["hit"])
 
     def test_suspect_needs_a_judge(self):
-        events = [_event(name="剧烈天气过程", description="气温断崖式下降")]
+        # A suspect reads like the event without being in its domain and
+        # without saying one of its words, so it is not a literal hit.
+        events = [
+            _event(
+                name="剧烈天气过程",
+                description="气温断崖式下降",
+                event_type="weather",
+                topic="anomaly",
+            )
+        ]
         result = fcsig.match_stream(events, self.SIGNATURE)
         self.assertFalse(result["hit"])
         self.assertEqual(result["suspects"], [])
@@ -1169,6 +1201,19 @@ def _severity(event: dict[str, Any]) -> float:
         return 0.0
 
 
+def _day(event: dict[str, Any]) -> int:
+    """The sim day an event belongs to.
+
+    A stream that carries no day numbers is one day's events, so they all
+    land on day 1 and the earliest hit is the occurrence.
+    """
+    try:
+        day = int(event.get("day") or 0)
+    except (TypeError, ValueError):
+        day = 0
+    return day or 1
+
+
 def _text(event: dict[str, Any]) -> str:
     return f"{event.get('name') or ''} {event.get('description') or ''}"
 
@@ -1195,7 +1240,7 @@ def _brief(event: dict[str, Any]) -> dict[str, Any]:
         "type": str(event.get("type") or ""),
         "topic": str(event.get("topic") or ""),
         "severity": _severity(event),
-        "day": int(event.get("day") or 0),
+        "day": _day(event),
         "description": str(event.get("description") or "")[:200],
     }
 
@@ -1225,6 +1270,8 @@ def match_stream(
     floor = float(signature.get("min_severity") or 0.0)
     candidates: list[dict[str, Any]] = []
     for event in events:
+        if str(event.get("scope") or "day") != "day":
+            continue
         if literal_hit(event, signature):
             result["matches"].append(_brief(event))
         elif _severity(event) >= floor:
@@ -1673,7 +1720,10 @@ def run_seed(
                 error=str(state.get("error") or ""),
                 timeline=os.path.join(entry["dir"], "environment", "timeline.jsonl"),
                 state_csv=entry["state_csv"],
-                responses_dir=os.path.join(entry["dir"], "event_responses"),
+                # The impact plugin owns its own namespace under the world
+                # (``output_root`` is the world directory), so its appraisal
+                # records land in ``<world>/event_impact/``.
+                responses_dir=os.path.join(entry["dir"], "event_impact"),
             )
         )
     return results[0], results[1]
@@ -1770,15 +1820,21 @@ def _state_csv(path, rows):
 
 
 class EffectsTests(unittest.TestCase):
-    def _pair(self, tmp):
+    def _pair(self, tmp, shock_levels=(0.45, 0.50, 0.55)):
+        """Two worlds with the same residents.
+
+        The shocked world rises after the event step; the three residents do
+        not rise by the same amount, because a cohort with no spread gives
+        the bootstrap nothing to resample.
+        """
         baseline = os.path.join(tmp, "baseline.csv")
         shock = os.path.join(tmp, "shock.csv")
         base_rows = []
         shock_rows = []
-        for agent in ("1", "2", "3"):
+        for agent, level in zip(("1", "2", "3"), shock_levels, strict=True):
             for step in range(4):
                 base_rows.append((agent, step, "stress", 0.20))
-                shock_rows.append((agent, step, "stress", 0.20 if step < 2 else 0.50))
+                shock_rows.append((agent, step, "stress", 0.20 if step < 2 else level))
         _state_csv(baseline, base_rows)
         _state_csv(shock, shock_rows)
         return baseline, shock
@@ -1793,6 +1849,18 @@ class EffectsTests(unittest.TestCase):
             self.assertLess(row["ci_low"], row["mean"])
             self.assertGreater(row["ci_high"], row["mean"])
             self.assertEqual(len(row["per_agent"]), 3)
+
+    def test_a_uniform_cohort_reports_a_zero_width_interval(self):
+        # Every resident moved by the same amount: the bootstrap has no
+        # spread to resample and the interval comes back zero-width. That is
+        # the honest reading — the report says so instead of widening it.
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline, shock = self._pair(tmp, shock_levels=(0.50, 0.50, 0.50))
+            rows = ffx.paired_effects(baseline, shock, event_step=1)
+            row = next(item for item in rows if item["metric"] == "stress")
+            self.assertAlmostEqual(row["mean"], 0.30, places=6)
+            self.assertEqual(row["ci_low"], row["ci_high"])
+            self.assertGreater(row["p"], 0.05)
 
     def test_an_event_after_the_last_step_yields_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2120,6 +2188,50 @@ WHO_HIT = ("self", "family", "colleague", "neighbour", "employer", "none")
 DURATION = ("days", "weeks", "months", "long")
 RESPONSE = ("prepare", "hoard", "seek_care", "stay_home", "relocate", "job_hunt", "seek_help", "wait")
 
+#: What the codes read as in a Chinese report. The codes go to the model
+#: (one vocabulary for every answer, so they can be counted); the reader
+#: gets words. A code with no label is shown as the code itself.
+OCCURS_LABELS = {"yes": "会发生", "no": "不会发生", "partial": "部分发生"}
+ONSET_LABELS = {
+    "already": "已经在发生",
+    "within_month": "一个月内",
+    "within_half_year": "半年内",
+    "never": "不会发生",
+}
+WHO_HIT_LABELS = {
+    "self": "自己",
+    "family": "家人",
+    "colleague": "同事",
+    "neighbour": "邻居",
+    "employer": "雇主",
+    "none": "没有人",
+}
+DURATION_LABELS = {"days": "几天", "weeks": "几周", "months": "几个月", "long": "长期"}
+RESPONSE_LABELS = {
+    "prepare": "提前准备",
+    "hoard": "囤货",
+    "seek_care": "就医",
+    "stay_home": "减少外出",
+    "relocate": "搬走",
+    "job_hunt": "找工作",
+    "seek_help": "求助",
+    "wait": "等待",
+}
+
+#: Every vocabulary's labels, keyed by the vocabulary's name.
+LABELS = {
+    "occurs": OCCURS_LABELS,
+    "onset": ONSET_LABELS,
+    "who_hit": WHO_HIT_LABELS,
+    "duration": DURATION_LABELS,
+    "response": RESPONSE_LABELS,
+}
+
+
+def label(vocabulary: str, code: str) -> str:
+    """The reader's word for a code; the code itself when there is none."""
+    return (LABELS.get(vocabulary) or {}).get(str(code or ""), str(code or ""))
+
 #: The answer contract, written into the prompt.
 ANSWER_SCHEMA = {
     "occurs": list(OCCURS),
@@ -2235,6 +2347,8 @@ def aggregate(answers: list[dict[str, Any]]) -> dict[str, Any]:
         "mean_confidence": (sum(confidences) / len(confidences)) if confidences else None,
         "forms": dict(sorted(forms.items(), key=lambda item: -item[1])),
         "responses": dict(sorted(responses.items(), key=lambda item: -item[1])),
+        # The reader's words for the codes, so nothing has to be shown raw.
+        "labels": {name: dict(values) for name, values in LABELS.items()},
     }
 
 
@@ -2378,8 +2492,12 @@ from gaworld.forecast import verdict as fcv
 
 class VerdictTests(unittest.TestCase):
     def test_frequency_counts_only_the_quiet_worlds(self):
+        # Three quiet worlds (one per seed) and one shocked world. The shocked
+        # world always "hits" — the event was injected into it — so counting it
+        # would report 2/4 instead of 1/3.
         worlds = [
             {"role": "baseline", "matched": {"hit": True}, "status": "done"},
+            {"role": "baseline", "matched": {"hit": False}, "status": "done"},
             {"role": "baseline", "matched": {"hit": False}, "status": "done"},
             {"role": "shock", "matched": {"hit": True}, "status": "done"},
         ]
@@ -2507,6 +2625,8 @@ def resident_rate(rehearsal: dict[str, Any] | None) -> dict[str, Any]:
         "mean_confidence": rehearsal.get("mean_confidence"),
         "forms": rehearsal.get("forms") or {},
         "responses": rehearsal.get("responses") or {},
+        # The reader's words for the codes, so nothing is shown raw.
+        "labels": rehearsal.get("labels") or {},
     }
 
 
@@ -2618,6 +2738,20 @@ from typing import Any
 from gaworld.parallel.analysis import metric_label
 
 
+def _metric_cell(metric: str) -> str:
+    """The metric's display name *and* its key, so either one can be matched.
+
+    The label is what every other surface calls it; the key is what the run
+    record and the analysis tables carry, so a reader looking a metric up by
+    its key still finds it in the report.
+    """
+    key = str(metric or "")
+    if not key:
+        return "—"
+    label = metric_label(key)
+    return key if label == key else f"{label}（{key}）"
+
+
 def _pct(value: Any) -> str:
     try:
         return f"{float(value) * 100:.0f}%"
@@ -2696,10 +2830,13 @@ def export_markdown(run: dict[str, Any]) -> str:
             "|---|---|---|---|---|---|",
         ]
         for row in effects:
+            interval = f"[{_number(row.get('ci_low'))}, {_number(row.get('ci_high'))}]"
+            if row.get("ci_low") is not None and row.get("ci_low") == row.get("ci_high"):
+                interval += "（区间退化：所有居民变化相同）"
             lines.append(
-                f"| {metric_label(row.get('metric') or '')} "
+                f"| {_metric_cell(row.get('metric') or '')} "
                 f"| {_number(row.get('mean'))} "
-                f"| [{_number(row.get('ci_low'))}, {_number(row.get('ci_high'))}] "
+                f"| {interval} "
                 f"| {_number(row.get('p'))} | {_number(row.get('q'))} | {row.get('n') or 0} |"
             )
     else:
@@ -2713,9 +2850,14 @@ def export_markdown(run: dict[str, Any]) -> str:
         lines.append("")
     responses = resident.get("responses") or {}
     if responses:
-        lines.append("应对方式：" + "、".join(f"{name}（{count}）" for name, count in responses.items()))
+        words = (resident.get("labels") or {}).get("response") or {}
+        lines.append(
+            "应对方式："
+            + "、".join(f"{words.get(name) or name}（{count}）" for name, count in responses.items())
+        )
         lines.append("")
-    lines += ["## 这次跑了多少", "", f"- 预计模型调用：约 {run.get('cost', {}).get('total') or 0} 次", ""]
+    cost = run.get("cost") or {}
+    lines += ["## 这次跑了多少", "", f"- 预计模型调用：约 {cost.get('total') or 0} 次", ""]
 
     lines += [
         "## 机制说明",
@@ -2796,17 +2938,35 @@ class OrchestratorTests(unittest.TestCase):
         from gaworld.forecast import scenario as fcs
 
         scenario = fcs.normalize_scenario(
-            {"city": "wuzhen", "event": "cold_wave", "horizon": "1w", "seeds": 3, "residents": 6},
+            {"city": "wuzhen", "event": "cold_wave", "horizon": "1w", "seeds": 8, "residents": 6},
             cities=[{"slug": "wuzhen", "name": "乌镇"}],
         )
+        # Every seed's pair, and exactly one quiet world grows the event: the
+        # frequency is 1/8, so the band is "unlikely" (a single quiet world
+        # would be "insufficient" — the band needs two) and the residents'
+        # 0.5 sits on the other side of the half, so the two tracks diverge.
         run = fcrun.run_forecast(
             scenario,
             simulate=lambda sc, run_id: [
-                {"world_id": "s1-baseline", "role": "baseline", "status": "done", "matched": {"hit": True, "matches": [], "suspects": []}},
-                {"world_id": "s1-shock", "role": "shock", "status": "done", "matched": {"hit": False, "matches": [], "suspects": []}},
+                world
+                for index in range(1, sc.seeds + 1)
+                for world in (
+                    {
+                        "world_id": f"s{index}-baseline",
+                        "role": "baseline",
+                        "status": "done",
+                        "matched": {"hit": index == 1, "matches": [], "suspects": []},
+                    },
+                    {
+                        "world_id": f"s{index}-shock",
+                        "role": "shock",
+                        "status": "done",
+                        "matched": {"hit": False, "matches": [], "suspects": []},
+                    },
+                )
             ],
             rehearse=lambda sc: {"rate": 0.5, "n": 6, "invalid": 0, "forms": {}, "responses": {}, "answers": []},
-            effects=lambda sc, baseline, shock: [
+            effects=lambda sc, worlds: [
                 {"metric": "stress", "mean": 0.1, "ci_low": 0.0, "ci_high": 0.2, "p": 0.1, "q": 0.1, "n": 6, "per_agent": {}}
             ],
         )
@@ -2867,7 +3027,7 @@ def set_root(root: str | None) -> None:
 def forecast_root() -> Path:
     if _ROOT_OVERRIDE:
         return Path(_ROOT_OVERRIDE)
-    from gaworld.settings import PROJECT_ROOT
+    from gaworld.settings.overrides import PROJECT_ROOT
 
     return Path(PROJECT_ROOT) / FORECAST_DIRNAME
 
@@ -3019,7 +3179,7 @@ def default_simulate(
     (``output/forecast/<run_id>/s1/worlds/s1-baseline``), so a run's
     artifacts are all in one place and a run can be deleted as one.
     """
-    from gaworld.settings import PROJECT_ROOT
+    from gaworld.settings.overrides import PROJECT_ROOT
 
     root = repo_root or str(PROJECT_ROOT)
     run_dir = os.path.join(FORECAST_DIRNAME, run_id)
@@ -3053,7 +3213,7 @@ def default_rehearse(scenario: Any, *, react: Callable[[str], str]) -> dict[str,
 
 def default_effects(scenario: Any, worlds: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The real paired difference between the two worlds of each seed."""
-    from gaworld.settings import PROJECT_ROOT
+    from gaworld.settings.overrides import PROJECT_ROOT
 
     root = str(PROJECT_ROOT)
     rows: list[dict[str, Any]] = []
@@ -3783,7 +3943,7 @@ Create `site/dashboard/forecast.js`:
     }
     box.innerHTML =
       "<p>" +
-      esc(tf("forecast.fc_estimate", "预计约 {calls} 次模型调用（{worlds} 个世界 × {steps} 步 × {residents} 位居民）。开跑前请确认。",
+      esc(tf("forecast.estimate", "预计约 {calls} 次模型调用（{worlds} 个世界 × {steps} 步 × {residents} 位居民）。开跑前请确认。",
         { calls: estimate.total, worlds: estimate.worlds, steps: estimate.steps, residents: Number(($("fcSample") || {}).value || 12) })) +
       "</p>";
   }
@@ -3795,12 +3955,12 @@ Create `site/dashboard/forecast.js`:
     var chosen = select.value;
     var endogenous = (overview.events || []).filter(function (item) { return item.origin === "endogenous"; });
     var exogenous = (overview.events || []).filter(function (item) { return item.origin === "exogenous"; });
-    var html = "<option value=\"custom\">" + esc(t("forecast.fc_custom", "自定义事件…")) + "</option>";
-    html += "<optgroup label=\"" + esc(t("forecast.fc_endogenous", "内生（城市可能自己长出来）")) + "\">";
+    var html = "<option value=\"custom\">" + esc(t("forecast.custom", "自定义事件…")) + "</option>";
+    html += "<optgroup label=\"" + esc(t("forecast.endogenous", "内生（城市可能自己长出来）")) + "\">";
     endogenous.forEach(function (item) {
       html += "<option value=\"" + esc(item.id) + "\">" + esc(item.name) + "</option>";
     });
-    html += "</optgroup><optgroup label=\"" + esc(t("forecast.fc_exogenous", "外生（只能注入）")) + "\">";
+    html += "</optgroup><optgroup label=\"" + esc(t("forecast.exogenous", "外生（只能注入）")) + "\">";
     exogenous.forEach(function (item) {
       html += "<option value=\"" + esc(item.id) + "\">" + esc(item.name) + "</option>";
     });
@@ -3842,17 +4002,17 @@ Create `site/dashboard/forecast.js`:
     var resident = run.resident || {};
     var agreement = run.agreement || "unknown";
     var agreementLabel = agreement === "consistent"
-      ? t("forecast.fc_agree_same", "两轨一致")
+      ? t("forecast.agree_same", "两轨一致")
       : agreement === "divergent"
-        ? t("forecast.fc_agree_diff", "两轨分歧")
-        : t("forecast.fc_agree_unknown", "无法比较");
+        ? t("forecast.agree_diff", "两轨分歧")
+        : t("forecast.agree_unknown", "无法比较");
     box.innerHTML =
       "<h3>" + esc((run.verdict || {}).label || "—") + "</h3>" +
       "<p class=\"fc-disclaimer\">" +
-      esc(tf("forecast.fc_disclaimer", "这是在 {seeds} 组种子、这套模型、这组设定下的经验频率，不是校准过的概率。",
+      esc(tf("forecast.disclaimer", "这是在 {seeds} 组种子、这套模型、这组设定下的经验频率，不是校准过的概率。",
         { seeds: run.seeds || 0 })) +
       "</p>" +
-      "<p class=\"fc-agreement\">" + esc(agreementLabel) + "</p>";
+      "</p>";
     void mechanism;
     void resident;
   }
@@ -3867,19 +4027,26 @@ Create `site/dashboard/forecast.js`:
     var mechanism = run.mechanism || {};
     var resident = run.resident || {};
     var exogenous = (run.event || {}).origin === "exogenous";
+    var agreement = run.agreement || "unknown";
+    var agreementLabel = agreement === "consistent"
+      ? t("forecast.agree_same", "两轨一致")
+      : agreement === "divergent"
+        ? t("forecast.agree_diff", "两轨分歧")
+        : t("forecast.agree_unknown", "无法比较");
     box.innerHTML =
-      "<article class=\"fc-track\"><h4>" + esc(t("forecast.fc_track_mechanism", "机制轨 · 城市自己会长出来吗")) + "</h4>" +
+      "<p class=\"fc-agreement\">" + esc(agreementLabel) + "</p>" +
+      "<article class=\"fc-track\"><h4>" + esc(t("forecast.track_mechanism", "机制轨 · 城市自己会长出来吗")) + "</h4>" +
       "<p class=\"fc-big\">" + esc(pct(mechanism.frequency)) + "</p>" +
-      "<p>" + esc(tf("forecast.fc_hits", "{hits}/{ok} 个不注入的世界自己长出了这个事件。",
+      "<p>" + esc(tf("forecast.hits", "{hits}/{ok} 个不注入的世界自己长出了这个事件。",
         { hits: mechanism.hits || 0, ok: mechanism.ok_worlds || 0 })) + "</p>" +
       (exogenous
-        ? "<p class=\"fc-note fc-note-dim\">" + esc(t("forecast.fc_exogenous_note", "这是外生事件，城市机制里长不出来，只能做冲击推演。")) + "</p>"
+        ? "<p class=\"fc-note fc-note-dim\">" + esc(t("forecast.exogenous_note", "这是外生事件，城市机制里长不出来，只能做冲击推演。")) + "</p>"
         : "") +
-      (mechanism.suspects ? "<p class=\"fc-note\">" + esc(tf("forecast.fc_suspects", "另有 {n} 条疑似，不计入命中数。", { n: mechanism.suspects })) + "</p>" : "") +
+      (mechanism.suspects ? "<p class=\"fc-note\">" + esc(tf("forecast.suspects", "另有 {n} 条疑似，不计入命中数。", { n: mechanism.suspects })) + "</p>" : "") +
       "</article>" +
-      "<article class=\"fc-track\"><h4>" + esc(t("forecast.fc_track_resident", "居民轨 · 他们自己怎么说")) + "</h4>" +
+      "<article class=\"fc-track\"><h4>" + esc(t("forecast.track_resident", "居民轨 · 他们自己怎么说")) + "</h4>" +
       "<p class=\"fc-big\">" + esc(pct(resident.rate)) + "</p>" +
-      "<p>" + esc(tf("forecast.fc_resident_n", "{n} 位有效回答，{bad} 位无效。",
+      "<p>" + esc(tf("forecast.resident_n", "{n} 位有效回答，{bad} 位无效。",
         { n: resident.n || 0, bad: resident.invalid || 0 })) + "</p>" +
       "</article>";
   }
@@ -3893,12 +4060,12 @@ Create `site/dashboard/forecast.js`:
     }
     var effects = (run.impact || {}).effects || [];
     if (!effects.length) {
-      box.innerHTML = "<p>" + esc(t("forecast.fc_no_effects", "没有可比较的状态读数（世界可能没有跑完）。")) + "</p>";
+      box.innerHTML = "<p>" + esc(t("forecast.no_effects", "没有可比较的状态读数（世界可能没有跑完）。")) + "</p>";
       return;
     }
-    var html = "<table class=\"rw-table\"><thead><tr><th>" + esc(t("forecast.fc_metric", "指标")) +
-      "</th><th>" + esc(t("forecast.fc_change", "平均变化")) + "</th><th>95% CI</th><th>p</th><th>q</th><th>" +
-      esc(t("forecast.fc_n", "人数")) + "</th></tr></thead><tbody>";
+    var html = "<table class=\"rw-table\"><thead><tr><th>" + esc(t("forecast.metric", "指标")) +
+      "</th><th>" + esc(t("forecast.change", "平均变化")) + "</th><th>95% CI</th><th>p</th><th>q</th><th>" +
+      esc(t("forecast.n", "人数")) + "</th></tr></thead><tbody>";
     effects.forEach(function (row) {
       html += "<tr><td>" + esc(row.metric) + "</td><td>" + esc(num(row.mean)) + "</td><td>[" +
         esc(num(row.ci_low)) + ", " + esc(num(row.ci_high)) + "]</td><td>" +
@@ -3919,14 +4086,14 @@ Create `site/dashboard/forecast.js`:
     var responses = resident.responses || {};
     var html = "";
     if (Object.keys(forms).length) {
-      html += "<p>" + esc(t("forecast.fc_forms", "具体形式：")) + esc(
+      html += "<p>" + esc(t("forecast.forms", "具体形式：")) + esc(
         Object.keys(forms).map(function (name) { return name + "（" + forms[name] + "）"; }).join("、")) + "</p>";
     }
     if (Object.keys(responses).length) {
-      html += "<p>" + esc(t("forecast.fc_responses", "应对方式：")) + esc(
+      html += "<p>" + esc(t("forecast.responses", "应对方式：")) + esc(
         Object.keys(responses).map(function (name) { return name + "（" + responses[name] + "）"; }).join("、")) + "</p>";
     }
-    box.innerHTML = html || "<p>" + esc(t("forecast.fc_no_residents", "没有可读的居民回答。")) + "</p>";
+    box.innerHTML = html || "<p>" + esc(t("forecast.no_residents", "没有可读的居民回答。")) + "</p>";
   }
 
   function renderRun(run) {
@@ -3951,7 +4118,7 @@ Create `site/dashboard/forecast.js`:
       city: $("fcCity") ? $("fcCity").value : "",
       horizon: $("fcHorizon") ? $("fcHorizon").value : "1w",
       seeds: Number(($("fcSeeds") || {}).value || 3),
-      residents: Number(($("fcResidents") || {}).value || 12),
+      residents: Number(($("fcSample") || {}).value || 12),
       provider: $("fcProvider") ? $("fcProvider").value : "",
     };
     if (eventId === "custom") {
@@ -3975,15 +4142,16 @@ Create `site/dashboard/forecast.js`:
       .then(function (record) {
         if (record.status === "done") {
           setProgress("");
+          state.busy = false;
           var runId = (record.result || {}).run_id;
           return api("GET", "/api/research/forecast/" + runId).then(renderRun);
         }
         if (record.status === "failed" || record.status === "error") {
-          setProgress(record.error || t("forecast.fc_failed", "运行失败"), "error");
+          setProgress(record.error || t("forecast.failed", "运行失败"), "error");
           state.busy = false;
           return null;
         }
-        setProgress(record.message || t("forecast.fc_running", "正在预测…"));
+        setProgress(record.message || t("forecast.running", "正在预测…"));
         state.jobTimer = setTimeout(function () { pollJob(jobId); }, JOB_POLL_MS);
         return null;
       })
@@ -3996,10 +4164,10 @@ Create `site/dashboard/forecast.js`:
   function start() {
     if (state.busy) return;
     state.busy = true;
-    setProgress(t("forecast.fc_starting", "正在提交…"));
+    setProgress(t("forecast.starting", "正在提交…"));
     api("POST", "/api/research/forecast/run", buildPayload())
       .then(function (data) {
-        setProgress(t("forecast.fc_running", "正在预测…"));
+        setProgress(t("forecast.running", "正在预测…"));
         pollJob(data.job_id);
       })
       .catch(function (err) {
@@ -4020,7 +4188,8 @@ Create `site/dashboard/forecast.js`:
       .then(function (overview) {
         state.overview = overview;
         var limits = overview.limits || {};
-        fillOptions($("fcCity"), overview.cities || [], function (item) { return item.slug || item.id; },
+        fillOptions($("fcCity"), overview.cities || [],
+          function (item) { return item.slug === undefined ? item.id : item.slug; },
           function (item) { return item.name || item.slug || item.id; });
         fillOptions($("fcHorizon"), overview.horizons || [], function (item) { return item.key; },
           function (item) { return item.label; });
@@ -4077,7 +4246,7 @@ Create `site/dashboard/forecast.css`:
 ```css
 /* 未来预测 tab — the three evidence tracks sit side by side, and every
    surface names a token so the dark theme stays readable. */
-.fc-pane { display: grid; gap: 1rem; }
+.fc-pane { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
 .fc-form { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
 .fc-field { display: grid; gap: .3rem; }
 .fc-field label { color: var(--muted); font-size: .86rem; }
@@ -4089,7 +4258,7 @@ Create `site/dashboard/forecast.css`:
 .fc-note-dim { opacity: .8; }
 .fc-disclaimer { color: var(--muted); font-size: .88rem; line-height: 1.7; }
 .fc-agreement { font-weight: 600; }
-.fc-forecast-intro { display: none; }
+.rw-forecast-intro { display: none; }
 .studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-default-intro,
 .studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-topmeta { display: none; }
 .studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-forecast-intro { display: block; }
@@ -4247,25 +4416,57 @@ git commit -m "the workbench has a forecast tab that runs the simulation, not a 
 - Modify: `docs/features.toml`
 - Modify: `docs/RESEARCH_WORKBENCH_TUTORIAL.md`
 
-- [ ] **Step 1: Add the feature to the map**
+- [ ] **Step 1: Add the feature to the registry**
 
-`docs/features.toml` is the machine-readable feature map the research workbench plans against. Add an entry with the same shape as the neighbouring research features (read one first with `grep -n "\[features" -A 12 docs/features.toml`). The entry must carry:
+`docs/features.toml` is the machine-readable feature registry that
+`docs/FEATURE_MAP.html` is generated from. It is a nested TOML structure —
+`[[axis]]` → `[[axis.group]]` → `[[axis.group.feature]]` — not a flat list.
+Add this under the research axis's `研究设计` group, right after the
+`组织智能` entry:
 
 ```toml
-id = "future-forecast"
+[[axis.group.feature]]
 name = "未来预测"
-summary = "选城市、目标时刻与事件，用仿真预测事件是否发生、发生时会怎样"
-kind = "simulation"
-tags = ["research", "simulation", "prediction"]
+desc = "选城市、目标时刻与事件，用仿真预测会不会发生、发生时会怎样"
+entry = "`/site/dashboard/research.html?tab=forecast`"
+features = ["未来预测（研究工作台页签）"]
+doc = "docs/RESEARCH_WORKBENCH_TUTORIAL.md"
 ```
+
+The `features` list must name a row or a `##` heading of `docs/FEATURES.md`
+exactly — the registry test checks both directions.
 
 - [ ] **Step 2: Document the tab**
 
-In `docs/FEATURES.md`, add a section next to the other research-workbench features, describing: what the three tracks are, that the verdict is an empirical frequency rather than a calibrated probability, that the event bank is closed, and that the cost is shown before a run starts.
+In `docs/FEATURES.md`, add a table row next to the other research-workbench
+rows (the `组织智能（研究工作台页签）` row is the model). Its first cell must
+be exactly `未来预测（研究工作台页签）`:
+
+```markdown
+| 未来预测（研究工作台页签） | 选城市、目标时刻与事件，用**仿真**（不是讨论）预测事件是否发生、发生时会怎样。三条证据轨并排：机制轨（城市自己会不会长出来）、冲击轨（注入之后会怎样）、居民轨（他们自己怎么说）；判定是"经验频率"不是校准概率 | `/site/dashboard/research.html?tab=forecast`；`/api/research/forecast`；详见 [研究工作台教程](RESEARCH_WORKBENCH_TUTORIAL.md) |
+```
+
+Say in the row: what the three tracks are, that the verdict is an empirical
+frequency rather than a calibrated probability, that the event bank is
+closed, and that the cost is shown before a run starts.
 
 - [ ] **Step 3: Document the workflow**
 
-In `docs/RESEARCH_WORKBENCH_TUTORIAL.md`, add a section for the new tab: the four steps (pick a city, pick a moment, pick an event, run), what each track answers, how to read the two-track agreement, and what a "证据不足" verdict means.
+In `docs/RESEARCH_WORKBENCH_TUTORIAL.md`, add a section for the new tab:
+the four steps (pick a city, pick a moment, pick an event, run), what each
+track answers, how to read the two-track agreement, and what a "证据不足"
+verdict means.
+
+- [ ] **Step 3b: Rebuild the feature map**
+
+`docs/FEATURE_MAP.html` is generated from the registry and the registry test
+fails when it is stale:
+
+```bash
+python scripts/build_feature_map.py
+```
+
+This rewrites one generated file. If it rewrites anything else, revert that.
 
 - [ ] **Step 4: Run the whole regression**
 
@@ -4277,8 +4478,9 @@ Expected: PASS. If the full suite is too slow, at minimum:
 
 ```bash
 pytest --suite core
+pytest tests/test_feature_registry.py tests/test_openapi.py tests/test_i18n.py -q
 python scripts/lint_ratchet.py
-node --test site/dashboard/forecast.test.js
+node site/dashboard/forecast.test.js
 ```
 
 Expected: PASS, and the ratchet reports no new findings.
@@ -4286,7 +4488,7 @@ Expected: PASS, and the ratchet reports no new findings.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add docs/FEATURES.md docs/features.toml docs/RESEARCH_WORKBENCH_TUTORIAL.md
+git add docs/FEATURES.md docs/features.toml docs/FEATURE_MAP.html docs/RESEARCH_WORKBENCH_TUTORIAL.md
 git commit -m "the forecast module is documented as a research-workbench feature"
 ```
 

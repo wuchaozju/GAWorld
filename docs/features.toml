@@ -145,6 +145,13 @@ features = ["组织智能（研究工作台页签）"]
 doc = "docs/ORGANIZATION_INTELLIGENCE_TUTORIAL.md"
 
 [[axis.group.feature]]
+name = "未来预测"
+desc = "选城市、目标时刻与事件，用仿真预测会不会发生、发生时会怎样"
+entry = "`/site/dashboard/research.html?tab=forecast`"
+features = ["未来预测（研究工作台页签）"]
+doc = "docs/RESEARCH_WORKBENCH_TUTORIAL.md"
+
+[[axis.group.feature]]
 name = "代码判定与报告"
 desc = "supported/contradicted/inconclusive/unmeasured，附判定依据"
 entry = "`GET /api/research/studies/<id>/report`"
