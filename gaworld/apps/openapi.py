@@ -1805,6 +1805,31 @@ def _studies() -> dict[str, Any]:
         },
         "/api/research/policy/{run_id}/export": {"get": _op("policy-sim", "A run as Markdown")},
         "/api/research/policy/{run_id}/delete": {"post": _op("policy-sim", "Delete a run")},
+        "/api/research/forecast": {
+            "get": _op("forecast", "The event bank, the horizons, the limits and the runs")
+        },
+        "/api/research/forecast/jobs/{job_id}": _job("forecast"),
+        "/api/research/forecast/run": {
+            "post": _started(
+                "forecast",
+                "Predict a future event in a city by simulation",
+                _obj(
+                    ("city", "event"),
+                    city=STR,
+                    event=STR,
+                    horizon=STR,
+                    custom_event=_d(OBJ, "A custom event, when the event is not in the bank"),
+                    seeds=INT,
+                    residents=INT,
+                    provider=STR,
+                ),
+            )
+        },
+        "/api/research/forecast/{run_id}": {
+            "get": _op("forecast", "One run", errors={"404": "Unknown forecast run"})
+        },
+        "/api/research/forecast/{run_id}/export": {"get": _op("forecast", "A run as Markdown")},
+        "/api/research/forecast/{run_id}/delete": {"post": _op("forecast", "Delete a run")},
         "/api/research/replication": {
             "get": _op(
                 "replication",
@@ -2363,6 +2388,7 @@ TAGS = (
     "research",
     "serious-games",
     "policy-sim",
+    "forecast",
     "replication",
     "persona",
     "parallel-worlds",

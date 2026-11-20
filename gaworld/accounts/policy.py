@@ -57,6 +57,7 @@ QUOTA_GATED_EXACT = {
     "/api/research/digest",
     "/api/persona/distill",
     "/api/research/policy/run",
+    "/api/research/forecast/run",
     "/api/research/replication/extract",
     "/api/research/replication/run",
     "/api/research/games/design",
@@ -133,6 +134,7 @@ MEMBER_WRITES_PREFIX = (
     "/api/arena/",
     "/api/research/games",
     "/api/research/policy",
+    "/api/research/forecast",
     "/api/research/replication",
     "/api/research/plans/",
 )
@@ -246,6 +248,7 @@ def required(method: str, path: str) -> Level:
                 (
                     "/api/research/games/",
                     "/api/research/policy/",
+                    "/api/research/forecast/",
                     "/api/research/replication/",
                     "/api/research/studies/",
                 )

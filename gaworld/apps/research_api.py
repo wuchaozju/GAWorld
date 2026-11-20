@@ -1758,6 +1758,10 @@ def _is_replication_path(path: str) -> bool:
     return path == "/api/research/replication" or path.startswith("/api/research/replication/")
 
 
+def _is_forecast_path(path: str) -> bool:
+    return path == "/api/research/forecast" or path.startswith("/api/research/forecast/")
+
+
 def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
     if _is_game_path(path):
         from gaworld.apps import serious_game_api
@@ -1771,6 +1775,10 @@ def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str
         from gaworld.apps import replication_api
 
         return replication_api.handle_get(path, query)
+    if _is_forecast_path(path):
+        from gaworld.apps import forecast_api
+
+        return forecast_api.handle_get(path, query)
     try:
         if path == "/api/research/context":
             request_id = (query or {}).get("request_id") or ""
@@ -1835,6 +1843,10 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
         from gaworld.apps import replication_api
 
         return replication_api.handle_post(path, payload)
+    if _is_forecast_path(path):
+        from gaworld.apps import forecast_api
+
+        return forecast_api.handle_post(path, payload)
     try:
         if path == "/api/research/analyze":
             return start_analysis(payload), 202
