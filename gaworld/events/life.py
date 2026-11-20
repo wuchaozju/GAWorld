@@ -977,7 +977,13 @@ def normalize_life_event(payload, current_frame=None):
         "title": title[:80],
         "description": description[:1200],
         "severity": severity,
-        "scope": "agent",
+        # "city" marks a shock every resident sees; the default stays "agent"
+        # so every existing caller keeps filing personal events as personal.
+        "scope": (
+            str(payload.get("scope") or "").strip().lower()
+            if str(payload.get("scope") or "").strip().lower() in ("agent", "city")
+            else "agent"
+        ),
         "agent_ids": _coerce_agent_ids(payload.get("agent_ids", payload.get("agent_id"))),
         "schedule_mode": schedule_mode,
         "day": day,
