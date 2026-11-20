@@ -65,6 +65,24 @@ class ReportTests(unittest.TestCase):
         self.assertIn("stress", text)
         self.assertIn("0.12", text)
 
+    def test_report_says_when_an_interval_is_degenerate(self):
+        run = dict(self.RUN)
+        run["impact"] = {
+            "effects": [
+                {
+                    "metric": "stress",
+                    "mean": 0.3,
+                    "ci_low": 0.3,
+                    "ci_high": 0.3,
+                    "p": 0.25,
+                    "q": 0.25,
+                    "n": 3,
+                }
+            ]
+        }
+        text = fcrp.export_markdown(run)
+        self.assertIn("区间退化", text)
+
 
 if __name__ == "__main__":
     unittest.main()

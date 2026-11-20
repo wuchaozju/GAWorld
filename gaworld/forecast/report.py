@@ -105,10 +105,15 @@ def export_markdown(run: dict[str, Any]) -> str:
             "|---|---|---|---|---|---|",
         ]
         for row in effects:
+            low = _number(row.get("ci_low"))
+            high = _number(row.get("ci_high"))
+            interval = f"[{low}, {high}]"
+            if row.get("ci_low") is not None and row.get("ci_low") == row.get("ci_high"):
+                interval += "（区间退化：所有居民变化相同）"
             lines.append(
                 f"| {_metric_cell(row.get('metric'))} "
                 f"| {_number(row.get('mean'))} "
-                f"| [{_number(row.get('ci_low'))}, {_number(row.get('ci_high'))}] "
+                f"| {interval} "
                 f"| {_number(row.get('p'))} | {_number(row.get('q'))} | {row.get('n') or 0} |"
             )
     else:
