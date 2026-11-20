@@ -4878,5 +4878,14 @@
   "forecast.responses": "Responses:",
   "forecast.no_effects": "No comparable readings (the worlds may not have finished).",
   "forecast.no_residents": "No readable resident answers.",
-  "forecast.no_backend": "Cannot reach the backend: {error}"
+  "forecast.no_backend": "Cannot reach the backend: {error}",
+  "forecast.pre_gap": "Pre-event gap",
+  "forecast.did": "DiD",
+  "forecast.unbalanced_note": "The two worlds already differed before the event (the city writes its own days, and the model writes them differently each time), so the average change carries that gap with it — the DiD column is the one to read.",
+  "forecast.seed_groups": "Seeds",
+  "forecast.replication": "Replication",
+  "forecast.repl_replicated": "Same direction in every seed, interval excludes 0",
+  "forecast.repl_consistent": "Same direction in every seed",
+  "forecast.repl_mixed": "Directions differ across seeds",
+  "forecast.repl_single": "One seed only"
 }

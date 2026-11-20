@@ -138,6 +138,17 @@ class ScenarioTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fcs.normalize_scenario({"city": "atlantis", "event": "cold_wave"}, cities=self.CITIES)
 
+    def test_the_default_world_is_a_city_like_any_other(self):
+        """Its slug is the empty string — which is not the same as no city."""
+        cities = [{"slug": "", "name": "默认世界", "count": 53}, {"slug": "wuzhen", "name": "乌镇"}]
+        sc = fcs.normalize_scenario({"city": "", "event": "cold_wave", "horizon": "1w"}, cities=cities)
+        self.assertEqual(sc.city, "")
+        self.assertEqual(sc.city_name, "默认世界")
+
+    def test_a_missing_city_is_still_refused(self):
+        with self.assertRaises(ValueError):
+            fcs.normalize_scenario({"event": "cold_wave"}, cities=self.CITIES)
+
     def test_illegal_seed_count_is_refused(self):
         with self.assertRaises(ValueError):
             fcs.normalize_scenario({"city": "wuzhen", "event": "cold_wave", "seeds": 4}, cities=self.CITIES)
@@ -170,6 +181,7 @@ class ScenarioTests(unittest.TestCase):
         estimate = fcs.estimate_calls(sc)
         self.assertEqual(estimate["worlds"], 6)
         self.assertEqual(estimate["briefs"], 6 * sc.total_steps * 12)
+        self.assertEqual(estimate["judgement"], 6)
         self.assertGreater(estimate["total"], estimate["briefs"])
 
     def test_scenario_round_trips_to_json(self):
@@ -210,9 +222,13 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(len(result["matches"]), 1)
         self.assertEqual(result["first_day"], 1)
 
-    def test_type_and_topic_hit(self):
+    def test_a_domain_match_alone_is_not_a_hit(self):
+        """The domain cannot tell the bank's events apart — 寒潮, 暴雨 and
+        空气质量恶化 all live in the natural domain — so only the words
+        make it a hit."""
         result = fcsig.match_stream([_event(name="天气异动")], self.SIGNATURE)
-        self.assertTrue(result["hit"])
+        self.assertFalse(result["hit"])
+        self.assertEqual(len(result["suspects"]), 0)
 
     def test_severity_below_the_floor_is_a_miss(self):
         result = fcsig.match_stream([_event(severity=0.1)], self.SIGNATURE)
@@ -229,9 +245,30 @@ class SignatureTests(unittest.TestCase):
         result = fcsig.match_stream([_event(scope="tick")], self.SIGNATURE)
         self.assertFalse(result["hit"])
 
-    def test_suspect_needs_a_judge(self):
-        # A suspect reads like the event without being in its domain and
-        # without saying one of its words, so it is not a literal hit.
+    def test_a_city_scoped_event_counts(self):
+        """The simulator nests a day's events inside one day record, and
+        each of them is a city-wide event — the record carries the day
+        scope, not the event."""
+        result = fcsig.match_stream([_event(scope="city")], self.SIGNATURE)
+        self.assertTrue(result["hit"])
+
+    def test_an_intraday_rule_is_not_a_city_event(self):
+        result = fcsig.match_stream([_event(topic="intraday", scope="city")], self.SIGNATURE)
+        self.assertFalse(result["hit"])
+
+    def test_a_suspect_is_the_same_domain_without_the_words(self):
+        # A suspect is in the signature's domain, clears the floor and
+        # never says the thing. It is reported separately and never counts
+        # as a hit — with or without a judge.
+        events = [_event(name="初冬降温与昼夜温差", topic="weather")]
+        result = fcsig.match_stream(events, self.SIGNATURE)
+        self.assertFalse(result["hit"])
+        self.assertEqual(result["suspects"], [])
+        judged = fcsig.match_stream(events, self.SIGNATURE, judge=lambda items, sig: [True])
+        self.assertFalse(judged["hit"])
+        self.assertEqual(len(judged["suspects"]), 1)
+
+    def test_an_event_outside_the_domain_is_not_even_a_suspect(self):
         events = [
             _event(
                 name="剧烈天气过程",
@@ -245,7 +282,7 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(result["suspects"], [])
         judged = fcsig.match_stream(events, self.SIGNATURE, judge=lambda items, sig: [True])
         self.assertFalse(judged["hit"])
-        self.assertEqual(len(judged["suspects"]), 1)
+        self.assertEqual(len(judged["suspects"]), 0)
 
     def test_earliest_hit_is_the_occurrence(self):
         events = [_event(), _event(name="第二轮寒潮")]
@@ -281,6 +318,45 @@ class SignatureTests(unittest.TestCase):
             events = fcsig.read_timeline(str(path))
             self.assertEqual([item["name"] for item in events], ["寒潮", "晴朗"])
             self.assertEqual([item["day"] for item in events], [7, 7])
+
+    def test_a_real_day_record_is_matched(self):
+        """The shape the simulator actually writes: a day record whose
+        nested events are city-scoped. Read end to end, the signature has
+        to find them — this is the path the mechanism track lives on."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "timeline.jsonl"
+            record = {
+                "scope": "day",
+                "day": 3,
+                "events": [
+                    _event(name="寒潮来袭", topic="extreme", severity=0.32, scope="city"),
+                ],
+            }
+            path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+            events = fcsig.read_timeline(str(path))
+            result = fcsig.match_stream(events, self.SIGNATURE)
+            self.assertTrue(result["hit"])
+            self.assertEqual(result["first_day"], 3)
+
+    def test_a_milder_weather_event_is_a_suspect_not_a_hit(self):
+        """What the city actually writes for a cold spell: the same domain,
+        never the word. That is the suspect path, and it does not count."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "timeline.jsonl"
+            record = {
+                "scope": "day",
+                "day": 2,
+                "events": [
+                    _event(name="初冬降温与昼夜温差", topic="weather", severity=0.32, scope="city"),
+                ],
+            }
+            path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+            events = fcsig.read_timeline(str(path))
+            result = fcsig.match_stream(events, self.SIGNATURE)
+            self.assertFalse(result["hit"])
+            judged = fcsig.match_stream(events, self.SIGNATURE, judge=lambda items, sig: [True])
+            self.assertFalse(judged["hit"])
+            self.assertEqual(len(judged["suspects"]), 1)
 
     def test_missing_timeline_is_empty(self):
         self.assertEqual(fcsig.read_timeline("/nonexistent/timeline.jsonl"), [])

@@ -106,7 +106,12 @@ def start_run(payload: dict[str, Any]) -> dict[str, Any]:
     def work(progress: Callable[[float, str], None]) -> dict[str, Any]:
         run = fcrun.run_forecast(
             scenario,
-            simulate=lambda sc, run_id: fcrun.default_simulate(sc, run_id, progress=progress),
+            simulate=lambda sc, run_id: fcrun.default_simulate(
+                sc,
+                run_id,
+                progress=progress,
+                react=_llm(provider, "judge", temperature=0.0, max_tokens=300),
+            ),
             rehearse=lambda sc: fcrun.default_rehearse(
                 sc, react=_llm(provider, "rehearse", temperature=0.7, max_tokens=400)
             ),

@@ -129,12 +129,18 @@ What we defend:
   pretending the city can be watched for it;
 * the scenario rejects an unknown city, a past horizon, an illegal seed count
   and an illegal sample size;
-* a signature matches on severity AND (type/topic OR a literal keyword), and
-  only ``scope: day`` events count;
+* a signature matches on severity AND the domain AND a literal keyword, and
+  only the city's own day-level events count (a tick-scoped wobble and an
+  intraday rule do not);
+* the domain alone never makes a hit — the bank's natural events share one
+  domain, so only the words tell 寒潮 from 暴雨; a same-domain event
+  without the words is a *suspect*, never a hit;
 * the city-wide shock is injected with an empty ``agent_ids`` and
   ``scope: "city"``, so every resident sees it once;
 * the verdict bands and the two-track agreement flag are computed by code;
-* the paired effect carries a bootstrap CI, a sign-flip p and a BH q.
+* the paired effect carries a bootstrap CI, a sign-flip p and a BH q, plus
+  the pre-event gap and the DiD that the counterfactual module reads, so
+  an unbalanced comparison is flagged rather than called.
 
 No LLM is reached and no city bundle is read.
 """
@@ -4530,3 +4536,49 @@ reading flat event records.
 
 **One thing the plan cannot settle on paper:** whether the environment generator actually produces a matchable event for a given bank entry at a given granularity. The signature matching is literal (severity + type/topic + keyword), and the generator is asked for structural trends at month granularity — so an event like 寒潮 may simply never appear in a three-month run. That is a real finding, not a bug: the band then reads "在本次设定下不太可能" or "证据不足", and the report says the bank entry's `honest_note`. If a first real run shows the generator never matches anything, the follow-up is to widen the bank entries' keyword lists, not to loosen the matcher.
 
+
+---
+
+## 真机验证（2026-11-21）：三个只有真跑才会暴露的缺陷
+
+十三项任务全部落地之后，本模块第一次对着**真的模拟器**跑了一遍：默认世界、2 天自定义跨度、
+2 位居民、1 组种子、两个世界（一个不注入、一个注入）。全部走生产路径——`prepare_experiment`
+写清单、`inject_shock` 注入生命事件、两个世界在子进程里真的跑起来、模块再把产物读回来。
+
+**跑通了的**（这些是真跑才确认的）：两个世界都 `status: done`；注入的事件落在
+`life_events/events.json`，`scope="city"`、`day=2`、时间 `23:59`、**`state_effects` 为空**；
+时间线与 `state/agent_state_history.csv` 都写了；**影响插件真的在快进里评了这次事件**——
+`<world>/event_impact/event_responses.csv` 里有 2 行（两位居民各一行），带
+`objective_severity` / `perceived_severity` / `coping_style`；`read_world` / `read_appraisals` /
+`paired_effects` 都读得到；注入轨的差值方向也是对的——寒潮让压力上去了、情绪下来了。
+
+**三个缺陷，都是假模型测不出来的：**
+
+1. **`match_stream` 的作用域过滤读错了层级。** 模拟器把一天的事件**嵌在一条
+   `scope:"day"` 的记录里**，而记录里的每一条事件自己是 `scope:"city"`。计划里的过滤
+   （"只有 `scope: day` 的事件算数"）按**事件**去读，于是把每一条真事件都丢了——
+   机制轨永远命中不了，频率恒为 0，判定永远是「不太可能/证据不足」。
+   改成：`read_timeline` 过滤**记录**（本来就是对的），`match_stream` 只排除
+   `scope` 为 `tick`/`agent` 或 `topic` 为 `intraday` 的那些。
+
+2. **默认世界（slug 为空串）选不了。** 城市目录里第一个就是默认世界，它的 slug 是空串；
+   `normalize_scenario` 把空串当成「没选城市」，于是这个模块在默认世界上根本跑不起来。
+   改成：缺 `city` 键才是没选城市；空串是默认世界。
+
+3. **注入轨的两个世界其实没有配对。** 城市自己写的那几天是**模型现场写的**，模型每次写得
+   不同（默认的 MiniMax-M3 走 Anthropic 协议，不接受 `seed` 参数），所以同一组种子的两个
+   世界**在事件之前就已经不一样**。原来的「事件后的差」把这个差距一起算了进去。
+   仓库里本来就有答案——`gaworld/parallel/causal.py` 的平衡检查、DiD 与判定阶梯。
+   照搬过来：多给**事件前差**与 **DiD** 两列，事件前差超容差的行标成「不平衡」，
+   报告与页面都提示该看 DiD。
+
+**外加一条设计上的修正：签名匹配的规则。** 原规则是「严重度够 **且**（领域对得上 **或** 带关键词）」
+——真跑之后发现这会让事件库失去意义：寒潮、暴雨、空气质量恶化同属天气域，领域对得上就算命中，
+于是这三条给出同一个数字，而且一场短时强降雨会被算成寒潮。**关键词才是把同一域里的事件分开的那把尺子**，
+所以改成三者都要满足；「领域对得上但没说关键词」的走**疑似**通道：一次模型判读（每个世界一次）
+把它们挑出来给人看，但**不计入命中数**——频率仍然只由代码算。事件库的关键词也按城市真的会用词写宽了
+（`寒流`/`气温骤降`/`消费数据走弱`/`景气回落`/`就业补贴`……）。
+
+**因此**：计划正文里关于签名规则与作用域的两处表述，以及 `docs/RESEARCH_WORKBENCH_TUTORIAL.md` §22.2/§22.4，
+都已按上面的结论改写；`gaworld/forecast/judge.py` 是新增文件（近义判读），
+`gaworld/forecast/effects.py` 多了事件前差与 DiD，`estimate_calls` 多了每个世界一次的判读调用。

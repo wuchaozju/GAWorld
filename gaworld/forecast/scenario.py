@@ -169,12 +169,15 @@ def normalize_scenario(
 
         cities = city_catalogue()
 
-    wanted = str(payload.get("city") or "").strip()
-    if not wanted:
+    # The default world is a city like any other; its slug is the empty
+    # string. So "no city given" is not the same question as "the empty
+    # city" — only a missing key is a missing city.
+    if "city" not in payload:
         raise ValueError("请选择一个城市")
+    wanted = str(payload.get("city") or "").strip()
     entry = _city_entry(cities, wanted)
     if entry is None:
-        raise ValueError(f"找不到城市「{wanted}」")
+        raise ValueError("请选择一个城市" if not wanted else f"找不到城市「{wanted}」")
     city = str(entry.get("slug") or entry.get("id") or wanted)
     city_name = str(entry.get("name") or city)
 
@@ -229,12 +232,14 @@ def estimate_calls(scenario: Scenario) -> dict[str, int]:
 
     One brief per resident per step per world, one environment generation
     per step per world, one appraisal per resident in each shocked world,
-    and one rehearsal call per resident.
+    one judgement per world that has near-misses to read, and one
+    rehearsal call per resident.
     """
     worlds = scenario.seeds * 2
     briefs = worlds * scenario.total_steps * scenario.residents
     environment = worlds * scenario.total_steps
     appraisal = scenario.seeds * scenario.residents
+    judgement = worlds
     rehearsal = scenario.residents
     return {
         "worlds": worlds,
@@ -243,8 +248,9 @@ def estimate_calls(scenario: Scenario) -> dict[str, int]:
         "briefs": briefs,
         "environment": environment,
         "appraisal": appraisal,
+        "judgement": judgement,
         "rehearsal": rehearsal,
-        "total": briefs + environment + appraisal + rehearsal,
+        "total": briefs + environment + appraisal + judgement + rehearsal,
     }
 
 

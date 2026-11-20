@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from gaworld.forecast import effects as ffx
+from gaworld.forecast import judge as fcj
 from gaworld.forecast import report as fcrp
 from gaworld.forecast import residents as fcr
 from gaworld.forecast import simulation as fsim
@@ -182,12 +183,17 @@ def default_simulate(
     *,
     progress: Any = None,
     repo_root: str | None = None,
+    react: Callable[[str], str] | None = None,
 ) -> list[dict[str, Any]]:
     """The real simulation track: every seed's pair of worlds.
 
     The worlds live under the run's own directory
     (``output/forecast/<run_id>/s1/worlds/s1-baseline``), so a run's
     artifacts are all in one place and a run can be deleted as one.
+
+    ``react`` is the model call the near-miss judgement uses; without it
+    the suspects stay unjudged and the frequency is unaffected — a suspect
+    never counts as a hit either way.
     """
     from gaworld.settings.overrides import PROJECT_ROOT
 
@@ -195,6 +201,7 @@ def default_simulate(
     run_dir = os.path.join(FORECAST_DIRNAME, run_id)
     people = fcr.sample_people(scenario.city, scenario.residents, scenario.seed)
     agent_ids = [int(person["id"]) for person in people] or list(scenario.agent_ids)
+    judge = fcj.build_event_judge(react, scenario.event) if react is not None else None
 
     worlds: list[dict[str, Any]] = []
     for index in range(1, scenario.seeds + 1):
@@ -210,7 +217,7 @@ def default_simulate(
             run_dir=run_dir,
         )
         for result in (baseline, shock):
-            fsim.read_world(root, result, scenario)
+            fsim.read_world(root, result, scenario, judge=judge)
             worlds.append(result.to_dict())
     return worlds
 
@@ -222,7 +229,12 @@ def default_rehearse(scenario: Any, *, react: Callable[[str], str]) -> dict[str,
 
 
 def default_effects(scenario: Any, worlds: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The real paired difference between the two worlds of each seed."""
+    """The real paired difference between the two worlds of each seed.
+
+    One row per metric and seed, then pooled over the seeds: the seed is
+    one draw of the whole simulation, so it — not the resident — is the
+    unit of replication.
+    """
     from gaworld.settings.overrides import PROJECT_ROOT
 
     root = str(PROJECT_ROOT)
@@ -235,14 +247,14 @@ def default_effects(scenario: Any, worlds: list[dict[str, Any]]) -> list[dict[st
         baseline = quiet.get(f"{seed_index}-baseline") or {}
         if not baseline:
             continue
-        rows.extend(
-            ffx.paired_effects(
-                os.path.join(root, baseline.get("state_csv") or ""),
-                os.path.join(root, world.get("state_csv") or ""),
-                event_step=scenario.event_step,
-            )
-        )
-    return rows
+        for row in ffx.paired_effects(
+            os.path.join(root, baseline.get("state_csv") or ""),
+            os.path.join(root, world.get("state_csv") or ""),
+            event_step=scenario.event_step,
+        ):
+            row["seed"] = world.get("world_id")
+            rows.append(row)
+    return ffx.pool_effects(rows)
 
 
 __all__ = [

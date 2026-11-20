@@ -155,7 +155,7 @@ setTimeout(function () {
     ["the effects table shows the interval", impact.indexOf("0.120") >= 0],
     ["the residents' forms are listed", residents.indexOf("本地行业停摆") >= 0],
     ["the residents' responses are named", residents.indexOf("提前准备") >= 0 && residents.indexOf("prepare（") < 0],
-    ["the cost estimate is shown before running", estimate.indexOf("438") >= 0],
+    ["the cost estimate is shown before running", estimate.indexOf("444") >= 0],
     ["labels are escaped", all.indexOf("<script>alert") < 0],
     ["nothing leaks undefined or NaN", all.indexOf("undefined") < 0 && all.indexOf("NaN") < 0],
     ["every locale key the panel asks for exists", missingKeys.length === 0],

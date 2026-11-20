@@ -55,6 +55,16 @@ def mechanism_frequency(worlds: list[dict[str, Any]], *, seeds: int) -> dict[str
         "seeds": int(seeds),
         "frequency": frequency,
         "suspects": suspects,
+        # The near-misses themselves, so the reader can see what the city
+        # said instead of the event's words.
+        "suspect_events": [
+            {
+                "world_id": world.get("world_id"),
+                "suspects": (world.get("matched") or {}).get("suspects") or [],
+            }
+            for world in alive
+            if (world.get("matched") or {}).get("suspects")
+        ],
         "hit_events": [
             {
                 "world_id": world.get("world_id"),

@@ -12,6 +12,14 @@ from typing import Any
 
 from gaworld.parallel.analysis import metric_label
 
+#: How a pooled effect replicated across the seeds.
+_REPLICATION = {
+    "replicated": "各组同向，且区间不含 0",
+    "consistent": "各组同向",
+    "mixed": "各组方向不一",
+    "single": "只有一组",
+}
+
 
 def _pct(value: Any) -> str:
     try:
@@ -94,15 +102,21 @@ def export_markdown(run: dict[str, Any]) -> str:
     else:
         lines.append("- 没有一个不注入的世界自己长出了这个事件。")
     if mechanism.get("suspects"):
-        lines.append(f"- 另有 {mechanism['suspects']} 条疑似（描述相近但没有字面命中），不计入命中数。")
+        lines.append(f"- 另有 {mechanism['suspects']} 条疑似（描述相近但没有字面命中），不计入命中数：")
+        for item in mechanism.get("suspect_events") or []:
+            for suspect in item.get("suspects") or []:
+                lines.append(
+                    f"  - 种子 {item.get('world_id')}：第 {suspect.get('day')} 天"
+                    f"「{suspect.get('name')}」（{suspect.get('type')}，严重度 {_number(suspect.get('severity'), 2)}）"
+                )
     lines.append("")
 
     lines += ["## 冲击轨：注入之后", ""]
     effects = impact.get("effects") or []
     if effects:
         lines += [
-            "| 指标 | 平均变化 | 95% 区间 | p | q | 人数 |",
-            "|---|---|---|---|---|---|",
+            "| 指标 | 平均变化 | 95% 区间 | 事件前差 | DiD | 组数 | 复现 |",
+            "|---|---|---|---|---|---|---|",
         ]
         for row in effects:
             low = _number(row.get("ci_low"))
@@ -114,8 +128,22 @@ def export_markdown(run: dict[str, Any]) -> str:
                 f"| {_metric_cell(row.get('metric'))} "
                 f"| {_number(row.get('mean'))} "
                 f"| {interval} "
-                f"| {_number(row.get('p'))} | {_number(row.get('q'))} | {row.get('n') or 0} |"
+                f"| {_number(row.get('pre_gap'), 4)} | {_number(row.get('did'), 4)} "
+                f"| {row.get('seeds') or 1} "
+                f"| {_REPLICATION.get(str(row.get('verdict') or ''), '—')} |"
             )
+        lines += [
+            "",
+            "每一组种子是一个完整仿真，**种子才是重复单位**，所以区间是各组之间的 t 区间，"
+            "不是把居民当重复单位算出来的。",
+        ]
+        unbalanced = [row for row in effects if row.get("balanced") is False]
+        if unbalanced:
+            lines += [
+                "",
+                "> **两个世界在事件之前就已经不一样**（城市自己写的那几天，模型每次写得不同），"
+                "所以「平均变化」里混着这层差距；**DiD** 才是更该看的那一列。",
+            ]
     else:
         lines.append("- 没有可比较的状态读数（世界可能没有跑完）。")
     lines.append("")

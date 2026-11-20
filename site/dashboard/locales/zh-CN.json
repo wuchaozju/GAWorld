@@ -4878,5 +4878,14 @@
   "forecast.responses": "应对方式：",
   "forecast.no_effects": "没有可比较的状态读数（世界可能没有跑完）。",
   "forecast.no_residents": "没有可读的居民回答。",
-  "forecast.no_backend": "连不上后端：{error}"
+  "forecast.no_backend": "连不上后端：{error}",
+  "forecast.pre_gap": "事件前差",
+  "forecast.did": "DiD",
+  "forecast.unbalanced_note": "两个世界在事件之前就已经不一样（城市自己写的那几天，模型每次写得不同），所以「平均变化」里混着这层差距；DiD 才是更该看的那一列。",
+  "forecast.seed_groups": "组数",
+  "forecast.replication": "复现",
+  "forecast.repl_replicated": "各组同向，且区间不含 0",
+  "forecast.repl_consistent": "各组同向",
+  "forecast.repl_mixed": "各组方向不一",
+  "forecast.repl_single": "只有一组"
 }

@@ -110,8 +110,8 @@
 
   /* The same formula the server uses (gaworld/forecast/scenario.py):
    * one brief per resident per step per world, one environment generation
-   * per step per world, one appraisal per resident per shocked world, and
-   * one rehearsal call per resident. */
+   * per step per world, one appraisal per resident per shocked world, one
+   * near-miss judgement per world, and one rehearsal call per resident. */
   function estimateCalls() {
     var horizon = selectedHorizon();
     if (!horizon) return null;
@@ -121,12 +121,13 @@
     var briefs = worlds * horizon.total_steps * residents;
     var environment = worlds * horizon.total_steps;
     var appraisal = seeds * residents;
+    var judgement = worlds;
     var rehearsal = residents;
     return {
       worlds: worlds,
       steps: horizon.total_steps,
       briefs: briefs,
-      total: briefs + environment + appraisal + rehearsal,
+      total: briefs + environment + appraisal + judgement + rehearsal,
     };
   }
 
@@ -221,6 +222,16 @@
       : agreement === "divergent"
         ? t("forecast.agree_diff", "两轨分歧")
         : t("forecast.agree_unknown", "无法比较");
+    var suspectHtml = "";
+    if (mechanism.suspects) {
+      suspectHtml = "<p class=\"fc-note\">" + esc(tf("forecast.suspects", "另有 {n} 条疑似，不计入命中数。", { n: mechanism.suspects })) + "</p>";
+      (mechanism.suspect_events || []).forEach(function (item) {
+        (item.suspects || []).forEach(function (suspect) {
+          suspectHtml += "<p class=\"fc-note fc-note-dim\">" + esc(suspect.name || "") +
+            "（第 " + esc(suspect.day || 0) + " 天，严重度 " + esc(num(suspect.severity)) + "）</p>";
+        });
+      });
+    }
     box.innerHTML =
       "<p class=\"fc-agreement\">" + esc(agreementLabel) + "</p>" +
       "<article class=\"fc-track\"><h4>" + esc(t("forecast.track_mechanism", "机制轨 · 城市自己会长出来吗")) + "</h4>" +
@@ -230,7 +241,7 @@
       (exogenous
         ? "<p class=\"fc-note fc-note-dim\">" + esc(t("forecast.exogenous_note", "这是外生事件，城市机制里长不出来，只能做冲击推演。")) + "</p>"
         : "") +
-      (mechanism.suspects ? "<p class=\"fc-note\">" + esc(tf("forecast.suspects", "另有 {n} 条疑似，不计入命中数。", { n: mechanism.suspects })) + "</p>" : "") +
+      suspectHtml +
       "</article>" +
       "<article class=\"fc-track\"><h4>" + esc(t("forecast.track_resident", "居民轨 · 他们自己怎么说")) + "</h4>" +
       "<p class=\"fc-big\">" + esc(pct(resident.rate)) + "</p>" +
@@ -251,15 +262,32 @@
       box.innerHTML = "<p>" + esc(t("forecast.no_effects", "没有可比较的状态读数（世界可能没有跑完）。")) + "</p>";
       return;
     }
+    var replication = {
+      replicated: t("forecast.repl_replicated", "各组同向，且区间不含 0"),
+      consistent: t("forecast.repl_consistent", "各组同向"),
+      mixed: t("forecast.repl_mixed", "各组方向不一"),
+      single: t("forecast.repl_single", "只有一组")
+    };
     var html = "<table class=\"rw-table\"><thead><tr><th>" + esc(t("forecast.metric", "指标")) +
-      "</th><th>" + esc(t("forecast.change", "平均变化")) + "</th><th>95% CI</th><th>p</th><th>q</th><th>" +
+      "</th><th>" + esc(t("forecast.change", "平均变化")) + "</th><th>95% CI</th><th>" +
+      esc(t("forecast.pre_gap", "事件前差")) + "</th><th>" + esc(t("forecast.did", "DiD")) + "</th><th>" +
+      esc(t("forecast.seed_groups", "组数")) + "</th><th>" + esc(t("forecast.replication", "复现")) + "</th><th>" +
       esc(t("forecast.n", "人数")) + "</th></tr></thead><tbody>";
+    var unbalanced = false;
     effects.forEach(function (row) {
+      if (row.balanced === false) unbalanced = true;
       html += "<tr><td>" + esc(row.metric) + "</td><td>" + esc(num(row.mean)) + "</td><td>[" +
         esc(num(row.ci_low)) + ", " + esc(num(row.ci_high)) + "]</td><td>" +
-        esc(num(row.p)) + "</td><td>" + esc(num(row.q)) + "</td><td>" + esc(row.n || 0) + "</td></tr>";
+        esc(num(row.pre_gap)) + "</td><td>" + esc(num(row.did)) + "</td><td>" +
+        esc(row.seeds || 1) + "</td><td>" + esc(replication[row.verdict] || "—") + "</td><td>" +
+        esc(row.n || 0) + "</td></tr>";
     });
     box.innerHTML = html + "</tbody></table>";
+    if (unbalanced) {
+      box.innerHTML += "<p class=\"fc-note\">" +
+        esc(t("forecast.unbalanced_note", "两个世界在事件之前就已经不一样，DiD 才是更该看的那一列。")) +
+        "</p>";
+    }
   }
 
   function renderResidents(run) {

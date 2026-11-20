@@ -4,9 +4,21 @@ The observation window starts **after** the step the event landed on: in
 fast-forward the state row for a step is written before that step's life
 events are applied, so the event's effect first shows up one step later.
 
+Three numbers come out of one comparison, and all three are needed:
+
+* the **effect** — how far the shocked world moved relative to the quiet
+  one after the event;
+* the **pre-event gap** — how far the two worlds already differed *before*
+  it. The city writes its own day with the model, and the model does not
+  write it the same way twice, so this gap is usually not zero. When it is
+  not, the effect above is not the event's doing alone;
+* the **DiD** — the effect minus that gap, which is the better estimate
+  when the two worlds started apart.
+
 The statistics are the ones the parallel-worlds module already ships —
-bootstrap CI over residents, an exact sign-flip p and a BH q — so a
-forecast's numbers mean the same thing as a counterfactual's.
+bootstrap CI over residents, an exact sign-flip p and a BH q — and so are
+the balance rule and the verdict words, so a forecast's numbers mean the
+same thing as a counterfactual's.
 
 One case needs a word: a cohort whose residents all moved by the same
 amount gives the bootstrap nothing to resample, and the interval comes back
@@ -21,7 +33,15 @@ from typing import Any
 import numpy as np
 
 from gaworld.parallel.analysis import read_state_series
-from gaworld.parallel.causal import bh_qvalues, bootstrap_ci, sign_flip_p
+from gaworld.parallel.causal import (
+    ALPHA,
+    BALANCE_TOLERANCE,
+    MIN_RESIDENTS,
+    bh_qvalues,
+    bootstrap_ci,
+    sign_flip_p,
+    t_interval,
+)
 
 #: The nine core states.
 CORE_METRICS = (
@@ -62,6 +82,25 @@ def _row_means(values: np.ndarray) -> np.ndarray:
     return means
 
 
+def _effect_verdict(row: dict[str, Any]) -> str:
+    """Fixed rules, so a verdict can be re-derived from the row by hand.
+
+    The same ladder the parallel-worlds module climbs, minus the placebo
+    noise floor — a forecast runs no placebo world, so there is no floor
+    to compare against, and saying so is better than inventing one.
+    """
+    if row.get("mean") is None or row["n"] < MIN_RESIDENTS:
+        return "insufficient"
+    excludes_zero = row["ci_low"] > 0 or row["ci_high"] < 0
+    if row.get("q", 1.0) < ALPHA and excludes_zero:
+        if row.get("balanced") is False:
+            return "unbalanced"
+        return "robust"
+    if row["p"] < ALPHA or excludes_zero:
+        return "suggestive"
+    return "null"
+
+
 def paired_effects(
     baseline_csv: str,
     shock_csv: str,
@@ -97,35 +136,121 @@ def paired_effects(
         steps = min(base_rows.shape[1], shock_rows.shape[1])
         if start >= steps:
             continue
-        deltas = _row_means(shock_rows[:, start:steps]) - _row_means(base_rows[:, start:steps])
-        valid = ~np.isnan(deltas)
+        post = _row_means(shock_rows[:, start:steps]) - _row_means(base_rows[:, start:steps])
+        # The gap the two worlds already had before the event. The row for
+        # the event's own step is still written before that step's life
+        # events are applied, so it belongs to the before-window.
+        pre_stop = min(int(event_step) + 1, steps)
+        pre = _row_means(shock_rows[:, :pre_stop] - base_rows[:, :pre_stop])
+
+        valid = ~np.isnan(post)
         if not valid.any():
             continue
-        values = deltas[valid]
+        values = post[valid]
+        both = valid & ~np.isnan(pre)
+        did_values = (post[both] - pre[both]) if both.any() else np.array([])
         rng = np.random.default_rng(RNG_SEED)
         low, high, stderr = bootstrap_ci(values, rng)
         p = sign_flip_p(values, np.random.default_rng(RNG_SEED + 1))
-        rows.append(
-            {
-                "metric": metric,
-                "n": int(values.size),
-                "mean": float(np.mean(values)),
-                "median": float(np.median(values)),
-                "ci_low": float(low),
-                "ci_high": float(high),
-                "stderr": float(stderr),
-                "p": float(p),
-                "per_agent": {
-                    agent: float(value)
-                    for agent, value in zip(common, deltas, strict=True)
-                    if not np.isnan(value)
-                },
-            }
-        )
+        mean = float(np.mean(values))
+        pre_gap = float(np.mean(pre[~np.isnan(pre)])) if (~np.isnan(pre)).any() else None
+        row = {
+            "metric": metric,
+            "n": int(values.size),
+            "mean": mean,
+            "median": float(np.median(values)),
+            "ci_low": float(low),
+            "ci_high": float(high),
+            "stderr": float(stderr),
+            "p": float(p),
+            "pre_gap": pre_gap,
+            "did": float(np.mean(did_values)) if did_values.size else None,
+            "balanced": (
+                None if pre_gap is None else bool(abs(pre_gap) <= max(BALANCE_TOLERANCE, 0.25 * abs(mean)))
+            ),
+            "per_agent": {
+                agent: float(value) for agent, value in zip(common, post, strict=True) if not np.isnan(value)
+            },
+        }
+        rows.append(row)
 
     for row, q in zip(rows, bh_qvalues([item["p"] for item in rows]), strict=True):
         row["q"] = float(q)
+    for row in rows:
+        row["verdict"] = _effect_verdict(row)
     return rows
+
+
+def pool_effects(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One row per metric, pooled over the seeds.
+
+    A seed is one draw of the whole simulation, so the unit of replication
+    is the seed-level effect and not the resident: the interval is a
+    t-interval over the seeds, the same pooling the counterfactual module
+    does. Pooling the residents across the seeds instead would pretend
+    three worlds were three dozen residents.
+
+    The balance flag is carried over conservatively: one unbalanced seed
+    makes the pooled row unbalanced.
+    """
+    by_metric: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        by_metric.setdefault(str(row.get("metric") or ""), []).append(row)
+
+    def _mean_of(per_seed: list[dict[str, Any]], key: str) -> float | None:
+        values = [float(row[key]) for row in per_seed if row.get(key) is not None]
+        return float(np.mean(values)) if values else None
+
+    out: list[dict[str, Any]] = []
+    for metric, per_seed in by_metric.items():
+        means = [float(row["mean"]) for row in per_seed if row.get("mean") is not None]
+        if not means:
+            continue
+        n = len(means)
+        mean = float(np.mean(means))
+        interval = t_interval(means)
+        half = (interval[1] - mean) if interval is not None else None
+        sign = 1.0 if mean > 0 else -1.0 if mean < 0 else 0.0
+        agree = sum(1 for value in means if value * sign > 0)
+        if n < 2:
+            verdict = "single"
+        elif agree == n and half is not None and abs(mean) > half:
+            verdict = "replicated"
+        elif agree == n:
+            verdict = "consistent"
+        else:
+            verdict = "mixed"
+
+        out.append(
+            {
+                "metric": metric,
+                "seeds": n,
+                "n": int(per_seed[0].get("n") or 0),
+                "mean": mean,
+                "median": float(np.median(means)),
+                "ci_low": (mean - half) if half is not None else None,
+                "ci_high": (mean + half) if half is not None else None,
+                "p": _mean_of(per_seed, "p"),
+                "q": _mean_of(per_seed, "q"),
+                "pre_gap": _mean_of(per_seed, "pre_gap"),
+                "did": _mean_of(per_seed, "did"),
+                "balanced": all(row.get("balanced") is not False for row in per_seed),
+                "verdict": verdict,
+                "per_seed": [
+                    {
+                        "seed": row.get("seed"),
+                        "mean": row.get("mean"),
+                        "ci_low": row.get("ci_low"),
+                        "ci_high": row.get("ci_high"),
+                        "did": row.get("did"),
+                        "pre_gap": row.get("pre_gap"),
+                        "balanced": row.get("balanced"),
+                    }
+                    for row in per_seed
+                ],
+            }
+        )
+    return out
 
 
 def appraised_effects(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -153,4 +278,10 @@ def appraised_effects(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-__all__ = ["CORE_METRICS", "NEED_METRICS", "appraised_effects", "paired_effects"]
+__all__ = [
+    "CORE_METRICS",
+    "NEED_METRICS",
+    "appraised_effects",
+    "paired_effects",
+    "pool_effects",
+]

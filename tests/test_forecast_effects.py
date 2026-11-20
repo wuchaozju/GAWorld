@@ -78,6 +78,86 @@ class EffectsTests(unittest.TestCase):
     def test_missing_files_yield_no_effects(self):
         self.assertEqual(ffx.paired_effects("/no/baseline.csv", "/no/shock.csv", event_step=0), [])
 
+    def test_two_worlds_that_start_alike_are_balanced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline, shock = self._pair(tmp)
+            rows = ffx.paired_effects(baseline, shock, event_step=1)
+            row = next(item for item in rows if item["metric"] == "stress")
+            self.assertAlmostEqual(row["pre_gap"], 0.0, places=6)
+            self.assertAlmostEqual(row["did"], row["mean"], places=6)
+            self.assertTrue(row["balanced"])
+
+    def test_a_gap_before_the_event_is_reported_and_the_did_cancels_it(self):
+        """The model writes the city's own days, and it does not write them
+        the same way twice — so the two worlds can already differ before the
+        event. That gap is reported, and the DiD removes it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = os.path.join(tmp, "baseline.csv")
+            shock = os.path.join(tmp, "shock.csv")
+            base_rows = []
+            shock_rows = []
+            for agent, level in zip(("1", "2", "3"), (0.05, 0.10, 0.15), strict=True):
+                for step in range(4):
+                    base_rows.append((agent, step, "stress", 0.20))
+                    # The two worlds already differ by 0.15 before the event.
+                    shock_rows.append((agent, step, "stress", 0.35 if step < 2 else 0.35 + level))
+            _state_csv(baseline, base_rows)
+            _state_csv(shock, shock_rows)
+            rows = ffx.paired_effects(baseline, shock, event_step=1)
+            row = next(item for item in rows if item["metric"] == "stress")
+            self.assertAlmostEqual(row["pre_gap"], 0.15, places=6)
+            self.assertAlmostEqual(row["mean"], 0.25, places=6)
+            self.assertAlmostEqual(row["did"], 0.10, places=6)
+            self.assertFalse(row["balanced"])
+
+    def test_a_significant_effect_on_unbalanced_worlds_is_flagged(self):
+        """The same ladder the counterfactual module climbs: a significant
+        effect on worlds that started apart is flagged, not called."""
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = os.path.join(tmp, "baseline.csv")
+            shock = os.path.join(tmp, "shock.csv")
+            base_rows = []
+            shock_rows = []
+            for agent in range(1, 13):
+                for step in range(4):
+                    base_rows.append((str(agent), step, "stress", 0.20))
+                    shock_rows.append((str(agent), step, "stress", 0.35 if step < 2 else 0.55))
+            _state_csv(baseline, base_rows)
+            _state_csv(shock, shock_rows)
+            rows = ffx.paired_effects(baseline, shock, event_step=1)
+            row = next(item for item in rows if item["metric"] == "stress")
+            self.assertEqual(row["n"], 12)
+            self.assertFalse(row["balanced"])
+            self.assertEqual(row["verdict"], "unbalanced")
+
+    def test_pooling_is_over_the_seeds_not_the_residents(self):
+        """A seed is one draw of the whole simulation, so the unit of
+        replication is the seed — the pooled interval is a t-interval over
+        the seeds."""
+        rows = [
+            {"metric": "stress", "seed": "s1", "n": 6, "mean": 0.30, "pre_gap": 0.0, "did": 0.30, "balanced": True},
+            {"metric": "stress", "seed": "s2", "n": 6, "mean": 0.32, "pre_gap": 0.0, "did": 0.32, "balanced": True},
+            {"metric": "stress", "seed": "s3", "n": 6, "mean": 0.34, "pre_gap": 0.0, "did": 0.34, "balanced": True},
+        ]
+        pooled = ffx.pool_effects(rows)
+        self.assertEqual(len(pooled), 1)
+        row = pooled[0]
+        self.assertEqual(row["seeds"], 3)
+        self.assertAlmostEqual(row["mean"], 0.32, places=6)
+        self.assertLess(row["ci_low"], row["mean"])
+        self.assertGreater(row["ci_high"], row["mean"])
+        self.assertEqual(row["verdict"], "replicated")
+        self.assertEqual(len(row["per_seed"]), 3)
+
+    def test_pooling_keeps_one_unbalanced_seed_unbalanced(self):
+        rows = [
+            {"metric": "stress", "seed": "s1", "n": 6, "mean": 0.10, "pre_gap": 0.0, "did": 0.10, "balanced": True},
+            {"metric": "stress", "seed": "s2", "n": 6, "mean": 0.20, "pre_gap": 0.5, "did": -0.3, "balanced": False},
+        ]
+        row = ffx.pool_effects(rows)[0]
+        self.assertFalse(row["balanced"])
+        self.assertEqual(row["seeds"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
