@@ -416,8 +416,16 @@
           function (item) { return item; });
         fillOptions($("fcSample"), limits.residents || [], function (item) { return item; },
           function (item) { return item; });
-        fillOptions($("fcProvider"), overview.providers || [], function (item) { return item.id || item; },
-          function (item) { return item.label || item.id || item; });
+        /* The registry hands back {name, type, model, is_default}, the
+         * same shape every other panel's model picker reads. */
+        fillOptions($("fcProvider"), overview.providers || [],
+          function (item) { return item.name || item.id || ""; },
+          function (item) {
+            var label = item.name || item.id || "";
+            if (item.model) label += " · " + item.model;
+            if (item.is_default) label += " ★";
+            return label;
+          });
         if ($("fcSeeds")) $("fcSeeds").value = String(limits.default_seeds || 3);
         if ($("fcSample")) $("fcSample").value = String(limits.default_residents || 12);
         renderBank();

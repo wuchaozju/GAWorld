@@ -32,7 +32,12 @@ var OVERVIEW = {
   cities: [{ slug: "wuzhen", name: "乌镇" }, { slug: "london", name: "伦敦" }],
   limits: { seeds: [3, 5, 8], residents: [6, 12, 18, 24], max_horizon_days: 365,
     default_seeds: 3, default_residents: 12 },
-  providers: [{ id: "minimax", label: "MiniMax" }],
+  /* The registry's real shape: {name, type, model, is_default}. A fixture
+   * with a made-up shape would let a broken picker pass. */
+  providers: [
+    { name: "minimax", type: "anthropic", model: "MiniMax-M3", is_default: true },
+    { name: "ollama_gemma4", type: "ollama", model: "gemma4:e4b", is_default: false },
+  ],
   runs: [{ id: "fc_20261120_120000", city_name: "乌镇", created_at: "2026-11-20 12:00:00",
     verdict: { label: "更可能发生" } }],
 };
@@ -156,6 +161,8 @@ setTimeout(function () {
     ["the residents' forms are listed", residents.indexOf("本地行业停摆") >= 0],
     ["the residents' responses are named", residents.indexOf("提前准备") >= 0 && residents.indexOf("prepare（") < 0],
     ["the cost estimate is shown before running", estimate.indexOf("444") >= 0],
+    ["the model picker names the providers", els.fcProvider.innerHTML.indexOf("minimax") >= 0 &&
+      els.fcProvider.innerHTML.indexOf("[object Object]") < 0],
     ["labels are escaped", all.indexOf("<script>alert") < 0],
     ["nothing leaks undefined or NaN", all.indexOf("undefined") < 0 && all.indexOf("NaN") < 0],
     ["every locale key the panel asks for exists", missingKeys.length === 0],
