@@ -2,8 +2,8 @@
 
 > 测一件事：**GAWorld 的居民像不像真人。**
 >
-> 库：`gaworld/humanlike/`（**设计已定稿，实现未落地**）｜CLI：`benchmark/humanlike_bench.py`（目标接口）｜
-> 锚点清单：`gaworld/humanlike/anchors.json`｜结果：`benchmark/results/humanlike_scorecard.{json,md}`
+> 状态：**设计已定稿，实现未落地**。
+> **实现落点：HBE 的 P4 阶段（真人锚点），不另起并行包** —— 见 [§2.5 与 HBE 的关系](#25-与-hbe-的关系本基准落在-hbe-的哪个位置)。
 >
 > 与既有基准的关系：**并列，不替代**。
 > `benchmark/GAWORLD_BENCH_DESIGN.md` 测"群体统计 / 因果引擎"（Track A–E）；
@@ -17,6 +17,7 @@
 - [0. 这是什么](#0-这是什么)
 - [1. 为什么不能直接问"像不像"](#1-为什么不能直接问像不像)
 - [2. 这套基准测的是哪个命题](#2-这套基准测的是哪个命题)
+- [2.5 与 HBE 的关系：本基准落在 HBE 的哪个位置](#25-与-hbe-的关系本基准落在-hbe-的哪个位置)
 - [3. 五个签名族、十五条签名](#3-五个签名族十五条签名)
 - [4. 真人锚点从哪来](#4-真人锚点从哪来)
 - [5. 真人对照流与"机器型"对照流](#5-真人对照流与机器型对照流)
@@ -88,6 +89,59 @@ run 产物 ──► 观测量 ──► 带内判据(J1) ─┐
 - ❌ 不测仿真在宏观统计上像不像真实城市——那是 Track A，且 Track A 有"回显参数"的循环风险。
 - ❌ 不测因果推断对不对——那是 Track C。
 - ❌ **不判定"这个 agent 是人"**。它只回答"这批仿真行为的统计形状，和真人文献值差多远"。
+
+---
+
+## 2.5 与 HBE 的关系：本基准落在 HBE 的哪个位置
+
+**一句话：本基准不是一套新机制，而是 HBE 的 P4 阶段（校准与数据登记）里的"真人锚点"实现。**
+
+`gaworld/human_behavior/` 这套 Human Behavior Engine（HBE）已经在仓库里落地。
+它的质量门槛 `gaworld/human_behavior/synthetic_quality_gate.json`
+**与本设计的锚点清单是同构物**——字段一一对得上：
+
+| 本设计：锚点记录 | HBE：`synthetic_quality_gate.json` |
+|---|---|
+| `statistic`（统计量定义） | `daily` / `obligations` / `episode_max_s`（逐人逐日的量与区间） |
+| `value` / `tolerance` | 同上（区间即容差） |
+| `provenance`（参考是谁） | `reference` |
+| `source` / `population` / `n` | ❌ **缺**——门槛只声明"参考是谁"，没有人群与样本量 |
+| `uncertainty` | ❌ **缺** |
+| 冻结 + 哈希 + 不可变快照 | ✅ 已有（`quality_gate_hash` 写入 manifest、fixture 与数据库） |
+| 负例审计（尺子自证） | ✅ 已有四类负例 |
+| 逐人逐日分母与分组 | ✅ 已有 `denominator` + 职业×照护×工作日/周末分组 |
+| `status: VERIFIED / TODO_VERIFY` | ✅ 已有 `empirical_status` |
+| — | ✅ **它有我们没有的**：`paired_delta_ranges`（干预效应的预注册区间） |
+
+**唯一的差别，也是全部工作量所在**：HBE 门槛的 `reference` 写明
+`Analytical synthetic fixture contract; not human observations`，`empirical_status: pending`。
+它的数值是**分析式合成契约**（人工设计的可行夹具），**不能当真人锚点用**。
+
+HBE 计划里的 P4 写的是"calibration.py、数据登记/冻结划分/基线矩阵；无授权真人数据则 empirical_pending"
+——**那正是本设计 §15 待核清单要做的事**。
+
+### 2.5.1 实现上怎么落
+
+- **不新建 `gaworld/humanlike/` 这套并行机制。** 锚点清单、冻结机制、审计、逐人逐日统计
+  全部复用 HBE 已有的门槛机制（`quality_gate.py` / `quality.py`），
+  差别只在门槛的**参考来源**：合成契约 → 真人文献锚点。
+- **顺带把 `paired_delta_ranges` 学过来**：HBE 对干预效应用"预注册区间"而不是事后拟合，
+  本设计的签名判据也应照此办理（§6.1 的 τ 与 §7 的负对照都是预注册式的）。
+- **HBE 已有的四类负例是"机制级"的**（all_wait / missed_care / missed_work / synchronized，
+  测的是"日程机制有没有按契约跑"）；本基准的 **M 型 surrogate 是"分布级"的**
+  （测的是"统计形状像不像人"）。两者互补，**不重复，别互相替代**。
+- **现成红利**：HBE 运行目录里的 `episodes.jsonl`（`start_s` / `end_s` / `activity`）、
+  `trajectory_15min.csv`、`metrics.json` 的 `activity_seconds`，
+  正是本设计 A/B 族观测量要的输入——**不必先造新 run 就能做数据可行性验证**。
+- **边界**：HBE 的门槛值**永远不能**被当成本基准的真人锚点；
+  真人锚点必须另有出处（文献/调查），并按 §4.1 的四要素记录。
+
+### 2.5.2 这改变了一件事
+
+本设计原本打算自建 `gaworld/humanlike/` + `benchmark/humanlike_bench.py`。
+现在改为：**本基准作为 HBE 的一个评测层（Track H）实现**，复用 HBE 的运行产物与门槛机制，
+自己的产物只剩"锚点清单 + 签名评分 + 对照流"三件。
+§14 的落地顺序因此从"独立一摊"变成"HBE P4 的一部分"。
 
 ---
 
@@ -165,6 +219,10 @@ GAWorld 恰好有 `scheduled_activity → final_activity` 这条管道，把"生
 ```
 
 ### 4.1 锚点纪律（硬约束）
+
+> **结构模板**：HBE 的 `synthetic_quality_gate.json` 已经把"冻结 + 哈希 + 不可变快照 + 负例审计 +
+> 逐人逐日分母"这一整套做出来了，字段对照见 [§2.5](#25-与-hbe-的关系本基准落在-hbe-的哪个位置)。
+> 本节只规定**比它多出来的那部分纪律**（出处、人群、样本量、不确定度）。
 
 > **`source` / `population` / `n` / `statistic` 四项缺任一 → 该签名记 `UNVERIFIED`，不参与计分。**
 
@@ -432,21 +490,28 @@ python -m unittest test_humanlike_bench
 5. **provenance 分栏会让 headline 很难看。** 这是对的，不是 bug。
 6. **本套件与 Track R 不合并。** 两者判据体系不同（规则+文献锚点 vs LLM judge+消融），
    合并会让 Track R 的 `UNVERIFIED` 传染过来。
+7. **本基准的锚点工作与 HBE 的 P4 绑定（2026-11-22 修订）。** HBE 未推进到 P4
+   （真人数据登记 / 基线矩阵）之前，Track H 的分数只能是 `UNVERIFIED`；
+   反过来，若 HBE 的 P4 用别的方式落地锚点（例如改用别处的登记表），
+   本节的 §4 纪律与 §2.5 的字段对照要跟着改。**两条工作线现在共用一份待办。**
 
 ---
 
 ## 14. 落地顺序
 
-| 阶段 | 内容 | 产出 | 状态 |
-|---|---|---|---|
-| **H0** | 锚点清单骨架 + 校验器 + `--anchors-status` | 锚点仓库与核对表 | ⬜ 未开始 |
-| **H1** | `features.py`（A/B/C/D/E 全部观测量提取器）+ 单测 | 可从现有 run 产物抽出 15 条观测 | ⬜ 未开始 |
-| **H2** | `surrogate.py`（H/M 型）+ `stats.py`（带内 + W1/KS + τ） | 对照流与判据 | ⬜ 未开始 |
-| **H3** | `aggregate.py` + `runner.py` + CLI + `--synthetic --self-check` | 夹具档跑通 + 尺子自证 | ⬜ 未开始 |
-| **H4** | **锚点核对**：逐条核实 §15 的待核项，填 `anchors.json` | 锚点 `VERIFIED`，gate 可到 OK | ⬜ 未开始 |
-| **H5** | 慢档受控 run（12 agent × 14 天，固定 seed/provider） | 第一版对外分数 | ⬜ 未开始 |
-| **H6** | 锚点敏感度分析 + provenance 分栏进报告 | 可对外的结论 | ⬜ 未开始 |
+| 阶段 | 内容 | 产出 | 落在 HBE 的哪一阶段 | 状态 |
+|---|---|---|---|---|
+| **H0** | 锚点清单骨架 + 校验器 + `--anchors-status` | 锚点仓库与核对表 | P4 数据登记 | ⬜ 未开始 |
+| **H1** | 观测量提取器（A/B/C/D/E 全部 15 条）+ 单测 | 可从 HBE 运行产物抽出 15 条观测 | P4 基线矩阵 | ⬜ 未开始 |
+| **H2** | H/M 型对照流 + 判据（带内 + W1/KS + τ） | 对照流与判据 | P4 校准 | ⬜ 未开始 |
+| **H3** | 聚合 + CLI + `--synthetic --self-check` | 夹具档跑通 + 尺子自证 | P4 校准 | ⬜ 未开始 |
+| **H4** | **锚点核对**：逐条核实 §15 的待核项 | 锚点 `VERIFIED`，gate 可到 OK | P4 数据登记 | ⬜ 未开始 |
+| **H5** | 慢档受控 run（12 agent × 14 天，固定 seed/provider） | 第一版对外分数 | P5 集成 | ⬜ 未开始 |
+| **H6** | 锚点敏感度分析 + provenance 分栏进报告 | 可对外的结论 | P5 集成 | ⬜ 未开始 |
 
+> **落点修订（2026-11-22）**：原计划的 `gaworld/humanlike/` + `benchmark/humanlike_bench.py`
+> 独立实现取消，H1–H3 并入 HBE P4（理由见 §2.5）。H0 与 H4 仍是**唯一阻塞项**。
+>
 > **H4 之前产生的任何 Track H 分数都标 `UNVERIFIED`，不进对外材料。**
 > （与 Rubric-Bench 的 P4 之前同理。）
 
@@ -486,5 +551,9 @@ python -m unittest test_humanlike_bench
 - `benchmark/MECHANISM_PROVENANCE.md` —— provenance 纪律的来源
 - `gaworld/group/metrics.py` —— `wasserstein1` / `ks_statistic` / `distribution_gap`
 - `gaworld/sim/_stages.py` —— episode 的组装与落盘（tick 阶段；快进 run 不经过这里）
+- `gaworld/human_behavior/synthetic_quality_gate.json` —— HBE 的冻结质量门槛，本设计的结构模板（§2.5）
+- `gaworld/human_behavior/quality_gate.py` / `quality.py` —— 门槛校验与负例审计的实现
+- `docs/reports/2026-11-22-repository-and-hbe-test-round.md` —— 一轮仓库与 HBE 测试证据（本设计的落点修订依据）
+- `docs/superpowers/specs/2026-11-15-humanlike-benchmark-design.md` —— 设计规格与决策记录（D1–D13）
 - Park et al. (2023) *Generative Agents* —— believability 评分的传统与局限
 - Epstein (2006) *Generative Social Science* —— ABM 验证的有效性层级

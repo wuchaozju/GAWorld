@@ -30,8 +30,10 @@ Track H 补这个洞：拿**已发表的真人统计规律**当绝对锚点，
 | D7 | **三档**：夹具 / 快档（门禁）/ 慢档（定论） | 单档 | token 花在造数据不在评分；两档差在样本量与结论强度，不在"调不调 LLM" |
 | D8 | 锚点四要素（source / population / n / statistic）缺一 → `UNVERIFIED` | 缺一给个大概值 | 缺证据不是模型的失败；写个没核实的数等于用"查了个数"冒充"查清了" |
 | D9 | 每条签名声明 **provenance**（是否被直接参数化），报告分栏 | 不分栏 | 照抄 `MECHANISM_PROVENANCE.md` 的教训：高 provenance 的通过只说明实现没 bug |
-| D10 | 库放 `gaworld/humanlike/`，CLI 放 `benchmark/` | 全部放 `benchmark/humanlike/`（同 `benchmark/rubric/`） | AGENTS.md 规定新代码只进 `gaworld/`；CLI 与既有 `rubric_bench.py` 同构 |
+| D10 | ~~库放 `gaworld/humanlike/`，CLI 放 `benchmark/`~~ → **被 D12 取代** | 全部放 `benchmark/humanlike/`（同 `benchmark/rubric/`） | 原按 AGENTS.md「新代码只进 `gaworld/`」推导；D12 修订后不另起并行包 |
 | D11 | 慢档**必须 tick loop**，禁 fast-forward | 快进跑长 | 已核实：fast-forward 走 `_run_fast_forward_step`，episode 落盘在 `gaworld/sim/_stages.py` 的 tick 阶段 → 快进 run 一条 episode 都不写，A/B/D/E 全族不可评 |
+| D12 | **实现落点改为 HBE 的 P4**，不新建 `gaworld/humanlike/` 并行包 | 独立实现（D10 的延续） | 2026-11-22 修订：HBE 已在仓库落地，其 `synthetic_quality_gate.json` 与本设计的锚点清单**字段一一对应**（冻结/哈希/不可变快照/负例审计/逐人逐日分母），唯一差别是 `reference: "Analytical synthetic fixture contract; not human observations"`、`empirical_status: pending`；且 HBE 计划里的 P4（calibration、数据登记/冻结划分/基线矩阵）**就是**本设计的 §15 待核清单。详见 `docs/HUMANLIKE_BENCH_TUTORIAL.md` §2.5 |
+| D13 | 签名判据沿用 HBE 的**预注册区间**纪律（`paired_delta_ranges` 式），不做事后拟合 | 事后调阈值 | HBE 已在用，且门槛在验收前冻结、结果不回写门槛——同一套方法论；也让"锚点变了结论翻转"变成可审计事件而非静默漂移 |
 
 ## 3. 已知硬约束（已核实）
 
@@ -57,8 +59,16 @@ Track H 补这个洞：拿**已发表的真人统计规律**当绝对锚点，
 
 **H4 之前产生的任何分数标 `UNVERIFIED`，不进对外材料**（同 Rubric-Bench 的 P4 之前）。
 
+按 D12，H1–H3 并入 HBE 的 P4（数据登记 / 冻结划分 / 基线矩阵）实现，不另起并行包。
+
 ## 6. 待用户确认
 
 - §3.2 签名表的具体取舍（A3 唤醒时长占比、B2 片段时长是否过细）。
 - 慢档 12 agent × 14 天的规模，与 tick-loop 的 LLM 成本是否匹配（现有 run 的推进速度决定一周能跑几轮）。
 - 锚点核对的执行者与期限（H4 是唯一的阻塞项）。
+
+## 7. 变更记录
+
+- **2026-11-22**：新增 D12（实现落点改为 HBE P4）与 D13（预注册区间纪律）；
+  划掉 D10 里的独立包方案。一轮仓库与 HBE 离线测试确认了 HBE 现有门槛机制可复用，
+  证据见 `docs/reports/2026-11-22-repository-and-hbe-test-round.md`。
