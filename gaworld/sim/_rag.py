@@ -209,7 +209,9 @@ def _llm_bootstrap_external_items(
 3) 每条 20-80 字，中文。
 4) 仅输出 JSON 数组，每项是字符串，不能输出其他文字。
 """
-    response = _llm_providers.call_llm(prompt, task="external_rag_bootstrap", agent_id=agent["id"])
+    response = _llm_providers.call_llm(
+        prompt, task="external_rag_bootstrap", agent_id=agent["id"], on_failure="empty"
+    )
     items = _parse_bootstrap_external_items(response, max_items=max_items)
     if items:
         return [_sanitize_extra_text(item, max_chars=max_chars) for item in items]
@@ -242,7 +244,9 @@ def _summarize_bootstrap_web_item(
 3) 不要出现“根据新闻”“网页显示”等措辞。
 4) 只输出这一句。
 """
-    response = _llm_providers.call_llm(prompt, task="external_rag_bootstrap", agent_id=agent["id"]).strip()
+    response = _llm_providers.call_llm(
+        prompt, task="external_rag_bootstrap", agent_id=agent["id"], on_failure="empty"
+    ).strip()
     cleaned = _sanitize_extra_text(response, max_chars=max_chars)
     if cleaned:
         return cleaned

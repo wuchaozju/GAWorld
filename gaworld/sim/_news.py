@@ -703,7 +703,9 @@ def info_seek_and_store(
 
 请用1-2句写出你为何会关注这条信息，以及你的看法。
 """
-    thought = _llm_providers.call_llm(prompt, task="info_seek_reaction", agent_id=agent["id"]).strip()
+    thought = _llm_providers.call_llm(
+        prompt, task="info_seek_reaction", agent_id=agent["id"], on_failure="empty"
+    ).strip()
     if not thought:
         thought = "这条信息符合我近期关注，我会继续观察。"
 
@@ -1003,7 +1005,9 @@ def search_web_and_store(
 
 请用1-2句写出你为何关注这个信息，以及你的看法。
 """
-    thought = _llm_providers.call_llm(prompt, task="web_search_reaction", agent_id=agent["id"]).strip()
+    thought = _llm_providers.call_llm(
+        prompt, task="web_search_reaction", agent_id=agent["id"], on_failure="empty"
+    ).strip()
     if not thought:
         thought = "这条信息与我关注的话题相关，我会继续跟进。"
 
@@ -1075,7 +1079,9 @@ def read_news_and_store(
 
 请用1-2句写出你的反应，尽量体现角色身份与态度。
 """
-    response = _llm_providers.call_llm(prompt, task="news_reaction", agent_id=agent["id"]).strip()
+    response = _llm_providers.call_llm(
+        prompt, task="news_reaction", agent_id=agent["id"], on_failure="empty"
+    ).strip()
     if not response:
         return None, None
     stamp = f"Day {day} {time_str}" if day and time_str else "NewsRead"

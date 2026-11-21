@@ -1311,7 +1311,7 @@ def _rewrite_weekend_schedule_from_profile(agent, schedule, day_context=None, da
 5) 输出 JSON 数组，每项为 ["HH:MM","活动"] 或 {{"time":"HH:MM","activity":"活动"}}。
 6) 仅输出 JSON，不要其他文字。
 """
-    response = call_llm(prompt, task="weekend_routine", agent_id=agent["id"])
+    response = call_llm(prompt, task="weekend_routine", agent_id=agent["id"], on_failure="empty")
     candidate = _parse_schedule(response)
     if not candidate or len(candidate) != len(schedule):
         return list(schedule)
@@ -1697,7 +1697,7 @@ def generate_daily_routine(agent, base_schedule, day=None, day_context=None):
 14) 时间点必须与活动相符：吃早饭在早上、午饭在中午、晚饭在傍晚、工作在白天、睡觉在夜里；不要把“收尾”“加班”排在清晨。
 15) 仅输出 JSON，不要其他文字。
 """
-    response = call_llm(prompt, task="daily_routine", agent_id=agent["id"])
+    response = call_llm(prompt, task="daily_routine", agent_id=agent["id"], on_failure="empty")
     schedule = _parse_schedule(response)
     normalized = normalize_flexible_schedule(base_schedule, schedule)
     if normalized:
@@ -1770,11 +1770,18 @@ def generate_schedule(agent):
 8) 时间点必须与活动相符：吃早饭在早上、午饭在中午、晚饭在傍晚、工作在白天、睡觉在夜里。
 9) 仅输出 JSON，不要其他文字。
 """
-    response = call_llm(prompt, task="schedule", agent_id=agent["id"])
+    try:
+        response = call_llm(prompt, task="schedule", agent_id=agent["id"])
+    except Exception as exc:  # a model outage must not kill the world
+        # The heuristic schedule below already covers an unreadable answer;
+        # an unreachable model is the same situation wearing a different hat.
+        _LOG.warning("schedule generation failed for agent %s: %s", agent.get("id"), exc)
+        response = ""
     schedule = _parse_schedule(response)
     if schedule:
         return ensure_sleep_in_schedule(agent, schedule)
     return ensure_sleep_in_schedule(agent, _heuristic_schedule(agent))
+
 
 # --------------------------------------------------------------------
 # JSON block extractor and schedule-change parser — extracted to
@@ -1866,7 +1873,7 @@ def infer_event_effect(agent, event_desc, event_type="event"):
 2) 值为 -0.2 到 0.2 的小幅浮点数，正值为提升，负值为下降。
 3) 不要输出其他文字。
 """
-    response = call_llm(prompt, task="event_effect", agent_id=agent["id"])
+    response = call_llm(prompt, task="event_effect", agent_id=agent["id"], on_failure="empty")
     effect = _parse_policy_effect(response)
     if not effect:
         return {}
@@ -1948,7 +1955,7 @@ def planning(agent, perception_text, recall_context=None, decision_refs=None):
 3) plan 要体现妥协，而不是完美理性答案。
 4) 仅输出 JSON，不要其他文字。
 """
-    response = call_llm(prompt, task="planning", agent_id=agent["id"])
+    response = call_llm(prompt, task="planning", agent_id=agent["id"], on_failure="empty")
     parsed = _parse_structured_json(
         response,
         ["goal", "constraint", "urge", "plan", "expected_outcome"],
@@ -1982,7 +1989,7 @@ def reflection(agent, outcome, recall_context=None):
 4) next_bias 要体现接下来会更偏向什么做法。
 5) 仅输出 JSON，不要其他文字。
 """
-    response = call_llm(prompt, task="reflection", agent_id=agent["id"])
+    response = call_llm(prompt, task="reflection", agent_id=agent["id"], on_failure="empty")
     parsed = _parse_structured_json(
         response,
         ["result", "feeling", "lesson", "next_bias"],
@@ -2027,7 +2034,7 @@ def interview_agent(agent, questions, context=None, max_questions=6):
 问题列表：
 {question_text}
 """
-    response = call_llm(prompt, task="interview", agent_id=agent["id"])
+    response = call_llm(prompt, task="interview", agent_id=agent["id"], on_failure="empty")
     parsed = _parse_interview(response, questions)
     if parsed:
         return parsed
@@ -2583,7 +2590,7 @@ def run_simulation():
                 bootstrap_social_roster(
                     a,
                     lambda prompt, task=None, agent_id=None: call_llm(
-                        prompt, task=task, agent_id=agent_id
+                        prompt, task=task, agent_id=agent_id, on_failure="empty"
                     ),
                     current_day=start_day,
                 )

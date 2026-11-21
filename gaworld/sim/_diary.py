@@ -89,7 +89,7 @@ def daily_summary(agent: dict[str, Any], logs: str, day: int | None = None) -> s
 
 请总结今天最重要的一条经验或感受。
 """
-    memory = _llm_providers.call_llm(prompt, task="summary", agent_id=agent["id"])
+    memory = _llm_providers.call_llm(prompt, task="summary", agent_id=agent["id"], on_failure="empty")
     _append_memory_record(agent, memory, entry_type="memory", day=day, time_str="end_of_day")
     return memory
 

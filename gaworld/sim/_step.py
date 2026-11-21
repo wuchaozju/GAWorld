@@ -566,7 +566,9 @@ def maybe_adjust_activity(
 4) 高承诺活动除非触发很强，否则尽量不改；低承诺活动可以更灵活。
 5) 不要输出其他文字。
 """
-    response = _llm_providers.call_llm(prompt, task="routine_change", agent_id=agent["id"])
+    response = _llm_providers.call_llm(
+        prompt, task="routine_change", agent_id=agent["id"], on_failure="empty"
+    )
     parsed = _parse_schedule_change(response)
     if not parsed:
         suggestion = str(thought.get("activity_suggestion", "")).strip()

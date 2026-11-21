@@ -335,7 +335,9 @@ def _llm_generate_actions_batch(
 4) 仅输出 JSON 对象，键为活动名，值为动作列表，不要输出其他文字。
 {seed_text}
 """
-    response = _llm_providers.call_llm(prompt, task="actions", agent_id=agent["id"])
+    response = _llm_providers.call_llm(
+        prompt, task="actions", agent_id=agent["id"], on_failure="empty"
+    )
     action_space = _parse_action_space(response, activities)
     missing = [a for a in activities if a not in action_space]
     if missing:
@@ -346,7 +348,9 @@ def _llm_generate_actions_batch(
 活动列表：{", ".join(missing)}
 每个活动 5-10 个动作，中文短语。
 """
-        retry_response = _llm_providers.call_llm(retry_prompt, task="actions", agent_id=agent["id"])
+        retry_response = _llm_providers.call_llm(
+            retry_prompt, task="actions", agent_id=agent["id"], on_failure="empty"
+        )
         retry_actions = _parse_action_space(retry_response, missing)
         for activity, acts in retry_actions.items():
             action_space[activity] = acts
@@ -423,7 +427,9 @@ def _llm_generate_location_bias(
 3) 每个活动 0-5 个 prefer，0-5 个 avoid，允许为空数组。
 4) 不要输出其他文字。
 """
-    response = _llm_providers.call_llm(prompt, task="location_actions", agent_id=agent["id"])
+    response = _llm_providers.call_llm(
+        prompt, task="location_actions", agent_id=agent["id"], on_failure="empty"
+    )
     return _parse_location_bias(response, activities)
 
 
