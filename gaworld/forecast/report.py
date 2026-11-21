@@ -80,6 +80,15 @@ def export_markdown(run: dict[str, Any]) -> str:
         "",
     ]
 
+    asked = int(run.get("seeds") or 0)
+    survived = int(mechanism.get("ok_worlds") or 0)
+    if asked and survived < asked:
+        lines += [
+            f"> **有 {asked - survived} 组种子没跑完**（世界中途退出或没读出产物），"
+            f"上面的频率只来自剩下的 {survived} 组——世界没跑完也是一种结果，不该被算成「没发生」。",
+            "",
+        ]
+
     if event.get("origin") == "exogenous":
         lines += [
             "> **这个事件城市自己长不出来**（外生事件），"

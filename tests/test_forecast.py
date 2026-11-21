@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from gaworld.forecast import events as fce
+from gaworld.forecast import report as fcrp
 from gaworld.forecast import scenario as fcs
 from gaworld.forecast import signature as fcsig
 
@@ -183,6 +184,24 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual(estimate["briefs"], 6 * sc.total_steps * 12)
         self.assertEqual(estimate["judgement"], 6)
         self.assertGreater(estimate["total"], estimate["briefs"])
+
+    def test_the_report_says_how_many_seeds_did_not_finish(self):
+        """A world that died is not a world where nothing happened."""
+        run = {
+            "city_name": "默认世界",
+            "seeds": 3,
+            "residents": 6,
+            "horizon_label": "2 天后",
+            "event": {"name": "寒潮"},
+            "mechanism": {"frequency": 0.5, "hits": 1, "ok_worlds": 2, "hit_events": []},
+            "resident": {"rate": None, "n": 0, "invalid": 6},
+            "verdict": {"label": "更可能发生"},
+            "agreement": "unknown",
+            "impact": {"effects": []},
+        }
+        text = fcrp.export_markdown(run)
+        self.assertIn("1/2", text)
+        self.assertIn("没跑完", text)
 
     def test_scenario_round_trips_to_json(self):
         sc = fcs.normalize_scenario(
