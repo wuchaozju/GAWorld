@@ -66,8 +66,9 @@ answers about is still twelve months.
 | `gaworld/forecast/events.py` | The event bank: `EventSpec`, the 14 built-in events, custom-event construction |
 | `gaworld/forecast/scenario.py` | The normalized question: city, horizon, event, seeds, sample size; cost estimate |
 | `gaworld/forecast/signature.py` | Reading the environment timeline; matching a signature (hit / suspect / miss) |
+| `gaworld/forecast/judge.py` | **Added after the real run**: one model call per world reads the same-domain near-misses and says which of them really is the thing |
 | `gaworld/forecast/simulation.py` | Building the paired worlds, injecting the shock, running them, reading their artifacts |
-| `gaworld/forecast/effects.py` | Paired per-resident deltas between the shock and baseline worlds, with CI / p / q |
+| `gaworld/forecast/effects.py` | Paired per-resident deltas between the shock and baseline worlds, with CI / p / q, the pre-event gap and the DiD; pooled over the seeds |
 | `gaworld/forecast/residents.py` | The resident track: sampling, prompting, parsing the structured answer |
 | `gaworld/forecast/verdict.py` | Mechanism frequency, resident rate, the agreement flag, the verdict band |
 | `gaworld/forecast/report.py` | Markdown export of a finished run |
@@ -79,7 +80,16 @@ answers about is still twelve months.
 | `site/dashboard/research.html` | **Modified**: the tab button, the pane, the third headline copy |
 | `site/dashboard/serious-game.js` | **Modified**: `forecast` joins the `?tab=` whitelist |
 | `site/dashboard/locales/zh-CN.json`, `en.json` | **Modified**: the tab's strings |
-| `tests/test_forecast.py` | Every backend rule |
+| `tests/test_forecast.py` | The event bank, the scenario, the signature matching |
+| `tests/test_forecast_life.py` | The city-wide life event |
+| `tests/test_forecast_effects.py` | The paired effect, the pre-event gap, the DiD, the balance flag, the pooling over the seeds |
+| `tests/test_forecast_residents.py` | The resident track: sampling, parsing, the rate |
+| `tests/test_forecast_verdict.py` | The mechanism frequency, the bands, the agreement flag |
+| `tests/test_forecast_sim.py` | Building and running the paired worlds, injecting the shock |
+| `tests/test_forecast_run.py` | The orchestrator: three tracks, one run record |
+| `tests/test_forecast_report.py` | The Markdown export |
+| `tests/test_forecast_api.py` | The HTTP delegate |
+| `tests/test_forecast_judge.py` | The near-miss judgement: the prompt, the parsing, and that a failed call never makes a hit |
 | `site/dashboard/forecast.test.js` | The frontend's rendering and URL state |
 
 ---
@@ -107,6 +117,10 @@ the index lock.
 
 ---
 
+> **这些勾是事后补的**（2026-11-22）：十三项任务全部落地、测试全绿、提交都在 `Dev` 上，
+> 但当时是按任务逐个派活、逐个提交的，勾选框没有跟着勾。真机验证（见文末）又改了几处规则，
+> 所以这里补上勾、并把被改动的规则在正文里改写了一遍；下文若是与代码不一致，**以代码为准**。
+
 ### Task 1: The event bank
 
 **Files:**
@@ -114,7 +128,7 @@ the index lock.
 - Create: `gaworld/forecast/events.py`
 - Test: `tests/test_forecast.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/test_forecast.py`:
 
@@ -218,12 +232,12 @@ if __name__ == "__main__":
     unittest.main()
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'gaworld.forecast'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Create `gaworld/forecast/__init__.py`:
 
@@ -589,12 +603,12 @@ __all__ = [
 ]
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: PASS — 12 tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add gaworld/forecast/__init__.py gaworld/forecast/events.py tests/test_forecast.py
@@ -609,7 +623,7 @@ git commit -m "the forecast module starts from a closed event bank"
 - Create: `gaworld/forecast/scenario.py`
 - Modify: `tests/test_forecast.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/test_forecast.py`:
 
@@ -702,12 +716,12 @@ class ScenarioTests(unittest.TestCase):
         self.assertIn("event_day", payload)
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'gaworld.forecast.scenario'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Create `gaworld/forecast/scenario.py`:
 
@@ -946,12 +960,14 @@ def estimate_calls(scenario: Scenario) -> dict[str, int]:
 
     One brief per resident per step per world, one environment generation
     per step per world, one appraisal per resident in each shocked world,
-    and one rehearsal call per resident.
+    one judgement per world that has near-misses to read, and one
+    rehearsal call per resident.
     """
     worlds = scenario.seeds * 2
     briefs = worlds * scenario.total_steps * scenario.residents
     environment = worlds * scenario.total_steps
     appraisal = scenario.seeds * scenario.residents
+    judgement = worlds
     rehearsal = scenario.residents
     return {
         "worlds": worlds,
@@ -960,8 +976,9 @@ def estimate_calls(scenario: Scenario) -> dict[str, int]:
         "briefs": briefs,
         "environment": environment,
         "appraisal": appraisal,
+        "judgement": judgement,
         "rehearsal": rehearsal,
-        "total": briefs + environment + appraisal + rehearsal,
+        "total": briefs + environment + appraisal + judgement + rehearsal,
     }
 
 
@@ -989,12 +1006,12 @@ __all__ = [
 ]
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: PASS — 23 tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add gaworld/forecast/scenario.py tests/test_forecast.py
@@ -1009,34 +1026,20 @@ git commit -m "the forecast question normalizes into city, horizon, event and sa
 - Create: `gaworld/forecast/signature.py`
 - Modify: `tests/test_forecast.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
-Append to `tests/test_forecast.py`:
+Append to `tests/test_forecast.py` (the sketch below is the shipped
+class; the matching rule was rewritten after the real run, so the old
+"type or topic is enough" test is gone):
 
 ```python
-import json
-import tempfile
-from pathlib import Path
-
-from gaworld.forecast import signature as fcsig
-
-
-def _event(name="寒潮来袭", event_type="natural", topic="extreme", severity=0.6, scope="day", description=""):
-    return {
-        "id": "e1",
-        "type": event_type,
-        "topic": topic,
-        "name": name,
-        "description": description,
-        "severity": severity,
-        "scope": scope,
-        "start_time": "08:00",
-        "end_time": "18:00",
-    }
-
-
 class SignatureTests(unittest.TestCase):
-    SIGNATURE = {"type": "natural", "topic": "extreme", "keywords": ["寒潮"], "min_severity": 0.3}
+    SIGNATURE: ClassVar[dict[str, Any]] = {
+        "type": "natural",
+        "topic": "extreme",
+        "keywords": ["寒潮"],
+        "min_severity": 0.3,
+    }
 
     def test_keyword_hit(self):
         result = fcsig.match_stream([_event()], self.SIGNATURE)
@@ -1044,9 +1047,13 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(len(result["matches"]), 1)
         self.assertEqual(result["first_day"], 1)
 
-    def test_type_and_topic_hit(self):
+    def test_a_domain_match_alone_is_not_a_hit(self):
+        """The domain cannot tell the bank's events apart — 寒潮, 暴雨 and
+        空气质量恶化 all live in the natural domain — so only the words
+        make it a hit."""
         result = fcsig.match_stream([_event(name="天气异动")], self.SIGNATURE)
-        self.assertTrue(result["hit"])
+        self.assertFalse(result["hit"])
+        self.assertEqual(len(result["suspects"]), 0)
 
     def test_severity_below_the_floor_is_a_miss(self):
         result = fcsig.match_stream([_event(severity=0.1)], self.SIGNATURE)
@@ -1063,9 +1070,30 @@ class SignatureTests(unittest.TestCase):
         result = fcsig.match_stream([_event(scope="tick")], self.SIGNATURE)
         self.assertFalse(result["hit"])
 
-    def test_suspect_needs_a_judge(self):
-        # A suspect reads like the event without being in its domain and
-        # without saying one of its words, so it is not a literal hit.
+    def test_a_city_scoped_event_counts(self):
+        """The simulator nests a day's events inside one day record, and
+        each of them is a city-wide event — the record carries the day
+        scope, not the event."""
+        result = fcsig.match_stream([_event(scope="city")], self.SIGNATURE)
+        self.assertTrue(result["hit"])
+
+    def test_an_intraday_rule_is_not_a_city_event(self):
+        result = fcsig.match_stream([_event(topic="intraday", scope="city")], self.SIGNATURE)
+        self.assertFalse(result["hit"])
+
+    def test_a_suspect_is_the_same_domain_without_the_words(self):
+        # A suspect is in the signature's domain, clears the floor and
+        # never says the thing. It is reported separately and never counts
+        # as a hit — with or without a judge.
+        events = [_event(name="初冬降温与昼夜温差", topic="weather")]
+        result = fcsig.match_stream(events, self.SIGNATURE)
+        self.assertFalse(result["hit"])
+        self.assertEqual(result["suspects"], [])
+        judged = fcsig.match_stream(events, self.SIGNATURE, judge=lambda items, sig: [True])
+        self.assertFalse(judged["hit"])
+        self.assertEqual(len(judged["suspects"]), 1)
+
+    def test_an_event_outside_the_domain_is_not_even_a_suspect(self):
         events = [
             _event(
                 name="剧烈天气过程",
@@ -1079,7 +1107,7 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(result["suspects"], [])
         judged = fcsig.match_stream(events, self.SIGNATURE, judge=lambda items, sig: [True])
         self.assertFalse(judged["hit"])
-        self.assertEqual(len(judged["suspects"]), 1)
+        self.assertEqual(len(judged["suspects"]), 0)
 
     def test_earliest_hit_is_the_occurrence(self):
         events = [_event(), _event(name="第二轮寒潮")]
@@ -1090,17 +1118,15 @@ class SignatureTests(unittest.TestCase):
 
     def test_timeline_reader_keeps_only_day_scope(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "timeline.jsonl"
+            path = os.path.join(tmp, "timeline.jsonl")
             lines = [
                 {"scope": "day", "day": 1, "events": [_event()]},
                 {"scope": "tick", "day": 1, "events": [_event(scope="tick")]},
                 {"scope": "day", "day": 2, "events": []},
             ]
-            path.write_text(
-                "\n".join(json.dumps(item, ensure_ascii=False) for item in lines),
-                encoding="utf-8",
-            )
-            events = fcsig.read_timeline(str(path))
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("\n".join(json.dumps(item, ensure_ascii=False) for item in lines))
+            events = fcsig.read_timeline(path)
             self.assertEqual(len(events), 1)
             self.assertEqual(events[0]["day"], 1)
 
@@ -1118,6 +1144,45 @@ class SignatureTests(unittest.TestCase):
             self.assertEqual([item["name"] for item in events], ["寒潮", "晴朗"])
             self.assertEqual([item["day"] for item in events], [7, 7])
 
+    def test_a_real_day_record_is_matched(self):
+        """The shape the simulator actually writes: a day record whose
+        nested events are city-scoped. Read end to end, the signature has
+        to find them — this is the path the mechanism track lives on."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "timeline.jsonl"
+            record = {
+                "scope": "day",
+                "day": 3,
+                "events": [
+                    _event(name="寒潮来袭", topic="extreme", severity=0.32, scope="city"),
+                ],
+            }
+            path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+            events = fcsig.read_timeline(str(path))
+            result = fcsig.match_stream(events, self.SIGNATURE)
+            self.assertTrue(result["hit"])
+            self.assertEqual(result["first_day"], 3)
+
+    def test_a_milder_weather_event_is_a_suspect_not_a_hit(self):
+        """What the city actually writes for a cold spell: the same domain,
+        never the word. That is the suspect path, and it does not count."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "timeline.jsonl"
+            record = {
+                "scope": "day",
+                "day": 2,
+                "events": [
+                    _event(name="初冬降温与昼夜温差", topic="weather", severity=0.32, scope="city"),
+                ],
+            }
+            path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+            events = fcsig.read_timeline(str(path))
+            result = fcsig.match_stream(events, self.SIGNATURE)
+            self.assertFalse(result["hit"])
+            judged = fcsig.match_stream(events, self.SIGNATURE, judge=lambda items, sig: [True])
+            self.assertFalse(judged["hit"])
+            self.assertEqual(len(judged["suspects"]), 1)
+
     def test_missing_timeline_is_empty(self):
         self.assertEqual(fcsig.read_timeline("/nonexistent/timeline.jsonl"), [])
 
@@ -1126,30 +1191,34 @@ if __name__ == "__main__":
     unittest.main()
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'gaworld.forecast.signature'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
-Create `gaworld/forecast/signature.py`:
+Create `gaworld/forecast/signature.py` (the sketch below is the file as
+shipped — the matching rule was rewritten after the real run; see the
+verification section at the end):
 
 ```python
 """Matching a bank's signature against the city's own event stream.
 
-A hit is a *literal* match: severity clears the floor AND the event's
-type/topic is the one the signature names OR its text carries one of the
-signature's words. A suspect is an event that clears the floor but reads
-like the same thing without saying so; a model call decides, and a suspect
-never counts as a hit — it is reported separately so the reader can see it.
+A hit is a *literal* match: the severity clears the floor, the event is in
+the signature's domain, **and** its text carries one of the signature's
+words. A suspect is an event that clears the floor and sits in the same
+domain but never says the thing — a model call picks the ones that read
+like it, and a suspect never counts as a hit: it is reported separately so
+the reader can see the near-misses.
 """
 
 from __future__ import annotations
 
 import json
 import os
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 #: How many suspect candidates are handed to the judge in one call.
 MAX_JUDGE_CANDIDATES = 8
@@ -1224,20 +1293,62 @@ def _text(event: dict[str, Any]) -> str:
     return f"{event.get('name') or ''} {event.get('description') or ''}"
 
 
+def domain_match(event: dict[str, Any], signature: dict[str, Any]) -> bool:
+    """Whether the event sits in the domain the signature names.
+
+    The domain is the broad gate: "this is a natural event", "this is a
+    policy event". On its own it cannot tell the bank's natural events
+    apart — they all share one domain — so it never makes a hit by
+    itself; it decides what may be *suspected*.
+    """
+    wanted_type = str(signature.get("type") or "").strip()
+    wanted_topic = str(signature.get("topic") or "").strip()
+    if not wanted_type and not wanted_topic:
+        return True
+    if wanted_type and str(event.get("type") or "") == wanted_type:
+        return True
+    return bool(wanted_topic and str(event.get("topic") or "") == wanted_topic)
+
+
 def literal_hit(event: dict[str, Any], signature: dict[str, Any]) -> bool:
-    """Whether the event matches the signature literally."""
+    """Whether the event names the thing.
+
+    All three have to hold: the severity clears the floor, the event is in
+    the signature's domain, and its text carries one of the signature's
+    words.
+
+    The words are what tell the bank's events apart. The domain alone
+    cannot: 寒潮, 暴雨 and 空气质量恶化 all live in the same natural
+    domain, so a rule that let the domain decide would answer every
+    natural question with the same number — and 短时强降雨预警 would count
+    as a cold wave.
+    """
     floor = float(signature.get("min_severity") or 0.0)
     if _severity(event) < floor:
         return False
-    wanted_type = str(signature.get("type") or "").strip()
-    wanted_topic = str(signature.get("topic") or "").strip()
-    domain_ok = (wanted_type and str(event.get("type") or "") == wanted_type) or (
-        wanted_topic and str(event.get("topic") or "") == wanted_topic
-    )
-    if domain_ok:
-        return True
+    if not domain_match(event, signature):
+        return False
     text = _text(event)
     return any(str(word) and str(word) in text for word in (signature.get("keywords") or []))
+
+
+def _is_city_day_event(event: dict[str, Any]) -> bool:
+    """Whether the event is one of the city's own day-level events.
+
+    The simulator nests a day's events inside one ``scope: "day"`` record,
+    and each of those events is a city-wide event in its own right — the
+    scope of the *record* is what says "this is a day", not the scope of
+    the event inside it. Reading the event's scope as if it were the
+    record's would throw every real event away.
+
+    What genuinely is not a city-level event happening is a tick-level
+    wobble (``scope: "tick"``) and an intraday rule (``topic:
+    "intraday"``) — a moment inside a day, not the day.
+    """
+    scope = str(event.get("scope") or "").strip().lower()
+    if scope in {"tick", "agent", "intraday"}:
+        return False
+    return str(event.get("topic") or "").strip().lower() != "intraday"
 
 
 def _brief(event: dict[str, Any]) -> dict[str, Any]:
@@ -1262,6 +1373,9 @@ def match_stream(
     ``judge`` receives the suspect candidates and the signature and returns
     one boolean per candidate. Without it, nothing is ever suspected — the
     module never guesses on its own.
+
+    Only the city's own day-level events count: a tick-scoped wobble is not
+    a city-level event happening.
     """
     result: dict[str, Any] = {
         "hit": False,
@@ -1276,11 +1390,11 @@ def match_stream(
     floor = float(signature.get("min_severity") or 0.0)
     candidates: list[dict[str, Any]] = []
     for event in events:
-        if str(event.get("scope") or "day") != "day":
+        if not _is_city_day_event(event):
             continue
         if literal_hit(event, signature):
             result["matches"].append(_brief(event))
-        elif _severity(event) >= floor:
+        elif _severity(event) >= floor and domain_match(event, signature):
             candidates.append(event)
 
     if judge and candidates:
@@ -1299,15 +1413,22 @@ def match_stream(
     return result
 
 
-__all__ = ["MAX_JUDGE_CANDIDATES", "Judge", "literal_hit", "match_stream", "read_timeline"]
+__all__ = [
+    "MAX_JUDGE_CANDIDATES",
+    "Judge",
+    "domain_match",
+    "literal_hit",
+    "match_stream",
+    "read_timeline",
+]
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: PASS — 33 tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add gaworld/forecast/signature.py tests/test_forecast.py
@@ -1324,7 +1445,7 @@ git commit -m "the forecast watches the city's own event stream for the event's 
 
 The forecast injects its shock through the life-event channel, because the `policy_events` channel is inert in fast-forward (the tick megaloop is skipped). But `normalize_life_event` hard-codes `"scope": "agent"`, so a city-wide shock would be filed as something personal to each resident. Two lines of change make the scope explicit.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/test_forecast.py`:
 
@@ -1356,12 +1477,12 @@ class LifeEventScopeTests(unittest.TestCase):
         self.assertEqual(event["agent_ids"], [])
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/test_forecast.py::LifeEventScopeTests -v`
 Expected: FAIL — `AssertionError: 'agent' != 'city'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 In `gaworld/events/life.py`, inside `normalize_life_event`, replace:
 
@@ -1381,7 +1502,7 @@ with:
         ),
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: PASS — 37 tests
@@ -1391,7 +1512,7 @@ Then confirm nothing else broke:
 Run: `pytest tests/test_life_events.py tests/test_events.py -q` (skip any file that does not exist — list them first with `ls tests | grep -i event`)
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add gaworld/events/life.py tests/test_forecast.py
@@ -1411,7 +1532,7 @@ Two facts shape this task:
 - The `policy_events` channel is **inert** under fast-forward (the tick megaloop is skipped at `generative_city_sim.py:3178`), so the shock is injected through the **life-event** queue instead, which is drained on every fast-forward step (`gaworld/events/plugin.py:257`).
 - The simulator writes **one timeline line per step**, with the step's events nested inside it (`{"scope": "day", "day": N, "events": [...]}`), so the reader must flatten it.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/test_forecast.py`:
 
@@ -1510,12 +1631,12 @@ class SimulationTests(unittest.TestCase):
             self.assertEqual(len(result.matched["matches"]), 1)
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'gaworld.forecast.simulation'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Create `gaworld/forecast/simulation.py`:
 
@@ -1785,12 +1906,12 @@ __all__ = [
 ]
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: PASS — 45 tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add gaworld/forecast/simulation.py tests/test_forecast.py
@@ -1805,18 +1926,24 @@ git commit -m "the forecast runs a quiet world and a shocked one side by side"
 - Create: `gaworld/forecast/effects.py`
 - Modify: `tests/test_forecast.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
-Append to `tests/test_forecast.py`:
+Create `tests/test_forecast_effects.py` (the sketch below is the shipped file; it also covers the pre-event gap, the DiD, the balance flag and the pooling over the seeds — all added after the real run):
 
 ```python
+"""The paired effect between the quiet world and the shocked one."""
+
+import csv
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
 from gaworld.forecast import effects as ffx
 
 
 def _state_csv(path, rows):
     """Write a long-format agent_state_history.csv."""
-    import csv
-
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
@@ -1883,14 +2010,98 @@ class EffectsTests(unittest.TestCase):
 
     def test_missing_files_yield_no_effects(self):
         self.assertEqual(ffx.paired_effects("/no/baseline.csv", "/no/shock.csv", event_step=0), [])
+
+    def test_two_worlds_that_start_alike_are_balanced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline, shock = self._pair(tmp)
+            rows = ffx.paired_effects(baseline, shock, event_step=1)
+            row = next(item for item in rows if item["metric"] == "stress")
+            self.assertAlmostEqual(row["pre_gap"], 0.0, places=6)
+            self.assertAlmostEqual(row["did"], row["mean"], places=6)
+            self.assertTrue(row["balanced"])
+
+    def test_a_gap_before_the_event_is_reported_and_the_did_cancels_it(self):
+        """The model writes the city's own days, and it does not write them
+        the same way twice — so the two worlds can already differ before the
+        event. That gap is reported, and the DiD removes it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = os.path.join(tmp, "baseline.csv")
+            shock = os.path.join(tmp, "shock.csv")
+            base_rows = []
+            shock_rows = []
+            for agent, level in zip(("1", "2", "3"), (0.05, 0.10, 0.15), strict=True):
+                for step in range(4):
+                    base_rows.append((agent, step, "stress", 0.20))
+                    # The two worlds already differ by 0.15 before the event.
+                    shock_rows.append((agent, step, "stress", 0.35 if step < 2 else 0.35 + level))
+            _state_csv(baseline, base_rows)
+            _state_csv(shock, shock_rows)
+            rows = ffx.paired_effects(baseline, shock, event_step=1)
+            row = next(item for item in rows if item["metric"] == "stress")
+            self.assertAlmostEqual(row["pre_gap"], 0.15, places=6)
+            self.assertAlmostEqual(row["mean"], 0.25, places=6)
+            self.assertAlmostEqual(row["did"], 0.10, places=6)
+            self.assertFalse(row["balanced"])
+
+    def test_a_significant_effect_on_unbalanced_worlds_is_flagged(self):
+        """The same ladder the counterfactual module climbs: a significant
+        effect on worlds that started apart is flagged, not called."""
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = os.path.join(tmp, "baseline.csv")
+            shock = os.path.join(tmp, "shock.csv")
+            base_rows = []
+            shock_rows = []
+            for agent in range(1, 13):
+                for step in range(4):
+                    base_rows.append((str(agent), step, "stress", 0.20))
+                    shock_rows.append((str(agent), step, "stress", 0.35 if step < 2 else 0.55))
+            _state_csv(baseline, base_rows)
+            _state_csv(shock, shock_rows)
+            rows = ffx.paired_effects(baseline, shock, event_step=1)
+            row = next(item for item in rows if item["metric"] == "stress")
+            self.assertEqual(row["n"], 12)
+            self.assertFalse(row["balanced"])
+            self.assertEqual(row["verdict"], "unbalanced")
+
+    def test_pooling_is_over_the_seeds_not_the_residents(self):
+        """A seed is one draw of the whole simulation, so the unit of
+        replication is the seed — the pooled interval is a t-interval over
+        the seeds."""
+        rows = [
+            {"metric": "stress", "seed": "s1", "n": 6, "mean": 0.30, "pre_gap": 0.0, "did": 0.30, "balanced": True},
+            {"metric": "stress", "seed": "s2", "n": 6, "mean": 0.32, "pre_gap": 0.0, "did": 0.32, "balanced": True},
+            {"metric": "stress", "seed": "s3", "n": 6, "mean": 0.34, "pre_gap": 0.0, "did": 0.34, "balanced": True},
+        ]
+        pooled = ffx.pool_effects(rows)
+        self.assertEqual(len(pooled), 1)
+        row = pooled[0]
+        self.assertEqual(row["seeds"], 3)
+        self.assertAlmostEqual(row["mean"], 0.32, places=6)
+        self.assertLess(row["ci_low"], row["mean"])
+        self.assertGreater(row["ci_high"], row["mean"])
+        self.assertEqual(row["verdict"], "replicated")
+        self.assertEqual(len(row["per_seed"]), 3)
+
+    def test_pooling_keeps_one_unbalanced_seed_unbalanced(self):
+        rows = [
+            {"metric": "stress", "seed": "s1", "n": 6, "mean": 0.10, "pre_gap": 0.0, "did": 0.10, "balanced": True},
+            {"metric": "stress", "seed": "s2", "n": 6, "mean": 0.20, "pre_gap": 0.5, "did": -0.3, "balanced": False},
+        ]
+        row = ffx.pool_effects(rows)[0]
+        self.assertFalse(row["balanced"])
+        self.assertEqual(row["seeds"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'gaworld.forecast.effects'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Create `gaworld/forecast/effects.py`:
 
@@ -1989,69 +2200,134 @@ def paired_effects(
         steps = min(base_rows.shape[1], shock_rows.shape[1])
         if start >= steps:
             continue
-        deltas = _row_means(shock_rows[:, start:steps]) - _row_means(base_rows[:, start:steps])
-        valid = ~np.isnan(deltas)
+        post = _row_means(shock_rows[:, start:steps]) - _row_means(base_rows[:, start:steps])
+        # The gap the two worlds already had before the event. The row for
+        # the event's own step is still written before that step's life
+        # events are applied, so it belongs to the before-window.
+        pre_stop = min(int(event_step) + 1, steps)
+        pre = _row_means(shock_rows[:, :pre_stop] - base_rows[:, :pre_stop])
+
+        valid = ~np.isnan(post)
         if not valid.any():
             continue
-        values = deltas[valid]
+        values = post[valid]
+        both = valid & ~np.isnan(pre)
+        did_values = (post[both] - pre[both]) if both.any() else np.array([])
         rng = np.random.default_rng(RNG_SEED)
         low, high, stderr = bootstrap_ci(values, rng)
         p = sign_flip_p(values, np.random.default_rng(RNG_SEED + 1))
-        rows.append(
-            {
-                "metric": metric,
-                "n": int(values.size),
-                "mean": float(np.mean(values)),
-                "median": float(np.median(values)),
-                "ci_low": float(low),
-                "ci_high": float(high),
-                "stderr": float(stderr),
-                "p": float(p),
-                "per_agent": {
-                    agent: float(value) for agent, value in zip(common, deltas) if not np.isnan(value)
-                },
-            }
-        )
+        mean = float(np.mean(values))
+        pre_gap = float(np.mean(pre[~np.isnan(pre)])) if (~np.isnan(pre)).any() else None
+        row = {
+            "metric": metric,
+            "n": int(values.size),
+            "mean": mean,
+            "median": float(np.median(values)),
+            "ci_low": float(low),
+            "ci_high": float(high),
+            "stderr": float(stderr),
+            "p": float(p),
+            "pre_gap": pre_gap,
+            "did": float(np.mean(did_values)) if did_values.size else None,
+            "balanced": (
+                None if pre_gap is None else bool(abs(pre_gap) <= max(BALANCE_TOLERANCE, 0.25 * abs(mean)))
+            ),
+            "per_agent": {
+                agent: float(value) for agent, value in zip(common, post, strict=True) if not np.isnan(value)
+            },
+        }
+        rows.append(row)
 
-    for row, q in zip(rows, bh_qvalues([item["p"] for item in rows])):
+    for row, q in zip(rows, bh_qvalues([item["p"] for item in rows]), strict=True):
         row["q"] = float(q)
+    for row in rows:
+        row["verdict"] = _effect_verdict(row)
     return rows
 
 
-def appraised_effects(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """What each resident said the event did to them.
+def pool_effects(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One row per metric, pooled over the seeds.
 
-    Read from the impact plugin's own records, so the numbers are the ones
-    the simulation produced rather than a re-reading of them.
+    A seed is one draw of the whole simulation, so the unit of replication
+    is the seed-level effect and not the resident: the interval is a
+    t-interval over the seeds, the same pooling the counterfactual module
+    does. Pooling the residents across the seeds instead would pretend
+    three worlds were three dozen residents.
+
+    The balance flag is carried over conservatively: one unbalanced seed
+    makes the pooled row unbalanced.
     """
-    out: list[dict[str, Any]] = []
+    by_metric: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        agent = str(row.get("agent_id") or "")
+        by_metric.setdefault(str(row.get("metric") or ""), []).append(row)
+
+    def _mean_of(per_seed: list[dict[str, Any]], key: str) -> float | None:
+        values = [float(row[key]) for row in per_seed if row.get(key) is not None]
+        return float(np.mean(values)) if values else None
+
+    out: list[dict[str, Any]] = []
+    for metric, per_seed in by_metric.items():
+        means = [float(row["mean"]) for row in per_seed if row.get("mean") is not None]
+        if not means:
+            continue
+        n = len(means)
+        mean = float(np.mean(means))
+        interval = t_interval(means)
+        half = (interval[1] - mean) if interval is not None else None
+        sign = 1.0 if mean > 0 else -1.0 if mean < 0 else 0.0
+        agree = sum(1 for value in means if value * sign > 0)
+        if n < 2:
+            verdict = "single"
+        elif agree == n and half is not None and abs(mean) > half:
+            verdict = "replicated"
+        elif agree == n:
+            verdict = "consistent"
+        else:
+            verdict = "mixed"
+
         out.append(
             {
-                "agent_id": agent,
-                "agent_name": str(row.get("agent_name") or ""),
-                "objective_severity": row.get("objective_severity"),
-                "perceived_severity": row.get("perceived_severity"),
-                "primary_concern": str(row.get("primary_concern") or ""),
-                "coping_style": str(row.get("coping_style") or ""),
-                "resilience": row.get("resilience"),
-                "duration_days": row.get("duration_days"),
-                "thought": str(row.get("thought") or ""),
+                "metric": metric,
+                "seeds": n,
+                "n": int(per_seed[0].get("n") or 0),
+                "mean": mean,
+                "median": float(np.median(means)),
+                "ci_low": (mean - half) if half is not None else None,
+                "ci_high": (mean + half) if half is not None else None,
+                "p": _mean_of(per_seed, "p"),
+                "q": _mean_of(per_seed, "q"),
+                "pre_gap": _mean_of(per_seed, "pre_gap"),
+                "did": _mean_of(per_seed, "did"),
+                "balanced": all(row.get("balanced") is not False for row in per_seed),
+                "verdict": verdict,
+                "per_seed": [
+                    {
+                        "seed": row.get("seed"),
+                        "mean": row.get("mean"),
+                        "ci_low": row.get("ci_low"),
+                        "ci_high": row.get("ci_high"),
+                        "did": row.get("did"),
+                        "pre_gap": row.get("pre_gap"),
+                        "balanced": row.get("balanced"),
+                    }
+                    for row in per_seed
+                ],
             }
         )
     return out
 
 
-__all__ = ["CORE_METRICS", "NEED_METRICS", "appraised_effects", "paired_effects"]
+# The effects are pooled over the seeds: a seed is one draw of the whole
+# simulation, so the seed — not the resident — is the unit of replication.
+
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: PASS — 49 tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add gaworld/forecast/effects.py tests/test_forecast.py
@@ -2066,7 +2342,7 @@ git commit -m "the forecast pairs the two worlds resident by resident"
 - Create: `gaworld/forecast/residents.py`
 - Modify: `tests/test_forecast.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/test_forecast.py`:
 
@@ -2157,12 +2433,12 @@ class ResidentTests(unittest.TestCase):
         self.assertIn(result["profile_depth"], ("basic", "full"))
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'gaworld.forecast.residents'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Create `gaworld/forecast/residents.py`:
 
@@ -2468,12 +2744,12 @@ __all__ = [
 ]
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: PASS — 57 tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add gaworld/forecast/residents.py tests/test_forecast.py
@@ -2488,7 +2764,7 @@ git commit -m "each resident forecasts alone, and the answers are clamped onto a
 - Create: `gaworld/forecast/verdict.py`
 - Modify: `tests/test_forecast.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/test_forecast.py`:
 
@@ -2542,12 +2818,12 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(fcv.agreement(0.5, 0.1), "divergent")
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'gaworld.forecast.verdict'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Create `gaworld/forecast/verdict.py`:
 
@@ -2657,12 +2933,12 @@ __all__ = [
 ]
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: PASS — 63 tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add gaworld/forecast/verdict.py tests/test_forecast.py
@@ -2677,7 +2953,7 @@ git commit -m "the verdict is counted from the simulation, never asked for"
 - Create: `gaworld/forecast/report.py`
 - Modify: `tests/test_forecast.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/test_forecast.py`:
 
@@ -2719,12 +2995,12 @@ class ReportTests(unittest.TestCase):
         self.assertIn("0.12", text)
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'gaworld.forecast.report'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Create `gaworld/forecast/report.py`:
 
@@ -2742,6 +3018,15 @@ from __future__ import annotations
 from typing import Any
 
 from gaworld.parallel.analysis import metric_label
+
+
+#: How a pooled effect replicated across the seeds.
+_REPLICATION = {
+    "replicated": "各组同向，且区间不含 0",
+    "consistent": "各组同向",
+    "mixed": "各组方向不一",
+    "single": "只有一组",
+}
 
 
 def _metric_cell(metric: str) -> str:
@@ -2832,8 +3117,8 @@ def export_markdown(run: dict[str, Any]) -> str:
     effects = impact.get("effects") or []
     if effects:
         lines += [
-            "| 指标 | 平均变化 | 95% 区间 | p | q | 人数 |",
-            "|---|---|---|---|---|---|",
+            "| 指标 | 平均变化 | 95% 区间 | 事件前差 | DiD | 组数 | 复现 |",
+            "|---|---|---|---|---|---|---|",
         ]
         for row in effects:
             interval = f"[{_number(row.get('ci_low'))}, {_number(row.get('ci_high'))}]"
@@ -2843,8 +3128,21 @@ def export_markdown(run: dict[str, Any]) -> str:
                 f"| {_metric_cell(row.get('metric') or '')} "
                 f"| {_number(row.get('mean'))} "
                 f"| {interval} "
-                f"| {_number(row.get('p'))} | {_number(row.get('q'))} | {row.get('n') or 0} |"
+                f"| {_number(row.get('pre_gap'), 4)} | {_number(row.get('did'), 4)} "
+                f"| {row.get('seeds') or 1} "
+                f"| {_REPLICATION.get(str(row.get('verdict') or ''), '—')} |"
             )
+        lines += [
+            "",
+            "每一组种子是一个完整仿真，**种子才是重复单位**，所以区间是各组之间的 t 区间，"
+            "不是把居民当重复单位算出来的。",
+        ]
+        if any(row.get("balanced") is False for row in effects):
+            lines += [
+                "",
+                "> **两个世界在事件之前就已经不一样**（城市自己写的那几天，模型每次写得不同），"
+                "所以「平均变化」里混着这层差距；**DiD** 才是更该看的那一列。",
+            ]
     else:
         lines.append("- 没有可比较的状态读数（世界可能没有跑完）。")
     lines.append("")
@@ -2879,12 +3177,12 @@ def export_markdown(run: dict[str, Any]) -> str:
 __all__ = ["export_markdown"]
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: PASS — 66 tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add gaworld/forecast/report.py tests/test_forecast.py
@@ -2899,7 +3197,7 @@ git commit -m "the forecast report says what its number is not"
 - Create: `gaworld/forecast/run.py`
 - Modify: `tests/test_forecast.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/test_forecast.py`:
 
@@ -2983,12 +3281,12 @@ class OrchestratorTests(unittest.TestCase):
         self.assertTrue(run["id"].startswith("fc_"))
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'gaworld.forecast.run'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Create `gaworld/forecast/run.py`:
 
@@ -3257,12 +3555,12 @@ __all__ = [
 ]
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: PASS — 70 tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add gaworld/forecast/run.py tests/test_forecast.py
@@ -3280,7 +3578,7 @@ git commit -m "the forecast keeps the three tracks side by side in one run recor
 - Modify: `gaworld/accounts/policy.py` (quota + member writes + owner delete)
 - Modify: `tests/test_forecast.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/test_forecast.py`:
 
@@ -3328,12 +3626,12 @@ class ForecastApiTests(unittest.TestCase):
         self.assertEqual(status, 404)
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'gaworld.apps.forecast_api'`
 
-- [ ] **Step 3: Write the delegate module**
+- [x] **Step 3: Write the delegate module**
 
 Create `gaworld/apps/forecast_api.py`:
 
@@ -3445,9 +3743,15 @@ def start_run(payload: dict[str, Any]) -> dict[str, Any]:
     scenario = fcs.normalize_scenario(payload)
 
     def work(progress: Callable[[float, str], None]) -> dict[str, Any]:
+        # One model call per world reads the same-domain near-misses; one
+        # per resident asks them what they expect. Without the first the
+        # near-misses are simply not shown.
+        judge = _llm(provider, "judge", temperature=0.0, max_tokens=300)
         run = fcrun.run_forecast(
             scenario,
-            simulate=lambda sc, run_id: fcrun.default_simulate(sc, run_id, progress=progress),
+            simulate=lambda sc, run_id: fcrun.default_simulate(
+                sc, run_id, progress=progress, react=judge
+            ),
             rehearse=lambda sc: fcrun.default_rehearse(
                 sc, react=_llm(provider, "rehearse", temperature=0.7, max_tokens=400)
             ),
@@ -3503,7 +3807,7 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
 __all__ = ["handle_get", "handle_post", "overview", "reset", "start_run"]
 ```
 
-- [ ] **Step 4: Wire the forwarding**
+- [x] **Step 4: Wire the forwarding**
 
 In `gaworld/apps/research_api.py`, add next to `_is_policy_path`:
 
@@ -3530,7 +3834,7 @@ In `handle_post`, add the same branch before the generic `try:`:
         return forecast_api.handle_post(path, payload)
 ```
 
-- [ ] **Step 5: Document the routes**
+- [x] **Step 5: Document the routes**
 
 In `gaworld/apps/openapi.py`:
 
@@ -3565,7 +3869,7 @@ In `gaworld/apps/openapi.py`:
         "/api/research/forecast/{run_id}/delete": {"post": _op("forecast", "Delete a run")},
 ```
 
-- [ ] **Step 6: Open the routes to members and count their model calls**
+- [x] **Step 6: Open the routes to members and count their model calls**
 
 In `gaworld/accounts/policy.py`:
 
@@ -3583,7 +3887,7 @@ In `gaworld/accounts/policy.py`:
                 )
 ```
 
-- [ ] **Step 7: Run the test to verify it passes**
+- [x] **Step 7: Run the test to verify it passes**
 
 Run: `pytest tests/test_forecast.py -v`
 Expected: PASS — 76 tests
@@ -3596,7 +3900,7 @@ pytest tests/test_openapi.py tests/test_i18n.py tests/test_accounts_policy.py -q
 
 Expected: PASS. If `tests/test_accounts_policy.py` does not exist, find the right file with `ls tests | grep -i polic` and run that instead.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add gaworld/apps/forecast_api.py gaworld/apps/research_api.py gaworld/apps/openapi.py gaworld/accounts/policy.py tests/test_forecast.py
@@ -3616,7 +3920,7 @@ git commit -m "the research workbench can start and read a forecast run"
 - Modify: `site/dashboard/locales/zh-CN.json`
 - Modify: `site/dashboard/locales/en.json`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `site/dashboard/forecast.test.js`:
 
@@ -3797,12 +4101,12 @@ setTimeout(function () {
 }, 0);
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `node site/dashboard/forecast.test.js`
 Expected: FAIL — `Cannot find module '.../forecast.js'`
 
-- [ ] **Step 3: Write the panel**
+- [x] **Step 3: Write the panel**
 
 Create `site/dashboard/forecast.js`:
 
@@ -3919,8 +4223,8 @@ Create `site/dashboard/forecast.js`:
 
   /* The same formula the server uses (gaworld/forecast/scenario.py):
    * one brief per resident per step per world, one environment generation
-   * per step per world, one appraisal per resident per shocked world, and
-   * one rehearsal call per resident. */
+   * per step per world, one appraisal per resident per shocked world, one
+   * near-miss judgement per world, and one rehearsal call per resident. */
   function estimateCalls() {
     var horizon = selectedHorizon();
     if (!horizon) return null;
@@ -3930,12 +4234,13 @@ Create `site/dashboard/forecast.js`:
     var briefs = worlds * horizon.total_steps * residents;
     var environment = worlds * horizon.total_steps;
     var appraisal = seeds * residents;
+    var judgement = worlds;
     var rehearsal = residents;
     return {
       worlds: worlds,
       steps: horizon.total_steps,
       briefs: briefs,
-      total: briefs + environment + appraisal + rehearsal,
+      total: briefs + environment + appraisal + judgement + rehearsal,
     };
   }
 
@@ -4069,15 +4374,32 @@ Create `site/dashboard/forecast.js`:
       box.innerHTML = "<p>" + esc(t("forecast.no_effects", "没有可比较的状态读数（世界可能没有跑完）。")) + "</p>";
       return;
     }
+    var replication = {
+      replicated: t("forecast.repl_replicated", "各组同向，且区间不含 0"),
+      consistent: t("forecast.repl_consistent", "各组同向"),
+      mixed: t("forecast.repl_mixed", "各组方向不一"),
+      single: t("forecast.repl_single", "只有一组")
+    };
     var html = "<table class=\"rw-table\"><thead><tr><th>" + esc(t("forecast.metric", "指标")) +
-      "</th><th>" + esc(t("forecast.change", "平均变化")) + "</th><th>95% CI</th><th>p</th><th>q</th><th>" +
+      "</th><th>" + esc(t("forecast.change", "平均变化")) + "</th><th>95% CI</th><th>" +
+      esc(t("forecast.pre_gap", "事件前差")) + "</th><th>" + esc(t("forecast.did", "DiD")) + "</th><th>" +
+      esc(t("forecast.seed_groups", "组数")) + "</th><th>" + esc(t("forecast.replication", "复现")) + "</th><th>" +
       esc(t("forecast.n", "人数")) + "</th></tr></thead><tbody>";
+    var unbalanced = false;
     effects.forEach(function (row) {
+      if (row.balanced === false) unbalanced = true;
       html += "<tr><td>" + esc(row.metric) + "</td><td>" + esc(num(row.mean)) + "</td><td>[" +
         esc(num(row.ci_low)) + ", " + esc(num(row.ci_high)) + "]</td><td>" +
-        esc(num(row.p)) + "</td><td>" + esc(num(row.q)) + "</td><td>" + esc(row.n || 0) + "</td></tr>";
+        esc(num(row.pre_gap)) + "</td><td>" + esc(num(row.did)) + "</td><td>" +
+        esc(row.seeds || 1) + "</td><td>" + esc(replication[row.verdict] || "—") + "</td><td>" +
+        esc(row.n || 0) + "</td></tr>";
     });
     box.innerHTML = html + "</tbody></table>";
+    if (unbalanced) {
+      box.innerHTML += "<p class=\"fc-note\">" +
+        esc(t("forecast.unbalanced_note", "两个世界在事件之前就已经不一样，DiD 才是更该看的那一列。")) +
+        "</p>";
+    }
   }
 
   function renderResidents(run) {
@@ -4245,7 +4567,7 @@ Create `site/dashboard/forecast.js`:
 })();
 ```
 
-- [ ] **Step 4: Write the styles**
+- [x] **Step 4: Write the styles**
 
 Create `site/dashboard/forecast.css`:
 
@@ -4270,7 +4592,7 @@ Create `site/dashboard/forecast.css`:
 .studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-forecast-intro { display: block; }
 ```
 
-- [ ] **Step 5: Wire the tab into the page**
+- [x] **Step 5: Wire the tab into the page**
 
 In `site/dashboard/research.html`:
 
@@ -4349,7 +4671,7 @@ so it becomes:
     else if (["policy", "replication", "worlds", "organization-intelligence", "forecast"].indexOf(query.get("tab")) >= 0) showTab(query.get("tab"));
 ```
 
-- [ ] **Step 6: Add the locale strings**
+- [x] **Step 6: Add the locale strings**
 
 Append these keys to the **end** of `site/dashboard/locales/zh-CN.json` (inside the object, before the closing brace) and to `site/dashboard/locales/en.json`, in the **same order**:
 
@@ -4391,13 +4713,22 @@ Append these keys to the **end** of `site/dashboard/locales/zh-CN.json` (inside 
 | `forecast.metric` | 指标 | Metric |
 | `forecast.change` | 平均变化 | Mean change |
 | `forecast.n` | 人数 | Residents |
+| `forecast.pre_gap` | 事件前差 | Pre-event gap |
+| `forecast.did` | DiD | DiD |
+| `forecast.seed_groups` | 组数 | Seeds |
+| `forecast.replication` | 复现 | Replication |
+| `forecast.repl_replicated` | 各组同向，且区间不含 0 | Same direction in every seed, interval excludes 0 |
+| `forecast.repl_consistent` | 各组同向 | Same direction in every seed |
+| `forecast.repl_mixed` | 各组方向不一 | Directions differ across seeds |
+| `forecast.repl_single` | 只有一组 | One seed only |
+| `forecast.unbalanced_note` | 两个世界在事件之前就已经不一样… | The two worlds already differed before the event… |
 | `forecast.forms` | 具体形式： | Forms: |
 | `forecast.responses` | 应对方式： | Responses: |
 | `forecast.no_effects` | 没有可比较的状态读数（世界可能没有跑完）。 | No comparable readings (the worlds may not have finished). |
 | `forecast.no_residents` | 没有可读的居民回答。 | No readable resident answers. |
 | `forecast.no_backend` | 连不上后端：{error} | Cannot reach the backend: {error} |
 
-- [ ] **Step 7: Run the tests**
+- [x] **Step 7: Run the tests**
 
 ```bash
 node site/dashboard/forecast.test.js
@@ -4406,7 +4737,7 @@ pytest tests/test_i18n.py tests/test_i18n_js.py -q
 
 Expected: PASS.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add site/dashboard/forecast.js site/dashboard/forecast.css site/dashboard/forecast.test.js site/dashboard/research.html site/dashboard/serious-game.js site/dashboard/locales/zh-CN.json site/dashboard/locales/en.json
@@ -4422,7 +4753,7 @@ git commit -m "the workbench has a forecast tab that runs the simulation, not a 
 - Modify: `docs/features.toml`
 - Modify: `docs/RESEARCH_WORKBENCH_TUTORIAL.md`
 
-- [ ] **Step 1: Add the feature to the registry**
+- [x] **Step 1: Add the feature to the registry**
 
 `docs/features.toml` is the machine-readable feature registry that
 `docs/FEATURE_MAP.html` is generated from. It is a nested TOML structure —
@@ -4442,7 +4773,7 @@ doc = "docs/RESEARCH_WORKBENCH_TUTORIAL.md"
 The `features` list must name a row or a `##` heading of `docs/FEATURES.md`
 exactly — the registry test checks both directions.
 
-- [ ] **Step 2: Document the tab**
+- [x] **Step 2: Document the tab**
 
 In `docs/FEATURES.md`, add a table row next to the other research-workbench
 rows (the `组织智能（研究工作台页签）` row is the model). Its first cell must
@@ -4456,14 +4787,14 @@ Say in the row: what the three tracks are, that the verdict is an empirical
 frequency rather than a calibrated probability, that the event bank is
 closed, and that the cost is shown before a run starts.
 
-- [ ] **Step 3: Document the workflow**
+- [x] **Step 3: Document the workflow**
 
 In `docs/RESEARCH_WORKBENCH_TUTORIAL.md`, add a section for the new tab:
 the four steps (pick a city, pick a moment, pick an event, run), what each
 track answers, how to read the two-track agreement, and what a "证据不足"
 verdict means.
 
-- [ ] **Step 3b: Rebuild the feature map**
+- [x] **Step 3b: Rebuild the feature map**
 
 `docs/FEATURE_MAP.html` is generated from the registry and the registry test
 fails when it is stale:
@@ -4474,7 +4805,7 @@ python scripts/build_feature_map.py
 
 This rewrites one generated file. If it rewrites anything else, revert that.
 
-- [ ] **Step 4: Run the whole regression**
+- [x] **Step 4: Run the whole regression**
 
 ```bash
 pytest tests -q
@@ -4491,7 +4822,7 @@ node site/dashboard/forecast.test.js
 
 Expected: PASS, and the ratchet reports no new findings.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docs/FEATURES.md docs/features.toml docs/FEATURE_MAP.html docs/RESEARCH_WORKBENCH_TUTORIAL.md
