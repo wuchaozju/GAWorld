@@ -87,7 +87,7 @@ class TestConsolidation(unittest.TestCase, _MemoryStoreTempDir):
 
         captured_prompt = {}
 
-        def fake_llm(prompt):
+        def fake_llm(prompt, **kwargs):
             captured_prompt["p"] = prompt
             return '["稳步推进 alpha 项目，整体节奏顺利", "保持每日小目标的工作方式"]'
 

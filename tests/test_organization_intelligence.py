@@ -17,7 +17,7 @@ def residents():
     return [{"id": i, "name": f"person-{i}", "age": 30, "job": "居民"} for i in range(1, 10)]
 
 
-def fake(prompt):
+def fake(prompt, **kwargs):
     return json.dumps({"choice": 0, "message": "记录收到的观察；核对后选择。"}, ensure_ascii=False)
 
 

@@ -47,7 +47,7 @@ class TestFastForwardUnit(unittest.TestCase):
         }
 
     def test_digest_parses_and_clamps(self):
-        def llm(prompt, task=None, agent_id=None):
+        def llm(prompt, task=None, agent_id=None, **kwargs):
             self.assertEqual(task, "fast_forward_day")
             return json.dumps(
                 {

@@ -32,7 +32,7 @@ class TestInterestDailyRoutinePrompt(unittest.TestCase):
         base = [("08:00", "吃早饭"), ("09:00", "工作"), ("21:00", "个人时间"), ("23:00", "睡前")]
         prompts = []
 
-        def fake_llm(prompt, task=None, agent_id=None):
+        def fake_llm(prompt, task=None, agent_id=None, **kwargs):
             prompts.append(prompt)
             return "not json"
 

@@ -86,7 +86,7 @@ class TestGhostEvents(unittest.TestCase):
         agent = _seeded_agent()
         rng = random.Random(0)
 
-        def llm(prompt, task=None, agent_id=None):
+        def llm(prompt, task=None, agent_id=None, **kwargs):
             self.assertEqual(task, "ghost_event")
             return json.dumps({"title": "妈打来电话", "description": "她说想我了。"}, ensure_ascii=False)
 

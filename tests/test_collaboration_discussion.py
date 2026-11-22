@@ -18,7 +18,7 @@ def test_discussion_reads_fenced_reply_content_and_convergence(tmp_path):
     Otherwise the fence text becomes the resident's spoken line and the
     `converged` signal is lost, so the discussion runs to max_rounds.
     """
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_discussion_summary":
             return "已达成一致。"
         return (
@@ -43,7 +43,7 @@ def test_discussion_reads_fenced_reply_content_and_convergence(tmp_path):
 
 
 def test_discussion_keeps_plain_prose_reply_as_the_spoken_line(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_discussion_summary":
             return "讨论结束。"
         return "我觉得广场需要更多遮阴。"
@@ -62,7 +62,7 @@ def test_discussion_keeps_plain_prose_reply_as_the_spoken_line(tmp_path):
 def test_discussion_runs_round_robin_and_writes_summary(tmp_path):
     calls = []
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         calls.append((task, agent_id))
         if task == "collaboration_discussion_summary":
             return "双方同意先做社区试点。"
@@ -145,7 +145,7 @@ def test_discussion_persists_in_flight_response_then_honors_pause(tmp_path):
     episodes = []
     interactions = []
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         active = store.get(session.id)
         active.transition(SessionStatus.PAUSED)
         store.save(active)
@@ -175,7 +175,7 @@ def test_discussion_discards_in_flight_response_after_cancel(tmp_path):
     session = CollaborationSession.new(kind="discussion", member_ids=[1, 2], max_rounds=3)
     store.create(session)
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         active = store.get(session.id)
         active.transition(SessionStatus.CANCELLED)
         store.save(active)
@@ -196,7 +196,7 @@ def test_discussion_discards_in_flight_summary_after_cancel(tmp_path):
     session = CollaborationSession.new(kind="discussion", member_ids=[1, 2], max_rounds=1)
     store.create(session)
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_discussion_summary":
             active = store.get(session.id)
             active.transition(SessionStatus.CANCELLED)
@@ -235,7 +235,7 @@ def test_discussion_discards_summary_when_cancel_precedes_guarded_append(
 
     monkeypatch.setattr(store, "session_guard", cancelling_guard)
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         nonlocal cancel_before_next_guard
         if task == "collaboration_discussion_summary":
             cancel_before_next_guard = True
@@ -255,7 +255,7 @@ def test_discussion_reuses_in_flight_summary_after_pause_without_duplicate(tmp_p
     store.create(session)
     summary_calls = 0
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         nonlocal summary_calls
         if task == "collaboration_discussion_summary":
             summary_calls += 1
@@ -292,7 +292,7 @@ def test_discussion_resume_uses_persisted_convergence_without_extra_turn(tmp_pat
     discussion_calls = 0
     summary_calls = 0
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         nonlocal discussion_calls, summary_calls
         if task == "collaboration_discussion_summary":
             summary_calls += 1
@@ -339,7 +339,7 @@ def test_discussion_falls_back_for_empty_or_model_invalid_responses(tmp_path, ra
     session = CollaborationSession.new(kind="discussion", member_ids=[1, 2], max_rounds=1)
     store.create(session)
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_discussion_summary":
             return ""
         return raw
@@ -360,7 +360,7 @@ def test_discussion_retries_transient_llm_errors(tmp_path):
     store.create(session)
     attempts = 0
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         nonlocal attempts
         if task == "collaboration_discussion_summary":
             return "重试后完成。"
@@ -386,7 +386,7 @@ def test_discussion_marks_failed_after_retry_budget_is_exhausted(tmp_path):
     store.create(session)
     attempts = 0
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         nonlocal attempts
         attempts += 1
         raise RuntimeError("provider unavailable")
@@ -412,7 +412,7 @@ def test_discussion_writes_member_episodes_and_touches_interactions_on_completio
     episodes = []
     interactions = []
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_discussion_summary":
             return "形成共同结论。"
         return json.dumps({"content": f"成员{agent_id}发言", "converged": False}, ensure_ascii=False)
@@ -447,7 +447,7 @@ def test_discussion_resumes_only_missing_completion_side_effects(tmp_path, failu
     episode_attempts = []
     interaction_attempts = []
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_discussion_summary":
             return "持久化总结"
         return json.dumps({"content": "发言", "converged": False}, ensure_ascii=False)
@@ -580,7 +580,7 @@ def test_discussion_speaker_block_carries_private_skills_and_expertise(tmp_path)
 
     prompts = []
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_discussion_summary":
             return "已达成一致。"
         prompts.append(json.loads(prompt))

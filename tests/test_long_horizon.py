@@ -157,7 +157,7 @@ class TestPeriodDigest(unittest.TestCase):
     def test_digest_uses_the_period_task_and_the_wider_cap(self):
         seen = {}
 
-        def llm(prompt, task=None, agent_id=None):
+        def llm(prompt, task=None, agent_id=None, **kwargs):
             seen["task"] = task
             seen["prompt"] = prompt
             return json.dumps(
@@ -500,7 +500,7 @@ class TestCoarseEventSpace(unittest.TestCase):
 
         prompts = []
 
-        def llm(prompt, task=None, agent_id=None):
+        def llm(prompt, task=None, agent_id=None, **kwargs):
             prompts.append((task, prompt))
             return json.dumps({"day_summary": "行业收缩，房租下行",
                                "day_events": [], "intraday_rules": {"x": 1}},
@@ -549,7 +549,7 @@ class TestLongHorizonFrame(unittest.TestCase):
     def _prompt_for(self, agent):
         seen = {}
 
-        def llm(prompt, task=None, agent_id=None):
+        def llm(prompt, task=None, agent_id=None, **kwargs):
             seen["p"] = prompt
             return json.dumps({"brief": "平稳的一年"}, ensure_ascii=False)
 

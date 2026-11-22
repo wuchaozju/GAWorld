@@ -33,7 +33,7 @@ class TestBackstoryBootstrap(unittest.TestCase):
         }, ensure_ascii=False)
         calls = []
 
-        def llm(prompt, task=None, agent_id=None):
+        def llm(prompt, task=None, agent_id=None, **kwargs):
             calls.append({"task": task, "agent_id": agent_id})
             return canned
 
@@ -55,7 +55,7 @@ class TestBackstoryBootstrap(unittest.TestCase):
         self.assertEqual(rels["g_college_best"]["last_contact_day"], 10)
 
     def test_falls_back_to_heuristic_on_bad_llm(self):
-        def bad_llm(prompt, task=None, agent_id=None):
+        def bad_llm(prompt, task=None, agent_id=None, **kwargs):
             return "not json at all"
 
         agent = _agent()

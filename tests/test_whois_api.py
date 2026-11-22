@@ -43,7 +43,7 @@ def _stubs(monkeypatch):
         pool = [p for p in _PEOPLE if p["agent_id"] not in taken]
         return next(p for p in pool if agent_id in (None, p["agent_id"]))
 
-    def llm(prompt):
+    def llm(prompt, **kwargs):
         prompts.append(prompt)
         return json.dumps({"message": "周末在家躺着，哪也没去"}, ensure_ascii=False)
 

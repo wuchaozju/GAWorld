@@ -319,7 +319,7 @@ class GrowthChannelTests(unittest.TestCase):
 
         calls = []
 
-        def llm(prompt):
+        def llm(prompt, **kwargs):
             calls.append(prompt)
             return '{"items":[{"name":"导游","kind":"skill"},{"name":"散步","kind":"hobby"}]}'
 
