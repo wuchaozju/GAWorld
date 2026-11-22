@@ -105,7 +105,7 @@ def export_markdown(run: dict[str, Any]) -> str:
         for item in hit_events:
             for match in item.get("matches") or []:
                 lines.append(
-                    f"- 种子 {item.get('world_id')}：第 {item.get('first_day')} 天出现"
+                    f"- 种子 {item.get('world_id')}：第 {match.get('day')} 天出现"
                     f"「{match.get('name')}」（{match.get('type')}，严重度 {_number(match.get('severity'), 2)}）"
                 )
     else:

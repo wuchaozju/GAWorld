@@ -203,6 +203,40 @@ class ScenarioTests(unittest.TestCase):
         self.assertIn("1/2", text)
         self.assertIn("没跑完", text)
 
+    def test_the_report_names_the_day_of_each_hit(self):
+        """A month horizon has hits on several days; one day for all of them is a lie."""
+        run = {
+            "city_name": "默认世界",
+            "seeds": 1,
+            "residents": 6,
+            "horizon_label": "三个月后",
+            "event": {"name": "寒潮"},
+            "mechanism": {
+                "frequency": 1.0,
+                "hits": 1,
+                "ok_worlds": 1,
+                "hit_events": [
+                    {
+                        "world_id": "s1-baseline",
+                        "first_day": 30,
+                        "matches": [
+                            {"day": 30, "name": "初冬降温", "type": "natural", "severity": 0.45},
+                            {"day": 61, "name": "隆冬寒潮", "type": "natural", "severity": 0.58},
+                            {"day": 92, "name": "冬末寒潮间歇", "type": "natural", "severity": 0.42},
+                        ],
+                    }
+                ],
+            },
+            "resident": {"rate": None, "n": 0, "invalid": 6},
+            "verdict": {"label": "几乎必然发生"},
+            "agreement": "unknown",
+            "impact": {"effects": []},
+        }
+        text = fcrp.export_markdown(run)
+        self.assertIn("第 30 天出现「初冬降温」", text)
+        self.assertIn("第 61 天出现「隆冬寒潮」", text)
+        self.assertIn("第 92 天出现「冬末寒潮间歇」", text)
+
     def test_scenario_round_trips_to_json(self):
         sc = fcs.normalize_scenario(
             {"city": "wuzhen", "event": "cold_wave", "horizon": "1m"}, cities=self.CITIES
