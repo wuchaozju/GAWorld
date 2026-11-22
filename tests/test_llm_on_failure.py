@@ -53,6 +53,14 @@ class TestOnFailure(unittest.TestCase):
         )
         self.assertEqual(router.call("hello", allow_fallback=False, on_failure="empty"), "")
 
+    def test_an_experiment_policy_outranks_the_degradation(self):
+        router = _make_router(
+            {"default": "a", "failure_policy": "fail"},
+            {"a": _StubProvider("a", fail=True)},
+        )
+        with self.assertRaises(Exception):
+            router.call("hello", allow_fallback=False, on_failure="empty")
+
     def test_empty_does_not_change_a_successful_call(self):
         router = _make_router(
             {"default": "a"},

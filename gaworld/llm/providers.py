@@ -1323,12 +1323,19 @@ class LLMRouter:
             # Keep the final exception's type and response, but retain the
             # primary failure in str(exc), which reports and job APIs store.
             last_exc.args = ("All LLM providers failed: " + " ; ".join(failures), *last_exc.args[1:])
-        if on_failure == "empty":
+        if on_failure == "empty" and not (
+            (failure_policy is not None or "failure_policy" in self.routing)
+            and policy in ("pause_and_ask", "fail")
+        ):
             # The caller asked to degrade rather than to stop: an
             # unreachable model reads like an unreadable answer, and every
             # caller that has a fallback for the second already has one for
             # the first. A long run should lose one enrichment, not the
             # whole world.
+            #
+            # An explicit experiment policy outranks this: a study that
+            # asked to be told when a cell failed must hear it, even if the
+            # caller would otherwise have shrugged.
             return ""
         # Phase 4: an explicit experiment policy stops progression with a
         # structured, secret-free failure instead of the raw exception.
