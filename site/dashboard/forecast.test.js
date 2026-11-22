@@ -58,8 +58,8 @@ var RUN = {
     responses: { prepare: 5 }, labels: { response: { prepare: "提前准备" } } },
   agreement: "consistent",
   verdict: { key: "likely", label: "更可能发生" },
-  impact: { effects: [{ metric: "stress", mean: 0.12, ci_low: 0.02, ci_high: 0.2,
-    p: 0.03, q: 0.09, n: 12 }] },
+  impact: { effects: [{ metric: "stress", metric_label: "压力", mean: 0.12,
+    ci_low: 0.02, ci_high: 0.2, p: 0.03, q: 0.09, n: 12 }] },
   cost: { total: 438, worlds: 6, steps: 5 },
 };
 
@@ -158,6 +158,8 @@ setTimeout(function () {
     ["the resident track shows its rate", tracks.indexOf("50%") >= 0],
     ["the two tracks' agreement is stated", tracks.indexOf("两轨一致") >= 0],
     ["the effects table shows the interval", impact.indexOf("0.120") >= 0],
+    ["the effects table names the metric the way the report does",
+      impact.indexOf("压力") >= 0],
     ["the residents' forms are listed", residents.indexOf("本地行业停摆") >= 0],
     ["the residents' responses are named", residents.indexOf("提前准备") >= 0 && residents.indexOf("prepare（") < 0],
     ["the cost estimate is shown before running", estimate.indexOf("444") >= 0],

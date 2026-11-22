@@ -276,7 +276,7 @@
     var unbalanced = false;
     effects.forEach(function (row) {
       if (row.balanced === false) unbalanced = true;
-      html += "<tr><td>" + esc(row.metric) + "</td><td>" + esc(num(row.mean)) + "</td><td>[" +
+      html += "<tr><td>" + esc(row.metric_label || row.metric) + "</td><td>" + esc(num(row.mean)) + "</td><td>[" +
         esc(num(row.ci_low)) + ", " + esc(num(row.ci_high)) + "]</td><td>" +
         esc(num(row.pre_gap)) + "</td><td>" + esc(num(row.did)) + "</td><td>" +
         esc(row.seeds || 1) + "</td><td>" + esc(replication[row.verdict] || "—") + "</td><td>" +

@@ -32,7 +32,7 @@ from typing import Any
 
 import numpy as np
 
-from gaworld.parallel.analysis import read_state_series
+from gaworld.parallel.analysis import metric_label, read_state_series
 from gaworld.parallel.causal import (
     ALPHA,
     BALANCE_TOLERANCE,
@@ -224,6 +224,9 @@ def pool_effects(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out.append(
             {
                 "metric": metric,
+                # The dashboard shows the label the other surfaces use, so a
+                # metric is not "emotion" on one page and 情绪 on the next.
+                "metric_label": metric_label(metric),
                 "seeds": n,
                 "n": int(per_seed[0].get("n") or 0),
                 "mean": mean,
