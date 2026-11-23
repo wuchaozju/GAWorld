@@ -54,7 +54,7 @@ from gaworld.distributed.comm import (
 from gaworld.goals import match_goal_relevance
 from gaworld.kernel import ActionRequest
 from gaworld.logging_setup import get_logger
-from gaworld.memory.experience import append_agent_episode
+from gaworld.memory.experience import append_agent_episode, record_activity_span
 from gaworld.memory.store import (
     append_agent_log,
     vector_db_add_entries,
@@ -437,10 +437,17 @@ def _stage_adjust_activity(agent, step, sim, *, scope):
         if hook_reason:
             change_reason = hook_reason
     if changed:
+        # Transient interrupts are duration-bounded (Phase 2.0): pass the
+        # interrupt's own window so an override on a sleep slot expires and
+        # sleep re-asserts; non-sleep slots keep persistent semantics.
+        _itr_duration = None
+        if isinstance(_dyn_result, dict) and isinstance(_dyn_result.get("interrupt"), dict):
+            _itr_duration = _dyn_result["interrupt"].get("duration_minutes")
         scope.schedule_map[agent_id] = apply_schedule_override(
             scope.schedule_map[agent_id],
             scope.time_str,
             activity,
+            duration_minutes=_itr_duration,
         )
         updated = ensure_action_space_for_activity(agent, scope.actions[agent_id], activity)
         if updated and scope.stateful:
@@ -952,6 +959,16 @@ def _stage_memorize(agent, step, sim, *, scope):
         agent.setdefault("episodes", []).append(episode)
         update_habits_from_episode(agent, episode, scope.human_realism_config)
         append_agent_episode(agent_id, episode)
+        # Machine-readable activity span: closes the previous segment when the
+        # activity changed; the scorer prefers these over tick reconstruction.
+        record_activity_span(
+            agent_id,
+            scope.day,
+            scope.time_str,
+            effective_activity,
+            location=location,
+            purpose=str((travel or {}).get("destination_purpose", "") or ""),
+        )
         episode_text = (
             f"Day {scope.day} {scope.time_str} {effective_activity}/{act} @ {location} "
             f"driver={episode['decision_driver']} commitment={episode['commitment_level']} "

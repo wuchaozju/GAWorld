@@ -2,6 +2,7 @@ import inspect
 import json
 import os
 import re
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -165,6 +166,29 @@ def _empty_completion(
 _TRUNCATED: dict[str, int] = {}
 
 
+# Thread-local stash of the last blocking response's `usage` dict, so the
+# canary wrapper (outside the provider, `call_llm` returns a bare string) can
+# read observed token counts without re-issuing requests.
+_LAST_TOKEN_USAGE = threading.local()
+
+
+def pop_last_token_usage() -> dict[str, int] | None:
+    """Return and clear the last blocking response's usage for this thread.
+
+    Returns None when absent or malformed; never raises.
+    """
+    usage = getattr(_LAST_TOKEN_USAGE, "openai", None)
+    _LAST_TOKEN_USAGE.openai = None
+    if not isinstance(usage, dict):
+        return None
+    prompt_tokens = usage.get("prompt_tokens")
+    completion_tokens = usage.get("completion_tokens")
+    for value in (prompt_tokens, completion_tokens):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return None
+    return dict(usage)
+
+
 def truncation_counts() -> dict[str, int]:
     """How many completions were cut off by ``max_tokens``, per provider."""
     return dict(_TRUNCATED)
@@ -320,6 +344,8 @@ class OllamaProvider:
                     stream=True,
                 ) as r:
                     r.raise_for_status()
+                    # requests falls back to ISO-8859-1 when the server omits a charset; Ollama streams UTF-8.
+                    r.encoding = "utf-8"
                     parts: list[str] = []
                     for line in r.iter_lines(decode_unicode=True):
                         call_scope.check()
@@ -465,6 +491,8 @@ class OpenAIProvider(_CredentialProvider):
                 allow_redirects=False,
             ) as r:
                 r.raise_for_status()
+                # requests falls back to ISO-8859-1 when the server omits a charset; the wire is UTF-8.
+                r.encoding = "utf-8"
                 parts: list[str] = []
                 for raw_line in r.iter_lines(decode_unicode=True):
                     call_scope.check()
@@ -528,6 +556,7 @@ class OpenAIProvider(_CredentialProvider):
             data = r.json()
             choice = (data.get("choices") or [{}])[0]
             _note_truncated(f"openai:{self.model}", choice.get("finish_reason"), effective_max_tokens)
+            _LAST_TOKEN_USAGE.openai = data.get("usage")
             return data["choices"][0]["message"]["content"]
 
         if self.stream:
