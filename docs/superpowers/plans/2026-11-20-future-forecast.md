@@ -1,5 +1,6 @@
 # 未来预测 (Future Forecast) Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a 「未来预测」 tab to the research workbench that answers two questions about a city at a future moment — *will this event happen there?* and *if it does, what will it look like?* — by running GAWorld's real simulation, not by letting agents discuss it.
@@ -4751,7 +4752,7 @@ git commit -m "the workbench has a forecast tab that runs the simulation, not a 
 **Files:**
 - Modify: `docs/FEATURES.md`
 - Modify: `docs/features.toml`
-- Modify: `docs/RESEARCH_WORKBENCH_TUTORIAL.md`
+- Modify: `docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md`
 
 - [x] **Step 1: Add the feature to the registry**
 
@@ -4767,7 +4768,7 @@ name = "未来预测"
 desc = "选城市、目标时刻与事件，用仿真预测会不会发生、发生时会怎样"
 entry = "`/site/dashboard/research.html?tab=forecast`"
 features = ["未来预测（研究工作台页签）"]
-doc = "docs/RESEARCH_WORKBENCH_TUTORIAL.md"
+doc = "docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md"
 ```
 
 The `features` list must name a row or a `##` heading of `docs/FEATURES.md`
@@ -4780,7 +4781,7 @@ rows (the `组织智能（研究工作台页签）` row is the model). Its first
 be exactly `未来预测（研究工作台页签）`:
 
 ```markdown
-| 未来预测（研究工作台页签） | 选城市、目标时刻与事件，用**仿真**（不是讨论）预测事件是否发生、发生时会怎样。三条证据轨并排：机制轨（城市自己会不会长出来）、冲击轨（注入之后会怎样）、居民轨（他们自己怎么说）；判定是"经验频率"不是校准概率 | `/site/dashboard/research.html?tab=forecast`；`/api/research/forecast`；详见 [研究工作台教程](RESEARCH_WORKBENCH_TUTORIAL.md) |
+| 未来预测（研究工作台页签） | 选城市、目标时刻与事件，用**仿真**（不是讨论）预测事件是否发生、发生时会怎样。三条证据轨并排：机制轨（城市自己会不会长出来）、冲击轨（注入之后会怎样）、居民轨（他们自己怎么说）；判定是"经验频率"不是校准概率 | `/site/dashboard/research.html?tab=forecast`；`/api/research/forecast`；详见 [研究工作台教程](../../guides/RESEARCH_WORKBENCH_TUTORIAL.md) |
 ```
 
 Say in the row: what the three tracks are, that the verdict is an empirical
@@ -4789,7 +4790,7 @@ closed, and that the cost is shown before a run starts.
 
 - [x] **Step 3: Document the workflow**
 
-In `docs/RESEARCH_WORKBENCH_TUTORIAL.md`, add a section for the new tab:
+In `docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md`, add a section for the new tab:
 the four steps (pick a city, pick a moment, pick an event, run), what each
 track answers, how to read the two-track agreement, and what a "证据不足"
 verdict means.
@@ -4825,7 +4826,7 @@ Expected: PASS, and the ratchet reports no new findings.
 - [x] **Step 5: Commit**
 
 ```bash
-git add docs/FEATURES.md docs/features.toml docs/FEATURE_MAP.html docs/RESEARCH_WORKBENCH_TUTORIAL.md
+git add docs/FEATURES.md docs/features.toml docs/FEATURE_MAP.html docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md
 git commit -m "the forecast module is documented as a research-workbench feature"
 ```
 
@@ -4910,7 +4911,7 @@ reading flat event records.
 把它们挑出来给人看，但**不计入命中数**——频率仍然只由代码算。事件库的关键词也按城市真的会用词写宽了
 （`寒流`/`气温骤降`/`消费数据走弱`/`景气回落`/`就业补贴`……）。
 
-**因此**：计划正文里关于签名规则与作用域的两处表述，以及 `docs/RESEARCH_WORKBENCH_TUTORIAL.md` §22.2/§22.4，
+**因此**：计划正文里关于签名规则与作用域的两处表述，以及 `docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md` §22.2/§22.4，
 都已按上面的结论改写；`gaworld/forecast/judge.py` 是新增文件（近义判读），
 `gaworld/forecast/effects.py` 多了事件前差与 DiD，`estimate_calls` 多了每个世界一次的判读调用。
 
@@ -4952,3 +4953,33 @@ s1-baseline 的第 1 天命中「初冬晴冷与西北风影响」（严重度 0
 
 修完之后再真跑：端点全程不通，世界**零异常退出**，
 时间线与影响评估照常写出，模型调用失败的地方全部落到它自己的规则路径上。
+
+
+**第四轮真跑：月跨度，模型全程是活的（2026-11-22）**
+
+前三轮都是日跨度。这轮跑的是**三个月后**（5 步、事件落在第 92 天）、3 组种子、6 位居民、约 240 次调用，
+6 个世界全部 `status: done`、零异常——月跨度没有暴露新结构性的坑，但暴露了两件事：
+
+1. **同一个模块，模型开着跑和关着跑，读数不一样。** 模型关掉时三组种子全部长出寒潮
+   （频率 100%，判定「几乎必然发生」）；模型活着时只有两组长出（频率 67%，判定「更可能发生」）。
+   活模型把天气写成自己的话（「初冬降温与干燥季延续」「冬季气候维持且节前出行受关注」
+   「低温与季节性寒潮影响出行」）——签名照样认得出，但有一组种子没长出够像的事件。
+   这正是「经验频率」三个字的含义：**换一套模型，频率就会动，判定也会跟着动。**
+
+2. **居民的回答会被形状吃掉——这是这一轮最值钱的缺陷。** 6 位居民里有 4 位被判成「无效」，
+   居民轨只剩 2 位（75%）。读原始回答才发现：模型其实都答了（`one_line` 里明明白白写着
+   「三个月内大概率会受一次寒潮影响」），但它回的是 `"occurs": ["yes"]`——**一个列表**。
+   原因在模板上：答案模板把可选值写成一个列表（`"occurs": ["yes", "no", "partial"]`），
+   模型照着学，把「我选 yes」也写成了列表；而读答案的人只认标量，于是这些回答**全被判成无效**。
+   假模型测不出来：假模型每次都回标量。
+
+   修法：读法接受三种形状——标量、**单元素列表**、以及中文的「是／否／可能发生」；
+   `onset` 的「不会发生」另有一个词（`never`）。原则是**人回答了就不该因为形状被丢掉**。
+   改完重跑居民轨：6 位全部有效（3 位「会发生」、3 位「部分发生」，频率仍是 75%——
+   这次是 6 个有效回答算出来的 75%，不是 2 个有效回答算出来的 75%）。
+   读报告时先看「几位有效、几位无效」：**无效偏多不是分歧，是读不懂**。
+
+顺带记一笔：这次跑的机器**磁盘满了**（另一条工作线的 benchmark 正在写 13 GB），
+第三组种子写清单时 `OSError: [Errno 28] No space left on device` 直接把世界打没。
+预测模块自己不占地方（6 个世界一共 36 MB），但**它和任何长跑一样，磁盘是前提**——
+真跑前先看一眼 `df`，比跑到一半再查便宜得多。
