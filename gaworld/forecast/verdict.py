@@ -25,6 +25,34 @@ BANDS: tuple[tuple[float, str, str], ...] = (
 MIN_WORLDS_FOR_A_BAND = 2
 
 
+def band_table() -> list[dict[str, Any]]:
+    """The bands, with the numbers that decide them.
+
+    The page shows the reader where a run landed and what each band
+    means. The thresholds come from here so the table cannot drift away
+    from the bands the verdict actually uses.
+    """
+    rows: list[dict[str, Any]] = []
+    for index, (lower, key, label) in enumerate(BANDS):
+        upper = 1.0 if index == 0 else BANDS[index - 1][0]
+        if index == 0:
+            range_label = f"{round(lower * 100)}% 以上"
+        elif index == len(BANDS) - 1:
+            range_label = f"{round(upper * 100)}% 以下"
+        else:
+            range_label = f"{round(lower * 100)}%–{round(upper * 100)}%"
+        rows.append({"key": key, "label": label, "range_label": range_label, "lower": lower})
+    rows.append(
+        {
+            "key": "insufficient",
+            "label": "证据不足",
+            "range_label": f"跑完的安静世界少于 {MIN_WORLDS_FOR_A_BAND} 个",
+            "lower": None,
+        }
+    )
+    return rows
+
+
 def band(frequency: float | None, *, ok_worlds: int = 0, seeds: int = 0) -> dict[str, Any]:
     """The verdict band for a mechanism frequency."""
     if frequency is None:
@@ -89,6 +117,9 @@ def resident_rate(rehearsal: dict[str, Any] | None) -> dict[str, Any]:
         "responses": rehearsal.get("responses") or {},
         # The reader's words for the codes, so nothing is shown raw.
         "labels": rehearsal.get("labels") or {},
+        # Each resident's own sentence, so the page can show what they
+        # actually said instead of only the share who said yes.
+        "answers": rehearsal.get("answers") or [],
     }
 
 
@@ -108,6 +139,7 @@ __all__ = [
     "MIN_WORLDS_FOR_A_BAND",
     "agreement",
     "band",
+    "band_table",
     "mechanism_frequency",
     "resident_rate",
 ]

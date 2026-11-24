@@ -576,6 +576,34 @@
       </footer>
     </section>
     <section class="studio-main rw-main fc-pane" id="rwPaneForecast" role="tabpanel" aria-labelledby="rwTabForecast" hidden>
+      <article class="rw-card fc-explainer">
+        <p class="fc-kicker" data-i18n="forecast.what_kicker">这是什么</p>
+        <h2 data-i18n="forecast.what_title">我们让这座城市真的跑一遍，看它会不会遇到这件事</h2>
+        <p><strong data-i18n="forecast.what_p1_lead">这里不问居民心里怎么想。</strong><span class="fc-lead-body" data-i18n="forecast.what_p1">我们把这座城市复制成几份，让每一份真的往未来跑，跑到你关心的那一刻，再读它们各自写下的日子。</span></p>
+        <ol class="fc-steps">
+          <li><strong data-i18n="forecast.what_step1_lead">复制城市。</strong><span class="fc-lead-body" data-i18n="forecast.what_step1">每一组种子造两座一模一样的城市：一座什么都不加，一座加上你选的那件事。</span></li>
+          <li><strong data-i18n="forecast.what_step2_lead">往未来跑。</strong><span class="fc-lead-body" data-i18n="forecast.what_step2">两座城市各自往前过日子，居民照常上班、买菜、吵架、写日记。</span></li>
+          <li><strong data-i18n="forecast.what_step3_lead">回来读三份记录。</strong><span class="fc-lead-body" data-i18n="forecast.what_step3">城市自己写下的日子、事情之后居民的变化、还有居民被单独问到的答案。</span></li>
+        </ol>
+        <p class="fc-note fc-note-dim" data-i18n="forecast.what_p2">这是模拟，不是现实。结论只在「这几组种子、这个模型、这组设定」里成立；换个模型或换个跨度，数字就会变。</p>
+        <details class="fc-more">
+          <summary data-i18n="forecast.tracks_title">三条轨分别回答什么？</summary>
+          <dl class="fc-defs">
+            <dt data-i18n="forecast.track_mechanism">机制轨 · 城市自己会长出来吗</dt>
+            <dd data-i18n="forecast.track_mechanism_d">什么都不加，纯粹看城市自己的日子会不会走到那一步。有几个安静世界里长出来了，就是这个数。</dd>
+            <dt data-i18n="forecast.track_shock">冲击轨 · 真的发生了会怎样</dt>
+            <dd data-i18n="forecast.track_shock_d">把加与不加的两座城市放在一起比：事情之后，居民的情绪、压力、钱袋子变了多少。</dd>
+            <dt data-i18n="forecast.track_resident">居民轨 · 他们自己怎么说</dt>
+            <dd data-i18n="forecast.track_resident_d">另问一批居民：「到时候你所在的城市会出这件事吗？」他们看不到仿真结果，也看不到别人的答案。</dd>
+          </dl>
+          <p class="fc-note"><strong data-i18n="forecast.tracks_note_lead">三条轨不合并成一个数。</strong><span class="fc-lead-body" data-i18n="forecast.tracks_note">它们问的不是同一个问题，混在一起会把「城市的机制」和「居民的直觉」各稀释一半。</span></p>
+        </details>
+        <details class="fc-more">
+          <summary data-i18n="forecast.bands_title">判定是怎么来的？</summary>
+          <p class="fc-note"><strong data-i18n="forecast.bands_note_lead">判定只看机制轨那个数。</strong><span class="fc-lead-body" data-i18n="forecast.bands_note">也就是城市自己长出来的比例。</span></p>
+          <ul class="fc-bands" id="fcBands"></ul>
+        </details>
+      </article>
       <div class="fc-form">
         <div class="fc-field"><label for="fcCity" data-i18n="forecast.city">城市</label><select id="fcCity"></select></div>
         <div class="fc-field"><label for="fcHorizon" data-i18n="forecast.horizon">目标时刻</label><select id="fcHorizon"></select></div>
@@ -604,9 +632,38 @@
       <div id="fcVerdict"></div>
       <div id="fcTracks" class="fc-tracks"></div>
       <h3 data-i18n="forecast.impact">冲击轨 · 注入之后会怎样</h3>
+      <p class="fc-note" data-i18n="forecast.impact_note">把「加了这件事」和「什么都没加」的两座城市放在一起比，只看事情发生之后的日子。</p>
       <div id="fcImpact"></div>
+      <details class="fc-more">
+        <summary data-i18n="forecast.cols_title">这几列怎么读？</summary>
+        <dl class="fc-defs">
+          <dt data-i18n="forecast.col_change">平均变化</dt>
+          <dd data-i18n="forecast.col_change_d">加了这件事的世界，比没加的世界，居民平均差了多少。</dd>
+          <dt data-i18n="forecast.col_ci">95% 区间</dt>
+          <dd data-i18n="forecast.col_ci_d">这个差可能落在的范围。区间里含着 0，就说明看不出方向。</dd>
+          <dt data-i18n="forecast.col_pre">事件前差</dt>
+          <dd data-i18n="forecast.col_pre_d">两个世界在事情发生之前就已经差了多少。</dd>
+          <dt data-i18n="forecast.col_did">DiD</dt>
+          <dd><span data-i18n="forecast.col_did_d">把事件前那层差距扣掉之后的差——</span><strong class="fc-lead-body" data-i18n="forecast.col_did_em">这一列才更可信</strong>。</dd>
+          <dt data-i18n="forecast.col_groups">组数</dt>
+          <dd data-i18n="forecast.col_groups_d">跑完几组种子。一组种子就是一次完整仿真。</dd>
+          <dt data-i18n="forecast.col_repl">复现</dt>
+          <dd data-i18n="forecast.col_repl_d">几组的方向一致吗。「各组同向」比「方向不一」更值得信。</dd>
+          <dt data-i18n="forecast.col_n">人数</dt>
+          <dd data-i18n="forecast.col_n_d">每个世界里有多少位居民。</dd>
+        </dl>
+        <p class="fc-note fc-note-dim" data-i18n="forecast.cols_note">区间是各组种子之间的 t 区间——种子才是重复单位，不是居民。</p>
+      </details>
       <h3 data-i18n="forecast.resident_track">居民轨 · 他们自己怎么说</h3>
       <div id="fcResidentTrack"></div>
+      <article class="rw-card fc-remind">
+        <h3 data-i18n="forecast.remind_title">读结果时记住这三句</h3>
+        <ul class="fc-reminds">
+          <li data-i18n="forecast.remind1">无效回答多不是分歧，是没读懂——居民答了，但答案没被读进来。</li>
+          <li data-i18n="forecast.remind2">频率高有时只是季节：冬天几乎必然有寒潮，说明的是季节，不是这条机制多强。</li>
+          <li data-i18n="forecast.remind3">两条轨说的不是同一件事，都读才不偏；只有一条时，别拿它当定论。</li>
+        </ul>
+      </article>
     </section>
     <!-- 论文与评审. Driven by research.js against /api/research/studies/*/audit and /manuscript. -->
     <section class="studio-main rw-main" id="rwPaneManuscript" role="tabpanel" aria-labelledby="rwTabManuscript" hidden>

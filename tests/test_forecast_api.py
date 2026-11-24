@@ -48,6 +48,22 @@ class ForecastApiTests(unittest.TestCase):
         self.assertTrue(payload["cities"])
         self.assertIn("limits", payload)
 
+    def test_the_bands_are_listed_with_the_numbers_that_decide_them(self):
+        """The page shows the reader where a run landed, so it needs the
+        bands and the thresholds — from the same place the verdict reads
+        them, or the table drifts away from the rule."""
+        from gaworld.forecast.verdict import BANDS
+
+        payload, _ = forecast_api.handle_get("/api/research/forecast")
+        bands = payload["bands"]
+        self.assertEqual(len(bands), len(BANDS) + 1)
+        for row, (lower, key, label) in zip(bands[: len(BANDS)], BANDS, strict=True):
+            self.assertEqual(row["key"], key)
+            self.assertEqual(row["label"], label)
+            self.assertEqual(row["lower"], lower)
+            self.assertTrue(row["range_label"])
+        self.assertEqual(bands[-1]["key"], "insufficient")
+
     def test_horizons_carry_their_step_plan(self):
         payload, _ = forecast_api.handle_get("/api/research/forecast")
         for horizon in payload["horizons"]:

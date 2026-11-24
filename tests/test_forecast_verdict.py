@@ -62,6 +62,31 @@ class VerdictTests(unittest.TestCase):
         )
         self.assertEqual(reading["labels"]["response"]["prepare"], "提前准备")
 
+    def test_the_residents_own_sentences_come_along(self):
+        """The share is the number; the sentences are why to believe it."""
+        reading = fcv.resident_rate(
+            {
+                "rate": 0.75,
+                "n": 4,
+                "invalid": 0,
+                "answers": [{"agent_id": 31, "occurs": "yes", "one_line": "大概率会受一次寒潮影响"}],
+            }
+        )
+        self.assertEqual(len(reading["answers"]), 1)
+        self.assertEqual(reading["answers"][0]["one_line"], "大概率会受一次寒潮影响")
+
+    def test_the_bands_carry_the_numbers_that_decide_them(self):
+        """The page shows where a run landed, so the table must not drift
+        away from the bands the verdict actually uses."""
+        table = fcv.band_table()
+        self.assertEqual(len(table), len(fcv.BANDS) + 1)
+        for row, (lower, key, label) in zip(table[: len(fcv.BANDS)], fcv.BANDS, strict=True):
+            self.assertEqual(row["key"], key)
+            self.assertEqual(row["label"], label)
+            self.assertEqual(row["lower"], lower)
+            self.assertTrue(row["range_label"])
+        self.assertEqual(table[-1]["key"], "insufficient")
+
     def test_a_reading_without_words_is_still_readable(self):
         reading = fcv.resident_rate({"rate": 0.5, "n": 2, "invalid": 0})
         self.assertEqual(reading["labels"], {})

@@ -79,12 +79,17 @@ def _horizon_plans() -> list[dict[str, Any]]:
 def overview() -> dict[str, Any]:
     """What the page needs to draw itself."""
     from gaworld.apps.research_api import _providers
+    from gaworld.forecast.verdict import band_table
     from gaworld.interview.roster import city_catalogue
 
     return {
         "events": fce.list_events(),
         "cities": city_catalogue(),
         "horizons": _horizon_plans(),
+        # The bands the verdict uses, with the numbers that decide them,
+        # so the page can show the reader where a run landed instead of
+        # repeating the thresholds in the frontend.
+        "bands": band_table(),
         "limits": {
             "seeds": list(fcs.SEED_CHOICES),
             "residents": list(fcs.RESIDENT_CHOICES),

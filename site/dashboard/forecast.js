@@ -164,7 +164,14 @@
     });
     html += "</optgroup>";
     select.innerHTML = html;
+    /* A fresh page has no choice yet, and "自定义事件…" is the first
+       option — leaving it there would open the custom-event fields on a
+       run the reader never asked for. Default to a bank event instead. */
     if (chosen) select.value = chosen;
+    if (select.value !== chosen) {
+      var fallback = (endogenous[0] && endogenous[0].id) || (exogenous[0] && exogenous[0].id) || "custom";
+      select.value = fallback;
+    }
     renderEventNote();
   }
 
@@ -189,6 +196,35 @@
       "<p class=\"fc-note fc-note-dim\">" + esc(found.honest_note) + "</p>";
   }
 
+  /* The bands the verdict uses, with the run's own band marked. The
+     thresholds come from the server (gaworld/forecast/verdict.py), so the
+     table on the page cannot drift away from the bands the verdict
+     actually applies. */
+  function renderBands(run) {
+    var box = $("fcBands");
+    if (!box) return;
+    var bands = (state.overview && state.overview.bands) || [];
+    if (!bands.length) {
+      box.innerHTML = "";
+      return;
+    }
+    var current = ((run && run.verdict) || {}).key || "";
+    box.innerHTML = bands
+      .map(function (band) {
+        var here = band.key === current;
+        var gloss = t("forecast.band_" + band.key, "");
+        return (
+          "<li class=\"fc-band" + (here ? " is-current" : "") + "\">" +
+          "<span class=\"fc-band-range\">" + esc(band.range_label || "") + "</span>" +
+          "<span class=\"fc-band-label\">" + esc(band.label || "") + "</span>" +
+          (gloss ? "<span class=\"fc-band-gloss\">" + esc(gloss) + "</span>" : "") +
+          (here ? "<span class=\"fc-band-now\">" + esc(t("forecast.band_now", "这次落在这一档")) + "</span>" : "") +
+          "</li>"
+        );
+      })
+      .join("");
+  }
+
   function renderVerdict(run) {
     var box = $("fcVerdict");
     if (!box) return;
@@ -196,8 +232,24 @@
       box.innerHTML = "";
       return;
     }
+    var verdict = run.verdict || {};
+    var bands = (state.overview && state.overview.bands) || [];
+    var band = null;
+    for (var i = 0; i < bands.length; i++) {
+      if (bands[i].key === verdict.key) band = bands[i];
+    }
+    var reading = "";
+    if (band) {
+      var gloss = t("forecast.band_" + band.key, "");
+      reading =
+        "<p class=\"fc-verdict-reading\">" +
+        esc(tf("forecast.verdict_reading", "这次落在「{range}」这一档。", { range: band.range_label || "" })) +
+        (gloss ? esc(gloss) : "") +
+        "</p>";
+    }
     box.innerHTML =
-      "<h3>" + esc((run.verdict || {}).label || "—") + "</h3>" +
+      "<h3>" + esc(verdict.label || "—") + "</h3>" +
+      reading +
       "<p class=\"fc-disclaimer\">" +
       esc(tf("forecast.disclaimer", "这是在 {seeds} 组种子、这套模型、这组设定下的经验频率，不是校准过的概率。",
         { seeds: run.seeds || 0 })) +
@@ -232,12 +284,59 @@
         });
       });
     }
+    /* A world that never finished is a result of its own — it is not
+       "the event did not happen", so the page has to say which seeds are
+       missing before it quotes the frequency. */
+    var missing = (mechanism.quiet_worlds || 0) - (mechanism.ok_worlds || 0);
+    var incompleteHtml = "";
+    if (missing > 0) {
+      incompleteHtml = "<p class=\"fc-note fc-warn\">" +
+        esc(tf("forecast.incomplete_note",
+          "有 {missing} 组种子没跑完，频率只来自剩下的 {ok} 组。世界没跑完是一种结果，不算「这件事没发生」。",
+          { missing: missing, ok: mechanism.ok_worlds || 0 })) +
+        "</p>";
+    }
+    /* The evidence behind the number: the events the quiet worlds grew,
+       with the day each one happened on. */
+    var hitHtml = "";
+    (mechanism.hit_events || []).forEach(function (world) {
+      (world.matches || []).forEach(function (match) {
+        hitHtml += "<li>" + esc(match.name || "") +
+          "<span class=\"fc-hit-meta\">第 " + esc(match.day || 0) + " 天 · 严重度 " +
+          esc(num(match.severity, 2)) + "</span></li>";
+      });
+    });
+    if (hitHtml) {
+      hitHtml = "<details class=\"fc-more fc-hit\"><summary>" +
+        esc(tf("forecast.hits_list", "城市自己写出来的那些事（{n} 条）", { n: (mechanism.hit_events || []).length })) +
+        "</summary><ul class=\"fc-hits\">" + hitHtml + "</ul></details>";
+    }
+    /* An unreadable answer is not a dissenting one: the residents track
+       stops meaning anything once most of the answers are lost. */
+    var invalidHtml = "";
+    if (resident.invalid) {
+      invalidHtml = "<p class=\"fc-note\">" +
+        esc(tf("forecast.resident_invalid_note",
+          "其中 {bad} 位没读进来（答案没读懂），不是反对意见。有效回答太少时，这条轨就还不算数。",
+          { bad: resident.invalid || 0 })) +
+        "</p>";
+    }
+    var agreementReading = agreement === "consistent"
+      ? t("forecast.agree_same_reading", "两条轨说的不是同一件事，但方向一致——这时候值得把它当结论读。")
+      : agreement === "divergent"
+        ? t("forecast.agree_diff_reading", "两条轨方向相反。它们问的不是同一个问题，这是两个各自成立的观察。")
+        : t("forecast.agree_unknown_reading", "有一条轨没读出来，比较不了。");
     box.innerHTML =
       "<p class=\"fc-agreement\">" + esc(agreementLabel) + "</p>" +
+      "<p class=\"fc-note fc-note-dim\">" + esc(agreementReading) + "</p>" +
       "<article class=\"fc-track\"><h4>" + esc(t("forecast.track_mechanism", "机制轨 · 城市自己会长出来吗")) + "</h4>" +
       "<p class=\"fc-big\">" + esc(pct(mechanism.frequency)) + "</p>" +
       "<p>" + esc(tf("forecast.hits", "{hits}/{ok} 个不注入的世界自己长出了这个事件。",
         { hits: mechanism.hits || 0, ok: mechanism.ok_worlds || 0 })) + "</p>" +
+      "<p class=\"fc-note fc-note-dim\">" + esc(t("forecast.mechanism_reading",
+        "数的是「什么都没加」的那座城：它自己走到了这一步，才算命中。")) + "</p>" +
+      hitHtml +
+      incompleteHtml +
       (exogenous
         ? "<p class=\"fc-note fc-note-dim\">" + esc(t("forecast.exogenous_note", "这是外生事件，城市机制里长不出来，只能做冲击推演。")) + "</p>"
         : "") +
@@ -247,6 +346,9 @@
       "<p class=\"fc-big\">" + esc(pct(resident.rate)) + "</p>" +
       "<p>" + esc(tf("forecast.resident_n", "{n} 位有效回答，{bad} 位无效。",
         { n: resident.n || 0, bad: resident.invalid || 0 })) + "</p>" +
+      "<p class=\"fc-note fc-note-dim\">" + esc(t("forecast.resident_reading",
+        "问的是居民此刻的直觉（他们说会发生就算数），不是预测结果。")) + "</p>" +
+      invalidHtml +
       "</article>";
   }
 
@@ -301,6 +403,7 @@
     var forms = resident.forms || {};
     var responses = resident.responses || {};
     var words = (resident.labels || {}).response || {};
+    var occursWords = (resident.labels || {}).occurs || {};
     var html = "";
     if (Object.keys(forms).length) {
       html += "<p>" + esc(t("forecast.forms", "具体形式：")) + esc(
@@ -312,12 +415,49 @@
           return (words[name] || name) + "（" + responses[name] + "）";
         }).join("、")) + "</p>";
     }
+    /* What each resident actually said. The share is the number; these
+       sentences are why a reader should believe it. */
+    var answers = resident.answers || [];
+    var answerHtml = "";
+    answers.forEach(function (answer) {
+      var says = answer.occurs ? (occursWords[answer.occurs] || answer.occurs) : "";
+      var who = answer.agent_name || ("#" + (answer.agent_id || ""));
+      answerHtml += "<li><span class=\"fc-answer-who\">" + esc(who) + "</span>" +
+        (says ? "<span class=\"fc-answer-says\">" + esc(says) + "</span>" : "") +
+        "<span class=\"fc-answer-line\">" + esc(answer.one_line || "") + "</span></li>";
+    });
+    if (answerHtml) {
+      html += "<details class=\"fc-more\"><summary>" +
+        esc(tf("forecast.answers_title", "他们自己怎么说（{n} 位）", { n: answers.length })) +
+        "</summary><ul class=\"fc-answers\">" + answerHtml + "</ul></details>";
+    }
     box.innerHTML = html || "<p>" + esc(t("forecast.no_residents", "没有可读的居民回答。")) + "</p>";
+  }
+
+  /* The form and the run are two views of the same thing: when a run is
+     opened, the pickers move to what that run actually used, so the reader
+     is never looking at one event's results and another's settings. */
+  function syncForm(run) {
+    if (!run) return;
+    var city = $("fcCity");
+    if (city && run.city !== undefined) city.value = String(run.city);
+    var horizon = $("fcHorizon");
+    if (horizon && run.horizon) horizon.value = String(run.horizon);
+    var event = $("fcEvent");
+    if (event && run.event && run.event.id) event.value = String(run.event.id);
+    var seeds = $("fcSeeds");
+    if (seeds && run.seeds) seeds.value = String(run.seeds);
+    var sample = $("fcSample");
+    if (sample && run.residents) sample.value = String(run.residents);
+    renderEventNote();
+    renderEstimate();
   }
 
   function renderRun(run) {
     state.run = run;
+    syncForm(run);
     renderVerdict(run);
+    renderBands(run);
     renderTracks(run);
     renderImpact(run);
     renderResidents(run);
@@ -454,6 +594,14 @@
     ["fcHorizon", "fcSeeds", "fcSample"].forEach(function (id) {
       var el = $(id);
       if (el) el.addEventListener("change", renderEstimate);
+    });
+    /* i18n.js fires locale-changed on `document` with bubbles:false. The
+       panel's own strings are baked in at render time, so they have to
+       follow the language; the data does not change, so there is no
+       refetch. */
+    document.addEventListener("locale-changed", function () {
+      if (state.overview) renderBank();
+      if (state.run) renderRun(state.run);
     });
     load();
   }
