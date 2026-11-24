@@ -86,9 +86,41 @@ ANSWER_SCHEMA = {
 }
 
 
+#: How a resident may say yes, no and "partly". The schema shows the
+#: allowed values as a list, and the model sometimes answers in the
+#: language it is thinking in — the same question, another spelling.
+YES_WORDS = ("yes", "true", "是", "会", "会发生", "y", "1")
+NO_WORDS = ("no", "false", "否", "不会", "不会发生", "n", "0")
+PARTIAL_WORDS = ("partial", "partly", "maybe", "可能", "部分发生", "部分", "不确定")
+
+
 def _choice(value: Any, allowed: tuple[str, ...]) -> str | None:
-    text = str(value or "").strip().lower()
-    return text if text in allowed else None
+    """One of ``allowed``, or nothing.
+
+    Three shapes reach this function and all three are answers a resident
+    actually gave: the plain token, a one-element list (the schema shows
+    the options as a list, so the model writes ``"occurs": ["yes"]``), and
+    a yes or no in Chinese. A resident who answered must not be thrown away
+    over the shape of their answer — that is how four of six answers went
+    missing in the first live run.
+    """
+    if isinstance(value, (list, tuple)):
+        if len(value) != 1:
+            return None
+        value = value[0]
+    text = ("yes" if value else "no") if isinstance(value, bool) else str(value or "").strip().lower()
+    if text in allowed:
+        return text
+    if "partial" in allowed and text in PARTIAL_WORDS:
+        return "partial"
+    if "yes" in allowed and text in YES_WORDS:
+        return "yes"
+    if "no" in allowed and text in NO_WORDS:
+        return "no"
+    if "never" in allowed and text in NO_WORDS:
+        # The onset vocabulary has its own word for "this will not happen".
+        return "never"
+    return None
 
 
 def _choices(value: Any, allowed: tuple[str, ...]) -> list[str]:

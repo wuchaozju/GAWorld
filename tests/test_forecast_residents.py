@@ -23,8 +23,34 @@ class ResidentTests(unittest.TestCase):
         self.assertEqual(answer["duration"], "weeks")
         self.assertEqual(answer["response"], ["prepare"])
 
+    def test_a_one_element_list_is_still_an_answer(self):
+        """The schema shows the options as a list, so the model writes one.
+
+        The first live run lost four of six answers this way: the model
+        wrote "occurs": ["yes"], the reader wanted a scalar, and the
+        resident's answer was counted as invalid.
+        """
+        answer = fcr.parse_answer(
+            '{"occurs": ["yes"], "confidence": 0.78, "onset": ["within_month"], '
+            '"form": "气温明显骤降", "severity": 0.55, "who_hit": ["self"], '
+            '"duration": ["days"], "response": ["prepare"], "first_sign": "降温预警", '
+            '"one_line": "三个月内大概率会受一次寒潮影响"}'
+        )
+        self.assertEqual(answer["occurs"], "yes")
+        self.assertEqual(answer["onset"], "within_month")
+        self.assertEqual(answer["duration"], "days")
+
+    def test_an_answer_in_chinese_is_still_an_answer(self):
+        answer = fcr.parse_answer(
+            '{"occurs": ["是"], "confidence": 0.6, "onset": ["不会发生"], "one_line": "不会"}'
+        )
+        self.assertEqual(answer["occurs"], "yes")
+        self.assertEqual(answer["onset"], "never")
+
     def test_parsing_rejects_an_unknown_occurs(self):
-        answer = fcr.parse_answer('{"occurs": "maybe"}')
+        # "maybe" is read as "partial" now; a word that means nothing here
+        # is still nothing.
+        answer = fcr.parse_answer('{"occurs": "perhaps"}')
         self.assertIsNone(answer["occurs"])
         self.assertEqual(answer["confidence"], 0.0)
 
