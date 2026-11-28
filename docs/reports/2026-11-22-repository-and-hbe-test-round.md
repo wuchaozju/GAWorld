@@ -1,5 +1,6 @@
 # 仓库与 HBE 一轮测试（2026-11-22）
 
+
 本轮不推进任何功能，只做验证：跑全仓测试套件，跑一遍 HBE 离线执行基础
 （doctor → run → validate → evaluate → replay → compare）与配对交通轮，
 并把每一个失败定性到"环境假失败 / 在途改动 / TDD 红灯"三类。

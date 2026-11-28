@@ -1,0 +1,16 @@
+{
+  "_comment": "Known violations of the architecture contracts in tests/test_architecture.py. This file may only shrink: delete an entry the moment the code stops violating it (a stale entry fails the suite), never add one to make a new violation pass. The sim-private contract has no section here any more — it reached zero and is now an absolute gate like the kernel and CLI ones.",
+  "_contracts": {
+    "domain_importing_http_layer": "A package outside gaworld/apps must not import gaworld.apps.* (the HTTP/dashboard layer is outermost).",
+    "library_importing_cli": "Nothing inside gaworld/ may import the CLI entry points (generative_city_sim, environment)."
+  },
+  "domain_importing_http_layer": {
+    "gaworld/forecast/residents.py": [
+      "gaworld.apps"
+    ],
+    "gaworld/human_behavior/service.py": [
+      "gaworld.apps"
+    ]
+  },
+  "library_importing_cli": {}
+}

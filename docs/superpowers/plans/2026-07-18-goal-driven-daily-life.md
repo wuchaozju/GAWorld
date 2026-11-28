@@ -1,5 +1,6 @@
 # 长期规划驱动的日常生活（GoalsPlugin）Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 为智能体新增"人生目标 → 长期目标 → 短期目标"三层目标体系，驱动每日意图与日程生成，并通过日轻量进度、周回顾与重大事件回顾持续演化。

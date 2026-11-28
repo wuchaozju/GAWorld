@@ -358,8 +358,8 @@ setTimeout(function () {
     ["seed replicates are part of the shared setup", shared.indexOf('data-spec="replicates"') >= 0],
     ["the comparison world can be switched", (compare.match(/<option/g) || []).length === 3 &&
       compare.indexOf('value="base" selected') >= 0],
-    ["verdict counts are summarized", verdicts.indexOf("稳健") >= 0 && verdicts.indexOf("无效应") >= 0],
-    ["a missing placebo is called out", verdicts.indexOf("安慰剂") >= 0],
+    ["verdict counts are summarized", verdicts.indexOf("站得住") >= 0 && verdicts.indexOf("看不出差别") >= 0],
+    ["a missing placebo is called out", verdicts.indexOf("对照事件") >= 0],
     ["forest plot draws one interval per estimate", (forest.match(/<circle/g) || []).length === 2],
     ["estimates table shows CI, p and q",
       estimates.indexOf("[+0.150, +0.220]") >= 0 && estimates.indexOf("&lt;0.001") >= 0],
@@ -367,9 +367,9 @@ setTimeout(function () {
     ["heterogeneity is fetched and drawn by attribute",
       requested.join(" ").indexOf("/heterogeneity") >= 0 && hte.indexOf("性别") >= 0 &&
       hte.indexOf("低于中位") >= 0],
-    ["replication pools the seeds", replication.indexOf("跨种子复现") >= 0 && replication.indexOf("3/3") >= 0],
+    ["replication pools the seeds", replication.indexOf("各次重复都复现") >= 0 && replication.indexOf("3/3") >= 0],
     ["a seed from another code epoch is named, not silently dropped",
-      replication.indexOf("种子 45") >= 0 && replication.indexOf("代码版本") >= 0],
+      replication.indexOf("随机起点 45") >= 0 && replication.indexOf("代码版本") >= 0],
     ["dose-response renders its slope", dose.indexOf("+0.0900") >= 0],
 
     ["the cached interpretation is loaded and drawn",

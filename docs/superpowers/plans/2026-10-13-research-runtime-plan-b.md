@@ -1,5 +1,6 @@
 # Research runtime Plan B implementation plan
 
+
 **Goal:** Implement the approved diagnosis/design in `docs/reports/2026-10-13-research-runtime-diagnosis-and-design.md` without changing old protocol execution modes or starting paid studies.
 
 **Architecture:** Extend protocol/spec mode mapping; isolate quick-version creation and log reading in research modules. Use an opt-in SQLite run ledger shared by world processes for provider cooldown, failures and telemetry. Integrate existing study API and polling UI, preserving unrelated dirty changes.

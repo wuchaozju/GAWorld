@@ -1,5 +1,6 @@
 # Simulation performance implementation plan
 
+
 **Goal:** Reduce repeated memory vector decoding and identify expensive simulation work without changing decisions.
 
 **Architecture:** Bounded immutable vector cache and stable partial selection in the existing memory store; context-scoped timing collector assembled by a kernel plugin. The existing simulator entry only wires a package-owned exception-safe scope decorator; no inline subsystem logic or user configuration changes.

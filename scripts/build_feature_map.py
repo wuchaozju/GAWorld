@@ -82,7 +82,7 @@ def render_body(registry: dict) -> str:
         '  <a href="#mindmap">↓ 思维导图</a>',
         '  <a href="#index">↓ 三层分类索引</a>',
         '  <a href="./FEATURES.md">↗ FEATURES.md（详细）</a>',
-        '  <a href="./README.md">↗ 项目结构</a>',
+        '  <a href="reference/PROJECT_STRUCTURE.md">↗ 项目结构</a>',
         "</div>",
         "",
         "<!-- ============== 思维导图 ============== -->",

@@ -1,5 +1,6 @@
 # 依据与设计取舍
 
+
 - `site/index.html` 和 `site/home/index.html` 均已有仓库入口：顶部导航、快速开始、页脚。目标为 https://github.com/wuchaozju/GAWorld。
 - 按 `docs/FEATURES.md` 与 `docs/RESEARCH_WORKBENCH_TUTORIAL.md` 描述主要能力；不把人类参考覆盖、拟合分数或模拟结果表述为现实等价。
 - `docs/POPULATION_EDUCATION_TUTORIAL.md` 区分已获学历与当前在读阶段；合成人口不代表真实城市人口比例。

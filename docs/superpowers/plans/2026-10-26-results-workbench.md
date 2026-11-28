@@ -1,5 +1,6 @@
 # Results Workbench Implementation Plan
 
+
 **Goal:** 合并回放与分析，让同一次运行的画面、居民状态、曲线与事件使用统一时间。
 
 **Architecture:** 在现有 analytics.html 中挂载独立回放工作区，保留专题统计和导出。纯数据模块提供运行合并、逐帧状态曲线、事件索引；UI 控制器拥有唯一运行和帧状态；现有 Analytics 通过同页控制器按需加载。

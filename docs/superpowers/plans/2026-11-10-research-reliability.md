@@ -1,5 +1,6 @@
 # Research Reliability Implementation Plan
 
+
 > **For agentic workers:** Execute the approved design task by task, using isolated module ownership and independent code review. Preserve unrelated working changes; do not commit them.
 
 **Goal:** Make research assessment auditable, budget admission consistent, mode changes explicit, and research/population failures recoverable and diagnosable.

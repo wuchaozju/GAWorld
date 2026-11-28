@@ -1,5 +1,6 @@
 # GAWorld 新功能专家头脑风暴
 
+
 日期：2026-10-03（Asia/Shanghai）  
 状态：候选功能与优先级建议，尚未选定实施范围  
 范围：社会科学仿真平台与人工社会模拟平台
@@ -33,7 +34,7 @@ GAWorld 已具备居民、家庭、社交网络、经济账本、信息食谱、
 | 真人与 AI 混桌严肃游戏 | 已有参与通道，主持与结果解释仍用模型；不是现成的人机验证设计 | 同信息、同动作、代码结算的人机对照协议 |
 | cohort 与 L1–L4 验证门 | 验证门明确不对照完整 12 阶段 tick 管线 | 对研究问题负责的多保真误差与成本规划 |
 
-核对入口：[功能目录](/Users/cw/dev/GAWorld/docs/FEATURES.md)、[研究指标](/Users/cw/dev/GAWorld/gaworld/research/measures.py)、[研究后端](/Users/cw/dev/GAWorld/gaworld/research/backends.py)、[平行世界估计](/Users/cw/dev/GAWorld/gaworld/parallel/causal.py)、[人口拟合](/Users/cw/dev/GAWorld/gaworld/population/synth.py)、[交通校准](/Users/cw/dev/GAWorld/benchmark/calibrate_traffic.py)、[机制来源表](/Users/cw/dev/GAWorld/benchmark/MECHANISM_PROVENANCE.md)。
+核对入口：[功能目录](../FEATURES.md)、[研究指标](../../gaworld/research/measures.py)、[研究后端](../../gaworld/research/backends.py)、[平行世界估计](../../gaworld/parallel/causal.py)、[人口拟合](../../gaworld/population/synth.py)、[交通校准](../../benchmark/calibrate_traffic.py)、[机制来源表](../../benchmark/MECHANISM_PROVENANCE.md)。
 
 ## 候选功能：科研与理论
 

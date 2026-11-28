@@ -1,0 +1,13 @@
+# Explicit opt-in; no downloads or provider/model switching.
+needs:
+  enabled: true
+decision:
+  enabled: true
+llm:
+  provider: ollama
+  model: gemma3n:e4b
+  max_requests_per_run: 18
+  record_responses: true
+simulation:
+  agents: 5
+  days: 2

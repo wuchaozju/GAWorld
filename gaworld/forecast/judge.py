@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from gaworld.apps.game_reactions import reply_object
+from gaworld.llm.reply import reply_object
 
 #: The most candidates one judgement reads.
 MAX_CANDIDATES = 8

@@ -5,7 +5,7 @@ tick, which is the right fidelity for tens of agents and hopeless for
 hundreds. This package adds a second, coarser tier so a 500-person town can
 be simulated at a cost that does not scale with the population.
 
-The design (see ``docs/GROUP_AGENT_DESIGN.md`` §2-3, path **B+**) is *not*
+The design (see ``docs/design/GROUP_AGENT_DESIGN.md`` §2-3, path **B+**) is *not*
 "average everyone into a representative agent" — that approach has two
 independent published failure results against it (Kirman 1992 on aggregation,
 Bisbee et al. 2024 on tail collapse in LLM survey simulation). Instead:

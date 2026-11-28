@@ -469,7 +469,7 @@ class TestPluginWiring(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        patcher = mock.patch("gaworld.sim._diary.vector_db_add_entry", lambda *args, **kwargs: None)
+        patcher = mock.patch("gaworld.memory.store.vector_db_add_entry", lambda *args, **kwargs: None)
         patcher.start()
         self.addCleanup(patcher.stop)
         # The model layer is on by default and a real provider call would take

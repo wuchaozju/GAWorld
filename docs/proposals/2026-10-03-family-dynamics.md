@@ -1,5 +1,6 @@
 # 家庭：户结构的变化真正生效，以及让家人成为居民
 
+
 日期：2026-10-03
 状态：**已实施（2026-10-03）**——离婚选「两种都做，有人搬走」，家人成为居民选「这次就做」（默认关）。
 实现：`gaworld/family/lifecycle.py`（`split` / `vacate` / 资格）、`gaworld/family/promote.py`（新）、`gaworld/family/plugin.py`、

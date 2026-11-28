@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from gaworld.research.protocol import Protocol
-from gaworld.sim._fastforward import LONG_RUN_STATE_KEYS
+from gaworld.sim.longrun import LONG_RUN_STATE_KEYS
 
 
 def exclude_unused_measures(protocol: Protocol) -> list[str]:

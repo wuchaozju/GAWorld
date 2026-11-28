@@ -378,9 +378,9 @@ class EventImpactPlugin(Plugin):
             except (KeyError, TypeError):
                 pass
         try:
-            from gaworld.sim._diary import _append_memory_record
+            from gaworld.memory.store import append_memory_record
 
-            _append_memory_record(
+            append_memory_record(
                 agent,
                 text,
                 entry_type="event_response",

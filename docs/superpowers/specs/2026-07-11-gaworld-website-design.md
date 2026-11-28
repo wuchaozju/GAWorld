@@ -1,5 +1,6 @@
 # GAWorld Website Design
 
+
 ## Goal
 
 Create a bilingual Chinese/English public website for GAWorld that establishes research credibility while primarily converting AI developers and open-source contributors into GitHub visitors and first-time users.

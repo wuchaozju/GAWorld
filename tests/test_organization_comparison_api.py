@@ -119,8 +119,8 @@ def test_runtime_drift_and_method_version_edits_are_explicit(env, monkeypatch):
 
 def test_context_selects_configured_default_model(env, monkeypatch):
     api, _, _ = env
-    monkeypatch.setattr(api.research_api, "_base_config", lambda: {"llm": {"routing": {"default": "test"}}})
-    monkeypatch.setattr(api.research_api, "_providers", lambda: [{"name": "test", "model": "fixture"}])
+    monkeypatch.setattr(api, "base_config", lambda: {"llm": {"routing": {"default": "test"}}})
+    monkeypatch.setattr(api, "providers", lambda: [{"name": "test", "model": "fixture"}])
     value, status = api.handle_get(api.PREFIX + "/context")
     assert status == 200 and value["default_provider"] == "test"
 

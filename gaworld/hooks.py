@@ -6,7 +6,6 @@ Legacy callers should use the ``extensibility`` shim at the project root.
 
 from __future__ import annotations
 
-import importlib
 from collections import defaultdict
 
 from gaworld.logging_setup import get_logger
@@ -61,21 +60,8 @@ class HookBus:
 
     @staticmethod
     def _load_callable(path):
-        if not path:
-            return None
-        text = str(path).strip()
-        if ":" not in text:
-            return None
-        module_name, fn_name = text.split(":", 1)
-        module_name = module_name.strip()
-        fn_name = fn_name.strip()
-        if not module_name or not fn_name:
-            return None
-        try:
-            module = importlib.import_module(module_name)
-            fn = getattr(module, fn_name, None)
-        except (ImportError, AttributeError, ValueError) as exc:
-            # ImportError: module not found / not on path; AttributeError: package without `module`.
-            _LOG.warning("Failed to load extension %s:%s — %s", module_name, fn_name, exc)
-            return None
-        return fn if callable(fn) else None
+        # The dotted-path loader now lives in the kernel, so the legacy shim
+        # depends on the kernel and not the reverse.
+        from gaworld.kernel.bus import load_callable
+
+        return load_callable(path)

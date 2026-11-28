@@ -1,5 +1,6 @@
 # Homophily and Bridge Formation in Agent Social Networks: Evidence from Urban Simulation
 
+
 **Authors:** Research Team
 **Date:** 2026-05-24
 **Experiment:** exp_network_evolution (EXP-NET-001)

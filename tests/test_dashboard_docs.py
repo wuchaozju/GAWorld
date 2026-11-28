@@ -57,8 +57,8 @@ class DocsManifestTest(unittest.TestCase):
 
     def test_the_tutorials_are_listed(self):
         paths = _manifest_paths()
-        self.assertIn("/docs/TUTORIAL.md", paths)
-        self.assertIn("/docs/TUTORIAL.v2.md", paths)
+        self.assertIn("/docs/README.md", paths)
+        self.assertIn("/docs/guides/TUTORIAL.md", paths)
 
     def test_console_registers_the_docs_tab(self):
         console_js = _read(os.path.join(SITE, "console", "console.js"))

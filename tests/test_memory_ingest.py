@@ -106,7 +106,7 @@ class TestAbsorbExternalForAgent(unittest.TestCase):
 
         # _summarize_bootstrap_web_item internally calls call_llm via
         # the providers module; intercept that.
-        with patch("gaworld.sim._rag._llm_providers.call_llm", return_value="简短摘要"):
+        with patch("gaworld.memory.ingest._llm_providers.call_llm", return_value="简短摘要"):
             out = ingest.absorb_external_for_agent(
                 agent,
                 day=3, time_str="07:30",
@@ -139,7 +139,7 @@ class TestAbsorbExternalForAgent(unittest.TestCase):
                 {"title": "b", "content": "b", "url": "u2"},
             ]
 
-        with patch("gaworld.sim._rag._llm_providers.call_llm", return_value="x"):
+        with patch("gaworld.memory.ingest._llm_providers.call_llm", return_value="x"):
             out = ingest.absorb_external_for_agent(
                 agent,
                 day=1, time_str="07:00",

@@ -373,7 +373,13 @@
           <details class="rw-material">
             <summary data-i18n="research.rp_json">高级：直接编辑 JSON（增删题目、条件）</summary>
             <label class="rw-field"><textarea id="rpJson" rows="14" spellcheck="false"></textarea></label>
-            <button class="btn ghost tiny" id="rpJsonApply" type="button" data-i18n="research.rp_json_apply">应用 JSON</button>
+            <div class="rw-row">
+              <button class="btn ghost tiny" id="rpJsonApply" type="button" data-i18n="research.rp_json_apply">应用 JSON</button>
+              <label class="rw-upload-btn">
+                <input type="file" id="rpSpecFile" accept=".json" />
+                <span data-i18n="research.rp_spec_file">从文件载入规格（.json）</span>
+              </label>
+            </div>
           </details>
         </div>
 

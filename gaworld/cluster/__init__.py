@@ -9,6 +9,7 @@ Every request goes node → hub, so a node behind NAT works as long as it can
 reach the hub.
 
 - :mod:`gaworld.cluster.nodes` -- the world's node list and node tokens;
+- :mod:`gaworld.cluster.relay` -- the relay's message and directory store;
 - :mod:`gaworld.cluster.hub` -- in-memory hub state (relay, outbox, sync, records);
 - :mod:`gaworld.cluster.bundle` -- what a node downloads to run its residents;
 - :mod:`gaworld.cluster.node` -- the node process;

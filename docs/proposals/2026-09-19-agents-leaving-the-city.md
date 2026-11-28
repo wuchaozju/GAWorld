@@ -1,5 +1,6 @@
 # 智能体可以离开本城市 —— 出差、探亲、旅行
 
+
 日期：2026-09-19
 状态：已实现（本提案随代码一起落地）
 范围：新增 `gaworld/world/away.py`（离城状态词汇表）+ `gaworld/travel/`（destination / trigger / itinerary / plugin）+ `tests/test_travel_away.py`；改 `gaworld/behavior/dynamic.py`（共处判定）、`gaworld/world/local_physical.py`（占用度与本地环境快照）、`gaworld/family/plugin.py`（缺席不再静默）、`gaworld/twin/stages.py`（改用共享词汇表）、`gaworld/settings/behavior.py`（新配置块）、`gaworld/settings/config_docs.py`（面板注册）、`gaworld/plugins/__init__.py`（注册插件）。

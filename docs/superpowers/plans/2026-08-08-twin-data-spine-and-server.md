@@ -1,5 +1,6 @@
 # Twin Data Spine & Server Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the authenticated ingestion server and data layer for the mobile digital twin, so a phone can exchange an invite code for a token, submit location/activity reports, and read back its bound agent's snapshot, avatar, and daily trail.

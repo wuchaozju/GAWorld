@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "id": "hbe-synthetic-quality-v2",
+  "fixture_version": "hbe-synthetic-v1",
+  "reference": "Analytical synthetic fixture contract; not human observations",
+  "denominator": "Each complete 86400-second agent-day; groups are occupation x care obligation x weekday/weekend",
+  "epoch_weekday": 0,
+  "daily": {
+    "max_wait_fraction": 0.0,
+    "min_activity_categories": 4,
+    "transition_range": [
+      4,
+      120
+    ],
+    "max_fallback_decisions": 0,
+    "wake_tolerance_s": 0,
+    "min_unique_wake_times": 2,
+    "sleep_s": [
+      28800,
+      32400
+    ],
+    "personal_care_s": [
+      1800,
+      1800
+    ],
+    "meal_s": [
+      5400,
+      5400
+    ]
+  },
+  "obligations": {
+    "work_window_s": [
+      30600,
+      61200
+    ],
+    "work_break_s": [
+      43200,
+      45000
+    ],
+    "work_required_s": 27900,
+    "affected_work_min_s": 27000,
+    "care_window_s": [
+      64800,
+      66600
+    ],
+    "care_required_s": 1800,
+    "work_arrival_due_s": 31500
+  },
+  "episode_max_s": {
+    "sleep": 32400,
+    "personal_care": 1800,
+    "meal": 1800,
+    "work_or_study": 16200,
+    "commute": 1800,
+    "housework": 2700,
+    "care": 1800,
+    "shopping": 2700,
+    "leisure": 2700,
+    "social": 2700,
+    "wait": 60
+  },
+  "paired_delta_ranges": {
+    "route_exposed": {
+      "travel_s": [
+        900,
+        900
+      ],
+      "fare_minor": [
+        -100,
+        -100
+      ],
+      "work_s": [
+        -900,
+        -900
+      ],
+      "wage_minor": [
+        -500,
+        -500
+      ],
+      "late_s": [
+        900,
+        900
+      ],
+      "late_count": [
+        1,
+        1
+      ],
+      "cancelled_trips": [
+        0,
+        0
+      ],
+      "missed_work_days": [
+        0,
+        0
+      ],
+      "missed_care_days": [
+        0,
+        0
+      ]
+    },
+    "unexposed": {
+      "travel_s": [
+        0,
+        0
+      ],
+      "fare_minor": [
+        0,
+        0
+      ],
+      "work_s": [
+        0,
+        0
+      ],
+      "wage_minor": [
+        0,
+        0
+      ],
+      "late_s": [
+        0,
+        0
+      ],
+      "late_count": [
+        0,
+        0
+      ],
+      "cancelled_trips": [
+        0,
+        0
+      ],
+      "missed_work_days": [
+        0,
+        0
+      ],
+      "missed_care_days": [
+        0,
+        0
+      ]
+    },
+    "exposed_household_balance_minor": [
+      -400,
+      -400
+    ],
+    "unexposed_household_balance_minor": [
+      0,
+      0
+    ]
+  }
+}

@@ -28,11 +28,14 @@ their callees are also migrated):
 
 from __future__ import annotations
 
-import json
 import random
 import re
 from typing import Any
 
+#: JSON repair moved to ``gaworld.llm.parsing`` (cognition and events need it);
+#: aliased back so in-sim call sites and the truncation tests stay untouched.
+from gaworld.core.text import compact_text as _compact_text
+from gaworld.llm.parsing import loads_tolerant, repair_inner_quotes
 from gaworld.settings import CONFIG
 from gaworld.sim._timefit import repair_schedule
 from gaworld.sim._utils import _minutes_to_time_str, _time_str_to_minutes
@@ -56,77 +59,6 @@ def _extract_json_block(text: str) -> str:
         return block_match.group(1)
     inline_match = re.search(r"\{.*\}", text, re.S)
     return inline_match.group(0) if inline_match else ""
-
-
-#: Characters that can legally follow a JSON string's closing quote.
-_JSON_STRING_DELIMITERS = ",]}:"
-
-
-def repair_inner_quotes(blob: str) -> str:
-    """Escape ASCII quotes that appear *inside* a JSON string value.
-
-    The models write Chinese quoted speech with ASCII quotes --
-    ``"同事提议一起下楼吃时以"来不及"为由拒绝"`` -- which closes the string
-    early and makes the whole object unparseable. Measured on 848 real
-    ``actions`` responses, this accounted for 36 of 354 parse failures (4.2%
-    of all calls) with no truncation involved.
-
-    In this grammar a string only ends when the next non-space character is one
-    of ``, ] } :`` — so any other quote is content. That rule is what makes the
-    repair safe rather than a guess, and it was checked rather than assumed:
-    on the 494 responses that already parsed, the repaired text yields a
-    byte-identical result, 494/494.
-    """
-    out: list[str] = []
-    index = 0
-    length = len(blob)
-    in_string = False
-    while index < length:
-        char = blob[index]
-        if not in_string:
-            out.append(char)
-            if char == '"':
-                in_string = True
-            index += 1
-            continue
-        if char == "\\" and index + 1 < length:
-            out.append(blob[index:index + 2])
-            index += 2
-            continue
-        if char == '"':
-            probe = index + 1
-            while probe < length and blob[probe] in " \t\r\n":
-                probe += 1
-            if probe < length and blob[probe] in _JSON_STRING_DELIMITERS:
-                out.append(char)
-                in_string = False
-            else:
-                out.append('\\"')
-            index += 1
-            continue
-        out.append(char)
-        index += 1
-    return "".join(out)
-
-
-def loads_tolerant(blob: str) -> Any:
-    """``json.loads``, retried once on quote-repaired text. ``None`` on failure.
-
-    Only ever reached on input ``json.loads`` has already rejected, so it
-    cannot change the behaviour of any call that works today -- which is what
-    makes it safe to put behind every parser rather than just the one whose
-    failures were measured.
-    """
-    if not blob:
-        return None
-    try:
-        return json.loads(blob)
-    except (ValueError, TypeError):
-        pass
-    try:
-        return json.loads(repair_inner_quotes(blob))
-    except (ValueError, TypeError):
-        return None
 
 
 def _parse_schedule_change(text: str) -> dict[str, Any]:
@@ -611,16 +543,6 @@ def _has_workday_signature(schedule: list[tuple[str, str]]) -> bool:
 # Text compaction + plan/reflection formatting.
 # ---------------------------------------------------------------------------
 
-def _compact_text(text: Any, max_chars: int = 120) -> str:
-    cleaned = re.sub(r"\s+", " ", str(text or "")).strip()
-    if len(cleaned) <= max_chars:
-        return cleaned
-    clipped = cleaned[:max_chars]
-    if " " in clipped:
-        clipped = clipped.rsplit(" ", 1)[0]
-    return clipped.rstrip("，,；;。.") + "..."
-
-
 def _fallback_plan_struct(raw_text: str = "") -> dict[str, str]:
     text = _compact_text(raw_text, max_chars=80) or "先按当前情况稳住节奏。"
     return {
@@ -941,9 +863,7 @@ def build_schedule_map(schedules):
 
 
 __all__ = [
-    "apply_schedule_override",
-    "build_schedule_map",
-    "get_activity_for_time",
+    "LIFE_EVENT_ROUTINE_TAGS",
     "SLEEP_KEYWORDS",
     "_action_style_tags",
     "_activity_commitment_level",
@@ -953,8 +873,6 @@ __all__ = [
     "_enforce_schedule_min_gap",
     "_extract_json_array_block",
     "_extract_json_block",
-    "loads_tolerant",
-    "repair_inner_quotes",
     "_fallback_plan_struct",
     "_fallback_reflection_struct",
     "_has_enough_schedule_anchors",
@@ -969,14 +887,18 @@ __all__ = [
     "_schedule_profile_flags",
     "_schedule_times",
     "_state_recall_labels",
-    "LIFE_EVENT_ROUTINE_TAGS",
-    "resolve_life_event_activities",
-    "is_routine_impacting_event",
-    "reshape_day_for_life_event",
+    "apply_schedule_override",
+    "build_schedule_map",
     "ensure_sleep_in_schedule",
     "format_plan_text",
     "format_reflection_text",
+    "get_activity_for_time",
+    "is_routine_impacting_event",
     "is_sleep_activity",
+    "loads_tolerant",
     "normalize_flexible_schedule",
     "normalize_schedule_to_base",
+    "repair_inner_quotes",
+    "reshape_day_for_life_event",
+    "resolve_life_event_activities",
 ]

@@ -17,7 +17,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-from gaworld.apps.game_reactions import reply_object
+from gaworld.llm.reply import reply_object
 
 #: The controlled vocabulary. Anything else is dropped, not guessed at.
 OCCURS = ("yes", "no", "partial")
@@ -238,7 +238,7 @@ def persona_text(city: str, person: dict[str, Any]) -> tuple[str, str]:
     resident's own dossier (state, money, relationships, memories) is
     readable — and "basic" otherwise, where only the persona card exists.
     """
-    from gaworld.apps.games_api import load_persona, persona_block
+    from gaworld.persona.card import load_persona, persona_block
 
     agent_id = int(person.get("id") or 0)
     card = load_persona(city, agent_id)

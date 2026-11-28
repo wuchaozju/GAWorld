@@ -563,25 +563,25 @@ def summarize_effects(causal: dict[str, Any], labels: dict[str, str]) -> list[st
             continue
         name = labels.get(row["world_id"], row["world_id"])
         tail = {
-            "robust": "稳健",
-            "below_noise": "未超过安慰剂噪声",
-            "unbalanced": f"事件前已有差距 {row['pre_gap']:+.4f}，宜看 DiD {row['did']:+.4f}"
+            "robust": "站得住（过了多重比较校正、可能范围不含 0、也超过仿真自己的抖动）",
+            "below_noise": "没超过对照事件给出的抖动幅度——可能只是仿真自己在抖",
+            "unbalanced": f"事情发生之前两个世界就已经差了 {row['pre_gap']:+.4f}，要看 DiD（差中之差）{row['did']:+.4f}"
             if row.get("pre_gap") is not None and row.get("did") is not None
-            else "事件前不平衡",
+            else "事情发生之前两个世界就已经不一样",
         }[row["verdict"]]
         lines.append(
-            f"{name} · {row['label']}：ATE {row['ate']:+.4f}"
-            f"（95% CI {row['ci_low']:+.4f} ~ {row['ci_high']:+.4f}，p={row['p_value']:.3g}，"
+            f"{name} · {row['label']}：平均差值 {row['ate']:+.4f}"
+            f"（95% 可能范围 {row['ci_low']:+.4f} ~ {row['ci_high']:+.4f}，p={row['p_value']:.3g}，"
             f"q={row.get('q_value', 1.0):.3g}，n={row['n']}）— {tail}"
         )
     for warning in causal.get("warnings") or []:
         if warning["kind"] == "placebo_moved":
             lines.append(
-                f"警告：安慰剂世界 {labels.get(warning['world_id'], warning['world_id'])} 在"
-                f"{metric_label(warning['metric'])}上出现了显著变化——仿真本身的噪声不小"
+                f"注意：对照事件世界 {labels.get(warning['world_id'], warning['world_id'])} 在"
+                f"{metric_label(warning['metric'])}上也出现了明显变化——仿真自己的抖动就不小"
             )
     if not lines:
-        lines.append("没有任何效应同时通过 FDR 校正与置信区间检验")
+        lines.append("没有任何差值同时通过多重比较校正和可能范围检验")
     return lines
 
 

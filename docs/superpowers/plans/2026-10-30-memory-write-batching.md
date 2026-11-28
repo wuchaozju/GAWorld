@@ -1,5 +1,6 @@
 # Memory record batching implementation plan
 
+
 **Goal:** Commit the four contiguous record-stage memories once without delaying cognition-visible episode writes.
 
 **Architecture:** Add a small-batch memory store API, retain the single-row wrapper, and use the batch only in `_stage_record`. Build embedding payloads outside the transaction; preserve successful row contents and order; roll back a failed group atomically.

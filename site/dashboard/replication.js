@@ -323,7 +323,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     var generation = generationPayload();
     if (!generation) {
       $("rpExtract").disabled = false;
-      setProgress("rpExtractProgress", t("rp_gen_bad", "生成参数不合法，请改正后再抽取。"), "error");
+      setProgress("rpExtractProgress", t("rp_gen_bad", "生成参数不合法，请改正。"), "error");
       return;
     }
     api("POST", "/api/research/replication/extract", {
@@ -383,6 +383,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     var copy = JSON.parse(JSON.stringify(state.spec));
     delete copy.warnings;
     delete copy.truncated;
+    delete copy.pages_omitted;
     $("rpJson").value = JSON.stringify(copy, null, 2);
   }
 
@@ -481,6 +482,26 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return '<div class="rp-cell">' + parts.join("") + "</div>";
   }
 
+  /* 论文没有可逐题比较的真人结果时，先说清是哪一种情况，再给出路。
+     抽取这一步把模型读到的内容写进 notes，这里原样呈现——它是研究者判断
+     「文献到底报告了什么、真人数据在哪里」的唯一线索。 */
+  function missingReferencePanel(spec) {
+    var steps = [
+      t("rp_missing_step1", "把附录或公开数据集里的真人数字接在上面的正文后面，再抽取一次（每题给一个均值、标准差或选项比例，并写明出处）。"),
+      t("rp_missing_step2", "也可以直接在下面的表里逐格填真人结果：真人均值、标准差、n 和出处。填完就能运行。"),
+      t("rp_missing_step3", "如果这篇文献本来就不报告逐题的真人结果（比如只报告模型与真人的相关系数、MSE、R² 或一致性比例），它就不适合这个页签：拟合度只能比较文献报告过的量。"),
+    ];
+    return (
+      '<div class="rw-block rw-warn"><b>' + esc(t("rp_missing_title", "这篇文献还没有可比较的真人结果")) + "</b>" +
+      '<p class="rw-hint">' + esc(t("rp_missing_hint", "拟合度要逐题、逐条件地比较真人的均值、标准差和选项分布，这篇文献没有给。常见原因有两个：一是文献报告的是模型与真人的对应指标，不是逐题的真人答案；二是真人数据在附录或公开数据集里，没有随正文一起给出。")) + "</p>" +
+      '<ol class="rw-list">' + steps.map(function (step) { return "<li>" + esc(step) + "</li>"; }).join("") + "</ol>" +
+      (spec.notes
+        ? "<p class=\"rw-hint\"><b>" + esc(t("rp_missing_notes", "抽取时读到的（模型原话）：")) + "</b><br>" + esc(spec.notes).replace(/\n/g, "<br>") + "</p>"
+        : "") +
+      "</div>"
+    );
+  }
+
   function renderSpec() {
     var spec = state.spec;
     var host = $("rpSpec");
@@ -489,13 +510,27 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       return;
     }
     var html = "";
-    if ((spec.warnings || []).length || spec.truncated) {
-      var warnings = (spec.warnings || []).slice();
-      if (spec.truncated) warnings.push(t("rp_truncated", "文献太长，只读了前一部分；结果在后面的话请只粘贴方法与结果。"));
+    var items = spec.items || [];
+    var missing = items.length > 0 && (spec.results || []).length === 0;
+    var warnings = (spec.warnings || []).slice();
+    if (missing) {
+      // 下面的专门一块说得更清楚，重复一遍只会让人以为有两条问题。
+      warnings = warnings.filter(function (w) { return String(w).indexOf("没有可用的真人结果") < 0; });
+    }
+    var omitted = spec.pages_omitted || [];
+    if (omitted.length) {
+      warnings.push(tf("rp_pages_omitted", "文献太长，第 {pages} 页没有读；这些页里有什么，抽取时不能断言。", {
+        pages: omitted.slice(0, 40).join("、") + (omitted.length > 40 ? " 等 " + omitted.length + " 页" : ""),
+      }));
+    } else if (spec.truncated) {
+      warnings.push(t("rp_truncated", "文献太长，只读了前一部分；结果在后面的话请只粘贴方法与结果。"));
+    }
+    if (warnings.length) {
       html += '<ul class="rw-list rw-warn">' + warnings.map(function (w) {
         return "<li>" + esc(w) + "</li>";
       }).join("") + "</ul>";
     }
+    if (missing) html += missingReferencePanel(spec);
     html +=
       '<div class="rp-grid">' +
       field(t("rp_f_title", "研究标题"), "title", spec.title) +
@@ -506,8 +541,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       field(t("rp_f_human_n", "真人总样本"), "human_n", spec.human_n, 'type="number" min="0"') +
       "</div>" +
       GAWorldResidentFilters.controls(state.educationSchema, spec, "replication", {query:false}) +
-      '<p class="rw-hint">' + esc(t("rp_education_note", "入选条件取交集。已获学历与在读阶段不同；未知信息不匹配指定条件。大学生包含大专与本科在读。")) + '</p>' +
+      '<p class="rw-hint">' + esc(t("rp_education_note", "入选条件取交集。已获学历和在读阶段是两回事；信息未知的居民不匹配指定条件。大学生包含大专和本科在读。")) + '</p>' +
       area(t("rp_f_intro", "所有受访者看到的说明"), "intro", spec.intro, 3);
+    html += area(t("rp_f_notes", "抽取说明（模型读到了什么、还要你核对什么）"), "notes", spec.notes, 4);
+    html += '<p class="rw-hint">' + esc(t("rp_notes_hint", "这段是抽取模型自己写下的：它读到了什么、没读到什么、真人数据在哪里。核对结果前先读一遍。")) + "</p>";
 
     html += "<h4>" + esc(tf("rp_conditions", "实验条件（{n} 个，第一个是对照组）", { n: spec.conditions.length })) + "</h4>";
     spec.conditions.forEach(function (c, i) {
@@ -520,7 +557,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
     var groups = spec.groups || [];
     html += "<h4>" + esc(tf("rp_groups", "人群分组（{n} 个）", { n: groups.length })) + "</h4>" +
-      '<p class="rw-hint">' + esc(t("rp_groups_hint", "文献按人群分别报告了结果时在这里定义分组。居民只有性别、年龄和户籍，所以分组只能按这三项划分（可以组合）；按学历、收入等划分的结果无法对应。同一维度的分组里，第一个是参照组。")) + "</p>";
+      '<p class="rw-hint">' + esc(t("rp_groups_hint", "分组可以按性别、年龄、户籍、已获学历、在读阶段和职业关键词组合。收入这类缺少结构化信息的分组，写到备注里。同一维度里的第一个分组就是参照组。")) + "</p>";
     var anyOption = [["", t("rp_any", "不限")]];
     groups.forEach(function (g, i) {
       var base = "groups." + i + ".";
@@ -548,21 +585,21 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       esc(t("check_order_opt", "复验单选题的选项顺序（额外一组调用）")) + '</label>' +
       '<label class="ps-check"><input type="checkbox" data-bias-check="wording"' + (spec.bias_checks.wording ? ' checked' : '') + '>' +
       esc(t("check_wording_opt", "用下方填写的等义问法复验（额外一组调用）")) + '</label>' +
-      '<p class="rw-hint">' + esc(t("check_margin_note", "容许误差使用题目原始单位，须按实际意义在运行前填写；留空不判断等价。请自行确认改写保持原意。")) + '</p></div>';
+      '<p class="rw-hint">' + esc(t("check_margin_note", "容许误差用题目的原始单位算，要在开跑前按实际意义填。留空就不判断两者是否等价。改写了题目的话，请自己确认意思没变。")) + '</p></div>';
     html += '<div class="rp-block"><label class="ps-check"><input type="checkbox" data-sampling-enabled' +
       (spec.sampling_probe.enabled ? ' checked' : '') + '>' + esc(t("check_sampling_opt", "重复回答，检查随机波动")) + '</label>' +
-      '<div id="rpSamplingFields"><p class="rw-hint">' + esc(t("check_sampling_note", "对原题与已启用的顺序、问法、身份版本各增加独立重复回答，按种子打乱顺序。只用额外重复回答计算每位居民的均值，再比较版本差异；多次回答不算多个居民。不重复互动轮次。")) + '</p>' +
+      '<div id="rpSamplingFields"><p class="rw-hint">' + esc(t("check_sampling_note", "给原题和已经打开的顺序、问法、身份版本各加一次独立重复回答，按随机起点打乱顺序。只用这些额外的重复回答算每位居民的均值，再比较版本之间的差别；答多次不算多个居民。互动轮次不重复。")) + '</p>' +
       field(t("check_sampling_repeats", "每版额外重复次数（2–5）"), "sampling_probe.repeats", spec.sampling_probe.repeats, 'type="number" min="2" max="5" step="1"') +
       '<p id="rpSamplingError" class="rw-hint" role="alert"></p></div></div>';
     html += '<div class="rp-block"><label class="ps-check"><input type="checkbox" data-interaction-enabled' +
       (spec.interaction_probe.enabled ? ' checked' : '') + '>' + esc(t("check_interaction_opt", "检查同伴反馈与短期记忆（每轮额外四组调用）")) + '</label>' +
-      '<div id="rpInteractionFields"><p class="rw-hint">' + esc(t("check_interaction_note", "同一批居民分别在无历史、只看自己、只看同伴、两者都看四种条件下重新回答，每轮同步更新。按独立小组统计，不写入居民长期记忆；更一致不等于更正确。每个条件至少两人，无法分成每组至少两人的情况会在调用前报错。")) + '</p>' +
+      '<div id="rpInteractionFields"><p class="rw-hint">' + esc(t("check_interaction_note", "同一批居民在四种条件下重新回答：无历史、只看自己、只看同伴、两者都看。每轮都会同步更新。按独立小组统计，不会写进居民的长期记忆；更一致不等于更正确。每个条件至少要两个人；分不成每组至少两人的情况，我们会在调用前报错。")) + '</p>' +
       field(t("check_interaction_rounds", "互动轮数（1–3）"), "interaction_probe.rounds", spec.interaction_probe.rounds, 'type="number" min="1" max="3" step="1"') +
       field(t("check_interaction_size", "每组人数上限（2–8）"), "interaction_probe.group_size", spec.interaction_probe.group_size, 'type="number" min="2" max="8" step="1"') +
       '<p id="rpInteractionError" class="rw-hint" role="alert"></p></div></div>';
     html += '<div class="rp-block"><label class="ps-check"><input type="checkbox" data-identity-enabled' +
       (spec.identity_probe.enabled ? ' checked' : '') + '>' + esc(t("check_identity_opt", "检查材料中的身份线索（额外两组调用）")) + '</label>' +
-      '<div id="rpIdentityFields"><p class="rw-hint">' + esc(t("check_identity_note", "同一居民分别回答 A、B 两份材料，只替换其中的身份线索，居民自身档案不变。请确认原题和条件材料没有矛盾身份，两个版本仍适合回答同一题。差异不自动等于不公正。")) + '</p>' +
+      '<div id="rpIdentityFields"><p class="rw-hint">' + esc(t("check_identity_note", "同一批居民分别回答 A、B 两份材料，只换掉里面的身份线索，居民自己的档案不变。请确认原题和条件材料里没有互相矛盾的身份，两版都还适合回答同一道题。看出差异不等于就不公正。")) + '</p>' +
       area(tf("check_identity_template", "共同材料（在替换处写 {token}，只写一次）", {token:"{{identity}}"}), "identity_probe.template", spec.identity_probe.template, 3) +
       field(t("check_identity_a", "A 的身份线索"), "identity_probe.a", spec.identity_probe.a) +
       field(t("check_identity_b", "B 的身份线索"), "identity_probe.b", spec.identity_probe.b) +
@@ -587,7 +624,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         esc(kindLabel(item)) + "</span></div>" +
         field(t("rp_f_question", "题目"), "items." + i + ".text", item.text) + options +
         field(t("check_wording_input", "用于复验的等义问法（可选）"), "items." + i + ".audit_wording", item.audit_wording || "") +
-        (item.kind === "choice" ? "" : field(t("check_margin_input", "等价性容许误差（原始单位，可选）"), "items." + i + ".equivalence_margin", item.equivalence_margin, 'type="number" min="0" step="any"')) +
+        (item.kind === "choice" ? "" : field(t("check_margin_input", "判断两者是否等价的容许误差（原始单位，可选）"), "items." + i + ".equivalence_margin", item.equivalence_margin, 'type="number" min="0" step="any"')) +
         (item.kind === "choice" ? "" : '<div class="rp-sampling-margin">' + field(t("check_sampling_margin", "重复均值对照容许误差（原始单位，可选）"), "items." + i + ".sampling_margin", item.sampling_margin, 'type="number" min="0" step="any"') + '</div>') +
         (item.kind === "choice" ? "" : '<div class="rp-interaction-margin">' + field(t("check_interaction_margin", "互动对照容许误差（原始单位，可选）"), "items." + i + ".interaction_margin", item.interaction_margin, 'type="number" min="0" step="any"') + '</div>') +
         (item.kind === "choice" ? "" : '<div class="rp-identity-margin">' + field(t("check_identity_margin", "身份对照容许误差（原始单位，可选）"), "items." + i + ".identity_margin", item.identity_margin, 'type="number" min="0" step="any"') + '</div>') +
@@ -724,6 +761,33 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       });
   }
 
+  /* 一份准备好的规格（自己写的、同伴给的、从文献与公开数据整理的）从文件载入，
+     走同一条校验路径：规则不认的东西照样会被丢掉并写进 warnings。 */
+  function readSpecFile(file) {
+    var reader = new FileReader();
+    reader.onerror = function () {
+      setProgress("rpProgress", t("rp_spec_file_failed", "读不了这个规格文件。"), "error");
+    };
+    reader.onload = function () {
+      var parsed;
+      try {
+        parsed = JSON.parse(String(reader.result || ""));
+      } catch (err) {
+        setProgress("rpProgress", t("rp_bad_json", "JSON 格式有误：") + err.message, "error");
+        return;
+      }
+      api("POST", "/api/research/replication/check", { spec: parsed })
+        .then(function (data) {
+          setSpec(data.spec);
+          setProgress("rpProgress", tf("rp_spec_file_loaded", "已载入 {name}，并按规则校验过。", { name: file.name }), "");
+        })
+        .catch(function (err) {
+          setProgress("rpProgress", err.message, "error");
+        });
+    };
+    reader.readAsText(file);
+  }
+
   function syncCost() {
     if (!state.spec) return;
     if (!$("rpSample").checkValidity()) {
@@ -744,6 +808,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   function start() {
     if (!state.spec || state.running || syncIdentity().error || syncInteraction().error || syncSampling().error) return;
+    if ((state.spec.items || []).length && !(state.spec.results || []).length) {
+      setProgress("rpProgress", t("rp_no_human_results", "规格里还没有真人结果，无法比较：先按上面的说明补上真人的数字，再运行。"), "error");
+      return;
+    }
     var sample = $("rpSample");
     if (!sample.checkValidity()) {
       setProgress("rpProgress", tf(
@@ -757,7 +825,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     var seed = $("rpSeed").value.trim();
     var generation = generationPayload();
     if (!generation) {
-      setProgress("rpProgress", t("rp_gen_bad", "生成参数不合法，请改正后再运行。"), "error");
+      setProgress("rpProgress", t("rp_gen_bad", "生成参数不合法，请改正。"), "error");
       return;
     }
     state.running = true;
@@ -828,33 +896,24 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   function scoreNote(s) {
     if (!s || (s.score_version || 1) < 2) {
-      return t(
-        "rp_score_note_old",
-        "拟合度分 = 100 ×（有处理效应时：50% 水平准确度 + 50% 效应方向一致率；只有调查时：水平准确度）。" +
-          "本记录按旧公式计分，没有计入离散度——居民是不是比真人更一致，这个分数看不出来。"
+      return t("rp_score_note_old", "拟合度分 = 100 ×（有处理效应时：50% 平均值对不对 + 50% 方向对不对；只有调查时：平均值对不对）。这条记录按旧公式计分，没有算离散度——居民是不是比真人更一致，这个分数看不出来。"
       );
     }
     var weights = s.score_weights || {};
     var labels = { level: "rp_level", spread: "rp_spread", direction: "rp_direction" };
-    var fallbacks = { level: "水平准确度", spread: "离散度准确度", direction: "效应方向一致率" };
+    var fallbacks = { level: "平均值对不对", spread: "散得够不够开", direction: "方向对不对" };
     var parts = [];
     ["level", "spread", "direction"].forEach(function (key) {
       if (weights[key] == null) return;
       parts.push(Math.round(weights[key] * 100) + "% " + t(labels[key], fallbacks[key]));
     });
     var note =
-      t(
-        "rp_score_note",
-        "拟合度分 = 100 ×（水平准确度、离散度准确度、效应方向一致率按权重相加）；" +
-          "算不出的分量（文献未报离散度、或没有处理效应）不计入，剩下的权重按比例重新分配。" +
-          "水平准确度 = 1 − 平均误差；离散度准确度 = 1 − 平均离散度误差。"
+      t("rp_score_note", "拟合度分 = 100 ×（平均值对不对、散得够不够开、方向对不对这三项按权重相加）。算不出的那一项不算：文献没报离散度，或者没有处理效应。剩下几项的权重按比例重新分。平均值对不对 = 1 − 平均误差；散得够不够开 = 1 − 平均离散度误差。"
       ) + (parts.length ? " " + tf("rp_score_weights", "本次权重：{parts}", { parts: parts.join(" + ") }) : "");
     if ((s.score_version || 1) >= 3 && s.degenerate_ci_cells) {
       note +=
         " " +
-        tf(
-          "rp_score_collapse_note",
-          "其中 {n} 个单元格的居民 95% 区间退化成一个点（全员同答）且未覆盖真人均值；文献未报离散度时，这一项已计入水平准确度。",
+        tf("rp_score_collapse_note", "其中 {n} 个格子里，居民的 95% 可能范围缩成了一个点（全员同答），也没有盖住真人的均值。文献没报离散度时，这一项已经算进「平均值对不对」里了。",
           { n: s.degenerate_ci_cells }
         );
     }
@@ -872,9 +931,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       return (
         '<p class="rw-hint">' +
         esc(
-          t(
-            "rp_seed_scope_seeded",
-            "种子固定了抽哪些居民、怎么分组，并给每次模型调用派了一个格子种子；本次模型的接口接受 seed，已据此请求同一次抽样——但托管端点不承诺逐字复现，同一种子重复运行的拟合度分仍可能有小幅差异。"
+          t("rp_seed_scope_seeded", "随机起点固定了抽哪些居民、怎么分组，也给每次模型调用派了一个格子随机数。这次模型的接口接受 seed，我们据此请求了同一次抽样——但托管端点不承诺逐字复现，同一个随机起点重复跑，拟合度分仍可能有小幅差异。"
           )
         ) +
         "</p>"
@@ -883,9 +940,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return (
       '<p class="rw-hint">' +
       esc(
-        t(
-          "rp_seed_scope_unseeded",
-          "种子固定了抽哪些居民、怎么分组，并给每次模型调用派了一个格子种子；但本次模型的接口不接受 seed，作答本身无法复现——同一种子重复运行的拟合度分可能不同。"
+        t("rp_seed_scope_unseeded", "随机起点固定了抽哪些居民、怎么分组，也给每次模型调用派了一个格子随机数。但这次模型的接口不接受 seed，作答本身没法复现——同一个随机起点重复跑，拟合度分可能不同。"
         )
       ) +
       "</p>"
@@ -899,7 +954,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     var collapsed = s.collapsed_ci_cells || 0;
     if (!collapsed) return "";
     var missed = s.degenerate_ci_cells || 0;
-    return tf("rp_ci_collapsed_note", "{n} 个单元格的区间退化（居民全员同答），其中 {m} 个未覆盖真人均值", {
+    return tf("rp_ci_collapsed_note", "{n} 个格子的区间缩成了一个点（居民全员同答），其中 {m} 个没有盖住真人的均值", {
       n: collapsed,
       m: missed,
     });
@@ -978,12 +1033,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return (
       '<div class="rw-table-scroll"><table class="rw-table rw-rep-cells"><thead><tr><th>' + esc(t("rp_col_item", "题目")) + "</th><th>" +
       esc(t("rp_col_condition", "条件")) + "</th><th>" + esc(t("rp_col_human", "真人")) + "</th><th>" +
-      esc(t("rp_col_agent", "智能体")) + "</th><th>" + esc(t("rp_col_diff", "差值")) + "</th><th>" +
+      esc(t("rp_col_agent", "居民")) + "</th><th>" + esc(t("rp_col_diff", "差值")) + "</th><th>" +
       esc(t("rp_col_error", "误差 0–1")) + "</th><th>" + esc(t("rp_col_spread", "离散度误差")) +
-      "</th><th>" + esc(t("rp_col_inside", "真人值在 95% 区间内")) +
+      "</th><th>" + esc(t("rp_col_inside", "真人值在 95% 可能范围内")) +
       "</th></tr></thead><tbody>" + rows.join("") + "</tbody></table></div>" +
-      '<p class="rw-hint">' + esc(t("rp_bar_note", "条形：浅色带 = 居民均值的 95% 区间，深色 = 居民均值，红线 = 真人均值。")) + "</p>" +
-      '<p class="rw-hint">' + esc(t("rp_spread_note", "离散度误差按两个标准差之比算：0 = 居民和真人一样分散，1 = 完全对不上；SD × 是居民 SD ÷ 真人 SD。")) + "</p>"
+      '<p class="rw-hint">' + esc(t("rp_bar_note", "条形：浅色带 = 居民均值的 95% 可能范围，深色 = 居民均值，红线 = 真人均值。")) + "</p>" +
+      '<p class="rw-hint">' + esc(t("rp_spread_note", "离散度误差按两个标准差之比算：0 = 居民和真人一样分散，1 = 完全对不上。SD × = 居民 SD ÷ 真人 SD。")) + "</p>"
     );
   }
 
@@ -1004,10 +1059,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     });
     return (
       '<div class="rw-table-scroll"><table class="rw-table"><thead><tr><th>' + esc(t("rp_col_item", "题目")) + "</th><th>" +
-      esc(t("rp_col_contrast", "对比")) + "</th><th>" + esc(t("rp_col_h_effect", "真人效应")) + "</th><th>" +
-      esc(t("rp_col_a_effect", "智能体效应")) + "</th><th>" + esc(t("rp_col_ratio", "效应比")) + "</th><th>" +
-      esc(t("rp_col_verdict", "判定")) + "</th></tr></thead><tbody>" + rows.join("") + "</tbody></table></div>" +
-      '<p class="rw-hint">' + esc(t("rp_effect_note", "效应 = 处理组 − 对照组，按题目量程归一（单选题为真人变化最大的那个选项的占比变化）；p 值为正态近似。")) + "</p>"
+      esc(t("rp_col_contrast", "对比")) + "</th><th>" + esc(t("rp_col_h_effect", "真人差值")) + "</th><th>" +
+      esc(t("rp_col_a_effect", "居民差值")) + "</th><th>" + esc(t("rp_col_ratio", "差值比")) + "</th><th>" +
+      esc(t("rp_col_verdict", "结论")) + "</th></tr></thead><tbody>" + rows.join("") + "</tbody></table></div>" +
+      '<p class="rw-hint">' + esc(t("rp_effect_note", "差值 = 处理组 − 对照组，按题目自己的量程折算（单选题用真人变化最大的那个选项的占比变化）。p 值（有多大可能只是巧合）用的是正态近似。")) + "</p>"
     );
   }
 
@@ -1059,9 +1114,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     var lines = warnings.slice();
     leaks.forEach(function (leak) {
       lines.push(
-        tf(
-          "rp_leak_line",
-          "材料泄漏：{item}/{condition} 的真人{kind} {value} 出现在{where}里（{excerpt}）——居民拿到了答案，这一格不计入评分",
+        tf("rp_leak_line", "材料里带着真人答案：{item}/{condition} 的真人{kind} {value} 出现在{where}里（{excerpt}）——居民等于看到了答案，这一格不计入分数",
           {
             item: leak.item,
             condition: leak.condition,
@@ -1074,7 +1127,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       );
     });
     var head = cover.cells_possible
-      ? tf("rp_scope_head", "这个分数只覆盖 {compared}/{possible} 个单元格（题目×条件）", {
+      ? tf("rp_scope_head", "这个分数只覆盖 {compared}/{possible} 个格子（题目×条件）", {
           compared: s.cells_compared || 0,
           possible: cover.cells_possible,
         })
@@ -1133,7 +1186,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         ? '<div class="rp-model-row"><span>' + esc(t("rp_run_config", "配置指纹")) + "</span><b>" + esc(model.config_hash) + "</b></div>"
         : "") +
       rows +
-      '<p class="rw-hint">' + esc(t("rp_run_model_hint", "模型名只是标识；端点与配置指纹用来核对两次运行是否用了同一个模型版本。参数随数据包一起导出。")) + "</p>" +
+      '<p class="rw-hint">' + esc(t("rp_run_model_hint", "模型名只是个名字；端点和配置指纹用来核对两次跑的是不是同一个模型版本。参数跟着数据包一起导出。")) + "</p>" +
       "</div>"
     );
   }
@@ -1147,11 +1200,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     }
     host.hidden = false;
     var s = run.comparison.summary;
-    var design = run.design === "paired" ? t("rp_design_paired_short", "配对") : t("rp_design_between_short", "组间");
+    var design = run.design === "paired" ? t("rp_design_paired_short", "同一人作答") : t("rp_design_between_short", "分成几组");
     var html =
       '<div class="rw-result-head"><div><h3>' + esc(run.title) + '</h3><div class="rw-badges">' +
       '<span class="rw-badge">' + esc(run.city_name || run.city || t("sg_default_world", "默认世界")) + "</span>" +
-      '<span class="rw-badge">' + esc(tf("rp_sample_meta", "{n} 位居民 · {design} · 种子 {seed}", { n: run.residents.length, design: design, seed: run.seed })) + "</span>" +
+      '<span class="rw-badge">' + esc(tf("rp_sample_meta", "{n} 位居民 · {design} · 随机起点 {seed}", { n: run.residents.length, design: design, seed: run.seed })) + "</span>" +
       (run.failed ? '<span class="rw-badge feas-low">' + esc(tf("rp_failed_n", "{n} 份无效回答", { n: run.failed })) + "</span>" : "") +
       '</div></div><div class="rw-actions">' +
       '<button class="btn ghost tiny" id="rpReuse">' + esc(t("rp_reuse", "用这份设计再跑")) + "</button>" +
@@ -1174,26 +1227,26 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     html +=
       '<div class="rp-tiles">'  +
       tile(t("rp_score", "拟合度分"), s.score == null ? "—" : num(s.score, 1), scopeNote(s)) +
-      tile(t("rp_level", "水平准确度"), num(s.level_accuracy, 3), tf("rp_cells_n", "{n} 个单元格", { n: s.cells_compared })) +
-      tile(t("rp_spread", "离散度准确度"), num(s.spread_accuracy, 3), tf("rp_spread_n", "{n} 个可比单元格", { n: s.spread_cells_compared || 0 })) +
-      tile(t("rp_within", "真人值落在 95% 区间"), pct(s.within_ci_rate), withinNote(s)) +
+      tile(t("rp_level", "平均值对不对"), num(s.level_accuracy, 3), tf("rp_cells_n", "{n} 个格子", { n: s.cells_compared })) +
+      tile(t("rp_spread", "散得够不够开"), num(s.spread_accuracy, 3), tf("rp_spread_n", "{n} 个可比格子", { n: s.spread_cells_compared || 0 })) +
+      tile(t("rp_within", "真人值落在 95% 可能范围"), pct(s.within_ci_rate), withinNote(s)) +
       tile(t("rp_level_r", "单元格相关 r"), num(s.level_r, 2), "") +
       (s.effects_judged
-        ? tile(t("rp_direction", "效应方向一致"), pct(s.direction_rate), tf("rp_effects_n", "{n} 个效应", { n: s.effects_judged })) +
-          tile(t("rp_replication", "方向一致且显著"), pct(s.replication_rate), "") +
-          tile(t("rp_effect_r", "效应相关 r"), num(s.effect_r, 2), "")
+        ? tile(t("rp_direction", "差值方向一致"), pct(s.direction_rate), tf("rp_effects_n", "{n} 个差值", { n: s.effects_judged })) +
+          tile(t("rp_replication", "方向一致，而且站得住"), pct(s.replication_rate), "") +
+          tile(t("rp_effect_r", "差值相关 r"), num(s.effect_r, 2), "")
         : "") +
       "</div>" +
       '<p class="rw-hint">' + esc(scoreNote(s)) + "</p>";
-    html += '<p class="rw-hint">' + esc(t("check_legacy_note", "拟合度、方向一致和真人均值落入 AI 区间均不证明效应等价；请查看逐项真人参照检查。")) + '</p>';
-    if (run.comparison.effects.length) html += "<h4>" + esc(t("rp_effects", "处理效应：智能体复现了文献的发现吗")) + "</h4>" + effectsTable(run);
+    html += '<p class="rw-hint">' + esc(t("check_legacy_note", "拟合度、方向一致、真人均值落在 AI 区间里，这几件事都不能证明差值一样大。请看下面逐项的真人参照检查。")) + '</p>';
+    if (run.comparison.effects.length) html += "<h4>" + esc(t("rp_effects", "处理差值：居民复现出文献的发现了吗")) + "</h4>" + effectsTable(run);
     html += "<h4>" + esc(t("rp_cells", "逐题对照")) + "</h4>" + cellsTable(run);
     html += '<h4>' + esc(t("check_rows", "逐项结果检查")) + '</h4>';
     ["cells", "effects", "group_cells", "group_gaps"].forEach(function(key){
       (run.comparison[key] || []).forEach(function(row){html += window.GAWorldResultChecks.render(row.result_checks);});
     });
     html += answersBlock(run);
-    html += '<p class="rw-hint">' + esc(t("rp_disclaimer", "居民回答由大模型按每位居民的档案扮演生成。拟合度衡量这批居民与文献中真人的接近程度——文献人群和城市居民不同（国家、年龄、职业），差异一部分来自人群本身。")) + "</p>";
+    html += '<p class="rw-hint">' + esc(t("rp_disclaimer", "居民的回答是大模型照着每个人的档案扮演出来的。拟合度衡量这批居民和文献里真人的接近程度——文献中的人群和城市居民不一样（国家、年龄、职业都不同），差异有一部分本来就来自人群本身。")) + "</p>";
     host.innerHTML = gwHTML(html);
 
     $("rpReuse").addEventListener("click", function () {
@@ -1305,6 +1358,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     $("rpSpec").addEventListener("change", onSpecInput);
     $("rpSpec").addEventListener("click", onSpecClick);
     $("rpJsonApply").addEventListener("click", applyJson);
+    $("rpSpecFile").addEventListener("change", function (event) {
+      var file = event.target.files && event.target.files[0];
+      event.target.value = "";
+      if (file) readSpecFile(file);
+    });
     $("rpSample").addEventListener("input", function () {
       state.sampleEdited = true;
       syncCost();

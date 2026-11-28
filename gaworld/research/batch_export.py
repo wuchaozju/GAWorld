@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from gaworld.core.comparability import CURRENT_EPOCH
-from gaworld.research import batch_inputs, batches
+from gaworld.research import batch_inputs, batches, batches_api
 from gaworld.research.editing import protocol_edit
 from gaworld.research.protocol import Protocol
 
@@ -97,8 +97,6 @@ def export_zip(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def import_bundle(payload: dict[str, Any]) -> dict[str, Any]:
-    from gaworld.apps import research_batches_api as api
-
     manifest = copy.deepcopy(payload.get("bundle"))
     files = payload.get("files")
     if not isinstance(manifest, dict) or not isinstance(files, dict):
@@ -196,7 +194,7 @@ def import_bundle(payload: dict[str, Any]) -> dict[str, Any]:
             record["inputs"][city] = frozen
         if expected_names != set(files):
             raise ValueError("实验包包含未声明的文件")
-        record["preflight"] = api.preflight(record)
+        record["preflight"] = batches_api.preflight(record)
         batches.save(record)
     except Exception:
         shutil.rmtree(batches.directory(record["id"]), ignore_errors=True)

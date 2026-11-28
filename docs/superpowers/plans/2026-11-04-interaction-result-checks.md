@@ -1,5 +1,6 @@
 # Interaction and short-context memory checks
 
+
 **Goal:** Continue the approved result-check roadmap with optional synchronous peer-answer feedback and own-answer context controls in replication.
 
 **Architecture:** `interaction_probe.py` executes isolated four-arm rounds after the main answers. `interaction_checks.py` validates settings, partitions nonoverlapping groups, and measures final-round group contrasts. Existing cards, API ownership, protocol hashes and exports carry the evidence. No new API or simulation entry logic.

@@ -20,6 +20,8 @@ Deterministic: same agent, same registry → same diet. Randomness lives only in
 from __future__ import annotations
 
 import random
+import re
+from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -274,6 +276,80 @@ def diet_of(agent: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [dict(entry) for entry in diet if isinstance(entry, Mapping)] if isinstance(diet, list) else []
 
 
+def extract_interest_keywords(agent: dict[str, Any], max_items: int = 24) -> list[str]:
+    """The terms this resident is likely to click on, ranked by frequency.
+
+    Words drawn from the profile text, not a taxonomy: a resident whose profile
+    says "关注学区房" reads 学区房, without anyone maintaining a topic list.
+    Frequency first, then longer tokens, then alphabetical — so the same profile
+    always yields the same list, which keeps a run reproducible.
+
+    Lived in ``gaworld/sim/_news.py`` until the media diet needed it; the diet
+    is the thing that consumes keywords, so they belong together.
+    """
+    profile_fields = [
+        "job",
+        "personality",
+        "daily_life",
+        "values",
+        "work_style",
+        "living",
+        "residence",
+    ]
+    seed_text = " ".join(str(agent.get(k, "")) for k in profile_fields)
+    tokens = re.findall(r"[A-Za-z]{3,}|[一-鿿]{2,8}", seed_text)
+    stopwords = {
+        "自己",
+        "一些",
+        "这种",
+        "这个",
+        "那个",
+        "他们",
+        "我们",
+        "你们",
+        "以及",
+        "对于",
+        "非常",
+        "比较",
+        "可以",
+        "因为",
+        "所以",
+        "但是",
+        "工作",
+        "生活",
+        "习惯",
+        "日常",
+        "态度",
+        "价值观",
+        "情绪",
+        "性格",
+        "城市",
+        "社会",
+        "公共",
+        "事务",
+        "时候",
+        "进行",
+        "觉得",
+        "喜欢",
+        "about",
+        "into",
+        "with",
+        "from",
+        "that",
+        "this",
+        "have",
+        "their",
+    }
+    counts: dict[str, int] = defaultdict(int)
+    for raw in tokens:
+        token = raw.lower().strip()
+        if len(token) < 2 or token in stopwords:
+            continue
+        counts[token] += 1
+    ranked = sorted(counts.items(), key=lambda x: (-x[1], -len(x[0]), x[0]))
+    return [k for k, _ in ranked[:max_items]]
+
+
 def _keyword_hits(text: str, interests: Iterable[str]) -> list[str]:
     haystack = str(text or "").lower()
     return [i for i in (str(x).strip() for x in interests) if i and i.lower() in haystack][:8]
@@ -332,6 +408,7 @@ __all__ = [
     "PROFESSION_TOPICS",
     "build_media_diet",
     "diet_of",
+    "extract_interest_keywords",
     "interest_topics",
     "pick_item",
     "profession_topics",

@@ -283,7 +283,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       field('sgSpec', 'JSON', JSON.stringify(spec, null, 2), true) + '</details>' +
       '<button class="btn ghost" id="sgSaveSpec">' + esc(t('sg_save_design', '保存设计')) + '</button><p id="sgEditStatus" role="status"></p></details>' +
       '<div class="sg-config-grid"><label class="rw-field"><span>' + esc(t('sg_cast_mode', '身份安排')) + '</span><select id="sgCastMode"><option value="matched">' + esc(t('sg_matched', '按居民背景匹配')) + '</option><option value="roleplay">' + esc(t('sg_roleplay', '角色扮演（可跨背景）')) + '</option></select></label>' +
-      field('sgSeed', t('sg_seed', '匹配种子'), 0, false) +
+      field('sgSeed', t('sg_seed', '匹配随机起点'), 0, false) +
       '<label><input type="checkbox" id="sgStepMode" /> ' + esc(t('sg_step_mode', '每轮结束后暂停，便于干预')) + '</label></div>' +
       '<details><summary>' + esc(t('sg_assumptions', '本局情境假设（独立于居民档案）')) + '</summary>' +
       '<p class="rw-hint">' + esc(t('sg_assumptions_hint', '按角色 id 登记缺少的情境事实，例如 {"owner":{"owns_home":true}}；须有研究者依据。')) + '</p>' + field('sgAssumptions', 'JSON', '{}', true) + '</details>' +
@@ -431,8 +431,8 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       "<h4>" + esc(t("sg_setting", "背景")) + '</h4><p class="rw-rationale">' + esc(spec.setting) + "</p>" +
       (spec.learning_objectives.length ? "<h4>" + esc(t("sg_objectives", "学习目标")) + "</h4>" + list(spec.learning_objectives) : "") +
       "<h4>" + esc(t("sg_roles", "角色")) + '</h4><table class="rw-table"><thead><tr><th>' + esc(t("sg_role", "角色")) +
-      "</th><th>" + esc(t("sg_public", "公开身份")) + "</th><th>" + esc(t("sg_goal", "目标")) + "</th><th>" +
-      esc(t("sg_private", "私密信息")) + "</th></tr></thead><tbody>" + roleRows + "</tbody></table>" +
+      "</th><th>" + esc(t("sg_public", "对外身份与已知背景")) + "</th><th>" + esc(t("sg_goal", "本角色目标")) + "</th><th>" +
+      esc(t("sg_private", "仅本角色知悉的信息与约束")) + "</th></tr></thead><tbody>" + roleRows + "</tbody></table>" +
       (indicators ? "<h4>" + esc(t("sg_indicators", "公共指标")) + '</h4><ul class="rw-list">' + indicators + "</ul>" : "") +
       "<h4>" + esc(t("sg_rounds", "回合")) + '</h4><ol class="rw-steps">' + rounds + "</ol>" +
       "<h4>" + esc(t("sg_scoring", "评分维度")) + "</h4>" + list(spec.scoring.map(function (c) {
@@ -440,7 +440,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       })) +
       (spec.debrief_questions.length ? "<h4>" + esc(t("sg_debrief_q", "复盘问题")) + "</h4>" + list(spec.debrief_questions) : "") +
       '<div class="sg-setup"><h4>' + esc(t("sg_setup", "2 · 安排座位，开一局")) + "</h4>" +
-      '<p class="rw-hint">' + esc(t("sg_setup_hint", "每个角色选由谁来玩：居民智能体按自己的档案演这个角色；真人座位会生成一个链接，发给参与者在自己的浏览器里打开。")) + "</p>" +
+      '<p class="rw-hint">' + esc(t("sg_setup_hint", "每个角色都选由谁来玩：居民智能体按自己的档案演这个角色；真人座位会生成一个链接，发给参与者，让他在自己的浏览器里打开。")) + "</p>" +
       '<div class="rw-row"><label class="rw-field rw-field-model"><span>' + esc(t("sg_city", "居民来自")) +
       '</span><select id="sgCity">' + cityOptions(state.defaultCity || "") + "</select></label></div>" +
       '<div class="sg-seats">' + seats + "</div>" + setupControls(spec) +
@@ -758,9 +758,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       '<p class="rw-rationale">' + esc(session.setting) + "</p>" +
       (myRole
         ? '<div class="sg-brief"><div class="rw-step-title">' + esc(tf("sg_you_are", "你扮演：{name}", { name: myRole.name })) + '</div><dl class="rw-dl">' +
-          "<dt>" + esc(t("sg_public", "公开身份")) + "</dt><dd>" + esc(myRole.public) + "</dd>" +
-          "<dt>" + esc(t("sg_goal", "目标")) + "</dt><dd>" + esc(myRole.goal) + "</dd>" +
-          "<dt>" + esc(t("sg_private", "私密信息")) + "</dt><dd>" + esc(myRole.private || "—") + "</dd></dl></div>"
+          "<dt>" + esc(t("sg_public", "对外身份与已知背景")) + "</dt><dd>" + esc(myRole.public) + "</dd>" +
+          "<dt>" + esc(t("sg_goal", "本角色目标")) + "</dt><dd>" + esc(myRole.goal) + "</dd>" +
+          "<dt>" + esc(t("sg_private", "仅本角色知悉的信息与约束")) + "</dt><dd>" + esc(myRole.private || "—") + "</dd></dl></div>"
         : "") +
       indicatorBars(session) +
       seatsBlock(session) +

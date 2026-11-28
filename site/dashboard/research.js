@@ -100,7 +100,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var runtime = (study || {}).runtime || {};
     var stats = (job || {}).telemetry || runtime.telemetry || {};
     if (stats.available === false) {
-      target.textContent = t("metrics_missing", "此历史实验未保存可用的模型调用统计。");
+      target.textContent = t("metrics_missing", "还没有可用的模型调用统计。");
       return;
     }
     var timing = job || runtime;
@@ -111,20 +111,20 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       return name + (seconds ? " · " + tf("provider_cooling", "冷却 {n} 秒", { n: seconds }) : "") +
         (p.last_error ? " · " + p.last_error : "");
     });
-    target.textContent = tf("run_measured", "实测请求 {requests} · 失败 {errors} · 回退 {fallbacks} · provider 尝试 {calls}", {
+    target.textContent = tf("run_measured", "实测请求 {requests} · 失败 {errors} · 回退 {fallbacks} · 模型尝试 {calls}", {
       requests: stats.requests || 0, errors: stats.requests_failed || 0,
       fallbacks: stats.requests_fell_back || 0, calls: stats.call_count || 0 }) + "\n" +
       (stats.http_attempts !== undefined ? tf("run_http", "HTTP 提交 {attempts} · HTTP 失败 {failures}", { attempts: stats.http_attempts || 0, failures: stats.http_failures || 0 }) + "\n" : "") +
       (stats.brief_tracking_version ? tf("run_briefs", "有效简报 {valid} · 格式错误 {invalid} · 修复后可用 {recovered} · 最终不可用 {failed}", {
         valid: stats.valid_briefs || 0, invalid: stats.brief_parse_failures || 0,
         recovered: stats.recovered_briefs || 0, failed: stats.invalid_briefs || 0 }) + "\n" : "") +
-      tf("run_clocks", "活动 {active} · 日历 {wall} · 暂停 {paused} · 排队累计 {queued} · provider 冷却累计 {cooldown}", {
+      tf("run_clocks", "活动 {active} · 日历 {wall} · 暂停 {paused} · 排队累计 {queued} · 模型冷却累计 {cooldown}", {
         active: measuredTime(timing.elapsed_seconds), wall: measuredTime(timing.wall_seconds),
         paused: measuredTime(timing.paused_seconds), queued: measuredTime(timing.queued_seconds),
         cooldown: measuredTime(stats.cooldown_seconds) }) +
       (providers.length ? "\n" + providers.join("；") : "") + (stats.reason ? "\n" + briefFailureMessage(stats.reason) : "") +
       (stats.last_brief_failure ? "\n" + t("brief_diagnostic", "最近一次简报诊断") + "：" + JSON.stringify(stats.last_brief_failure) : "") +
-      (stats.partial ? "\n" + t("metrics_partial", "统计来自已有完成世界；失败世界统计缺失，总量是下界。") : "");
+      (stats.partial ? "\n" + t("metrics_partial", "这些数字来自已经跑完的世界。跑失败的世界没统计进来，所以总量只可能少，不会多。") : "");
   }
 
   function briefFailureMessage(message) {
@@ -163,7 +163,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   var boundedRequest = window.GAResearchRuntime.createRequest({
     timeoutMs: 20000,
-    timeoutMessage: t("request_timeout", "请求超时；正在运行的任务不会因此停止。请查看任务状态或历史记录，避免重复提交。")
+    timeoutMessage: t("request_timeout", "请求超时了，但正在跑的任务不会因此停下。请查看任务状态或历史记录，别重复提交。")
   });
 
   function api(method, path, body) {
@@ -185,7 +185,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function jobProgress(job) {
-    if (job.reconnecting) return t("reconnecting", "连接暂时中断，正在自动重连原任务…");
+    if (job.reconnecting) return t("reconnecting", "连接断了一下，正在自动接回原来那个任务…");
     var message = job.message || t("starting", "正在提交…");
     if (job.status === "running" && job.elapsed_seconds !== undefined) {
       message += " · " + tf("task_elapsed", "已等待 {time}", { time: duration(job.elapsed_seconds) });
@@ -218,7 +218,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
             state.digest = result;
             if (result.source && !$("rwText").value.trim()) restoreMaterial(result.source);
             if (result.title && !$("rwTitle").value.trim()) $("rwTitle").value = result.title;
-            setProgress(t("digest_done", "论文解读好了：请核对、修改，再据此设计实验。"), "");
+            setProgress(t("digest_done", "论文解读好了。先核对和修改，再据此设计实验。"), "");
             renderDigest();
             $("rwDigest").scrollIntoView({ behavior: "smooth", block: "start" });
             return;
@@ -244,7 +244,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function submissionFailed(slot, err) {
     var tracker = state.trackers[slot];
     if (!err.status || err.status >= 500 || err.status === 408 || err.status === 429) {
-      setProgress(t("reconnecting", "连接暂时中断，正在自动重连原任务…"), "live");
+      setProgress(t("reconnecting", "连接断了一下，正在自动接回原来那个任务…"), "live");
       return tracker.restore();
     }
     tracker.discard();
@@ -519,14 +519,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     }
     var paper = digest.paper_digest || {};
     var html = "<h3>" + esc(t("digest_title", "2 · 论文解读（可修改）")) + "</h3>" +
-      "<p class=\"rw-hint\">" + esc(t("digest_hint", "模型读出的理论、方法、变量和发现。改掉读错的地方、删掉编造的内容，实验设计会以这里为准。列表类字段每行一条。")) + "</p>";
+      "<p class=\"rw-hint\">" + esc(t("digest_hint", "模型读出来的：理论、方法、变量和发现。读错的地方你改掉，编造的内容你删掉，后面的实验设计按这里写。列表类字段每行一条。")) + "</p>";
     if (digest.source) {
       html += "<details class=\"rw-technical\"><summary>" + esc(t("digest_source", "查看解读所用的材料")) + "</summary><pre class=\"rw-runtime-note\">" + esc(digest.source.text) + "</pre><button class=\"btn tiny ghost\" id=\"rwRestoreMaterial\">" + esc(t("restore_material", "使用这份材料")) + "</button></details>";
-      if (digest.source.text.trim() !== $("rwText").value.trim()) html += "<p class=\"rw-hint rw-warn\">" + esc(t("digest_source_changed", "当前材料已改变。请使用解读时的材料，或重新解读当前材料，再设计实验。")) + "</p>";
+      if (digest.source.text.trim() !== $("rwText").value.trim()) html += "<p class=\"rw-hint rw-warn\">" + esc(t("digest_source_changed", "材料已经改过了。要么换回解读时用的那份，要么重新解读现在这份，再设计实验。")) + "</p>";
     }
     if (digest.truncated) html += "<p class=\"rw-hint rw-warn\">" + esc(t("truncated", "（已截断）")) + "</p>";
     if (window.GAWorldResearchAssessment) html += window.GAWorldResearchAssessment.renderSource(digest.material_source, {language:viewLanguage()});
-    html += digestField("rwDgOriginal", t("original_design", "原研究设计与来源（JSON，可核对修改；未报告项保留未说明）"), JSON.stringify(digest.original_design || {}, null, 2), 12);
+    html += digestField("rwDgOriginal", t("original_design", "原研究设计与出处（JSON，可以核对修改；没报告的项保留为未说明）"), JSON.stringify(digest.original_design || {}, null, 2), 12);
     html += digestField("rwDgTheory", t("theory", "理论框架"), paper.theory, 3);
     html += digestField("rwDgMethod", t("method", "方法与数据"), paper.method, 3);
     html += digestField("rwDgVariables", t("variables", "关键变量"), (paper.key_variables || []).join("\n"), 3);
@@ -541,7 +541,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     $("rwRedigest").addEventListener("click", runDigest);
     $("rwDesignFromDigest").addEventListener("click", function () {
       try { runAnalysis(readDigest()); }
-      catch (err) { setProgress(t("original_json_error", "原研究设计 JSON 格式有误：") + err.message, "error"); }
+      catch (err) { setProgress(t("original_json_error", "原研究设计的 JSON 不合法：") + err.message, "error"); }
     });
     setBusy(state.busy);
   }
@@ -662,7 +662,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       protocol: t("stage_protocol", "待批准"),
       approved: t("stage_approved", "已批准"),
       running: t("stage_running", "运行中"),
-      evaluated: t("stage_evaluated", "已判定"),
+      evaluated: t("stage_evaluated", "已出结论"),
       reported: t("stage_reported", "已出报告"),
       error: t("stage_error", "出错"),
     }[stage] || stage || "";
@@ -670,19 +670,19 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   function verdictBadge(verdict) {
     var label = {
-      supported: t("verdict_supported", "支持"),
-      contradicted: t("verdict_contradicted", "反向"),
-      inconclusive: t("verdict_inconclusive", "不确定"),
-      unmeasured: t("verdict_unmeasured", "未测到"),
+      supported: t("verdict_supported", "支持这条假设"),
+      contradicted: t("verdict_contradicted", "与预测相反"),
+      inconclusive: t("verdict_inconclusive", "说不清"),
+      unmeasured: t("verdict_unmeasured", "没测到"),
     }[verdict] || verdict || "";
     return "<span class=\"rw-verdict rw-verdict-" + esc(verdict) + "\">" + esc(label) + "</span>";
   }
 
   function roleLabel(role) {
     return {
-      baseline: t("role_baseline", "基准"),
-      treatment: t("role_treatment", "处理"),
-      placebo: t("role_placebo", "安慰剂"),
+      baseline: t("role_baseline", "基准世界"),
+      treatment: t("role_treatment", "处理组"),
+      placebo: t("role_placebo", "对照事件"),
     }[role] || role || "";
   }
 
@@ -756,7 +756,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       : remaining === null || remaining === undefined ? t("eta_pending", "剩余时间：正在估算…")
       : tf(paused ? "eta_paused" : "eta_remaining", paused ? "继续后预计还需约 {time}" : "预计剩余约 {time}", { time: duration(remaining) });
     $("rwRunHint").textContent = job.status === "running"
-      ? (state.study && state.study.stage === "evaluated" ? t("statistics_ready_hint", "统计结果已保存，可先阅读和下载报告。补充解读失败不会丢失统计结果。") : t("run_control_hint", "时间按当前进度粗估，暂停时间不计入。问卷、评分和解读会在当前调用结束后暂停或停止。")) : "";
+      ? (state.study && state.study.stage === "evaluated" ? t("statistics_ready_hint", "统计结果已保存，可先阅读和下载报告。补充解读失败不会丢失统计结果。") : t("run_control_hint", "时间是按现在的进度粗估的，暂停的时间不算在内。问卷、评分和解读会在当前这次调用结束后暂停或停下。")) : "";
     panel.classList.toggle("is-paused", paused);
     panel.classList.toggle("is-stopping", stopping);
   }
@@ -765,7 +765,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     if (!state.plan || state.compiling) return;
     setCompileBusy(true);
     var autopilot = !!($("rwAutopilot") && $("rwAutopilot").checked);
-    setProgress(t("compiling", "正在编译预注册协议…"), "live");
+    setProgress(t("compiling", "正在把方案写成固定协议…"), "live");
     api("POST", "/api/research/studies", {
       plan_id: state.plan.id,
       request_id: state.trackers.compile.begin("study"),
@@ -1045,7 +1045,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     if (editable && !preflight.ok) html += "<p class=\"rw-rationale rw-warn\">" + esc(t("approval_blocked", "批准被阻止：请编辑运行方案或重新检查。") + " " + (preflight.errors || []).join("；")) + "</p>";
     if (Object.keys(study.source_plan || {}).length > 1) html += "<details class=\"rw-source-plan\"><summary>" + esc(t("source_plan_snapshot", "查看编译时的实施方案（历史版本）")) + "</summary><pre>" + esc(study.source_plan.markdown || JSON.stringify(study.source_plan, null, 2)) + "</pre></details>";
     if (protocol.purpose === "exploratory" || executionMode(protocol) === "daily_brief") {
-      html += "<p class=\"rw-rationale rw-warn\">" + esc(t("quick_evidence", "近似探索 / 流程检查：结果不作正式假设验证。原研究保留，种子与样本差异见下方。")) + "</p>";
+      html += "<p class=\"rw-rationale rw-warn\">" + esc(t("quick_evidence", "这是近似探索和流程检查，结果不能当正式的假设验证。原研究保留着；随机起点和样本上的差别在下面。")) + "</p>";
     }
     if (study.parent_study_id) html += "<p class=\"rw-hint\">" + esc(t("quick_parent", "原研究") + "：" + study.parent_study_id) + "</p><pre class=\"rw-runtime-note\">" + esc(JSON.stringify(study.protocol_changes || {}, null, 2)) + "</pre>";
     if (editable && study.parent_study_id && executionMode(protocol) === "daily_brief" && !preflight.ok) {
@@ -1061,18 +1061,18 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       "<button class=\"btn tiny ghost\" id=\"rwLogRefresh\">" + esc(t("log_refresh", "刷新日志")) + "</button></div>" +
       "<pre id=\"rwLogOutput\" tabindex=\"0\"></pre><p id=\"rwLogError\" class=\"rw-warn\"></p></details>";
     var actual = study.runtime || {};
-    if (actual.actual_agent_ids) html += "<p class=\"rw-hint\">" + esc(t("actual_sample", "实际运行人口") + "：" + actual.actual_agent_ids.length + " · " + (actual.actual_city || "") + " · " + (actual.actual_provider || "")) + "</p>";
+    if (actual.actual_agent_ids) html += "<p class=\"rw-hint\">" + esc(t("actual_sample", "实际参与人数") + "：" + actual.actual_agent_ids.length + " · " + (actual.actual_city || "") + " · " + (actual.actual_provider || "")) + "</p>";
 
     var pf = "";
     var budget = preflight.budget || {};
     if (budget.estimated_calls !== undefined) {
-      pf += "<p class=\"rw-rationale\"><b>" + esc(budget.components ? t("budget", "估算调用量") : t("budget_historical", "历史预算（旧估算规则）")) + "：</b>" +
+      pf += "<p class=\"rw-rationale\"><b>" + esc(budget.components ? t("budget", "估算调用量") : t("budget_historical", "历史预算（按旧规则估的）")) + "：</b>" +
         esc(Number(budget.estimated_calls).toLocaleString() + " / " + Number(budget.limit).toLocaleString() +
           "（" + t("budget_simulation_only", "主体仿真") + "：" + budget.agents + " × " + budget.sim_days + "d × " + budget.calls_per_agent_day + " × " + budget.worlds + " × " + budget.seeds + "）") + "</p>";
     }
-    if (protocol.fast && !budget.components) pf += "<p class=\"rw-hint rw-warn\">" + esc(t("budget_legacy_hint", "旧预算低估了精简认知的调用量；重新检查或重跑时会按当前规则估算。")) + "</p>";
+    if (protocol.fast && !budget.components) pf += "<p class=\"rw-hint rw-warn\">" + esc(t("budget_legacy_hint", "旧预算把精简认知的调用量算少了。重新检查或重跑时，会按现在的规则重新估。")) + "</p>";
     if (budget.components) pf += "<p class=\"rw-hint\">" + esc(Object.keys(budget.components).map(function (key) { return key + ": " + budget.components[key]; }).join(" · ")) + "</p>";
-    if (budget.estimate_note) pf += "<p class=\"rw-hint\">" + esc(t("estimate_note", "粗估不包含失败重试和插件额外调用；精简认知仍运行日内循环。")) + "</p>";
+    if (budget.estimate_note) pf += "<p class=\"rw-hint\">" + esc(t("estimate_note", "这个粗估不算失败重试和插件带来的额外调用。精简认知模式下，日内循环照常跑。")) + "</p>";
     (preflight.errors || []).forEach(function (item) {
       pf += "<div class=\"rw-gap\"><b>" + esc(item) + "</b></div>";
     });
@@ -1080,11 +1080,11 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       pf += "<div class=\"rw-gap rw-gap-warn\">" + esc(item) + "</div>";
     });
     if (window.ResearchAdmission) pf += window.ResearchAdmission.renderChecks(preflight, {language:viewLanguage(),editable:editable});
-    html += section(t("preflight", "跑前检查"), pf);
+    html += section(t("preflight", "开跑前的检查"), pf);
 
     if (editable) {
-      html += "<h4>" + esc(t("prereg", "预注册")) + "</h4><div class=\"rw-knobs\">" +
-        "<label class=\"rw-field\"><span>" + esc(t("knobs_seeds", "种子（逗号分隔）")) + "</span><input id=\"rwKnobSeeds\" value=\"" + esc((validity.seeds || []).join(", ")) + "\" /></label>" +
+      html += "<h4>" + esc(t("prereg", "事先写死的设定")) + "</h4><div class=\"rw-knobs\">" +
+        "<label class=\"rw-field\"><span>" + esc(t("knobs_seeds", "随机起点（逗号分隔）")) + "</span><input id=\"rwKnobSeeds\" value=\"" + esc((validity.seeds || []).join(", ")) + "\" /></label>" +
         "<label class=\"rw-field\"><span>" + esc(t("knobs_days", "仿真天数")) + "</span><input id=\"rwKnobDays\" type=\"number\" min=\"1\" value=\"" + esc(protocol.sim_days) + "\" /></label>" +
         "<label class=\"rw-field\"><span>" + esc(t("knobs_agents", "参与居民 id（留空 = 全部）")) + "</span><input id=\"rwKnobAgents\" value=\"" + esc((sample.agent_ids || []).join(", ")) + "\" /></label>" +
         "<label class=\"rw-field\"><span>" + esc(t("knobs_parallel", "每项研究的世界并发数")) + "</span><input id=\"rwKnobParallel\" type=\"number\" min=\"1\" max=\"4\" value=\"" + esc(protocol.max_parallel || 2) + "\" /></label>" +
@@ -1094,13 +1094,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         ["tick", "lean_tick"].concat(executionMode(protocol) === "daily_brief" ? ["daily_brief"] : []).map(function (mode) {
           return "<option value=\"" + mode + "\"" + (executionMode(protocol) === mode ? " selected" : "") + ">" + esc(modeLabel(mode)) + "</option>";
         }).join("") + "</select></label>" +
-        "<label class=\"rw-field\"><span>" + esc(t("call_budget", "申请研究预算上限")) + "</span><input id=\"rwKnobBudget\" type=\"number\" min=\"1\" value=\"" + esc(protocol.call_budget || budget.limit || 50000) + "\" /></label>" +
-        "<label class=\"rw-field\"><span>" + esc(t("http_budget", "实际 HTTP 请求硬上限（含重试）")) + "</span><input id=\"rwKnobHttpBudget\" type=\"number\" min=\"1\" value=\"" + esc(protocol.http_budget || budget.http_budget || budget.limit || 50000) + "\" /></label>" +
+        "<label class=\"rw-field\"><span>" + esc(t("call_budget", "申请调用预算的上限")) + "</span><input id=\"rwKnobBudget\" type=\"number\" min=\"1\" value=\"" + esc(protocol.call_budget || budget.limit || 50000) + "\" /></label>" +
+        "<label class=\"rw-field\"><span>" + esc(t("http_budget", "实际请求次数上限（含重试）")) + "</span><input id=\"rwKnobHttpBudget\" type=\"number\" min=\"1\" value=\"" + esc(protocol.http_budget || budget.http_budget || budget.limit || 50000) + "\" /></label>" +
         "<button class=\"btn tiny ghost\" id=\"rwRecheck\">" + esc(t("recheck", "重新检查")) + "</button></div>";
     } else {
-      html += section(t("prereg", "预注册"), dl([
-        [t("knobs_seeds", "种子（逗号分隔）"), (validity.seeds || []).join(", ")],
-        [t("knobs_days", "仿真天数"), String(protocol.sim_days) + (protocol.fast ? " · " + t("knobs_fast", "快速模式") : "")],
+      html += section(t("prereg", "事先写死的设定"), dl([
+        [t("knobs_seeds", "随机起点（逗号分隔）"), (validity.seeds || []).join(", ")],
+        [t("knobs_days", "仿真天数"), String(protocol.sim_days) + (protocol.fast ? " · " + t("knobs_fast", "精简认知（日内循环）") : "")],
         [t("knobs_agents", "参与居民 id（留空 = 全部）"), (sample.agent_ids || []).join(", ") || "—"],
         [t("sim_model", "仿真模型"), providerLabel(protocol.sim_provider)],
         [t("execution_mode", "运行方式"), modeLabel(executionMode(protocol))],
@@ -1131,13 +1131,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
     html += "<h4>" + esc(t("hypotheses", "假设")) + "</h4>" +
       "<table class=\"rw-table\"><thead><tr><th>id</th><th>" + esc(t("hypotheses", "假设")) + "</th><th>" + esc(t("measure", "指标")) + "</th><th>" +
-      esc(t("contrast", "对比")) + "</th><th>" + esc(t("direction", "预测方向")) + "</th><th>" + esc(t("min_effect", "最小效应")) + "</th></tr></thead><tbody>" +
+      esc(t("contrast", "对比")) + "</th><th>" + esc(t("direction", "预测方向")) + "</th><th>" + esc(t("min_effect", "事先定下的最小差值")) + "</th></tr></thead><tbody>" +
       (protocol.hypotheses || []).map(function (h) {
         return "<tr><td class=\"rw-feature\">" + esc(h.id) + "</td><td>" + esc(h.statement) + "</td><td><code>" + esc(h.measure) + "</code>" + gradeChip(h.measure) + "</td><td>" +
           esc(h.treatment + " vs " + h.control) + "</td><td>" + esc(directionLabel(h.direction)) + "</td><td class=\"rw-num\">" + esc(num(h.min_effect, false)) + " · " + esc(h.aggregation) + "</td></tr>";
       }).join("") + "</tbody></table>";
     if (Object.keys(grades).some(function (id) { return grades[id].grade === "c"; })) {
-      html += "<p class=\"rw-hint\">" + esc(t("grade_c_hint", "(c) 级指标由我们自定的参数与模型判断驱动：结论只读方向，效应大小不作数。把鼠标移到等级上看它由什么驱动。")) + "</p>";
+      html += "<p class=\"rw-hint\">" + esc(t("grade_c_hint", "(c) 级指标的数字来自我们自己定的参数和模型判断，所以结论只能看方向，差值大小不作数。把鼠标停在等级上，能看到它由什么驱动。")) + "</p>";
     }
     var survey = protocol.survey || {};
     if ((survey.questions || []).length) {
@@ -1151,13 +1151,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         }).join("") + "</tbody></table>";
     }
     if ((protocol.dropped || []).length) {
-      html += section(t("dropped", "编译时丢弃"), protocol.dropped.map(function (item) {
+      html += section(t("dropped", "写协议时丢掉的"), protocol.dropped.map(function (item) {
         return "<div class=\"rw-gap rw-gap-warn\">" + esc((item.what || "") + " · " + (item.where || "") + "：" + (item.reason || "")) + "</div>";
       }).join(""));
     }
 
     if ((study.runs || []).length) {
-      html += section(t("runs", "执行记录"), "<table class=\"rw-table\"><thead><tr><th>" + esc(t("seed", "种子")) + "</th><th>" + esc(t("status", "状态")) +
+      html += section(t("runs", "执行记录"), "<table class=\"rw-table\"><thead><tr><th>" + esc(t("seed", "随机起点")) + "</th><th>" + esc(t("status", "状态")) +
         "</th><th>output</th></tr></thead><tbody>" + study.runs.map(function (run) {
           var worlds = Object.keys(run.world_status || {}).map(function (k) { return k + ": " + run.world_status[k]; }).join("，");
           return "<tr><td>" + esc(run.seed) + "</td><td>" + esc(run.status) + (worlds ? "<div class=\"rw-reasons\">" + esc(worlds) + "</div>" : "") + "</td><td><code>" + esc(run.root) + "</code></td></tr>";
@@ -1170,18 +1170,18 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       var body = "<div class=\"rw-badges\">" + Object.keys(summary).map(function (k) {
         return verdictBadge(k) + " " + esc(summary[k]);
       }).join(" ") + "</div>";
-      body += "<table class=\"rw-table\"><thead><tr><th>id</th><th>" + esc(t("verdict", "判定")) + "</th><th>" + esc(t("measure", "指标")) + "</th><th>" +
-        esc(t("per_seed", "各种子效应")) + "</th><th>" + esc(t("mean_effect", "均值效应")) + "</th><th>" + esc(t("noise", "噪声底线")) + "</th></tr></thead><tbody>" +
+      body += "<table class=\"rw-table\"><thead><tr><th>id</th><th>" + esc(t("verdict", "结论")) + "</th><th>" + esc(t("measure", "指标")) + "</th><th>" +
+        esc(t("per_seed", "各次重复的差值")) + "</th><th>" + esc(t("mean_effect", "平均差值（ATE）")) + "</th><th>" + esc(t("noise", "仿真抖动幅度")) + "</th></tr></thead><tbody>" +
         evaluation.hypotheses.map(function (h) {
           var per = (h.effects || []).map(function (row) {
             var paired = row.paired
-              ? "（" + t("paired_short", "配对") + " " + num(row.paired.ate, true) + " [" + num(row.paired.ci_low, true) + ", " +
+              ? "（" + t("paired_short", "同一批居民对比") + " " + num(row.paired.ate, true) + " [" + num(row.paired.ci_low, true) + ", " +
                 num(row.paired.ci_high, true) + "]）"
               : "";
             return "s" + row.seed + " " + num(row.effect, true) + paired;
           }).join("，");
           var sizeNote = h.direction_only
-            ? "<div class=\"rw-reasons\">" + esc(t("direction_only", "只读方向，大小不作数")) + "</div>"
+            ? "<div class=\"rw-reasons\">" + esc(t("direction_only", "只看方向，差值大小不作数")) + "</div>"
             : "";
           return "<tr><td class=\"rw-feature\">" + esc(h.id) + "</td><td>" + verdictBadge(h.verdict) + "</td><td>" + esc(h.measure_label || h.measure) +
             gradeChip(h.measure, h.measure_grade, h.measure_basis) +
@@ -1207,8 +1207,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       } else {
         if ((interp.findings || []).length) {
           ibody += "<ul class=\"rw-list\">" + interp.findings.map(function (f) {
-            return "<li><b>" + esc(f.hypothesis || "?") + "</b>" + (f.grounded ? "" : " <span class=\"rw-warn\">" + esc("（" + t("ungrounded", "未挂到任何假设，不作数") + "）") + "</span>") +
-              (f.cites_size ? " <span class=\"rw-warn\">" + esc("（" + t("cites_size", "对只读方向的指标写了效应大小，大小不作数") + "）") + "</span>" : "") +
+            return "<li><b>" + esc(f.hypothesis || "?") + "</b>" + (f.grounded ? "" : " <span class=\"rw-warn\">" + esc("（" + t("ungrounded", "没有挂到任何假设上，不计入结论") + "）") + "</span>") +
+              (f.cites_size ? " <span class=\"rw-warn\">" + esc("（" + t("cites_size", "这个指标只看方向，差值大小不作数") + "）") + "</span>" : "") +
               " " + esc(f.claim) + (f.evidence ? " <span class=\"rw-reasons\">" + esc(f.evidence) + "</span>" : "") + "</li>";
           }).join("") + "</ul>";
         }
@@ -1248,7 +1248,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     host.querySelectorAll(".rw-knobs input, .rw-knobs select").forEach(function (input) {
       input.addEventListener("input", function () {
         ["rwApprove", "rwApproveRun"].forEach(function (id) { if ($(id)) $(id).disabled = true; });
-        setStudyProgress(t("knobs_dirty", "参数已改变，请先重新检查，再批准运行。"), "");
+        setStudyProgress(t("knobs_dirty", "参数已改变，请重新检查后再批准。"), "");
       });
     });
     bind("rwApprove", function () { studyAction("approve", {}); });
@@ -1295,7 +1295,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       var summary = item.summary || {};
       var meta = [item.paused ? t("stage_paused", "已暂停") : stageLabel(item.stage), fmtTime(item.created_at)];
       if (item.stage === "reported" || item.stage === "evaluated") {
-        meta.push(t("verdict_supported", "支持") + " " + (summary.supported || 0) + "/" + item.hypotheses);
+        meta.push(t("verdict_supported", "支持这条假设") + " " + (summary.supported || 0) + "/" + item.hypotheses);
       }
       return "<div class=\"rw-history-row\"><button type=\"button\" class=\"rw-history-item" + (active ? " is-active" : "") + "\" data-id=\"" + esc(item.id) + "\">" +
         "<span class=\"rw-hist-title\">" + esc(item.title || item.id) + "</span>" +
@@ -1309,7 +1309,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     });
     host.querySelectorAll("[data-delete-study]").forEach(function (button) {
       button.addEventListener("click", function () {
-        if (!window.confirm(t("delete_study_ask", "删除这项研究？来源实施方案会保留。"))) return;
+        if (!window.confirm(t("delete_study_ask", "删除这项研究？平行世界的运行产物不会删除。"))) return;
         var id = button.dataset.deleteStudy;
         api("POST", "/api/research/studies/" + encodeURIComponent(id) + "/delete", {}).then(function () {
           if (state.study && state.study.id === id) { ++state.studyRequest; state.study = null; logStream.stop(); renderStudy(); }
@@ -1499,7 +1499,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       return;
     }
     if (verdict) {
-      verdict.textContent = t("manuscript_verdict", "发表判定") + " · " + auditVerdictLabel(audit.verdict);
+      verdict.textContent = t("manuscript_verdict", "能不能发表") + " · " + auditVerdictLabel(audit.verdict);
       verdict.dataset.verdict = audit.verdict || "";
     }
     var counts = audit.severity_counts || {};
@@ -1521,10 +1521,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       var items = (audit.objections || []).map(function (item) {
         var marks = "";
         if (item.grounded === false) {
-          marks += " <span class=\"rw-warn\">" + esc(t("manuscript_ungrounded", "未挂到具体检查或数字，不计入判定")) + "</span>";
+          marks += " <span class=\"rw-warn\">" + esc(t("manuscript_ungrounded", "没有挂到具体检查或数字上，不计入结论")) + "</span>";
         }
         if (item.status === "contradicted") {
-          marks += " <span class=\"rw-warn\">" + esc(t("manuscript_contradicted", "与代码算出的事实矛盾，已剔除")) + "</span>";
+          marks += " <span class=\"rw-warn\">" + esc(t("manuscript_contradicted", "和代码算出来的事实矛盾，已经剔除")) + "</span>";
         }
         return "<li><b>" + esc(severityLabel(item.severity)) + "</b> " + esc(item.objection || "") + marks +
           (item.why_it_matters ? "<div class=\"rw-reasons\">" + esc(item.why_it_matters) + "</div>" : "") +
@@ -1534,10 +1534,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         ? "<ul class=\"rw-list\">" + items + "</ul>"
         : "<p class=\"rw-hint\">" + esc(t("manuscript_no_objections", "（无质疑）")) + "</p>";
       if ((audit.not_checked || []).length) {
-        html += section(t("manuscript_not_checked", "审稿人自陈的盲区"), list(audit.not_checked));
+        html += section(t("manuscript_not_checked", "审稿人自己说的盲区"), list(audit.not_checked));
       }
       if (audit.audit_degraded) {
-        html += "<p class=\"rw-hint rw-warn\">" + esc(t("manuscript_degraded", "审稿人模型没有成功，这次只有代码检查。")) + "</p>";
+        html += "<p class=\"rw-hint rw-warn\">" + esc(t("manuscript_degraded", "审稿人模型这次没跑成功，只有代码检查的结果。")) + "</p>";
       }
       if ((audit.warnings || []).length) {
         html += section(t("manuscript_warnings", "警告"), list(audit.warnings));
@@ -1763,7 +1763,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     html += "<div class=\"rw-actions\">" +
       "<button class=\"btn tiny ghost\" id=\"rwEditPlan\">" + esc(t("edit_plan", "编辑实施方案")) + "</button>" +
       "<button class=\"btn tiny\" id=\"rwToStudy\">" + esc(t("to_study", "转成研究")) + "</button>" +
-      "<label class=\"rw-check\" title=\"" + esc(t("autopilot", "自动执行（跑前检查通过即运行）")) + "\"><input type=\"checkbox\" id=\"rwAutopilot\" /> " + esc(t("autopilot_short", "自动执行")) + "</label>" +
+      "<label class=\"rw-check\" title=\"" + esc(t("autopilot", "自动执行（开跑前检查通过就开跑）")) + "\"><input type=\"checkbox\" id=\"rwAutopilot\" /> " + esc(t("autopilot_short", "自动执行")) + "</label>" +
       "<button class=\"btn tiny ghost\" id=\"rwDownload\">" + esc(t("download", "下载 Markdown")) + "</button>" +
       "<button class=\"btn tiny ghost\" id=\"rwCopy\">" + esc(t("copy", "复制")) + "</button>" +
       "<button class=\"btn tiny ghost danger\" id=\"rwDelete\">" + esc(t("delete", "删除")) + "</button>" +
@@ -1777,7 +1777,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       html += assessmentView.renderSource(plan.material_source, {language:viewLanguage()});
       html += assessmentView.renderOriginalDesign(plan.original_design, {language:viewLanguage()});
       html += assessmentView.renderPreservation(selectedDesign.preservation, {language:viewLanguage()});
-      html += '<p class="rw-hint">' + esc(t("execution_pending", "平台执行检查：编译为运行协议后，由代码检查预算和指标；方法建议分不代表执行通过。")) + '</p>';
+      html += '<p class="rw-hint">' + esc(t("execution_pending", "开跑前的检查：方案写成协议后，由代码核对预算和指标。方法上可行，不等于可以开跑。")) + '</p>';
     }
     if (feas.rationale) html += "<p class=\"rw-rationale\"><b>" + esc(t("feasibility", "可行性")) + "：</b>" + esc(feas.rationale) + "</p>";
 
@@ -1890,7 +1890,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     if (design.weaknesses) rows.push([t("weaknesses", "短板"), design.weaknesses]);
     if (design.city) rows.push([t("city", "城市"), design.city]);
     if (design.population) rows.push([t("population", "人口"), design.population]);
-    if (design.agents) rows.push([t("agents", "Agent 设定"), design.agents]);
+    if (design.agents) rows.push([t("agents", "居民设定"), design.agents]);
     if (design.timeline) rows.push([t("timeline", "时间跨度"), design.timeline]);
     var html = dl(rows);
     if ((design.conditions || []).length) {
@@ -1901,7 +1901,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     if ((design.events || []).length) html += "<h4>" + esc(t("events", "事件")) + "</h4>" + list(design.events);
     if ((design.measures || []).length) {
       html += "<h4>" + esc(t("measures", "测量指标")) + "</h4>" +
-        "<table class=\"rw-table\"><thead><tr><th>" + esc(t("measure", "指标")) + "</th><th>" + esc(t("operationalization", "操作化")) +
+        "<table class=\"rw-table\"><thead><tr><th>" + esc(t("measure", "指标")) + "</th><th>" + esc(t("operationalization", "怎么把概念变成能测的数字")) +
         "</th><th>" + esc(t("source", "来源")) + "</th></tr></thead><tbody>" +
         design.measures.map(function (m) {
           return "<tr><td>" + esc(m.name) + "</td><td>" + esc(m.operationalization) + "</td><td><code>" + esc(m.source) + "</code></td></tr>";

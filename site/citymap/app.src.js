@@ -41,6 +41,37 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   const AGENT_COLORS = [0xdc7d2d, 0x0d8a73, 0x9a4d38, 0x6ea8fe, 0xc84c61,
     0x7b8f27, 0x0083a8, 0xa35b9c, 0xb67d2a, 0x3f7ba6];
   const AGENT_HEX = AGENT_COLORS.map((c) => "#" + c.toString(16).padStart(6, "0"));
+  // A resident's colour says what they are doing, not which slot of a
+  // repeating palette they landed in. The identity palette survives as a
+  // second mode for following one person's trail.
+  const AGENT_STATES = [
+    { key: "transit", hex: "#e0913c", int: 0xe0913c, label: "在途" },
+    { key: "home", hex: "#2f9e6e", int: 0x2f9e6e, label: "居家" },
+    { key: "work", hex: "#3d82d6", int: 0x3d82d6, label: "在岗" },
+    { key: "out", hex: "#8e9aab", int: 0x8e9aab, label: "外出" },
+  ];
+  const AGENT_STATE_HEX = {};
+  const AGENT_STATE_INT = {};
+  AGENT_STATES.forEach((s) => { AGENT_STATE_HEX[s.key] = s.hex; AGENT_STATE_INT[s.key] = s.int; });
+
+  /** Classify one agent record into a colourable state. */
+  function agentStateOf(a) {
+    const rec = a || {};
+    const travel = rec.travel || {};
+    const status = String(travel.status || "").toLowerCase();
+    if (/transit|departed|moving|commuting/.test(status)) return "transit";
+    const progress = Number(travel.progress != null ? travel.progress : rec.travel_progress);
+    const route = Array.isArray(travel.route) ? travel.route : [];
+    if (!status && route.length >= 2 && Number.isFinite(progress) && progress > 0 && progress < 1) {
+      return "transit";
+    }
+    const current = String(rec.resolved_location || rec.location || "").trim();
+    const home = String(rec.home || "").trim();
+    if (home && current === home) return "home";
+    const work = String(rec.workplace || "").trim();
+    if (work && current === work) return "work";
+    return "out";
+  }
 
   // ---- shared state -------------------------------------------------------
   const state = {
@@ -48,11 +79,29 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     playing: false, speedMs: 300,
     catFilter: new Set(),     // hidden categories
     selAgent: null, indoor: null,
+    colorMode: "state",       // "state" = what they are doing, "agent" = who they are
     layers: { terrain: true, zone: false, density: false, roads: true,
       metro: true, river: true, nodes: true, labels: false },
     overlayAlpha: 0.55,
   };
   const App = { game: null, map: null, indoor: null };
+
+  /** The colour a resident is drawn in, under the active colour mode. */
+  function agentColor(a, i) {
+    if (state.colorMode === "agent") return AGENT_COLORS[(a.agent_id ?? i) % AGENT_COLORS.length];
+    return AGENT_STATE_INT[agentStateOf(a)] || AGENT_STATE_INT.out;
+  }
+  function agentColorHex(a, i) {
+    if (state.colorMode === "agent") return AGENT_HEX[(a.agent_id ?? i) % AGENT_HEX.length];
+    return AGENT_STATE_HEX[agentStateOf(a)] || AGENT_STATE_HEX.out;
+  }
+  /** The current frame's residents, keyed by agent id. */
+  function liveAgents() {
+    const frame = state.frames[state.frameIdx];
+    const out = new Map();
+    ((frame && frame.agents) || []).forEach((a) => out.set(Number(a.agent_id), a));
+    return out;
+  }
 
   // ---- normalize map ------------------------------------------------------
   const num = (v) => (typeof v === "number" ? v : parseFloat(v) || 0);
@@ -356,7 +405,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       const z = this.cameras.main.zoom;
       (frame.agents || []).forEach((a, i) => {
         const pos = this.agentWorldPos(a); if (!pos) return;
-        const col = AGENT_COLORS[(a.agent_id ?? i) % AGENT_COLORS.length];
+        const col = agentColor(a, i);
         const sel = state.selAgent != null && state.selAgent === a.agent_id;
         const inTransit = a.travel && /transit|departed|in_transit/.test(a.travel.status || "");
         if (inTransit && a.travel.route) {
@@ -372,7 +421,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         g.fillStyle(col, 1); g.fillCircle(pos.x, pos.y, rad);
         g.lineStyle(2 / z, 0x0c0f14, 1); g.strokeCircle(pos.x, pos.y, rad);
         if (sel) { g.lineStyle(1.5 / z, 0xffffff, 1); g.strokeCircle(pos.x, pos.y, rad + 5 / z); }
-        const label = this.add.text(pos.x + rad + 3 / z, pos.y, a.name || ("#" + a.agent_id),
+        // In state mode the label spells the colour out, so a reader never
+        // has to guess what a dot means.
+        const stateWord = state.colorMode === "state"
+          ? (AGENT_STATES.find((s) => s.key === agentStateOf(a)) || AGENT_STATES[3]).label : "";
+        const labelText = `${a.name || ("#" + a.agent_id)}${stateWord ? " · " + stateWord : ""}`;
+        const label = this.add.text(pos.x + rad + 3 / z, pos.y, labelText,
           { fontFamily: "-apple-system, sans-serif", fontSize: (11 / z) + "px", color: "#e7ecf3" })
           .setDepth(51).setOrigin(0, 0.5);
         this.agentLabels.push(label);
@@ -447,7 +501,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         const tx = spot ? spot.cx : rx + rw * (0.3 + (i % 5) * 0.1);
         const ty = spot ? spot.cy : ry + rh * 0.8;
         const w = this.indoorWander(a, tx, ty, rx + 20, ry + 20, rx + rw - 20, ry + rh - 20);
-        const col = AGENT_COLORS[(a.agent_id ?? i) % AGENT_COLORS.length];
+        const col = agentColor(a, i);
         const lying = (slot === "sleep" || slot === "rest") && !w.walking;
         this.drawAgent(g, a, w.x, w.y, col, state.selAgent === a.agent_id, lying);
       });
@@ -736,6 +790,28 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       li.innerHTML = gwHTML(`<span class="swatch" style="background:${color}"></span>${cat}`);
       el.appendChild(li);
     });
+    // What a resident's colour means — the question the palette alone never
+    // answered. Only shown in "state" mode; in "agent" mode the colour is the
+    // resident's identity and the agent list below is the legend.
+    const section = $("legend-states"), items = $("legend-state-items");
+    if (!section || !items) return;
+    if (state.colorMode !== "state") { section.classList.add("hidden"); return; }
+    section.classList.remove("hidden");
+    items.innerHTML = gwHTML("");
+    const counts = stateCounts();
+    AGENT_STATES.forEach((s) => {
+      const li = document.createElement("div"); li.className = "li";
+      li.innerHTML = gwHTML(`<span class="swatch" style="background:${s.hex}"></span>${s.label}`
+        + `<span class="legend-count">${counts[s.key] || 0}</span>`);
+      items.appendChild(li);
+    });
+  }
+  /** How many residents are in each state right now. */
+  function stateCounts() {
+    const counts = {};
+    AGENT_STATES.forEach((s) => { counts[s.key] = 0; });
+    liveAgents().forEach((a) => { const s = agentStateOf(a); counts[s] = (counts[s] || 0) + 1; });
+    return counts;
   }
   function buildCatFilter() {
     const el = $("cat-filter"); el.innerHTML = gwHTML("");
@@ -755,8 +831,16 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const agents = state.trace && state.trace.agents ? state.trace.agents : [];
     if (!agents.length) { el.className = "empty-hint small"; el.textContent = "该轨迹无 agent"; return; }
     el.className = ""; el.innerHTML = gwHTML("");
+    const live = liveAgents();
     agents.forEach((a, i) => {
-      const color = AGENT_HEX[(a.id ?? i) % AGENT_HEX.length];
+      // The dot must match what the map draws, or the list lies.
+      let color;
+      if (state.colorMode === "agent") {
+        color = AGENT_HEX[(a.id ?? i) % AGENT_HEX.length];
+      } else {
+        const rec = live.get(Number(a.id));
+        color = rec ? (AGENT_STATE_HEX[agentStateOf(rec)] || AGENT_STATE_HEX.out) : "#5a6675";
+      }
       const pill = document.createElement("div"); pill.className = "agent-pill";
       pill.innerHTML = gwHTML(`<span class="dot" style="background:${color}"></span><div><div>${a.name || "#" + a.id}</div><div class="small">家 ${a.home || "?"} · 班 ${a.workplace || "?"}</div></div>`);
       pill.addEventListener("click", () => {
@@ -793,6 +877,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const f = state.frames[state.frameIdx];
     if (f) $("clock").innerHTML = gwHTML(`Day ${f.day ?? "—"} · <b>${f.time || "--:--"}</b> ${f.weekday || ""}`);
     if (App.map) App.map.refreshHud();
+    // In state mode the colours change with the frame — the legend and the
+    // agent list have to follow, or they describe a moment that has passed.
+    if (state.colorMode === "state") { buildLegend(); buildAgentList(); }
   }
   function togglePlay() {
     if (!state.frames.length) return;
@@ -813,6 +900,17 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       $(id).addEventListener("change", (e) => { state.layers[key] = e.target.checked; if (App.map) App.map.applyLayerVisibility(); });
     });
     $("overlay-alpha").addEventListener("input", (e) => { state.overlayAlpha = e.target.value / 100; if (App.map) App.map.applyLayerVisibility(); });
+    const modeSel = $("agent-color-mode");
+    if (modeSel) modeSel.addEventListener("change", (e) => {
+      state.colorMode = e.target.value === "agent" ? "agent" : "state";
+      const hint = $("color-mode-hint");
+      if (hint) {
+        hint.textContent = state.colorMode === "state"
+          ? "颜色 = 此刻的状态；轨迹颜色与地图上的头像一致。"
+          : "颜色 = 居民身份（每人固定）；下方的居民列表就是图例。";
+      }
+      buildLegend(); buildAgentList();
+    });
     $("f-map").addEventListener("change", (e) => readJSON(e.target.files[0], (d, name) => loadMap(d, name)));
     $("f-trace").addEventListener("change", (e) => readJSON(e.target.files[0], (d) => loadTrace(d)));
     $("btn-play").addEventListener("click", togglePlay);

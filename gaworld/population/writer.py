@@ -96,6 +96,44 @@ def _region_daily(person: Person, traits: dict[str, Any] | None) -> str:
     return "；".join(bits) + "。"
 
 
+def _culture_daily(person: Person, traits: dict[str, Any] | None) -> str:
+    """The cultural half of a resident's daily-life line.
+
+    Rituals are the part of a culture that happens on a *schedule* — a Sunday
+    mass, a Friday market run, a Lunar New Year visit to the elders — so they
+    read naturally as part of a day.  The other cultural dimensions are
+    traits and belong on the values line instead.
+
+    Work culture is the exception: "本地盛行加班" describes a *working*
+    resident's rhythm and means nothing on a schoolchild, so it is only shown
+    to the ones who work.
+    """
+    if not traits:
+        return ""
+    working = person.employment == "employed" and person.age >= 18
+    work = [str(w).strip() for w in (traits.get("culture_work") or []) if str(w).strip()]
+    rituals = [str(r).strip() for r in (traits.get("culture_rituals") or []) if str(r).strip()]
+    index = (person.id - 1) % max(len(rituals), 1)
+    bits: list[str] = []
+    if working and work:
+        bits.append(work[index % len(work)])
+    if rituals:
+        bits.append(rituals[index % len(rituals)])
+    return "；".join(bits)
+
+
+def _short_clause(text: str, *, limit: int = 18) -> str:
+    """The first clause of a dossier line, trimmed to a phrase.
+
+    The dossier writes one line per trait, and a line can carry two thoughts
+    ("宗族观念强，婚丧讲究老规矩").  Dropped into a sentence, the second one
+    breaks it: "受宗族观念强，婚丧讲究老规矩影响，……" reads as two clauses
+    fighting over the same "影响".  So only the head of the line is used.
+    """
+    head = str(text or "").split("，")[0].strip()
+    return head[:limit]
+
+
 def _region_values(traits: dict[str, Any] | None) -> str:
     """The local half of a resident's values line.
 
@@ -104,13 +142,34 @@ def _region_values(traits: dict[str, Any] | None) -> str:
     says so, that shows up here — and only here, because the values clause is
     the one section of the profile that is pure prose and carries no parsing
     contract.
+
+    The culture dossier adds the manners, the generational expectations and the
+    local identity on top of the region's folk traits.  Each becomes its own
+    short clause rather than being mashed into one sentence: "日常相处讲究
+    先问吃饭没" and "本地认同是侨乡认同强" read; a single blended clause does
+    not.
     """
     if not traits:
         return ""
-    culture = [str(c).strip() for c in (traits.get("culture") or []) if str(c).strip()]
-    if not culture:
+    folk = [str(c).strip() for c in (traits.get("culture") or []) if str(c).strip()]
+    etiquette = [str(c).strip() for c in (traits.get("culture_etiquette") or []) if str(c).strip()]
+    identity = [str(c).strip() for c in (traits.get("culture_identity") or []) if str(c).strip()]
+    generation = [str(c).strip() for c in (traits.get("culture_gender") or []) if str(c).strip()]
+    clauses: list[str] = []
+    if folk:
+        # The folk trait is quoted whole: it is the region's own sentence and
+        # the region test pins its exact wording.  The clauses added below are
+        # new, so they may be trimmed to a phrase.
+        clauses.append(f"受{folk[0]}影响")
+    if etiquette:
+        clauses.append(f"日常相处讲究{_short_clause(etiquette[0])}")
+    if generation:
+        clauses.append(f"观念上{_short_clause(generation[0])}")
+    if identity:
+        clauses.append(f"本地认同是{_short_clause(identity[0])}")
+    if not clauses:
         return ""
-    return f"受{culture[0]}影响，公共事务上的态度也带着本地色彩。"
+    return "，".join(clauses) + "，公共事务上的态度也带着本地色彩。"
 
 
 def _household_description(
@@ -208,6 +267,11 @@ def _profile_block(
 
     daily_text = _DAILY[daily_key]
     local_daily = _region_daily(person, traits)
+    cultural_daily = _culture_daily(person, traits)
+    if local_daily and cultural_daily:
+        local_daily = local_daily.rstrip("。") + "；" + cultural_daily + "。"
+    elif cultural_daily:
+        local_daily = cultural_daily + "。"
     if local_daily:
         daily_text = daily_text + local_daily
 

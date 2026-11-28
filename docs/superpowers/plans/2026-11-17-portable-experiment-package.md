@@ -1,5 +1,6 @@
 # 独立可运行实验体 Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 把研究工作台导出的实验包，从「必须先起 GAWorld 服务」变成「装好 gaworld 直接 `python run_experiment.py`」。

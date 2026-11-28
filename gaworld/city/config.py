@@ -56,6 +56,7 @@ RUN_PATHS = {
     "interests.cache_path": "memory/growth_profiles.json",
     "family.output_dir": "family",
     "personality.output_dir": "traits",
+    "moral.output_dir": "moral",
     "moltbook.log_dir": "moltbook",
     "run_manifest.output_dir": "run_manifests",
     # Defaults that live in code rather than in the config defaults: the
@@ -71,6 +72,7 @@ RUN_PATHS = {
 #: next to its own copy of the residents. The default world keeps its ``data/``.
 AGENT_FILES = {
     "personality.profile_path": "agents_big5.csv",
+    "moral.profile_path": "agents_moral.csv",
     "family.overrides_path": "family_overrides.json",
     "moltbook.accounts_path": "moltbook_accounts.json",
 }
@@ -167,6 +169,21 @@ def city_overrides(ref: str, root: Any = None) -> dict[str, Any]:
             base = str(patch.get("background") or "").strip()
             patch["background"] = f"{base} {paragraph}".strip() if base else paragraph
 
+    # The culture dossier's paragraph — how the people here live *together*:
+    # family structure, manners, work hours, public norms. Without it a
+    # resident reasons about "the local customs" while the prompt only ever
+    # described the weather and the economy.
+    if bundle.culture_path.exists():
+        from gaworld.city.culture import load_culture
+
+        try:
+            paragraph = load_culture(bundle).background()
+        except (OSError, json.JSONDecodeError):  # pragma: no cover - defensive
+            paragraph = ""
+        if paragraph:
+            base = str(patch.get("background") or "").strip()
+            patch["background"] = f"{base} {paragraph}".strip() if base else paragraph
+
     # The city's industry profile biases what local work pays. This rides in as
     # a config override rather than a hook in the economy: `industry_conditions`
     # is already read from config, so a real city needs no new code path.
@@ -174,9 +191,7 @@ def city_overrides(ref: str, root: Any = None) -> dict[str, Any]:
         from gaworld.city.knowledge import CityProfile
 
         try:
-            profile = CityProfile.from_dict(
-                json.loads(bundle.knowledge_path.read_text(encoding="utf-8"))
-            )
+            profile = CityProfile.from_dict(json.loads(bundle.knowledge_path.read_text(encoding="utf-8")))
         except (OSError, json.JSONDecodeError, TypeError):
             profile = CityProfile()
         conditions = profile.industry_conditions()

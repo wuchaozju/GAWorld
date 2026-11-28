@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from gaworld.apps.game_reactions import scale_integer
+from gaworld.llm.reply import scale_integer
 
 RELATIONS = {
     "sibling": "兄弟姐妹",

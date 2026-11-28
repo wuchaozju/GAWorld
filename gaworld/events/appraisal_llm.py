@@ -19,10 +19,10 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from gaworld.llm import providers as _llm_providers
+from gaworld.llm.parsing import loads_tolerant
 from gaworld.logging_setup import get_logger
 from gaworld.personality import personality_line
 
@@ -94,15 +94,7 @@ def _extract_json(text: str) -> dict[str, Any]:
     blob = blob.strip()
     if blob.startswith("json"):
         blob = blob[4:].strip()
-    try:
-        parsed = json.loads(blob)
-    except (ValueError, TypeError):
-        from gaworld.sim._schedule import repair_inner_quotes
-
-        try:
-            parsed = json.loads(repair_inner_quotes(blob))
-        except (ValueError, TypeError):
-            return {}
+    parsed = loads_tolerant(blob)
     return parsed if isinstance(parsed, dict) else {}
 
 

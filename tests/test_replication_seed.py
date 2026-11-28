@@ -149,15 +149,15 @@ class SeedScopeTest(unittest.TestCase):
     def test_the_export_says_what_the_seed_covered(self) -> None:
         run = self._run(146)
         markdown = rp.export_markdown(run)
-        self.assertIn("种子范围", markdown)
-        self.assertIn("接口不接受 seed", markdown)
+        self.assertIn("随机起点（种子）管到哪", markdown)
+        self.assertIn("接口不接受种子", markdown)
 
     def test_the_export_says_the_provider_takes_a_seed(self) -> None:
         run = self._run(146)
         run["seed_scope"] = rp.seed_scope(True)
         markdown = rp.export_markdown(run)
-        self.assertIn("接受 seed", markdown)
-        self.assertNotIn("接口不接受 seed", markdown)
+        self.assertIn("接口接受种子", markdown)
+        self.assertNotIn("接口不接受种子", markdown)
 
 
 class CellSeedTest(unittest.TestCase):

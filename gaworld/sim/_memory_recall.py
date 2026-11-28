@@ -1,34 +1,29 @@
-"""Decision-time memory recall + behavioural context helpers.
+"""Memory review + the decision-context bundle, for the planning and action prompts.
 
 Extracted from ``generative_city_sim.py`` L1314–L1814 as the first
 prerequisite for lifting ``run_simulation`` (see
-``docs/RUN_SIMULATION_EXTRACTION_PLAN.md``).
+``docs/dev/RUN_SIMULATION_EXTRACTION_PLAN.md``).
 
-Three layers live here:
+Two layers live here now:
 
-1. **Recall mechanics** — ``evoke_memory`` + helpers
-   (``_join_query_parts``, ``_memory_recall_top_k``,
-   ``_infer_recall_valence``, ``_apply_recall_effect``,
-   ``_format_recollection``). Pulls top-k memories from the vector DB
-   biased by stage and agent state, formats them, optionally nudges
-   ``emotion`` / ``stress`` based on valence.
+1. **Memory review** — ``maybe_review_memories``, ``_heuristic_memory_review``.
+   Periodically asks the LLM (or a heuristic fallback) to summarise the last few
+   salient episodes into a higher-order self-insight.
 
-2. **Memory review** — ``maybe_review_memories``, ``_heuristic_memory_review``.
-   Periodically asks the LLM (or a heuristic fallback) to summarise
-   the last few salient episodes into a higher-order self-insight.
+2. **Decision context bundle** — the broad ``_build_decision_reference_bundle``
+   + 11 supporting predicates (``_is_*_relevant``, ``_summarize_environment_refs``,
+   ``_current_emotion_text``, ``_social_relationship_snapshot``,
+   ``_activity_matches_keywords``, ``_is_meaningful_text``,
+   ``_same_activity_habit_entry``, ``_behavioral_action_fallbacks``,
+   ``_ensure_behavioral_action_balance``, ``_build_recall_context_labels``,
+   ``_commitment_weight``). These determine which environment / social / location
+   signals to include in the planning + action prompts.
 
-3. **Decision context bundle** — the broad ``_build_decision_reference_bundle``
-   + 11 supporting predicates (``_is_*_relevant``,
-   ``_summarize_environment_refs``, ``_current_emotion_text``,
-   ``_social_relationship_snapshot``, ``_activity_matches_keywords``,
-   ``_is_meaningful_text``, ``_same_activity_habit_entry``,
-   ``_behavioral_action_fallbacks``, ``_ensure_behavioral_action_balance``,
-   ``_build_recall_context_labels``, ``_commitment_weight``). These
-   determine which environment / social / location signals to
-   include in the planning + action prompts.
-
-Two scalar utilities round it out: ``_clip01`` (used by recall
-effects) and ``_join_query_parts``.
+Recall mechanics — ``evoke_memory`` and its six helpers — moved to
+:mod:`gaworld.memory.recall`: recall is a memory concern, and
+``gaworld/interview`` needed it without importing a sim private module. They are
+re-exported here under their old private names because ``_stages``, ``_action``
+and ``_step`` import them from this module.
 
 LLM access uses module-attribute dispatch (``_llm_providers.call_llm``)
 so the test mock installer's ``llm_providers.call_llm = mock``
@@ -51,9 +46,9 @@ import requests
 from gaworld.cognition.realism import build_context_key
 from gaworld.llm import providers as _llm_providers
 from gaworld.logging_setup import get_logger
-from gaworld.memory.store import _format_memory_hint, retrieve_relevant_memories
+from gaworld.memory import recall as _recall
+from gaworld.memory.store import append_memory_record as _append_memory_record
 from gaworld.settings import CONFIG
-from gaworld.sim._diary import _append_memory_record
 from gaworld.sim._schedule import (
     _action_style_tags,
     _compact_text,
@@ -61,6 +56,24 @@ from gaworld.sim._schedule import (
     is_sleep_activity,
 )
 from gaworld.sim._utils import _time_str_to_minutes
+
+#: Recall mechanics moved to ``gaworld.memory.recall`` — the interview module
+#: needs them and may not import a sim private module. Aliased back under the
+#: old private spelling for the in-sim callers (``_stages``, ``_action``,
+#: ``_step``) and for the tests that exercise them here.
+NEGATIVE_RECALL_HINTS = _recall.NEGATIVE_RECALL_HINTS
+POSITIVE_RECALL_HINTS = _recall.POSITIVE_RECALL_HINTS
+RECALL_STAGE_ENTRY_TYPES = _recall.RECALL_STAGE_ENTRY_TYPES
+RECALL_STAGE_HINTS = _recall.RECALL_STAGE_HINTS
+_apply_recall_effect = _recall.apply_recall_effect
+_clip01 = _recall.clip01
+_evoke_memory = _recall.evoke_memory
+_format_recollection = _recall.format_recollection
+_infer_recall_valence = _recall.infer_recall_valence
+_join_query_parts = _recall.join_query_parts
+_memory_recall_top_k = _recall.memory_recall_top_k
+_recall_cfg = _recall.recall_config
+evoke_memory = _recall.evoke_memory
 
 _LOG = get_logger("gaworld.sim.memory_recall")
 
@@ -83,10 +96,6 @@ def _human_memory_cfg() -> dict[str, Any]:
     return _realism_cfg().get("memory", {}) or {}
 
 
-def _recall_cfg() -> dict[str, Any]:
-    return _human_memory_cfg().get("recall", {}) or {}
-
-
 def _memory_review_cfg() -> dict[str, Any]:
     return _human_memory_cfg().get("review", {}) or {}
 
@@ -97,45 +106,8 @@ def _behavior_cfg() -> dict[str, Any]:
     return _realism_cfg().get("behavior", {}) or {}
 
 
-# ---------------------------------------------------------------------------
-# Stage labels + recall hint vocabularies (pure literals — direct copy).
-# ---------------------------------------------------------------------------
-
-RECALL_STAGE_ENTRY_TYPES = {
-    "planning": ["meta_memory", "memory", "episode", "reflection", "plan", "action", "log"],
-    "action": ["episode", "reflection", "meta_memory", "memory", "action", "plan", "log"],
-    "reflection": ["reflection", "episode", "meta_memory", "memory", "action", "plan", "log"],
-    "interview": ["meta_memory", "memory", "episode", "reflection", "action", "plan", "log"],
-}
-RECALL_STAGE_HINTS = {
-    "planning": ["计划", "打算", "安排", "经验", "教训"],
-    "action": ["行动", "选择", "做法", "后果"],
-    "reflection": ["反思", "感受", "经验", "情绪"],
-    "interview": ["访谈", "经历", "回忆", "看法"],
-}
-POSITIVE_RECALL_HINTS = (
-    "顺利",
-    "满意",
-    "开心",
-    "支持",
-    "完成",
-    "收获",
-    "稳定",
-    "放松",
-    "认可",
-)
-NEGATIVE_RECALL_HINTS = (
-    "失败",
-    "挫败",
-    "焦虑",
-    "压力",
-    "冲突",
-    "不满",
-    "拖延",
-    "后悔",
-    "疲惫",
-    "孤独",
-)
+# Recall vocabularies moved to ``gaworld.memory.recall``; aliased in the
+# import block at the top of this file.
 
 
 # ---------------------------------------------------------------------------
@@ -490,144 +462,8 @@ def _same_activity_habit_entry(agent: dict[str, Any], activity: str) -> dict[str
     }
 
 
-# ---------------------------------------------------------------------------
-# Recall mechanics — evoke_memory and friends.
-# ---------------------------------------------------------------------------
-
-def _clip01(value: Any) -> float:
-    return float(np.clip(float(value), 0.0, 1.0))
-
-
-def _join_query_parts(*parts: Any) -> str:
-    chunks: list[str] = []
-    for part in parts:
-        if part is None:
-            continue
-        if isinstance(part, (list, tuple, set)):
-            chunks.extend(str(x).strip() for x in part if str(x).strip())
-        else:
-            text = str(part).strip()
-            if text:
-                chunks.append(text)
-    return " ".join(chunks)
-
-
-def _memory_recall_top_k(agent: dict[str, Any], stage: str) -> int:
-    recall_cfg = _recall_cfg()
-    base = max(1, int(recall_cfg.get("base_top_k", 2)))
-    stage_top = max(base, int(recall_cfg.get(f"{stage}_top_k", base)))
-    max_top = max(stage_top, int(recall_cfg.get("max_top_k", 5)))
-    state = agent.get("state", {}) if isinstance(agent, dict) else {}
-    stress = abs(float(state.get("stress", 0.5)) - 0.5)
-    emotion = abs(float(state.get("emotion", 0.5)) - 0.5)
-    hunger = abs(float(state.get("hunger", 0.5)) - 0.5)
-    social_need = abs(float(state.get("social_need", 0.5)) - 0.5)
-    fatigue = abs(float(state.get("fatigue_debt", 0.2)) - 0.5)
-    self_control = abs(float(state.get("self_control", 0.6)) - 0.5)
-    time_pressure = abs(float(state.get("time_pressure", 0.25)) - 0.5)
-    bonus = 0
-    if max(stress, emotion, hunger, social_need, fatigue, self_control, time_pressure) >= 0.22:
-        bonus += 1
-    if stage == "interview":
-        bonus += 1
-    return max(1, min(stage_top + bonus, max_top))
-
-
-def _infer_recall_valence(hits: list[Any]) -> float:
-    if not hits:
-        return 0.0
-    score = 0.0
-    for item in hits[:3]:
-        text = str(item.get("text", "") if isinstance(item, dict) else item)
-        score += sum(1 for hint in POSITIVE_RECALL_HINTS if hint in text)
-        score -= sum(1 for hint in NEGATIVE_RECALL_HINTS if hint in text)
-    return float(np.clip(score / 4.0, -1.0, 1.0))
-
-
-def _apply_recall_effect(
-    agent: dict[str, Any], valence: float, stage: str, top_score: float = 0.0,
-) -> dict[str, float]:
-    if not isinstance(agent, dict) or abs(float(valence)) < 0.01 or stage == "interview":
-        return {}
-    state = agent.setdefault("state", {})
-    if "emotion" not in state or "stress" not in state:
-        return {}
-    scale = float(_recall_cfg().get("effect_scale", 0.015))
-    strength = scale * (1.0 + min(max(float(top_score), 0.0), 1.0))
-    emotion_delta = strength * float(valence)
-    stress_delta = -0.7 * strength * float(valence)
-    state["emotion"] = _clip01(float(state.get("emotion", 0.5)) + emotion_delta)
-    state["stress"] = _clip01(float(state.get("stress", 0.5)) + stress_delta)
-    return {
-        "emotion": round(emotion_delta, 4),
-        "stress": round(stress_delta, 4),
-    }
-
-
-def _format_recollection(stage: str, hits: list[Any]) -> str:
-    if not hits:
-        return ""
-    prefix = {
-        "planning": "这让你想起",
-        "action": "你临时想起",
-        "reflection": "你又联想到",
-        "interview": "这些问题让你回忆起",
-    }.get(stage, "你想起")
-    type_label = {
-        "episode": "一段经历",
-        "reflection": "之前的反思",
-        "meta_memory": "更高层的总结",
-        "memory": "过去的记忆",
-        "action": "某次做法",
-        "plan": "先前的打算",
-        "log": "一个生活片段",
-    }
-    items: list[str] = []
-    for hit in hits[:2]:
-        if isinstance(hit, dict):
-            label = type_label.get(str(hit.get("type", "")), "一个片段")
-            text = _compact_text(hit.get("text", ""), max_chars=60)
-        else:
-            label = "一个片段"
-            text = _compact_text(hit, max_chars=60)
-        if text:
-            items.append(f"{label}：{text}")
-    if not items:
-        return ""
-    return f"{prefix}{'；'.join(items)}"
-
-
-def evoke_memory(
-    agent: dict[str, Any], stage: str, *parts: Any,
-    entry_types: list[str] | None = None, context_labels: list[str] | None = None,
-) -> dict[str, Any]:
-    query = _join_query_parts(RECALL_STAGE_HINTS.get(stage, []), context_labels or [], parts)
-    hits = retrieve_relevant_memories(
-        agent,
-        query,
-        max_items=_memory_recall_top_k(agent, stage),
-        entry_types=entry_types or RECALL_STAGE_ENTRY_TYPES.get(stage),
-    )
-    recall_cfg = _recall_cfg()
-    hint = _format_memory_hint(hits, max_chars=max(120, int(recall_cfg.get("hint_chars", 240))))
-    top_score = float(hits[0].get("score", 0.0)) if hits and isinstance(hits[0], dict) else 0.0
-    min_score = float(recall_cfg.get("surface_min_score", 0.08))
-    recollection = ""
-    valence = 0.0
-    effect: dict[str, float] = {}
-    if hits and (stage == "interview" or top_score >= min_score):
-        recollection = _format_recollection(stage, hits)
-        valence = _infer_recall_valence(hits)
-        effect = _apply_recall_effect(agent, valence, stage, top_score=top_score)
-    return {
-        "query": query,
-        "hits": hits,
-        "hint": hint,
-        "recollection": recollection,
-        "valence": valence,
-        "effect": effect,
-        "top_score": top_score,
-    }
+# Recall mechanics moved to ``gaworld.memory.recall``; aliased in the import
+# block at the top of this file.
 
 
 # ---------------------------------------------------------------------------

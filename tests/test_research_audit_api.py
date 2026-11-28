@@ -10,7 +10,7 @@ import pytest
 from gaworld.accounts.context import USER, WORLD
 from gaworld.apps import research_api
 from gaworld.apps import research_batches_api as batches_api
-from gaworld.research import batch_plan, batches, workbench
+from gaworld.research import batch_plan, batches, runtime, workbench
 from gaworld.research import study as study_mod
 
 
@@ -89,13 +89,13 @@ def _fake_llm(prompt: str) -> str:
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(workbench, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(research_api, "_repo_root", lambda: str(tmp_path))
+    monkeypatch.setattr(runtime, "_repo_root", lambda: str(tmp_path))
     monkeypatch.setattr(
-        research_api,
+        runtime,
         "_base_config",
         lambda: {"research_workbench": {"audit_provider": "critic"}},
     )
-    monkeypatch.setattr(research_api, "_llm", lambda provider, max_tokens: _fake_llm)
+    monkeypatch.setattr(runtime, "_llm", lambda provider, max_tokens: _fake_llm)
     who = USER.set({"id": "alice", "role": "member"})
     where = WORLD.set({"id": "alice-world"})
     record = study_mod.new_study({"id": "plan-1", "title": "T"}, protocol_data(), {})

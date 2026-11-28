@@ -1,5 +1,6 @@
 # 持久组织主体 v1：社区组织与企业
 
+
 日期：2026-10-03（Asia/Shanghai）  
 状态：已实现，通过本地测试与界面验收（模型调用使用 mock）  
 已确认的方向：同时做社区资源分配组织与企业，使用共同组织底座。
@@ -202,14 +203,14 @@ Dashboard API 使用 `gaworld/apps/organizations_api.py`，通过 `routes.py` �
 
 ## 12. 本轮核对的现有入口
 
-- [插件规范](/Users/cw/dev/GAWorld/docs/PLUGIN_AUTHORING.md)
-- [上下文与插件状态](/Users/cw/dev/GAWorld/gaworld/kernel/context.py)
-- [插件装配](/Users/cw/dev/GAWorld/gaworld/plugins/__init__.py)
-- [经济生命周期](/Users/cw/dev/GAWorld/gaworld/economy/plugin.py)
-- [工资、部门池与守恒](/Users/cw/dev/GAWorld/gaworld/economy/finance.py)
-- [居民动作选择](/Users/cw/dev/GAWorld/gaworld/sim/_action.py)
-- [世界路径](/Users/cw/dev/GAWorld/gaworld/apps/world_paths.py)
-- [城市与运行隔离路径](/Users/cw/dev/GAWorld/gaworld/city/config.py)
-- [已有干预命令入口](/Users/cw/dev/GAWorld/gaworld/apps/kernel_api.py)
-- [账号权限](/Users/cw/dev/GAWorld/gaworld/accounts/policy.py)
-- [现有研究指标范围](/Users/cw/dev/GAWorld/gaworld/research/measures.py)
+- [插件规范](../dev/PLUGIN_AUTHORING.md)
+- [上下文与插件状态](../../gaworld/kernel/context.py)
+- [插件装配](../../gaworld/plugins/__init__.py)
+- [经济生命周期](../../gaworld/economy/plugin.py)
+- [工资、部门池与守恒](../../gaworld/economy/finance.py)
+- [居民动作选择](../../gaworld/sim/_action.py)
+- [世界路径](../../gaworld/apps/world_paths.py)
+- [城市与运行隔离路径](../../gaworld/city/config.py)
+- [已有干预命令入口](../../gaworld/apps/kernel_api.py)
+- [账号权限](../../gaworld/accounts/policy.py)
+- [现有研究指标范围](../../gaworld/research/measures.py)

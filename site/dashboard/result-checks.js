@@ -9,13 +9,13 @@
     var value = root && typeof root.__ === "function" && root.__("research.check_" + key);
     return value && value !== "research.check_" + key ? value : fallback;
   }
-  var states = {untested:"未检验", insufficient:"证据不足", detected:"检出方向性差异",
-    stable:"在预设容许范围内稳定", not_applicable:"不适用", observed:"描述性记录"};
+  var states = {untested:"没检验", insufficient:"证据不够", detected:"发现了一致的差别",
+    stable:"在事先说好的范围内，差距稳定", not_applicable:"这项用不上", observed:"只做了记录"};
   var dimensions = {sampling:"重复回答与随机波动",order:"选项顺序", wording:"问法", identity:"身份与情境", interaction:"互动与记忆",
     model:"模型与评分", human:"真人参照", quality:"缺失与失败", mechanism:"机制与参数"};
   function render(card) {
     var historical = !card;
-    card = card || {ref:"", scope:text("historical", "历史记录没有保存检查证据；尚未检验。"),
+    card = card || {ref:"", scope:text("historical", "历史记录没有保存检查证据；这项没检验。"),
       checks:Object.keys(dimensions).map(function (id) { return {id:id,label:dimensions[id],status:"untested",detail:""}; })};
     var rows = card.checks || [];
     var html = '<details class="result-checks"><summary>' + esc(text("title", "偏向性与适用范围")) +
@@ -24,18 +24,18 @@
       '</th><th>' + esc(text("status", "状态")) + '</th><th>' + esc(text("evidence", "依据")) + '</th></tr></thead><tbody>';
     rows.forEach(function (row) {
       var e = row.evidence || {}, detail = row.detail || "", values = [];
-      [["contrast","比较方向"],["a","A 线索"],["b","B 线索"],
-        ["difference","差值"],["ci","校正后区间"],["margin","容许误差"],["pairs","配对居民数"],
-        ["missing","缺失"],["switch_rate","选项改变比例"],["complete_groups","完整小组"],["missing_groups","缺失小组"]].forEach(function (pair) {
+      [["contrast","两边差的方向"],["a","A 线索"],["b","B 线索"],
+        ["difference","差值"],["ci","校正后的可能范围"],["margin","事先说好的容许范围"],["pairs","同一批居民的人数"],
+        ["missing","缺了多少"],["switch_rate","选项改变的比例"],["complete_groups","完整的小组"],["missing_groups","缺失的小组"]].forEach(function (pair) {
         if (e[pair[0]] != null) values.push(text(pair[0],pair[1]) + ': ' + JSON.stringify(e[pair[0]], function(key,value) {
           return typeof value === "number" && Number.isFinite(value) ? Number(value.toPrecision(4)) : value;
         }));
       });
       Object.keys(e.noise || {}).forEach(function(name) {
         var n = e.noise[name];
-        values.push(text("noise_variant_" + name, name) + ' · ' + text('pairs','配对居民数') + ': ' + n.complete_residents +
-          ' · ' + text('missing','缺失') + ': ' + n.missing + ' · ' +
-          text(n.mean_disagreement != null ? 'draw_disagreement' : 'draw_sd', n.mean_disagreement != null ? '重复回答分歧率' : '居民内标准差均值') + ': ' +
+        values.push(text("noise_variant_" + name, name) + ' · ' + text('pairs','同一批居民的人数') + ': ' + n.complete_residents +
+          ' · ' + text('missing','缺失数') + ': ' + n.missing + ' · ' +
+          text(n.mean_disagreement != null ? 'draw_disagreement' : 'draw_sd', n.mean_disagreement != null ? '重复回答时的分歧率' : '同一个人两次回答的波动（平均值）') + ': ' +
           (n.mean_disagreement != null ? n.mean_disagreement.toPrecision(4) : n.mean_within_resident_sd != null ? n.mean_within_resident_sd.toPrecision(4) : '—'));
       });
       var contrasts = '';

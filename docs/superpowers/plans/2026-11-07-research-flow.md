@@ -1,5 +1,6 @@
 # Research flow implementation plan
 
+
 **Goal:** Restore interrupted task tracking and make plans/results understandable at first glance.
 
 **Architecture:** Reuse research APIs and scoped ownership. Extend research-runtime.js with bounded fetch and reusable job tracking; persist planning jobs through a focused Python store. Add deterministic reading summaries shared by API detail and Markdown export. Keep statistical evaluators unchanged.

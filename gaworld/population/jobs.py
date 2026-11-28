@@ -21,7 +21,7 @@ _REQUEST = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
 
 
 def root() -> Path:
-    from gaworld.apps import world_paths
+    from gaworld.worlds import paths as world_paths
 
     return Path(world_paths.run_root()) / "population" / "jobs"
 

@@ -287,6 +287,33 @@ def append_agent_log(agent, text):
     _append_text_to_log_cache(agent_id, text)
 
 
+def append_memory_record(
+    agent,
+    text,
+    entry_type: str = "memory",
+    day: int | None = None,
+    time_str: str | None = None,
+) -> bool:
+    """Add one line to an agent's long-term memory, persist it, index it.
+
+    Lives here rather than next to the diary that calls it most: the write is
+    three store operations, and ``gaworld/events`` records a memory line without
+    wanting a dependency on the simulation's diary module.
+
+    Returns ``False`` for empty text or a non-dict agent, so a caller can tell a
+    no-op from a write without comparing file mtimes.
+    """
+    payload = str(text or "").strip()
+    if not payload or not isinstance(agent, dict):
+        return False
+    memory = agent.setdefault("memory", [])
+    if payload not in memory:
+        memory.append(payload)
+    save_agent_memory(agent)
+    vector_db_add_entry(agent["id"], entry_type, payload, sim_day=day, sim_time=time_str)
+    return True
+
+
 def load_sim_state():
     path = _sim_state_path()
     if not os.path.exists(path):

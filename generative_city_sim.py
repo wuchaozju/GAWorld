@@ -3,7 +3,6 @@ import os
 import random
 import re
 import shutil
-import time
 from collections import defaultdict
 
 import numpy as np
@@ -35,16 +34,16 @@ from gaworld.cognition.realism import (
     build_daily_intentions,
     consolidate_day,
     intention_text,
-    relationship_update,
     update_needs,  # noqa: F401 — re-exported: tests call sim.update_needs
 )
 from gaworld.distributed.comm import (
     DistributedRelayClient,
 )
 from gaworld.events.life import life_event_dir, list_life_events
-from gaworld.goals import (
+from gaworld.goals import (  # noqa: F401
     apply_goal_progress,
     format_goals_context,
+    format_hint,
     load_agent_goals,
     save_agent_goals,
 )
@@ -68,7 +67,7 @@ from gaworld.memory.experience import (
     save_agent_relationships,
 )
 from gaworld.memory.lifecycle import run_daily_memory_lifecycle  # noqa: E402
-from gaworld.memory.store import (
+from gaworld.memory.store import (  # noqa: F401
     VECTOR_DB_TOP_K,
     _format_memory_hint,
     append_agent_log,
@@ -106,7 +105,7 @@ from gaworld.sim._curiosity import (  # noqa: E402
 # ``sim._domain_from_url``. New code should import from
 # ``gaworld.sim._news`` directly.
 # --------------------------------------------------------------------
-from gaworld.sim._news import (  # noqa: E402
+from gaworld.sim._news import (  # noqa: E402, F401
     _build_agent_preferred_sites,
     _choose_info_target,
     _domain_from_url,
@@ -140,13 +139,18 @@ from gaworld.sim._utils import (  # noqa: E402
     _weekday_to_index,
     snap_schedule_to_grid,
 )
+from gaworld.sim.period import (  # noqa: E402
+    DayBoundary,
+    emit_day_end,
+    emit_day_start,
+    settle_digest,
+)
 from gaworld.sim.pipeline import DEFAULT_AGENT_STEP_ORDER, StagePipeline
+from gaworld.sim.runner_tick_loop import TickLoop  # noqa: E402
 from gaworld.social.network import (
-    apply_closeness_delta,
     bootstrap_social_roster,
     decay_relationships,
     enforce_dunbar,
-    form_tie,
     migrate_relationships,
 )
 from gaworld.world.city_map import (
@@ -537,9 +541,9 @@ TIME_STEP_MINUTES = _parse_step_minutes(CONFIG.get("time_step_minutes"))
 # master timeline stays a fixed 1440/step ticks instead of growing with the
 # population. See gaworld/settings/runtime.py for the rationale.
 TIME_GRID_SNAP = bool(CONFIG.get("time_grid_snap", False)) and bool(TIME_STEP_MINUTES)
-# Long-horizon fast-forward mode (see gaworld/sim/_fastforward.py). Read
-# inline here — this runs at import time, before the staged `# noqa: E402`
-# import of the fast-forward helpers further down the file.
+# Long-horizon fast-forward mode (see gaworld/sim/longrun.py). Read inline
+# here — this runs at import time, before the staged import of the
+# fast-forward helpers further down the file (they are marked E402 there).
 LONG_RUN_CONFIG = CONFIG.get("long_run", {}) if isinstance(CONFIG.get("long_run"), dict) else {}
 # Step unit: "day" (classic fast-forward) | "month" | "year". Anything else
 # degrades to "day".
@@ -689,19 +693,14 @@ POLICY_EVENTS = CONFIG["policy_events"]
 # Profile 解析
 # =========================================================
 def load_profile_from_md(agent_id):
-    with open(MD_PATH, "r", encoding="utf-8") as f:
-        text = f.read()
-    pattern = rf"## Profile {agent_id:02d}｜.*?(?=\n## Profile |\Z)"
-    match = re.search(pattern, text, re.S)
-    if not match:
-        raise ValueError(f"Profile {agent_id} not found")
-    return match.group(0)
+    """The profile block for one resident. See :mod:`gaworld.sim.agent_setup`."""
+    return _load_profile_from_md(agent_id, md_path=MD_PATH)
 
 # Profile parsing + payload coercion helpers moved to
 # ``gaworld.sim.agents_loader`` during the S3 refactor. Re-exported here so
 # the rest of this file (and external callers like
 # ``generate_agent_rag_seed.py``) keep working unchanged.
-from gaworld.sim.agents_loader import (  # noqa: E402
+from gaworld.sim.agents_loader import (  # noqa: E402, F401
     _safe_text,
     parse_profile,
 )
@@ -867,52 +866,9 @@ def _cli_create_agent_from_social(url=None, file_path=None, text=None, name=None
     }, ensure_ascii=False, indent=2))
 
 def build_agent(agent_id, df, city_map=None):
-    row = df[df["id"] == agent_id].iloc[0]
-    text = parse_profile(load_profile_from_md(agent_id))
-    agent = {
-        "id": agent_id,
-        **text,
-        "gender": row.get("gender", ""),
-        "hukou": row.get("hukou", ""),
-        "residence": row.get("residence", ""),
-        # Fitted by the population synthesiser. Absent on hand-written or
-        # pre-2026-09 corpora, where the profile prose remains the only source.
-        "employment": _safe_text(row.get("employment", "")),
-        "industry": _safe_text(row.get("industry", "")),
-        "state": {
-            "emotion": float(row["emotion"]),
-            "stress": float(row["stress"]),
-            "econ_security": float(row["econ_security"]),
-            "city_identity": float(row["city_identity"]),
-            "policy_sensitivity": float(row.get("policy_sensitivity", 0.5)),
-            "platform_dependence": float(row.get("platform_dependence", 0.5)),
-            "risk_preference": float(row.get("risk_preference", 0.5)),
-            "voice_propensity": float(row.get("voice_propensity", 0.5)),
-            "mobility_intent": float(row.get("mobility_intent", 0.5)),
-            "fatigue_debt": float(row.get("fatigue_debt", 0.20)),
-            "self_control": float(row.get("self_control", 0.60)),
-            "time_pressure": float(row.get("time_pressure", 0.25)),
-            "stance_score": float(row.get("stance_score", 0.0)),
-            "toxicity_score": float(row.get("toxicity_score", 0.0)),
-            "misinformation_risk": float(row.get("misinformation_risk", 0.0)),
-            "cross_viewpoint_exposure": float(row.get("cross_viewpoint_exposure", 0.0)),
-            "intervention_reward": float(row.get("intervention_reward", 0.0)),
-        },
-        "memory": [],
-        "social_neighbors": []
-    }
-    # The CSV figure is the synthesiser's own number; the profile prose is a
-    # rendering of it, so prefer the column when the corpus has one.
-    csv_income = str(row.get("monthly_income", "") or "").strip()
-    if csv_income:
-        try:
-            agent["monthly_income"] = float(csv_income)
-        except ValueError:
-            pass
-    if city_map is None:
-        city_map = load_city_map(MAP_PATH)
-    init_agent_locations(agent, city_map)
-    return agent
+    """The resident *agent_id*. See :mod:`gaworld.sim.agent_setup`."""
+    return _build_agent(agent_id, df, city_map=city_map, stateful=STATEFUL)
+
 
 def print_agent_profiles(agent_ids):
     print("\n================= Agent Profiles =================")
@@ -982,30 +938,15 @@ def _all_locations(city_map):
 
 # Location inference, agent-location assignment, and commute memory
 # moved to gaworld.sim._location during the S3 refactor.
-from gaworld.sim._location import (  # noqa: E402
+from gaworld.sim._location import (  # noqa: E402, F401
     _pick_first_available,
     assign_agent_locations,
 )
 
 
 def init_agent_locations(agent, city_map):
-    cached_locations = load_agent_locations(agent["id"]) if STATEFUL else {}
-    if cached_locations:
-        agent["locations"] = cached_locations
-        agent["locations"].setdefault("current", agent["locations"].get("home", "Home"))
-        agent["locations"].setdefault("destination", agent["locations"].get("current", agent["locations"].get("home", "Home")))
-        agent["locations"].setdefault("in_transit", False)
-        agent["locations"].setdefault("transport_mode", "")
-        agent["locations"].setdefault("travel_minutes", 0)
-        agent["locations"].setdefault("travel_progress", 1.0)
-        agent["locations"].setdefault("travel_route", [agent["locations"].get("current", agent["locations"].get("home", "Home"))])
-        agent["locations"].setdefault("arrival_time", "")
-        agent["_persisted_locations_marker"] = _stable_json_marker(agent["locations"])
-        return agent["locations"]
-    agent["locations"] = assign_agent_locations(agent, city_map)
-    if STATEFUL:
-        save_agent_locations(agent["id"], agent["locations"])
-    agent["_persisted_locations_marker"] = _stable_json_marker(agent["locations"])
+    """Where this resident lives and works. See :mod:`gaworld.sim.agent_setup`."""
+    return _init_agent_locations(agent, city_map, stateful=STATEFUL)
     return agent["locations"]
 
 
@@ -1331,7 +1272,7 @@ def _rewrite_weekend_schedule_from_profile(agent, schedule, day_context=None, da
     return aligned if changed else list(schedule)
 
 # External-RAG hint helpers moved to gaworld.sim._rag during the S3 refactor.
-from gaworld.sim._rag import (  # noqa: E402
+from gaworld.sim._rag import (  # noqa: E402, F401
     _agent_has_external_rag,
     _external_rag_hint,
 )
@@ -1378,7 +1319,7 @@ def _parse_structured_json(text, allowed_fields):
 # the binding must live in this module's globals.
 #
 # This is the first cut of the RUN_SIMULATION extraction plan — see
-# ``docs/RUN_SIMULATION_EXTRACTION_PLAN.md`` for the prerequisite
+# ``docs/dev/RUN_SIMULATION_EXTRACTION_PLAN.md`` for the prerequisite
 # ordering.
 # --------------------------------------------------------------------
 from gaworld.sim._memory_recall import (  # noqa: E402, F401
@@ -1423,7 +1364,7 @@ from gaworld.sim._memory_recall import (  # noqa: E402, F401
 # which is where the re-export binds them, and where patch.object
 # replaces them.  Orchestrator stays here.
 # --------------------------------------------------------------------
-from gaworld.sim._rag import (  # noqa: E402
+from gaworld.sim._rag import (  # noqa: E402, F401
     _append_external_payload_to_agent,
     _llm_bootstrap_external_items,
     _summarize_bootstrap_web_item,
@@ -1432,129 +1373,37 @@ from gaworld.sim._schedule import (  # noqa: E402
     _fallback_plan_struct,
     _fallback_reflection_struct,
 )
+from gaworld.sim.agent_setup import (  # noqa: E402
+    build_agent as _build_agent,
+)
+from gaworld.sim.agent_setup import (  # noqa: E402
+    init_agent_locations as _init_agent_locations,
+)
+from gaworld.sim.agent_setup import (  # noqa: E402
+    load_profile_from_md as _load_profile_from_md,
+)
+from gaworld.sim.external_info import (  # noqa: E402
+    compose_external_info_text as _compose_external_info_text,
+)
+from gaworld.sim.external_info import (  # noqa: E402
+    sanitize_timestamp_text as _sanitize_timestamp_text,
+)
+from gaworld.sim.external_info import (  # noqa: E402
+    store_external_info_for_agent as _store_external_info_for_agent,
+)
+from gaworld.sim.external_info import (  # noqa: E402
+    upsert_external_info as _upsert_external_info,
+)
+from gaworld.sim.rag_bootstrap import (  # noqa: E402
+    bootstrap_external_rag as _bootstrap_external_rag,
+)
 
 
 def _bootstrap_agent_external_rag(agent, news_cache=None, news_sources=None):
-    # Read from CONFIG at call time (not the module-load snapshot
-    # EXTERNAL_RAG_CONFIG): test fixtures replace CONFIG["external_rag"]
-    # wholesale before each run, so the snapshot misses their patches —
-    # the simulator used to silently still fire the network-heavy
-    # bootstrap during the e2e smoke run. (Phase 3 perf fix.)
-    bootstrap_cfg = CONFIG.get("external_rag", {}).get("bootstrap", {})
-    if not isinstance(bootstrap_cfg, dict) or not bootstrap_cfg.get("enabled", False):
-        return []
-    # Prefer the standalone seed generator for unified bootstrap behavior.
-    if bootstrap_cfg.get("use_seed_script", False):
-        try:
-            import generate_agent_rag_seed as rag_seed_script
-            inserted, status = rag_seed_script.generate_for_runtime_agent(
-                agent=agent,
-                profile_items=int(bootstrap_cfg.get("profile_items", 3)),
-                web_items=int(bootstrap_cfg.get("web_items", 1)),
-                use_web=bool(bootstrap_cfg.get("use_web_search", True)),
-                force=not bool(bootstrap_cfg.get("only_when_empty", True)),
-            )
-            if inserted or status == "skipped_existing":
-                return inserted
-        except Exception as exc:  # noqa: BLE001 — third-party seed script may raise anything.
-            # Fall back to in-module bootstrap to keep simulation resilient.
-            _LOG.warning("rag_seed_script bootstrap failed for agent %s: %s", agent.get("id"), exc)
-    if bootstrap_cfg.get("only_when_empty", True) and _agent_has_external_rag(agent):
-        return []
+    """Seed a resident's background from the news. See :mod:`gaworld.sim.rag_bootstrap`."""
+    return _bootstrap_external_rag(agent, news_cache=news_cache, news_sources=news_sources)
 
-    max_chars = int(bootstrap_cfg.get("max_chars_per_item", 280))
-    inserted = []
-    try:
-        profile_items = _llm_bootstrap_external_items(
-            agent,
-            max_items=int(bootstrap_cfg.get("profile_items", 3)),
-            max_chars=max_chars,
-        )
-    except Exception as exc:  # noqa: BLE001 — bootstrap must never abort the run.
-        # Match the sibling seed-script substep: degrade to no profile seed and
-        # keep the simulation going (e.g. LLM endpoint down / transient error).
-        _LOG.warning(
-            "external_rag profile-seed bootstrap failed for agent %s: %s — skipping seed, continuing",
-            agent.get("id"),
-            exc,
-        )
-        profile_items = []
-    for item in profile_items:
-        payload = _store_external_info_for_agent(
-            agent,
-            item,
-            timestamp=None,
-            source="init_seed_profile",
-            persist=STATEFUL,
-        )
-        if payload:
-            inserted.append(payload)
 
-    if not bootstrap_cfg.get("use_web_search", True):
-        return inserted
-
-    seed_config = dict(INFO_SEEK_CONFIG)
-    seed_config.update({
-        "prefer_source_visit_ratio": 1.0 if bootstrap_cfg.get("prefer_cached_news", True) else 0.0,
-        "max_results": max(2, int(INFO_SEEK_CONFIG.get("max_results", 4))),
-    })
-    preferred_sites = _build_agent_preferred_sites(
-        agent,
-        news_sources=news_sources or [],
-        news_cache=news_cache or [],
-        max_sites=int(INFO_SEEK_CONFIG.get("preferred_sites_per_agent", 6)),
-    )
-    seen_urls = set()
-    used_queries = set()
-    for _ in range(max(0, int(bootstrap_cfg.get("web_items", 1)))):
-        target = _choose_info_target(
-            agent=agent,
-            news_cache=news_cache or [],
-            news_sources=news_sources or [],
-            preferred_sites=preferred_sites,
-            seen_urls=seen_urls,
-            used_queries=used_queries,
-            config=seed_config,
-        )
-        if not target:
-            break
-        url = str(target.get("url", "")).strip()
-        if not url:
-            continue
-        seen_urls.add(url)
-        query = str(target.get("query", "")).strip()
-        if query:
-            used_queries.add(query)
-        content = _sanitize_extra_text(target.get("content", ""), max_chars=900)
-        if not content:
-            continue
-        try:
-            text = _summarize_bootstrap_web_item(
-                agent,
-                target.get("title", ""),
-                content,
-                url,
-                max_chars=max_chars,
-            )
-        except Exception as exc:  # noqa: BLE001 — web seeding is best-effort.
-            _LOG.warning(
-                "external_rag web-seed summarize failed for agent %s (%s): %s — skipping item",
-                agent.get("id"),
-                url,
-                exc,
-            )
-            continue
-        domain = _domain_from_url(url) or "web"
-        payload = _store_external_info_for_agent(
-            agent,
-            text,
-            timestamp=target.get("fetched_at", "") or "",
-            source=f"init_seed_web:{domain}",
-            persist=STATEFUL,
-        )
-        if payload:
-            inserted.append(payload)
-    return inserted
 
 # --------------------------------------------------------------------
 # Schedule normalisation helpers — extracted to ``gaworld.sim._schedule``.
@@ -1600,7 +1449,7 @@ def _goals_hint(agent):
     """Goals block for prompts; '无' when the goals layer is disabled."""
     if not GOALS_ENABLED:
         return "无"
-    return format_goals_context(agent.get("goals"))
+    return format_hint(agent)
 
 
 def generate_daily_routine(agent, base_schedule, day=None, day_context=None):
@@ -2195,45 +2044,6 @@ from gaworld.sim._diary import (  # noqa: E402
     generate_daily_diary,
     save_daily_diary,
 )
-from gaworld.sim._fastforward import (
-    _REL_DELTA_CAP as _FF_REL_DELTA_CAP,
-)
-from gaworld.sim._fastforward import (  # noqa: E402
-    apply_random_jitter as _ff_apply_random_jitter,
-)
-from gaworld.sim._fastforward import (
-    apply_state_changes as _ff_apply_state_changes,
-)
-from gaworld.sim._fastforward import (
-    hook_chunk_days as _ff_hook_chunk_days,
-)
-from gaworld.sim._fastforward import (
-    jitter_scale_for as _ff_jitter_scale,
-)
-from gaworld.sim._fastforward import (
-    long_run_config as _long_run_config,
-)
-from gaworld.sim._fastforward import (
-    max_state_delta_for as _ff_max_state_delta,
-)
-from gaworld.sim._fastforward import (
-    plan_hook_chunks as _ff_plan_hook_chunks,
-)
-from gaworld.sim._fastforward import (
-    plan_horizon as _ff_plan_horizon,
-)
-from gaworld.sim._fastforward import (
-    randomness_level as _ff_randomness,
-)
-from gaworld.sim._fastforward import (
-    render_period_brief_block as _ff_render_brief,
-)
-from gaworld.sim._fastforward import (
-    simulate_agent_period as _ff_simulate_agent_period,
-)
-from gaworld.sim._fastforward import (
-    span_days as _ff_span_days,
-)
 from gaworld.sim._plots import (  # noqa: E402 — moved out of this file
     append_jsonl,
     save_state_history,
@@ -2243,6 +2053,27 @@ from gaworld.sim._plots import (  # noqa: E402 — moved out of this file
 from gaworld.sim._summary import (  # noqa: E402
     summarize_simulation,
     take_initial_snapshot,
+)
+from gaworld.sim.longrun import (
+    hook_chunk_days as _ff_hook_chunk_days,
+)
+from gaworld.sim.longrun import (
+    long_run_config as _long_run_config,
+)
+from gaworld.sim.longrun import (
+    plan_hook_chunks as _ff_plan_hook_chunks,
+)
+from gaworld.sim.longrun import (
+    plan_horizon as _ff_plan_horizon,
+)
+from gaworld.sim.longrun import (
+    render_period_brief_block as _ff_render_brief,
+)
+from gaworld.sim.longrun import (
+    simulate_agent_period as _ff_simulate_agent_period,
+)
+from gaworld.sim.longrun import (
+    span_days as _ff_span_days,
 )
 
 
@@ -2282,7 +2113,7 @@ def validate_action_space(schedules, action_space):
 # get_activity_for_time / apply_schedule_override / build_schedule_map moved
 # to gaworld.sim._schedule. ``build_schedule_map`` is the funnel every day's
 # schedule passes through, so it is where the time-plausibility repair runs.
-from gaworld.sim._schedule import build_schedule_map, get_activity_for_time  # noqa: E402
+from gaworld.sim._schedule import build_schedule_map  # noqa: E402
 
 
 def build_master_timeline(schedules, step_minutes=None):
@@ -2346,7 +2177,7 @@ def run_simulation():
     # cohesive chunk; once the helpers each phase depends on have been
     # migrated out of this file, lifting each phase into
     # ``gaworld/sim/runner_<phase>.py`` becomes mechanical.  See
-    # ``docs/REFACTOR_PLAN.md`` for the deferred-extraction rationale.
+    # ``docs/dev/REFACTOR_PLAN.md`` for the deferred-extraction rationale.
     # ====================================================================
     # ----- PHASE 1: Initialise (seed, load data, build agents, restore state, growth bootstrap) -----
     _configured_seed, _seed_source = _resolve_run_seed()
@@ -2751,18 +2582,23 @@ def run_simulation():
         schedule_map = base_schedule_map
         day = period.end_day
         # ``coarse`` means "this step ran no intra-day ticks", which is true of
-        # every fast-forward step including the day unit. Subsystems that
-        # normally accrue per tick (wage income) use it to book an approximate
-        # amount instead of silently earning nothing.
-        coarse = True
+        # every fast-forward step including the day unit. A month/year step
+        # replays the day-boundary hooks in chunks of at most
+        # ``long_run.hook_chunk_days`` days (:func:`plan_hook_chunks`) rather
+        # than once, so a year books a year of rent and twelve monthly
+        # settlements instead of one day's worth. ``period_end`` marks the last
+        # chunk so per-step LLM work (goal reviews) fires once per step.
         chunks = _ff_plan_hook_chunks(period, _ff_hook_chunk_days(CONFIG))
         for agent in agents:
             agent["current_day"] = day
 
-        def _emit_day_start(chunk_end, chunk_days, period_end):
-            hook_bus.emit(
-                "on_day_start",
-                day=chunk_end - chunk_days + 1,
+        def _emit_chunk_start(chunk_end, chunk_days, period_end):
+            boundary = DayBoundary.coarse_chunk(
+                chunk_end=chunk_end, chunk_days=chunk_days, period_end=period_end
+            )
+            emit_day_start(
+                hook_bus,
+                boundary.opening(),
                 config=CONFIG,
                 agents=agents,
                 agents_by_id=agents_by_id,
@@ -2770,20 +2606,19 @@ def run_simulation():
                 city_map_text=city_map_text,
                 schedule_map=schedule_map,
                 actions=actions,
-                timeline=[],
                 daily_logs=daily_logs,
                 env_events=day_env_events,
                 env_context=day_env_context,
                 extension_state=extension_state,
-                period_days=chunk_days,
-                coarse=coarse,
-                period_end=period_end,
             )
 
-        def _emit_day_end(chunk_end, chunk_days, period_end):
-            hook_bus.emit(
-                "on_day_end",
-                day=chunk_end,
+        def _emit_chunk_end(chunk_end, chunk_days, period_end):
+            boundary = DayBoundary.coarse_chunk(
+                chunk_end=chunk_end, chunk_days=chunk_days, period_end=period_end
+            )
+            emit_day_end(
+                hook_bus,
+                boundary,
                 config=CONFIG,
                 agents=agents,
                 agents_by_id=agents_by_id,
@@ -2794,13 +2629,10 @@ def run_simulation():
                 daily_logs=daily_logs,
                 state_history=state_history,
                 extension_state=extension_state,
-                period_days=chunk_days,
-                coarse=coarse,
-                period_end=period_end,
             )
 
         first_end, first_days = chunks[0]
-        _emit_day_start(first_end, first_days, len(chunks) == 1)
+        _emit_chunk_start(first_end, first_days, len(chunks) == 1)
 
         def _compute_digest(agent):
             _candidate_actions = hook_bus.collect(
@@ -2844,10 +2676,7 @@ def run_simulation():
             )
         )
 
-        _ff_rand = _ff_randomness(CONFIG)  # full config; randomness_level unwraps long_run
         _ff_fallbacks = []
-        _ff_delta_cap = _ff_max_state_delta(period.unit, CONFIG)
-        _ff_jitter = _ff_jitter_scale(period.unit)
         _ff_empty_brief = "（平稳的一天）" if period.unit == "day" else "（这段时间平稳度过）"
         span_desc = period.describe(day_desc)
         agent_briefs = []
@@ -2874,92 +2703,33 @@ def run_simulation():
                 _ff_fallbacks.append(str(agent.get("name", agent_id)))
             agent_briefs.append((agent.get("name", str(agent_id)), brief_disp))
 
-            # 1) approximate state deltas + randomness-driven volatility jitter
-            _ff_apply_state_changes(
-                agent, digest.get("state_changes", {}), max_delta=_ff_delta_cap
+            # 1–6) settle the digest onto the agent: clamped state deltas,
+            # volatility jitter, social signals, relationship trajectories and
+            # new ties, intentions, goal progress, memory rows, then
+            # step-end decay + Dunbar prune. Shared with every other pipeline
+            # that has (agent, digest) — see gaworld/sim/period.py.
+            settled = settle_digest(
+                agent,
+                digest,
+                boundary=DayBoundary.coarse_period(period),
+                unit=period.unit,
+                config=CONFIG,
+                realism_cfg=HUMAN_REALISM_CONFIG,
+                goals_cfg=GOALS_CONFIG if GOALS_ENABLED else None,
+                tie_origin="fast_forward",
+                memory_time="fast_forward",
+                decay=HUMAN_REALISM_ENABLED,
+                stateful=STATEFUL,
+                state_history=state_history,
+                rng=random,
             )
-            _ff_apply_random_jitter(
-                agent, randomness=_ff_rand, burst=burst, rng=random, scale=_ff_jitter
-            )
-
-            # 2) social signals → relationship nudges
-            for item in digest.get("social", []) or []:
-                try:
-                    neighbor_id = int(item.get("neighbor"))
-                except (TypeError, ValueError):
-                    continue
-                relationship_update(
-                    agent, neighbor_id, item.get("signal", "neutral"), HUMAN_REALISM_CONFIG
-                )
-
-            # 2b) relationship *trajectories*. A ping (`social`) is one
-            #     interaction — the right unit for a tick, noise over a year.
-            #     Over a long step what matters is the net drift, and whether
-            #     the circle itself reorganised.
-            _rel_moves = []
-            for move in digest.get("relationships", []) or []:
-                applied = apply_closeness_delta(
-                    agent,
-                    move.get("neighbor"),
-                    move.get("closeness_delta", 0.0),
-                    current_day=day,
-                    max_delta=_FF_REL_DELTA_CAP,
-                )
-                if applied:
-                    _rel_moves.append(
-                        f"#{applied['key']} {applied['before']:.2f}→{applied['after']:.2f}"
-                    )
-            for tie in digest.get("new_ties", []) or []:
-                if form_tie(
-                    agent,
-                    tie.get("neighbor"),
-                    role=tie.get("role", "acquaintance"),
-                    current_day=day,
-                    tie_origin="fast_forward",
-                ) is not None:
-                    _rel_moves.append(f"+#{tie.get('neighbor')}({tie.get('role')})")
-            if _rel_moves:
-                _rel_log = f"[Social {period.title}] {'；'.join(_rel_moves)}\n"
+            if settled.relationship_notes:
+                _rel_log = f"[Social {period.title}] {'；'.join(settled.relationship_notes)}\n"
                 daily_logs[agent_id] += _rel_log
                 append_agent_log(agent, _rel_log)
-
-            # 3) next step's intentions (from the digest, if any)
-            intentions = digest.get("intentions") or {}
-            if isinstance(intentions, dict) and intentions:
-                intentions = dict(intentions)
-                intentions["day"] = day
-                agent["intentions"] = intentions
-
-            # 4) goal progress
-            if GOALS_ENABLED and isinstance(agent.get("goals"), dict) and agent["goals"]:
-                agent["goals"], goal_notes = apply_goal_progress(
-                    agent["goals"],
-                    digest.get("goal_progress", []),
-                    day,
-                    config=GOALS_CONFIG,
-                )
-                if goal_notes:
-                    print(f"🎯 {agent['name']} 的目标推进：{'；'.join(goal_notes)}")
-
-            # 5) memory lines for the step (a day yields one; a month/year
-            #    yields the milestone list, so memory density per simulated
-            #    month stays comparable across units)
-            memory_lines = [
-                str(line).strip()
-                for line in (digest.get("memories") or [digest.get("memory", "")])
-                if str(line or "").strip()
-            ]
-            for memory_line in memory_lines:
-                _append_memory_record(
-                    agent, memory_line, entry_type="memory", day=day, time_str="fast_forward"
-                )
-
-            # 6) step-end relationship decay + Dunbar prune. Decay is driven by
-            #    the day gap since last contact, so a month/year step decays a
-            #    month/year's worth in one call.
-            if HUMAN_REALISM_ENABLED:
-                decay_relationships(agent, current_day=day, cfg=HUMAN_REALISM_CONFIG)
-                enforce_dunbar(agent)
+            if settled.goal_notes:
+                print(f"🎯 {agent['name']} 的目标推进：{'；'.join(settled.goal_notes)}")
+            memory_lines = settled.memory_lines
 
             # 7) diary (deterministic fallback — no extra LLM call in fast mode)
             diary_text = _fallback_daily_diary(
@@ -2983,7 +2753,8 @@ def run_simulation():
                 _history.append(f"{period.title}：{brief or '（平稳）'}")
                 agent["_period_briefs"] = _history[-6:]
 
-            # 9) log the brief + record state history
+            # 9) log the brief. State history and the persisted intentions /
+            # relationships / goals were already written by settle_digest.
             brief_log = f"[FastForward {period.title}] {brief_disp or _ff_empty_brief}\n"
             daily_logs[agent_id] += brief_log
             append_agent_log(agent, brief_log)
@@ -2994,17 +2765,6 @@ def run_simulation():
                 sim_day=day,
                 sim_time="fast_forward",
             )
-            for metric in state_history.get(agent_id, {}):
-                if metric in agent["state"]:
-                    state_history[agent_id][metric].append(agent["state"][metric])
-
-            if STATEFUL:
-                save_agent_intentions(agent_id, agent.get("intentions", {}))
-                save_agent_relationships(agent_id, agent.get("relationships", {}))
-                if GOALS_ENABLED and isinstance(agent.get("goals"), dict) and agent["goals"]:
-                    save_agent_goals(
-                        agent_id, agent["goals"], CONFIG.get("memory_dir", "output/memory")
-                    )
 
         # World-level brief block to the console + every agent log.
         world_line = ""
@@ -3066,11 +2826,11 @@ def run_simulation():
 
         # Day-boundary evolution hooks (growth decay / interests / economy),
         # replayed chunk by chunk so the economy advances a full period.
-        _emit_day_end(first_end, first_days, len(chunks) == 1)
+        _emit_chunk_end(first_end, first_days, len(chunks) == 1)
         for position, (chunk_end, chunk_days) in enumerate(chunks[1:], start=2):
             is_last = position == len(chunks)
-            _emit_day_start(chunk_end, chunk_days, is_last)
-            _emit_day_end(chunk_end, chunk_days, is_last)
+            _emit_chunk_start(chunk_end, chunk_days, is_last)
+            _emit_chunk_end(chunk_end, chunk_days, is_last)
         if visualizer is not None:
             visualizer.record_frame(
                 day=day,
@@ -3334,10 +3094,12 @@ def run_simulation():
             if "locations" in agent:
                 agent["locations"]["daily_travel_cost"] = 0.0
         # K3i: the P4 location-aversion recency decay rides `on_day_start`
-        # (SpatialPreferencesPlugin).
-        hook_bus.emit(
-            "on_day_start",
-            day=day,
+        # (SpatialPreferencesPlugin). The boundary object is what makes this
+        # emission and the coarse path's identical: both hand every handler
+        # `period_days` / `coarse` / `period_end` / `timeline`.
+        emit_day_start(
+            hook_bus,
+            DayBoundary.intra_day(day, timeline),
             config=CONFIG,
             agents=agents,
             agents_by_id=agents_by_id,
@@ -3345,220 +3107,61 @@ def run_simulation():
             city_map_text=city_map_text,
             schedule_map=schedule_map,
             actions=actions,
-            timeline=timeline,
             daily_logs=daily_logs,
             env_events=day_env_events,
             env_context=day_env_context,
             extension_state=extension_state,
         )
 
-        # ----- PHASE 3b: STEP LOOP — the megaloop, runs once per timeline tick (default 10-30 min steps) -----
-        for time_index, time_str in enumerate(timeline):
-            sim_ctx.clock.advance(time_str, time_index)
-            kernel_remote.drain(sim_ctx)
-            step_minutes = _timeline_step_minutes(timeline, time_index)
-            policy = next((p for p in POLICY_EVENTS if p["day"] == day and p["time"] == time_str), None)
-            env_system.tick(day, time_str, agents)
-            env_events = env_system.get_events()
-            env_context = env_system.get_context_text()
-            # K3g: the per-tick map state refresh (sim time + occupancy)
-            # rides on_time_tick (gaworld/world/plugin.py).
-            frame_steps = []
-            if env_events:
-                append_jsonl(
-                    env_timeline_path,
-                    {
-                        "scope": "tick",
-                        "day": int(day),
-                        "date": day_context.get("sim_date", ""),
-                        "time": str(time_str),
-                        "events": env_events,
-                    },
-                )
-            if background_text:
-                # Local headlines rotate per sim-day (the cache itself refreshes
-                # on real time), so a long run keeps meeting new stories.
-                _news_block = _city_news_block(_city_context, day)
-                _bg = f"{background_text} {_news_block}".strip() if _news_block else background_text
-                env_context = f"背景：{_bg} 当前环境事件：{env_context}"
-            hook_bus.emit(
-                "on_time_tick",
-                day=day,
-                time_str=time_str,
-                config=CONFIG,
-                agents=agents,
-                agents_by_id=agents_by_id,
-                city_map=city_map,
-                city_map_text=city_map_text,
-                schedule_map=schedule_map,
-                actions=actions,
-                daily_logs=daily_logs,
-                env_events=env_events,
-                env_context=env_context,
-                policy=policy,
-                day_context=day_context,
-                env_timeline_path=env_timeline_path,
-                extension_state=extension_state,
-            )
-
-            distributed_inbox = {}
-            if distributed_client.enabled:
-                distributed_inbox = distributed_client.poll_messages(
-                    local_agent_ids=[a["id"] for a in agents],
-                    day=day,
-                    time_str=time_str,
-                )
-
-            # Kernel extension point: who acts first in this tick. Unchanged
-            # unless a plugin reorders it (venue capacity shuffles it per tick
-            # so the last free seat is a fair, seeded draw).
-            tick_agents = hook_bus.filter("tick.agent_order", agents, day=day, time_str=time_str)
-            for agent in tick_agents:
-                agent_id = agent["id"]
-                # Kernel extension point: which of this tick's city events reach
-                # this agent (someone out of town does not feel the city's
-                # weather). Default: all of them.
-                agent_tick_events = hook_bus.filter(
-                    "env.events.reach", list(env_events or []),
-                    agent=agent, day=day, time_str=time_str,
-                )
-                if (
-                    not daily_routine_logged.get(agent_id)
-                    and daily_wake_times.get(agent_id) == time_str
-                ):
-                    header = (
-                        f"\n[TodayRoutine Day {day} {day_desc}] "
-                        f"{agent.get('name', agent_id)} @ {time_str}\n"
-                    )
-                    routine_text = daily_routine_texts.get(agent_id, "")
-                    print(header + routine_text)
-                    daily_logs[agent_id] += header + routine_text + "\n"
-                    append_agent_log(agent, header + routine_text + "\n")
-                    daily_routine_logged[agent_id] = True
-                if time_str in info_schedule.get(agent_id, set()):
-                    scheduled_keywords = None
-                    if INFO_SEEK_CONFIG.get("contextual_keywords", True):
-                        _ctx = assemble_curiosity_context(
-                            agent,
-                            scheduled_activity=get_activity_for_time(schedule_map[agent_id], time_str),
-                            recent_events=[
-                                _format_external_env_event(ev) for ev in agent_tick_events
-                            ],
-                            day=day,
-                            time_str=time_str,
-                        )
-                        scheduled_keywords = propose_contextual_keywords(
-                            agent, _ctx, config=INFO_SEEK_CONFIG
-                        ) or None
-                    _, info_log, result_url, query = info_seek_and_store(
-                        agent,
-                        day=day,
-                        time_str=time_str,
-                        news_cache=news_cache,
-                        news_sources=news_sources,
-                        preferred_sites=preferred_sites_map.get(agent_id, []),
-                        seen_urls=daily_info_seen[agent_id],
-                        used_queries=daily_query_seen[agent_id],
-                        keywords=scheduled_keywords,
-                        config=INFO_SEEK_CONFIG,
-                    )
-                    if query:
-                        daily_query_seen[agent_id].add(query)
-                    if result_url:
-                        daily_info_seen[agent_id].add(result_url)
-                    if info_log:
-                        print(info_log)
-                        daily_logs[agent_id] += info_log
-                        append_agent_log(agent, info_log)
-                _maybe_curiosity_seek(
-                    agent,
-                    day=day,
-                    time_str=time_str,
-                    scheduled_activity=get_activity_for_time(schedule_map[agent_id], time_str),
-                    recent_events=[
-                        _format_external_env_event(ev) for ev in agent_tick_events
-                    ],
-                    news_cache=news_cache,
-                    news_sources=news_sources,
-                    preferred_sites=preferred_sites_map.get(agent_id, []),
-                    seen_urls=daily_info_seen[agent_id],
-                    used_queries=daily_query_seen[agent_id],
-                    curiosity_budget=curiosity_budget,
-                    config=INFO_SEEK_CONFIG,
-                    daily_logs=daily_logs,
-                )
-                if agent_tick_events:
-                    for ev in agent_tick_events:
-                        vector_db_add_entry(
-                            agent_id,
-                            "external_env",
-                            f"[ExternalEnvironment Day {day} {time_str}] {_format_external_env_event(ev)}",
-                            sim_day=day,
-                            sim_time=time_str,
-                        )
-                # K2: the former ~770-line inline step body now runs as the
-                # configurable cognition pipeline (see gaworld/sim/pipeline.py).
-                step_ctx = {"_tick_env_events": agent_tick_events}
-                stage_scope.set(
-                    agents=agents,
-                    agents_by_id=agents_by_id,
-                    city_map=city_map,
-                    city_map_text=city_map_text,
-                    actions=actions,
-                    hook_bus=hook_bus,
-                    extension_state=extension_state,
-                    distributed_client=distributed_client,
-                    llm_budget_by_agent=llm_budget_by_agent,
-                    state_history=state_history,
-                    visualizer=visualizer,
-                    news_cache=news_cache,
-                    day=day,
-                    schedule_map=schedule_map,
-                    daily_logs=daily_logs,
-                    time_str=time_str,
-                    step_minutes=step_minutes,
-                    policy=policy,
-                    env_events=env_events,
-                    env_context=env_context,
-                    distributed_inbox=distributed_inbox,
-                    frame_steps=frame_steps,
-                )
-                step_pipeline.run_step(agent, step_ctx, sim_ctx)
-                hook_bus.emit(
-                    "on_agent_post_step",
-                    day=day,
-                    time_str=time_str,
-                    config=CONFIG,
-                    agent=agent,
-                    agents=agents,
-                    agents_by_id=agents_by_id,
-                    city_map=city_map,
-                    city_map_text=city_map_text,
-                    schedule_map=schedule_map,
-                    actions=actions,
-                    daily_logs=daily_logs,
-                    env_events=step_ctx.get("_env_events", []),
-                    env_context=step_ctx.get("_env_context", env_context),
-                    policy=policy,
-                    step=step_ctx,
-                    extension_state=extension_state,
-                )
-
-            if visualizer is not None:
-                visualizer.record_frame(
-                    day=day,
-                    time_str=time_str,
-                    day_context=day_context,
-                    env_context=env_context,
-                    env_events=list(env_events or [])
-                    + hook_bus.collect("env.events.tick", day=day, time_str=time_str),
-                    agent_steps=frame_steps,
-                    policy=policy or {},
-                )
-
-            if SIMULATE_REALTIME and sleep_step > 0:
-                time.sleep(sleep_step)
-
+        # ----- PHASE 3b: STEP LOOP — one iteration per timeline tick (default 10-30 min steps) -----
+        # The 204-line megaloop that used to sit here now lives in
+        # gaworld/sim/runner_tick_loop.py (P0 extraction). It is rebuilt per
+        # day because the timeline, the schedules and the day's
+        # information-seeking state are all day-scoped, and the population
+        # can change at a day boundary.
+        TickLoop(
+            sim_ctx=sim_ctx,
+            config=CONFIG,
+            agents=agents,
+            agents_by_id=agents_by_id,
+            city_map=city_map,
+            city_map_text=city_map_text,
+            actions=actions,
+            distributed_client=distributed_client,
+            env_system=env_system,
+            env_timeline_path=env_timeline_path,
+            extension_state=extension_state,
+            llm_budget_by_agent=llm_budget_by_agent,
+            news_cache=news_cache,
+            news_sources=news_sources,
+            policy_events=POLICY_EVENTS,
+            info_seek_config=INFO_SEEK_CONFIG,
+            simulate_realtime=SIMULATE_REALTIME,
+            stage_scope=stage_scope,
+            state_history=state_history,
+            step_pipeline=step_pipeline,
+            visualizer=visualizer,
+            city_news_block=_city_news_block,
+            timeline_step_minutes=_timeline_step_minutes,
+            maybe_curiosity_seek=_maybe_curiosity_seek,
+            day=day,
+            day_context=day_context,
+            day_desc=day_desc,
+            background_text=background_text,
+            city_context=_city_context,
+            schedule_map=schedule_map,
+            timeline=timeline,
+            sleep_step=sleep_step,
+            daily_logs=daily_logs,
+            info_schedule=info_schedule,
+            curiosity_budget=curiosity_budget,
+            daily_info_seen=daily_info_seen,
+            daily_query_seen=daily_query_seen,
+            preferred_sites_map=preferred_sites_map,
+            daily_routine_texts=daily_routine_texts,
+            daily_wake_times=daily_wake_times,
+            daily_routine_logged=daily_routine_logged,
+        ).run_day()
         # ----- PHASE 3c: Day-end consolidation (memory review, daily summary, diary, episode persist) -----
         for agent in agents:
             day_consolidation_text = ""
@@ -3659,9 +3262,9 @@ def run_simulation():
         # K3d: growth day-tick (decay + interest-set evolution) now rides
         # `on_day_end` at priority=10 (gaworld/interests_plugin.py), keeping
         # it ahead of the economy's config-registered day-end settlement.
-        hook_bus.emit(
-            "on_day_end",
-            day=day,
+        emit_day_end(
+            hook_bus,
+            DayBoundary.intra_day(day, timeline),
             config=CONFIG,
             agents=agents,
             agents_by_id=agents_by_id,
@@ -3757,69 +3360,6 @@ def _parse_question_list(value):
     if isinstance(value, list):
         return [str(v).strip() for v in value if str(v).strip()]
     return [v.strip() for v in str(value).splitlines() if v.strip()]
-
-def _sanitize_timestamp_text(timestamp):
-    if timestamp is None:
-        return ""
-    cleaned = re.sub(r"\s+", " ", str(timestamp)).strip()
-    return cleaned[:64]
-
-def _compose_external_info_text(text, timestamp=None, source=None):
-    body = _sanitize_extra_text(text)
-    if not body:
-        return ""
-    ts = _sanitize_timestamp_text(timestamp)
-    src = _sanitize_extra_text(source, max_chars=80) if source else ""
-    tags = ["额外信息"]
-    if ts:
-        tags.append(f"时间:{ts}")
-    if src:
-        tags.append(f"来源:{src}")
-    keyword_tokens = []
-    for chunk in re.findall(r"[\u4e00-\u9fff]{2,}|[A-Za-z0-9]{3,}", body):
-        token = chunk.strip().lower()
-        if not token:
-            continue
-        if re.match(r"^[\u4e00-\u9fff]{5,}$", token):
-            for i in range(len(token) - 1):
-                keyword_tokens.append(token[i:i + 2])
-        else:
-            keyword_tokens.append(token)
-    deduped = []
-    seen = set()
-    for token in keyword_tokens:
-        if token in seen:
-            continue
-        seen.add(token)
-        deduped.append(token)
-        if len(deduped) >= 24:
-            break
-    keyword_hint = f" 关键词: {' '.join(deduped)}" if deduped else ""
-    return f"[{' | '.join(tags)}] {body}{keyword_hint}"
-
-def _store_external_info_for_agent(agent, text, timestamp=None, source=None, persist=True):
-    if not isinstance(agent, dict) or "id" not in agent:
-        return ""
-    payload = _compose_external_info_text(text, timestamp=timestamp, source=source)
-    if not payload:
-        return ""
-    sim_time = _sanitize_timestamp_text(timestamp) or "external"
-    vector_db_add_entry(agent["id"], "external_info", payload, sim_day=None, sim_time=sim_time)
-    _append_external_payload_to_agent(agent, payload)
-    if persist:
-        save_agent_memory(agent)
-    return payload
-
-def _upsert_external_info(agent_id, text, timestamp=None, source=None):
-    payload = _compose_external_info_text(text, timestamp=timestamp, source=source)
-    if not payload:
-        return ""
-    sim_time = _sanitize_timestamp_text(timestamp) or "external"
-    vector_db_add_entry(agent_id, "external_info", payload, sim_day=None, sim_time=sim_time)
-    existing = load_agent_memory(agent_id)
-    existing.append(payload)
-    save_agent_memory({"id": agent_id, "memory": existing})
-    return payload
 
 def _parse_timestamped_line(text):
     line = str(text or "").strip()

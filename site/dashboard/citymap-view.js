@@ -19,7 +19,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 (function (global) {
   "use strict";
 
-  const t = (key) => (typeof global.__ === "function" ? global.__(key) : key);
+  // The map is rendered on pages that ship a locale (console) and on pages
+  // that do not (terminal, standalone). ``__`` takes a fallback so the
+  // second kind still reads as prose instead of a raw key.
+  const t = (key, fallback) => (typeof global.__ === "function" ? global.__(key, fallback) : (fallback || key));
 
   const MAPBOX_DEFAULT_STYLE = "mapbox://styles/mapbox/dark-v11";
   const MAPBOX_LIGHT_STYLE = "mapbox://styles/mapbox/light-v11";
@@ -41,6 +44,95 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     arterial: 3.4, collector: 2.4, road: 2.0, local: 1.2, bridge: 2.6,
   };
   const agentColors = ["#13795b", "#b73e3e", "#385866", "#d6a81e", "#6e5f97", "#1f8a9b", "#8a5b30"];
+
+  /* ---- resident colour semantics --------------------------------------
+   * Residents used to be coloured by ``agent_id % palette`` — a repeating
+   * arbitrary ramp, so a colour on the map stood for nothing and no legend
+   * could honestly name it. A resident now carries a readable *state* and
+   * the colour says that state; the per-resident palette survives as a
+   * second mode for "follow one person's trail".
+   *
+   * States, in the order the classifier tests them:
+   *   transit — walking / riding / driving right now
+   *   home    — standing in their own flat
+   *   work    — standing at their workplace
+   *   out     — anywhere else (school, shops, a friend's place, a park)
+   */
+  const AGENT_STATES = [
+    { key: "transit", color: "#e0913c", labelKey: "map.state.transit", fallback: "在途" },
+    { key: "home", color: "#2f9e6e", labelKey: "map.state.home", fallback: "居家" },
+    { key: "work", color: "#3d82d6", labelKey: "map.state.work", fallback: "在岗" },
+    { key: "out", color: "#8e9aab", labelKey: "map.state.out", fallback: "外出" },
+  ];
+  const AGENT_STATE_COLOR = {};
+  AGENT_STATES.forEach((s) => { AGENT_STATE_COLOR[s.key] = s.color; });
+  const AGENT_STATE_ORDER = AGENT_STATES.map((s) => s.key);
+
+  /* ---- road legend ----------------------------------------------------- */
+  const ROAD_LEGEND = [
+    { key: "arterial", labelKey: "map.legend.road_arterial", fallback: "主干道" },
+    { key: "collector", labelKey: "map.legend.road_collector", fallback: "次干道" },
+    { key: "local", labelKey: "map.legend.road_local", fallback: "支路" },
+    { key: "bridge", labelKey: "map.legend.road_bridge", fallback: "桥梁" },
+  ];
+
+  /** Classify one frame's agent record into a colourable state. */
+  function agentStateOf(agent) {
+    const a = agent || {};
+    const travel = a.travel || {};
+    const status = String(travel.status || "").toLowerCase();
+    if (/transit|departed|moving|commuting/.test(status)) return "transit";
+    const progress = Number(travel.progress != null ? travel.progress : a.travel_progress);
+    const route = Array.isArray(travel.route) ? travel.route : [];
+    if (!status && route.length >= 2 && Number.isFinite(progress) && progress > 0 && progress < 1) {
+      return "transit";
+    }
+    const current = String(a.resolved_location || a.location || "").trim();
+    const home = String(a.home || "").trim();
+    if (home && current === home) return "home";
+    const work = String(a.workplace || "").trim();
+    if (work && current === work) return "work";
+    return "out";
+  }
+
+  /** The per-resident identity colour (unchanged from the old palette). */
+  function agentIdentityColor(agentId) {
+    const id = Math.abs(Number(agentId || 0));
+    return agentColors[id % agentColors.length];
+  }
+
+  /** The localized word for a resident's state ("在途" / "居家" / …). */
+  function stateLabelOf(agent) {
+    const key = agentStateOf(agent);
+    const found = AGENT_STATES.find((s) => s.key === key) || AGENT_STATES[AGENT_STATES.length - 1];
+    return t(found.labelKey, found.fallback);
+  }
+
+  /* ---- legend rows (pure, so they can be tested without a DOM) -------- */
+  function legendStateRows(counts) {
+    return AGENT_STATES.map((s) => (
+      `<div class="cmv-legend-row">`
+      + `<span class="cmv-swatch" style="background:${s.color}"></span>`
+      + `<span class="cmv-legend-name">${escapeHtml(t(s.labelKey, s.fallback))}</span>`
+      + `<span class="cmv-legend-count">${(counts && counts[s.key]) || 0}</span></div>`
+    )).join("");
+  }
+
+  function legendResidentRows(residents, hiddenCount) {
+    const rows = residents.map((r) => {
+      const id = Number(r.id);
+      const name = String(r.name || "#" + id).replace(/[<>&]/g, "");
+      return `<button type="button" class="cmv-legend-row cmv-legend-resident" data-legend="resident" data-agent="${id}">`
+        + `<span class="cmv-swatch" style="background:${agentIdentityColor(id)}"></span>`
+        + `<span class="cmv-legend-name">${escapeHtml(name)}</span>`
+        + `<span class="cmv-swatch cmv-swatch-mini" data-state-dot="${id}" style="background:transparent"></span></button>`;
+    });
+    if (hiddenCount > 0) {
+      rows.push(`<div class="cmv-legend-note">${escapeHtml(t("map.legend.more", "还有 {n} 位居民")
+        .replace("{n}", String(hiddenCount)))}</div>`);
+    }
+    return rows.join("");
+  }
 
   function loadScript(src) {
     return new Promise((resolve, reject) => {
@@ -105,6 +197,45 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return nodesByName.get(String(name)) || nodesByName.get(String(name).trim()) || null;
   }
 
+  /* ---- legend stylesheet (injected once per page) --------------------- */
+  const LEGEND_CSS = `
+.cmv-legend{position:absolute;left:12px;bottom:12px;z-index:7;width:208px;box-sizing:border-box;
+  background:rgba(14,18,25,.9);border:1px solid rgba(255,255,255,.14);border-radius:10px;
+  padding:7px 9px 8px;color:#e7ecf3;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:11px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.42);}
+.cmv-legend-head{display:flex;align-items:center;justify-content:space-between;width:100%;
+  background:none;border:0;color:#e7ecf3;font-family:inherit;font-size:11px;font-weight:600;
+  line-height:1.4;cursor:pointer;padding:0 0 5px;}
+.cmv-legend-caret{opacity:.6;}
+.cmv-legend-title{flex:1;text-align:left;}
+.cmv-legend-sub{margin:7px 0 3px;font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:#9aa7b8;}
+.cmv-legend-live{margin-top:4px;}
+.cmv-legend-row{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;
+  color:#e7ecf3;text-align:left;font-family:inherit;font-size:11px;line-height:1.5;padding:1px 0;cursor:default;}
+.cmv-legend-resident{cursor:pointer;}
+.cmv-legend-resident:hover{color:#fff;}
+.cmv-legend-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cmv-legend-count{color:#9aa7b8;font-variant-numeric:tabular-nums;}
+.cmv-legend-modes{display:flex;gap:5px;}
+.cmv-legend-toggle{flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
+  border-radius:6px;padding:3px 6px;color:#cbd4e0;font-family:inherit;font-size:11px;line-height:1.3;cursor:pointer;}
+.cmv-legend-toggle:hover{border-color:rgba(110,168,254,.6);}
+.cmv-legend-toggle.is-on{background:rgba(110,168,254,.22);border-color:rgba(110,168,254,.55);color:#fff;}
+.cmv-swatch{width:10px;height:10px;border-radius:3px;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.35);}
+.cmv-swatch-mini{width:7px;height:7px;border-radius:50%;}
+.cmv-swatch-line{width:16px;height:3px;border-radius:2px;}
+.cmv-legend-note{color:#9aa7b8;font-size:10px;margin-top:2px;}
+`;
+  function ensureLegendStyles() {
+    if (typeof document === "undefined") return;
+    if (document.getElementById("cmv-legend-styles")) return;
+    const style = document.createElement("style");
+    style.id = "cmv-legend-styles";
+    style.textContent = LEGEND_CSS;
+    document.head.appendChild(style);
+  }
+
   /* ============================================================
    * Main class
    * ============================================================ */
@@ -116,6 +247,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       // expecting canvas to be the host. We replace it in-place with a
       // div container that holds the basemap + overlay.
       this._buildHost();
+      this._buildLegend();
       // Public, mutable knobs (legacy callers may set avatarBase after).
       this.avatarBase = opts.avatarBase || "/output/visualization/";
       this.getSelectedAgentId = opts.getSelectedAgentId || (() => null);
@@ -124,6 +256,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       this.trailFrames = opts.trailFrames || 96;
       this.showThoughts = opts.showThoughts !== false;
       this.onSelectAgent = opts.onSelectAgent || null;
+      // Colour mode: "state" (colour = what the resident is doing, the
+      // default) or "agent" (colour = who they are). Trail scope: "all" or
+      // "selected" (only the picked resident's trail).
+      this.colorMode = opts.colorMode === "agent" ? "agent" : "state";
+      this.trailScope = opts.trailScope === "selected" ? "selected" : "all";
       this.token = this._resolveToken();
       this.theme = "dark";
       this.engine = null;
@@ -226,6 +363,21 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     /* ---- public API (legacy-compatible) ------------------------------ */
     setTrace(trace) { this.trace = trace; this._refreshLayers(); }
     get selectedAgentId() { return this.getSelectedAgentId(); }
+    /** "state" — colour says what the resident is doing; "agent" — colour says who they are. */
+    setColorMode(mode) {
+      this.colorMode = mode === "agent" ? "agent" : "state";
+      this._drawOverlay();
+    }
+    /** "all" — every resident's trail; "selected" — only the picked resident. */
+    setTrailScope(scope) {
+      this.trailScope = scope === "selected" ? "selected" : "all";
+      this._drawOverlay();
+    }
+    /** The colour this resident is drawn in, under the active colour mode. */
+    agentColor(agent) {
+      if (this.colorMode === "agent") return agentIdentityColor(agent && agent.agent_id);
+      return AGENT_STATE_COLOR[agentStateOf(agent)] || AGENT_STATE_COLOR.out;
+    }
     render(framesUpTo) {
       this.framesUpTo = framesUpTo || [];
       this._empty = false;
@@ -239,6 +391,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       this.emptyEl.textContent = text || fallback || "";
       this.emptyEl.style.display = "block";
       this.overlay.innerHTML = gwHTML("");
+      this._updateLegend(null);
     }
     hasMap() {
       const m = this.trace && this.trace.map;
@@ -301,16 +454,166 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
         return b;
       };
-      wrap.appendChild(mk("+", t("map.zoom_in"), () => {
+      wrap.appendChild(mk("+", t("map.zoom_in", "放大"), () => {
         if (!this.map) return;
         this.map.zoomTo(this.map.getZoom() * 1.25, { duration: 200 });
       }));
-      wrap.appendChild(mk("−", t("map.zoom_out"), () => {
+      wrap.appendChild(mk("−", t("map.zoom_out", "缩小"), () => {
         if (!this.map) return;
         this.map.zoomTo(this.map.getZoom() / 1.25, { duration: 200 });
       }));
-      wrap.appendChild(mk("↻", t("map.reset_view"), () => this.resetView()));
+      wrap.appendChild(mk("↻", t("map.reset_view", "复位"), () => this.resetView()));
       parent.appendChild(wrap);
+    }
+
+    /* ---- legend --------------------------------------------------------
+     * A coloured map leaves one question open — "what does this colour
+     * mean?". The legend answers it, and it is built by the renderer so
+     * every surface that shows the map (console panel, replay tab, city
+     * preview, results workbench) reads the same colours the same way.
+     *
+     * The skeleton is built once and only the *live* part is rewritten per
+     * frame. A legend that re-renders wholesale would swallow the click on
+     * a button that was pressed as the frame changed — and the map replays
+     * every few hundred milliseconds.
+     */
+    _buildLegend() {
+      if (this.legendEl || !this.host) return;
+      ensureLegendStyles();
+      const box = document.createElement("div");
+      box.className = "cmv-legend";
+      const head = document.createElement("button");
+      head.type = "button";
+      head.className = "cmv-legend-head";
+      head.setAttribute("data-legend", "collapse");
+      const headTitle = document.createElement("span");
+      headTitle.className = "cmv-legend-title";
+      const caret = document.createElement("span");
+      caret.className = "cmv-legend-caret";
+      caret.textContent = "▾";
+      head.appendChild(headTitle);
+      head.appendChild(caret);
+      const body = document.createElement("div");
+      body.className = "cmv-legend-body";
+      body.innerHTML = gwHTML([
+        `<div class="cmv-legend-sub" data-legend-sub="color"></div>`,
+        `<div class="cmv-legend-modes">`,
+        `<button type="button" class="cmv-legend-toggle" data-legend="mode-state"></button>`,
+        `<button type="button" class="cmv-legend-toggle" data-legend="mode-agent"></button>`,
+        `</div>`,
+        `<div class="cmv-legend-live" data-legend-live></div>`,
+        `<div class="cmv-legend-sub" data-legend-sub="trail"></div>`,
+        `<div class="cmv-legend-modes">`,
+        `<button type="button" class="cmv-legend-toggle" data-legend="scope-all"></button>`,
+        `<button type="button" class="cmv-legend-toggle" data-legend="scope-selected"></button>`,
+        `</div>`,
+        `<div class="cmv-legend-sub" data-legend-sub="roads"></div>`,
+        `<div class="cmv-legend-roads" data-legend-roads></div>`,
+      ].join(""));
+      box.appendChild(head);
+      box.appendChild(body);
+      box.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-legend]") : null;
+        if (!btn) return;
+        ev.preventDefault(); ev.stopPropagation();
+        const action = btn.getAttribute("data-legend");
+        if (action === "collapse") {
+          const open = body.style.display !== "none";
+          body.style.display = open ? "none" : "";
+          const caret = head.querySelector(".cmv-legend-caret");
+          if (caret) caret.textContent = open ? "▸" : "▾";
+          return;
+        }
+        if (action === "mode-state") this.setColorMode("state");
+        else if (action === "mode-agent") this.setColorMode("agent");
+        else if (action === "scope-all") this.setTrailScope("all");
+        else if (action === "scope-selected") this.setTrailScope("selected");
+        else if (action === "resident") {
+          const id = Number(btn.getAttribute("data-agent"));
+          if (this.onSelectAgent) this.onSelectAgent(id);
+        }
+      });
+      this.host.appendChild(box);
+      this.legendEl = box;
+      this.legendHead = head;
+      this.legendBody = body;
+      this.legendLive = body.querySelector("[data-legend-live]");
+      this.legendRoads = body.querySelector("[data-legend-roads]");
+      this.legendTitle = headTitle;
+      this.legendSignature = "";
+    }
+
+    /** Which residents' trails are drawn, and in which order (selected last). */
+    _visibleTrails(trailByAgent, selectedId) {
+      return [...trailByAgent.entries()]
+        .filter(([agentId]) => this.trailScope !== "selected" || agentId === selectedId)
+        .sort((a, b) => (a[0] === selectedId ? 1 : 0) - (b[0] === selectedId ? 1 : 0));
+    }
+
+    _legendLabel(selector, text) {
+      const el = this.legendBody.querySelector(selector);
+      if (el && el.textContent !== text) el.textContent = text;
+    }
+
+    _legendToggleState(action, label, on) {
+      const btn = this.legendBody.querySelector(`[data-legend="${action}"]`);
+      if (!btn) return;
+      if (btn.textContent !== label) btn.textContent = label;
+      btn.classList.toggle("is-on", !!on);
+    }
+
+    _updateLegend(frame) {
+      if (!this.legendBody) return;
+      const agents = (frame && frame.agents) || [];
+      const counts = {};
+      AGENT_STATE_ORDER.forEach((k) => { counts[k] = 0; });
+      agents.forEach((a) => { const s = agentStateOf(a); counts[s] = (counts[s] || 0) + 1; });
+
+      const title = t("map.legend.title", "图例");
+      if (this.legendTitle && this.legendTitle.textContent !== title) this.legendTitle.textContent = title;
+      this._legendLabel('[data-legend-sub="color"]', t("map.legend.color", "着色"));
+      this._legendLabel('[data-legend-sub="trail"]', t("map.legend.trail", "轨迹"));
+      this._legendLabel('[data-legend-sub="roads"]', t("map.legend.roads", "道路"));
+      this._legendToggleState("mode-state", t("map.legend.by_state", "按状态"), this.colorMode === "state");
+      this._legendToggleState("mode-agent", t("map.legend.by_agent", "按居民"), this.colorMode === "agent");
+      this._legendToggleState("scope-all", t("map.legend.trail_all", "全部"), this.trailScope === "all");
+      this._legendToggleState("scope-selected", t("map.legend.trail_selected", "仅选中"), this.trailScope === "selected");
+
+      // Roads never change: write them once.
+      if (!this.legendRoadsDone) {
+        this.legendRoadsDone = true;
+        this.legendRoads.innerHTML = gwHTML(ROAD_LEGEND.map((r) => (
+          `<div class="cmv-legend-row">`
+          + `<span class="cmv-swatch cmv-swatch-line" style="background:${ROAD_TYPE_COLOR[r.key] || "#9aa3b2"}"></span>`
+          + `<span class="cmv-legend-name">${escapeHtml(t(r.labelKey, r.fallback))}</span></div>`
+        )).join(""));
+      }
+
+      if (this.colorMode === "state") {
+        // Plain rows, no buttons — safe to rewrite on every frame.
+        const rows = legendStateRows(counts);
+        if (rows !== this.legendSignature) {
+          this.legendSignature = rows;
+          this.legendLive.innerHTML = gwHTML(rows);
+        }
+        return;
+      }
+
+      // Identity mode: the colour *is* the resident — list them, and keep a
+      // small state dot beside each name so the two encodings never fight.
+      const roster = (this.trace && Array.isArray(this.trace.agents)) ? this.trace.agents : [];
+      const shown = roster.slice(0, 60);
+      const signature = `agent:${shown.map((r) => r.id).join(",")}`;
+      if (signature !== this.legendSignature) {
+        this.legendSignature = signature;
+        this.legendLive.innerHTML = gwHTML(legendResidentRows(shown, roster.length - shown.length));
+      }
+      // Refresh the state dots in place — the resident rows must not be
+      // replaced while the reader is reaching for one.
+      agents.forEach((a) => {
+        const dot = this.legendLive.querySelector(`[data-state-dot="${Number(a.agent_id)}"]`);
+        if (dot) dot.style.background = AGENT_STATE_COLOR[agentStateOf(a)];
+      });
     }
 
     /* ---- map engine bootstrap --------------------------------------- */
@@ -457,12 +760,15 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         const b = nodesById[e.target || e.to || e.b];
         if (!a || !b) continue;
         if (!nodeLngLat(a) || !nodeLngLat(b)) continue;
-        const t = e.road_type || e.type || "local";
+        const t = (e.road_type || e.type || "local");
+        // A bridge keeps its own colour even though it also has a road type,
+        // otherwise the "bridge" entry in the legend would name nothing.
+        const kind = e.bridge ? "bridge" : t;
         features.push({
           type: "Feature",
           geometry: { type: "LineString", coordinates: [[a.lng, a.lat], [b.lng, b.lat]] },
-          properties: { roadType: t, color: ROAD_TYPE_COLOR[t] || ROAD_TYPE_COLOR.local,
-                        width: ROAD_TYPE_WIDTH[t] || 1.2 },
+          properties: { roadType: kind, color: ROAD_TYPE_COLOR[kind] || ROAD_TYPE_COLOR.local,
+                        width: ROAD_TYPE_WIDTH[kind] || 1.2 },
         });
       }
       return { type: "FeatureCollection", features };
@@ -518,6 +824,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       const frame = this.framesUpTo[this.framesUpTo.length - 1];
       if (!frame) {
         this.overlay.innerHTML = gwHTML("");
+        this._updateLegend(null);
         return;
       }
       const agents = (frame.agents || []);
@@ -537,6 +844,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           if (!last || last[0] !== p[0] || last[1] !== p[1]) arr.push(p);
         }
       }
+      // The current frame decides each resident's colour (state mode) — the
+      // trail inherits the colour of the person walking it.
+      const currentById = new Map();
+      agents.forEach((a) => { currentById.set(Number(a.agent_id), a); });
       const html = [];
       // Home ring (drawn first so avatars sit on top)
       if (homeId) {
@@ -550,19 +861,31 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           }
         }
       }
-      // Trails (SVG polyline per agent)
+      // Trails (SVG polyline per agent). The picked resident's trail is drawn
+      // last so it sits on top; the rest stay faint so the map does not turn
+      // into a hairball.
       const selectedId = Number(this.selectedAgentId);
-      for (const [agentId, pts] of trailByAgent.entries()) {
+      const trailEntries = this._visibleTrails(trailByAgent, selectedId);
+      for (const [agentId, pts] of trailEntries) {
         if (pts.length < 2) continue;
         const isSelected = agentId === selectedId;
-        const color = agentColors[Math.abs(agentId) % agentColors.length];
+        const current = currentById.get(agentId);
+        const color = current ? this.agentColor(current) : agentIdentityColor(agentId);
         const svgPts = pts.map((lnglat) => projectToScreen(this.map, lnglat[0], lnglat[1]))
           .filter(Boolean).map((p) => `${p[0]},${p[1]}`).join(" ");
         if (!svgPts) continue;
+        // A soft under-stroke gives the picked trail a readable edge over a
+        // busy basemap without changing its colour.
+        if (isSelected) {
+          html.push(`<svg style="position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;">
+            <polyline points="${svgPts}" fill="none" stroke="${color}" stroke-width="9"
+              stroke-opacity="0.22" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`);
+        }
         html.push(`<svg style="position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;">
           <polyline points="${svgPts}" fill="none" stroke="${color}"
-            stroke-width="${isSelected ? 4 : 2.4}"
-            stroke-opacity="${isSelected ? 0.9 : 0.55}"
+            stroke-width="${isSelected ? 3.4 : 1.8}"
+            stroke-opacity="${isSelected ? 0.95 : 0.4}"
             stroke-dasharray="${isSelected ? "" : "6,5"}"
             stroke-linecap="round" stroke-linejoin="round"/>
         </svg>`);
@@ -575,9 +898,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         if (!pt) continue;
         const isSelected = Number(a.agent_id) === selectedId;
         const r = isSelected ? 22 : 16;
-        const color = agentColors[Math.abs(Number(a.agent_id || 0)) % agentColors.length];
+        const color = this.agentColor(a);
         const avatarPath = this._avatarPath(a.agent_id);
         const name = (a.name || String(a.agent_id)).replace(/[<>&]/g, "");
+        // The state is spelled out on the pill in state mode: the colour says
+        // it, the words make it unambiguous.
+        const stateLabel = this.colorMode === "state" ? stateLabelOf(a) : "";
         const homeBadge = this._isAgentAtHome(a)
           ? `<span style="position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:50%;
               background:#fffef9;border:1.5px solid #13795b;display:flex;align-items:center;justify-content:center;
@@ -598,10 +924,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         <div style="position:absolute;left:${pt[0]}px;top:${pt[1] + r + 6}px;transform:translateX(-50%);
           background:rgba(23,33,29,.85);color:#fffef9;font:600 11px -apple-system,PingFang SC,sans-serif;
           padding:2px 7px;border-radius:5px;white-space:nowrap;max-width:160px;overflow:hidden;
-          text-overflow:ellipsis;">${name}</div>`);
+          text-overflow:ellipsis;">${stateLabel ? `${name} · ${escapeHtml(stateLabel)}` : name}</div>`);
       }
       if (this.showThoughts) html.push(...this._thoughtBubbles(agents, selectedId));
       this.overlay.innerHTML = gwHTML(html.join(""));
+      this._updateLegend(frame);
     }
     // Speech bubbles with each resident's main thought, above the avatar.
     // The selected resident goes first; a bubble that would overlap one
@@ -681,6 +1008,14 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       return home === current;
     }
   }
+
+  // Exposed for the frontend test suite: the colour contract (state →
+  // colour) is the thing worth pinning, not the DOM around it.
+  CityMapView.agentStateOf = agentStateOf;
+  CityMapView.agentIdentityColor = agentIdentityColor;
+  CityMapView.AGENT_STATES = AGENT_STATES;
+  CityMapView.legendStateRows = legendStateRows;
+  CityMapView.legendResidentRows = legendResidentRows;
 
   global.CityMapView = CityMapView;
 })(window);

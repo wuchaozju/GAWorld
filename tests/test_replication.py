@@ -363,7 +363,7 @@ class LeakAndCoverageTest(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertEqual((findings[0]["item"], findings[0]["kind"]), ("Q1", "均值"))
         self.assertEqual(findings[0]["where"], "题目")
-        self.assertTrue(any("材料泄漏" in w for w in spec["warnings"]), spec["warnings"])
+        self.assertTrue(any("材料里带着真人答案" in w for w in spec["warnings"]), spec["warnings"])
 
     def test_a_stimulus_that_quotes_the_result_is_a_leak_too(self) -> None:
         spec = rp.normalize_spec(
@@ -449,7 +449,7 @@ class LeakAndCoverageTest(unittest.TestCase):
             workers=1,
         )
         markdown = rp.export_markdown(run)
-        self.assertIn("材料泄漏", markdown)
+        self.assertIn("材料里带着真人答案", markdown)
         self.assertIn("这个分数覆盖了多少", markdown)
 
     # ---- missing values ----
@@ -623,20 +623,20 @@ class DegenerateIntervalTest(unittest.TestCase):
         reader cannot otherwise see."""
         summary = self._compare([12.51] * 164, self.SPEC_NO_SD)["summary"]
         text = rp._score_formula_text(summary)
-        self.assertIn("退化", text)
+        self.assertIn("缩成了一个点", text)
         self.assertIn("25%", text)
 
     def test_the_report_does_not_mention_a_collapse_that_did_not_happen(self) -> None:
         values = [12.51 + (0.7 if i % 2 else -0.7) for i in range(164)]
         summary = self._compare(values, self.SPEC_NO_SD)["summary"]
-        self.assertNotIn("退化", rp._score_formula_text(summary))
+        self.assertNotIn("缩成了一个点", rp._score_formula_text(summary))
 
     def test_an_old_record_is_not_described_with_the_new_formula(self) -> None:
         """A record scored under v2 keeps its own formula text."""
         summary = self._compare([12.51] * 164, self.SPEC_NO_SD)["summary"]
         summary["score_version"] = 2
         summary["degenerate_ci_cells"] = 1
-        self.assertNotIn("退化", rp._score_formula_text(summary))
+        self.assertNotIn("缩成了一个点", rp._score_formula_text(summary))
 
 
 class RunTest(unittest.TestCase):
@@ -705,10 +705,47 @@ class RunTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             rp.extract_spec("太短", llm=extract_llm)
 
+    def test_the_extraction_keeps_what_the_model_said_about_the_paper(self) -> None:
+        """``notes`` is the only account of what the reader saw — it must survive."""
+        raw = {**RAW_SPEC, "notes": "文献报告的是模型与真人的对应指标，没有逐题真人结果。"}
+        spec = rp.extract_spec("方法与结果。" * 60, title="T", llm=lambda prompt: json.dumps(raw))
+        self.assertIn("对应指标", spec["notes"])
+
+    def test_a_long_paper_is_cut_on_a_page_boundary_and_the_pages_are_named(self) -> None:
+        pages = "\n\n".join(f"[Page {n}]\n{'正文' * 2000}" for n in range(1, 30))
+        trimmed, omitted = rp.trim_paper(pages)
+        self.assertLessEqual(len(trimmed), rp.MAX_PAPER_CHARS)
+        self.assertTrue(omitted)
+        self.assertNotIn(f"[Page {omitted[0]}]", trimmed)  # the cut did not leave a half page behind
+        self.assertTrue(pages.startswith(trimmed[:20]))
+
+    def test_the_extraction_prompt_says_which_pages_were_not_read(self) -> None:
+        prompt = rp.extract_prompt("正文", "T", [4, 5, 6])
+        self.assertIn("第 4、5、6 没有读", prompt)
+
+    def test_a_paper_without_human_results_gets_a_way_out(self) -> None:
+        """A paper with no per-item human result is common; it must not be a dead end."""
+        spec = rp.normalize_spec({"items": [{"text": "x", "kind": "scale"}], "results": []})
+        warning = " ".join(spec["warnings"])
+        self.assertIn("没有可用的真人结果", warning)
+        self.assertIn("附录", warning)  # where to look, and what to do
+
+    def test_correspondence_metrics_are_not_item_results(self) -> None:
+        """A model that reports a correlation as a per-question mean has to be told not to."""
+        prompt = rp.extract_prompt("正文")
+        self.assertIn("一致性比例", prompt)
+        self.assertIn("不能写进 results", prompt)
+
+    def test_running_without_human_results_says_what_to_do(self) -> None:
+        with self.assertRaises(ValueError) as caught:
+            self._run(spec={**RAW_SPEC, "results": []})
+        self.assertIn("没有可用的真人结果", str(caught.exception))
+        self.assertIn("下一步", str(caught.exception))
+
     def test_export(self) -> None:
         markdown = rp.export_markdown({**self._run(), "id": "rep-x"})
         self.assertTrue(markdown.startswith("# 社会调查/实验拟合度"))
-        self.assertIn("方向一致且显著（不代表效应等价）", markdown)
+        self.assertIn("方向一致，而且站得住（不代表差值一样大）", markdown)
         self.assertRegex(markdown, re.compile(r"拟合度分：93\.8"))
         self.assertIn("离散度准确度", markdown)
         self.assertIn("离散度误差", markdown)
@@ -821,8 +858,8 @@ class InterpretTest(unittest.TestCase):
         self.assertEqual((second["kind"], second["check"]), ("group_gap", "ok"))
         self.assertEqual((third["grounded"], third["check"]), (False, "unchecked"))
         markdown = "\n".join(ri.interpretation_markdown(reading))
-        self.assertIn("与数字不符", markdown)
-        self.assertIn("不作数", markdown)
+        self.assertIn("和数字对不上", markdown)
+        self.assertIn("不算数", markdown)
 
     def test_unusable_reading_is_an_error(self) -> None:
         with self.assertRaisesRegex(ValueError, "JSON"):
@@ -881,12 +918,17 @@ class HttpTest(unittest.TestCase):
             "/api/research/replication/extract", {"text": "论文正文。" * 80}
         )
         self.assertEqual(status, 202)
-        spec = self._wait(body["job_id"])["spec"]
+        extracted = self._wait(body["job_id"])
+        spec = extracted["spec"]
+        # The panel needs to know what the paper reported against what a run needs.
+        self.assertEqual(extracted["coverage"]["cells_with_human"], 4)
+        self.assertEqual(extracted["coverage"]["cells_possible"], 4)
 
         checked, status = research_api.handle_post("/api/research/replication/check", {"spec": spec})
         self.assertEqual((status, len(checked["spec"]["items"])), (200, 2))
         refused = research_api.handle_post("/api/research/replication/run", {"spec": {**spec, "results": []}})
         self.assertEqual(refused[1], 400)
+        self.assertIn("没有可用的真人结果", refused[0]["error"])
 
         body, status = research_api.handle_post(
             "/api/research/replication/run",

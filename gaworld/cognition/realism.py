@@ -4,11 +4,13 @@ import re
 
 import requests
 
+from gaworld.core.clock import time_str_to_minutes as _time_str_to_minutes
 from gaworld.interests import format_growth_context, growth_focus
-from gaworld.logging_setup import get_logger
+from gaworld.llm.parsing import loads_tolerant
 from gaworld.llm.providers import call_llm
+from gaworld.logging_setup import get_logger
+from gaworld.moral import moral_extra
 from gaworld.personality import personality_line
-from gaworld.sim._schedule import loads_tolerant
 
 _LOG = get_logger("gaworld.realism")
 
@@ -22,12 +24,6 @@ def _contains_any(text, keywords):
     return any(k in blob for k in keywords)
 
 
-def _time_str_to_minutes(time_str):
-    text = str(time_str or "")
-    if not re.match(r"^\d{2}:\d{2}$", text):
-        return None
-    hh, mm = text.split(":")
-    return int(hh) * 60 + int(mm)
 
 
 def _extract_json_block(text):
@@ -332,6 +328,7 @@ def build_daily_intentions(agent, recent_episodes, cfg, llm_budget_ctx, goals_co
         f"姓名：{agent.get('name', '')}",
         f"职业：{agent.get('job', '')}",
         personality_line(agent, "routine"),
+        *moral_extra(agent, "routine"),
         f"当前状态：{json.dumps(agent.get('state', {}), ensure_ascii=False)}",
         f"兴趣与技能成长画像：\n{format_growth_context(agent.get('growth_profile'))}",
     ])

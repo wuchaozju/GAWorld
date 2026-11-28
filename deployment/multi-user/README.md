@@ -77,7 +77,7 @@ systemctl --user restart gaworld-dashboard.service
 启用后，服务器的环境变量 Key 和配置里的内嵌 Key 都不会被付费模型当作备用。
 没有个人 Key 就报错；管理员也不能通过页面查看、修改别人的 Key。
 密钥文件是权限保护的明文，运维账号可读取；须与账号数据库一起保密备份。
-更多边界和 CLI 说明见 [服务器部署](../../docs/SERVER_DEPLOYMENT.md#每人使用自己的-api-key)。
+更多边界和 CLI 说明见 [服务器部署](../../docs/ops/SERVER_DEPLOYMENT.md#每人使用自己的-api-key)。
 
 ## 正式版本和测试目录分离
 

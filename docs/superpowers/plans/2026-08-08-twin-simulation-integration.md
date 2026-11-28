@@ -1,5 +1,6 @@
 # Twin Simulation Integration Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the reports collected by Plan 1 actually drive a simulated agent — mirroring real location and activity onto it, injecting real context into its perception, and producing a reviewable habits diff from accumulated history.

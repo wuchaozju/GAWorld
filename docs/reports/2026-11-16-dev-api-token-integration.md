@@ -1,5 +1,6 @@
 # main 回合 Dev 与 API 令牌管理
 
+
 ## 基线核查
 
 - 核查日期：2026-11-16。
@@ -36,7 +37,7 @@
 - 修复平行实验任务读取/停止的账号与世界边界，补齐启动/解读的软配额检查。
 - 启动受互斥保护，实验目录增加随机后缀，避免并发启动或同秒同名覆盖。
 - 多用户平行实验子进程固定使用发起者世界的配置，并保留个人模型凭据的原有加载机制。
-- 文档：[`API_TOKEN_INTEGRATION.md`](../API_TOKEN_INTEGRATION.md)，可直接交给李兆峰。
+- 文档：[`API_TOKEN_INTEGRATION.md`](../integrations/API_TOKEN_INTEGRATION.md)，可直接交给李兆峰。
 
 ## 验证与发布状态
 

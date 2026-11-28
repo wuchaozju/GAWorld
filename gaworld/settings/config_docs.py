@@ -36,8 +36,10 @@ from .behavior import human_realism_settings, intervention_settings, news_settin
 from .economy import economy_settings
 from .environment import environment_settings
 from .family import family_settings
+from .health import health_settings
 from .integrations import integration_settings
 from .llm import llm_settings
+from .moral import moral_settings
 from .organizations import organizations_settings
 from .personality import personality_settings
 from .public_sector import public_sector_settings
@@ -151,6 +153,24 @@ SECTIONS: tuple[tuple[str, str, Any, str, str], ...] = (
         "分开是为了能区分「决策变了」和「文风变了」。",
     ),
     (
+        "health",
+        "health",
+        health_settings,
+        "健康",
+        "身体与精神分开记账：两维都是 0..1，住在状态里，所以提示词、状态 CSV、"
+        "并行世界分析都能直接读到。健康会随年龄、慢性病、压力与疲劳漂移，也会被"
+        "人生事件即时改变；反过来会安排看病、买药、体检与请假，并把医疗支出记到账上。",
+    ),
+    (
+        "moral",
+        "moral",
+        moral_settings,
+        "道德取向（阴暗面）",
+        "每个居民的黑暗三角（马基雅维利主义/自恋/精神病态）与共同体导向。三条通道可以分别"
+        "开关：rules 影响动作菜单与两项权衡分量，prompt 把处世方式写进决策提示词，voice "
+        "只影响日记文风。默认整个子系统关闭——打开它等于换一批人。",
+    ),
+    (
         "integrations",
         "integrations",
         integration_settings,
@@ -245,6 +265,22 @@ SECTION_EN: dict[str, tuple[str, str]] = {
         "personality prose and then frozen. The channels decide what the scores are "
         "allowed to change: the rules, the prompt, the diary voice.",
     ),
+    "health": (
+        "Health",
+        "Body and mind are kept apart: both are 0..1 and live in the agent state, so "
+        "prompts, the state CSV and the parallel-worlds analysis read them directly. "
+        "Health drifts with age, chronic conditions, stress and fatigue, and shifts "
+        "immediately when life events strike; in return it schedules clinic visits, "
+        "medication, checkups and sick leave, and books the medical spending.",
+    ),
+    "moral": (
+        "Moral character (the dark side)",
+        "Each resident's Dark Triad (machiavellianism, narcissism, psychopathy) and communal "
+        "orientation. The three channels switch independently: rules changes the action menu "
+        "and the two trade-off terms, prompt writes the way they deal with people into the "
+        "decision prompts, voice changes only the diary. The whole subsystem is off by "
+        "default — turning it on replaces the population.",
+    ),
     "integrations": (
         "Extensions and real work",
         "Where the simulation reaches outward: custom extension hooks, multi-agent "
@@ -329,6 +365,28 @@ LABELS_EN: dict[str, str] = {
     "prompt": "Prompt channel",
     "voice": "Voice channel",
     "profile_path": "Personality score table",
+    # ---- moral character ----
+    "amplitude": "Trade-off amplitude",
+    "licensing_discount": "Licensing · suppresses prosocial",
+    "licensing_bonus": "Licensing · unlocks exploitative",
+    "scarcity_damping": "Scarcity · suppresses prosocial",
+    "witness_damping": "Witnesses · suppress exploitative",
+    "gain_weight": "Personal-gain weight",
+    "cost_weight": "Personal-cost weight",
+    "credit_gain": "Credit banked per good deed",
+    "transgression_penalty": "Credit spent per opportunistic act",
+    "credit_decay": "Credit lost per day",
+    # ---- moral reputation ----
+    "reputation": "Reputation layer",
+    "max_witnesses": "Witnesses per act",
+    "gossip_probability": "Chance a witness tells somebody",
+    "max_hops": "How far the news travels",
+    "hearsay_factor": "Cost of a secondhand report",
+    "trust_hit": "Trust lost by a witness",
+    "friction_rise": "Friction gained by a witness",
+    "closeness_hit": "Closeness lost by a witness",
+    "betrayal_decay": "Betrayal score lost per day",
+    "max_history": "Betrayals remembered per tie",
     "strength": "Overall strength",
     "style_fit_amplitude": "Action preference amplitude",
     "modifier_band": "Multiplicative modifier cap",
@@ -905,6 +963,33 @@ LABELS_EN: dict[str, str] = {
     "min_child_age": "Youngest child promoted",
     "min_elder_age": "Youngest elder promoted",
     "max_new_agents": "Most new residents",
+    # Health
+    "health": "Health",
+    "phys_baseline": "Physical baseline",
+    "mental_baseline": "Mental baseline",
+    "age_decline_start": "Age where decline starts",
+    "age_decline_per_year": "Decline per year",
+    "phys_floor": "Physical floor",
+    "mental_floor": "Mental floor",
+    "phys_recovery_rate": "Physical recovery speed",
+    "mental_recovery_rate": "Mental recovery speed",
+    "stress_phys_drag": "Stress drag on the body",
+    "stress_mental_drag": "Stress drag on the mind",
+    "fatigue_phys_drag": "Fatigue drag on the body",
+    "social_mental_recovery": "Recovery from social contact",
+    "chronic_prevalence_scale": "Chronic-disease prevalence scale",
+    "max_chronic": "Most chronic conditions",
+    "illness_daily_probability": "Daily chance of a sudden illness",
+    "illness_recovery_days": "Days to heal on your own",
+    "illness_severity_drop": "Severity lost per day",
+    "illness_phys_drag": "How hard illness suppresses the body",
+    "clinic_cost": "Cost of one clinic visit",
+    "clinic_interval_days": "Days between clinic visits",
+    "medication_cost": "Monthly medication per condition",
+    "medication_interval_days": "Days between medication refills",
+    "checkup_cost": "Cost of one checkup",
+    "checkup_interval_days": "Days between checkups",
+    "sick_leave_phys_threshold": "Health level that triggers sick leave",
 }
 
 #: ``MANUAL_HELP`` twin, key for key. Anything absent falls back to the
@@ -2249,6 +2334,145 @@ MANUAL_HELP_EN: dict[str, str] = {
         "The influence of family who live elsewhere (an adult child in another city, an ex). "
         "An order of magnitude lower than co-resident by default."
     ),
+    # ---- moral character ----
+    "moral": (
+        "The moral orientation of each resident: the dimension Big Five cannot reach. The Dark "
+        "Triad (machiavellianism, narcissism, psychopathy) decides how likely somebody is to take "
+        "an unfair share under pressure; communal orientation decides how much they are willing "
+        "to carry for somebody else. The whole subsystem is off by default — turning it on "
+        "replaces the population, and earlier runs stop being comparable."
+    ),
+    "moral.enabled": (
+        "Whether the moral orientation layer runs. Off by default. Once it is on, residents' action "
+        "menus and both trade-off terms change, so a run that uses it should carry its own "
+        "comparability epoch."
+    ),
+    "moral.channels": (
+        "Which routes the moral orientation takes into the residents, switchable one by one. rules "
+        "is deterministic — what goes on the action menu and how large the two trade-off terms are "
+        "— costs nothing and reproduces exactly; prompt writes the way they deal with people into "
+        "the decision prompts; voice changes only the diary. The split is what lets an experiment "
+        "tell \u201cthe decisions changed\u201d apart from \u201cthe prose changed\u201d."
+    ),
+    "moral.profile_path": (
+        "Each resident's moral scores (z scores; positive is high): mach machiavellianism, narc "
+        "narcissism, psych psychopathy, communal communal orientation. When the file is absent the "
+        "scores are drawn from the population prior, so a fresh clone still runs."
+    ),
+    "moral.output_dir": (
+        "Where the scores actually in force are written out (agent_moral.csv). With that on disk, "
+        "nobody can later read the run as having used somebody else's settings."
+    ),
+    "moral.strength": (
+        "Scales every channel at once. At 0 the moral layer does nothing while the data is still "
+        "there, which makes it a convenient control arm."
+    ),
+    "moral.amplitude": (
+        "How much weight the two trade-off terms carry in \u201cwhich action gets chosen\u201d. The "
+        "reference is the weights already there: growth drive 0.6, habit inertia about 0.9. "
+        "Deliberately larger than the Big Five amplitude per unit of z — Big Five governs what "
+        "somebody leans towards, morality governs whether they will bear a cost for somebody else, "
+        "and a trade-off is not a preference: it takes two pulls arguing to be one."
+    ),
+    "moral.licensing_discount": (
+        "How much banked moral credit suppresses the next prosocial act. This is moral licensing: "
+        "somebody who has done good deeds finds the next one harder and the next bad one easier "
+        "(Gino & Ariely, 2010)."
+    ),
+    "moral.licensing_bonus": (
+        "How much banked moral credit lifts the next exploitative act. The other end of the same "
+        "licensing effect: the more sure you are that you are a good person, the easier it is to "
+        "let yourself go over small things."
+    ),
+    "moral.scarcity_damping": (
+        "The tighter life gets, the less anybody can afford to help others. This wires economic "
+        "insecurity into the prosocial term."
+    ),
+    "moral.witness_damping": (
+        "With somebody watching, taking an unfair share becomes harder. This is the strongest brake "
+        "in the subsystem: a private opportunity is worth roughly twice a public one, which is the "
+        "direction the \u201cnobody is watching\u201d effect sizes in the literature point."
+    ),
+    "moral.gain_weight": (
+        "How much the act gains the actor weighs in the exploitative term. An unfair share nobody "
+        "gains from is not worth taking, so this decides whether it is \u201cworth it\u201d, not "
+        "whether it happens."
+    ),
+    "moral.cost_weight": (
+        "How much the act costs the actor weighs against the prosocial term. Helping at no cost is "
+        "not helping, or the model would reward a kind of altruism nobody performs."
+    ),
+    "moral.credit_gain": (
+        "How much credit one prosocial act banks; the costlier the act, the more it banks. Credit is "
+        "a balance of self-justification, not a virtue score."
+    ),
+    "moral.credit_decay": (
+        "How much credit fades per day, proportionally. Proportional rather than a flat "
+        "subtraction: a flat one reaches zero after a fixed number of days and turns the credit "
+        "into a hard cutoff instead of a fade. 0.06 puts the half-life at about eleven days."
+    ),
+    "moral.transgression_penalty": (
+        "How much credit one opportunistic act spends. The bill is charged whether or not anybody "
+        "saw it — self-justification is consumed by the act itself, and being caught is what makes "
+        "the bill larger."
+    ),
+    "moral.reputation": (
+        "What the neighbours do about it. The reputation an exposure costs lands on the "
+        "relationship — trust down, friction up, a betrayal recorded on the tie — so the decision "
+        "loop, which already reads those scalars, withdraws from the actor without any new scoring "
+        "term. The news travels at most a couple of hops and each retelling is weaker than the "
+        "original, so one bad act costs the actor some ties rather than all of them."
+    ),
+    "moral.reputation.enabled": (
+        "Whether a caught act costs the actor their standing. Off with the moral subsystem, and "
+        "part of the rules channel."
+    ),
+    "moral.reputation.max_witnesses": (
+        "How many of the actor's closest ties may witness one act. Zero means the act stays "
+        "between the actor and the bookkeeping."
+    ),
+    "moral.reputation.gossip_probability": (
+        "How likely a witness is to pass the news on. Not every witness gossips, and the ones who "
+        "do are the interesting ones."
+    ),
+    "moral.reputation.max_hops": (
+        "How far the news travels. Two hops is the colleague of the colleague — enough to leave the "
+        "immediate circle, not enough for the whole city to know by lunchtime."
+    ),
+    "moral.reputation.hearsay_factor": (
+        "How much a secondhand report costs the actor, relative to seeing it yourself. Hearsay is "
+        "weaker evidence, so the trust lost is smaller."
+    ),
+    "moral.reputation.trust_hit": (
+        "How much trust a witness loses in the actor."
+    ),
+    "moral.reputation.friction_rise": (
+        "How much friction a witness gains with the actor. This is the term the decision loop "
+        "reads most directly."
+    ),
+    "moral.reputation.closeness_hit": (
+        "How much closeness a witness loses. Small on purpose: one betrayal damages a tie, it does "
+        "not delete it."
+    ),
+    "moral.reputation.betrayal_decay": (
+        "How much of the betrayal score fades per day. What happened happened — the history stays "
+        "— but how hot it is cools."
+    ),
+    "moral.reputation.max_history": (
+        "How many betrayals one tie remembers. A cap, so a long run cannot grow without bound."
+    ),
+    "moral.sampling": (
+        "How the moral scores are drawn when there is no calibrated file. The prior's means are "
+        "deliberately not zero: psychopathy is a rare construct and communal orientation is common, "
+        "and rescaling that skew away would flatten the most important thing about both."
+    ),
+    "moral.sampling.seed": (
+        "The seed for the prior draw. Fix it and two runs draw the same people."
+    ),
+    "moral.prompt": (
+        "How the moral orientation reaches the prompts. Same names and same meaning as the "
+        "personality knobs."
+    ),
 }
 
 SECTION_EXTRA_KEYS: dict[str, tuple[str, ...]] = {
@@ -2616,6 +2840,118 @@ MANUAL_HELP: dict[str, str] = {
     "family.events": "家庭里发生的事，以及一家人情绪的互相影响。",
     "family.events.contagion_enabled": "是否让同住家人之间的情绪和压力互相影响。",
     "family.events.remote_contagion_weight": "不同住的家人（外地的成年子女、前任）的影响强度。默认比同住低一个数量级。",
+    # ---- 道德取向（阴暗面）----
+    "moral": (
+        "每个居民的道德取向：大五人格管不到的那一维。黑暗三角（马基雅维利主义/自恋/精神病态）"
+        "决定一个人在什么条件下更可能占人便宜，共同体导向决定他愿不愿意为别人多担一点。"
+        "整个子系统默认关闭——打开它等于换一批人，之前跑出来的结果不再可比。"
+    ),
+    "moral.enabled": (
+        "是否启用道德取向层。默认关闭。这个开关一开，居民的动作菜单和两项权衡分量都会变，"
+        "所以用它做实验时要给这轮运行单独标一个可比性版本。"
+    ),
+    "moral.channels": (
+        "道德取向从哪几条路影响居民，可以分别关掉。rules 是确定性规则（往菜单里放什么动作、"
+        "两个权衡分量算多大），零调用且可复现；prompt 把处世方式写成句子进决策提示词；"
+        "voice 只影响日记文风。分开是为了能区分「决策变了」和「文风变了」。"
+    ),
+    "moral.profile_path": (
+        "每位居民的道德分数（z 分，正数偏高、负数偏低）：mach 马基雅维利主义、narc 自恋、"
+        "psych 精神病态、communal 共同体导向。文件不存在时按先验现场抽样，所以新克隆也能跑。"
+    ),
+    "moral.output_dir": (
+        "把这一轮实际生效的分数写出来（agent_moral.csv）。有了它，别人回头看这轮结果时"
+        "不会以为用的是别处的配置。"
+    ),
+    "moral.strength": (
+        "所有通道一起缩放的力度。调到 0 等于道德层不起作用但数据还在，可以拿来做对照组。"
+    ),
+    "moral.amplitude": (
+        "两项权衡分量在「选哪个动作」里占多大权重。参照系是旁边已有的权重项：成长动机 0.6、"
+        "习惯惯性约 0.9。刻意比大五人格的单项幅度大一点——大五管的是「倾向什么」，"
+        "道德管的是「愿不愿意为别人吃亏」，后者是取舍不是偏好，两项同时拉扯才叫取舍。"
+    ),
+    "moral.licensing_discount": (
+        "攒下的道德信用会把下一次利他行为压低多少。这就是「道德许可」：干过好事的人，"
+        "下一件好事做得更勉强，而下一件坏事做得更顺手（Gino & Ariely 2010）。"
+    ),
+    "moral.licensing_bonus": (
+        "攒下的道德信用会把下一次利己行为抬高多少。同样是道德许可的另一头："
+        "越是觉得自己是好人，越容易在小事上放纵自己。"
+    ),
+    "moral.scarcity_damping": (
+        "日子越过越紧，人越顾不上帮别人。这个系数把经济不安全感接进利他分量。"
+    ),
+    "moral.witness_damping": (
+        "有人在看着，占便宜就更难发生。这是整套机制里最强的一道刹车：私下机会大约是"
+        "当众机会的两倍——「没人看着」在文献里的效应量本来就很大。"
+    ),
+    "moral.gain_weight": (
+        "这件事对当事人自己有多大好处，占机会主义分量的多少。不占便宜就没人会去做，"
+        "所以这一项决定的是「值不值得」，不是「会不会」。"
+    ),
+    "moral.cost_weight": (
+        "这件事要当事人自己付出多少，占利他分量的多少。帮人不花钱的好事不算好事，"
+        "否则模型会奖励一种没人真会做的利他。"
+    ),
+    "moral.credit_gain": (
+        "做一件利他的事攒多少信用，代价越大攒得越多。信用是自我正当化的余额，不是美德分。"
+    ),
+    "moral.credit_decay": (
+        "信用每天按比例衰减多少。是比例衰减不是定额扣减——定额扣减会在固定天数后归零，"
+        "把「信用」变成一道硬闸门而不是渐淡。0.06 相当于半衰期约十一天。"
+    ),
+    "moral.transgression_penalty": (
+        "做一件不端的事要花掉多少信用。不管有没有人看见，这笔账都要算——"
+        "自我正当化是被这个行为本身消耗掉的；被人当场撞见，只是让账单更大。"
+    ),
+    "moral.reputation": (
+        "邻居们对此的反应。曝光的代价落在**关系**上——信任下降、摩擦上升、这段关系上记一条"
+        "背叛史——于是决策环（它本来就在读这三个标量）会自然地疏远行为人，不用另加任何评分项。"
+        "消息最多传两跳，且每转述一次就衰减一次，所以一次不端让行为人失去的是几段关系，"
+        "而不是全部关系。"
+    ),
+    "moral.reputation.enabled": (
+        "被撞见的不端行为是否要让行为人付出声誉代价。随道德子系统一起关闭，属于 rules 通道。"
+    ),
+    "moral.reputation.max_witnesses": (
+        "一次行为最多可能被行为人最亲近的几个人看见。设为 0 表示这件事只留在行为人与账本之间。"
+    ),
+    "moral.reputation.gossip_probability": (
+        "目击者把消息转述出去的概率。不是每个目击者都爱传闲话，而爱传的那些人才有意思。"
+    ),
+    "moral.reputation.max_hops": (
+        "消息能传多远。两跳就是「同事的同事」——足够走出身边的小圈子，又不至于让全镇午饭前都知道。"
+    ),
+    "moral.reputation.hearsay_factor": (
+        "二手消息让行为人付出的代价，是亲眼看见的几分之几。耳听为虚，信任损失更小。"
+    ),
+    "moral.reputation.trust_hit": (
+        "目击者对行为人损失多少信任。"
+    ),
+    "moral.reputation.friction_rise": (
+        "目击者对行为人增加多少摩擦。决策环直接读的就是这一项。"
+    ),
+    "moral.reputation.closeness_hit": (
+        "目击者损失多少亲近。刻意压得很小：一次背叛是伤害一段关系，不是删掉一段关系。"
+    ),
+    "moral.reputation.betrayal_decay": (
+        "背叛分每天衰减多少。发生过的事仍然发生过——历史留着——但它不再那么烫。"
+    ),
+    "moral.reputation.max_history": (
+        "一段关系记多少条背叛。是个上限，长周期运行时不会无限膨胀。"
+    ),
+    "moral.sampling": (
+        "没有标定文件时怎么现场生成道德分数。先验的均值不是零是有意的：精神病态本来就稀有，"
+        "共同体导向本来就普遍，把这个偏斜拉平，就把这两个构念最要紧的东西抹掉了。"
+    ),
+    "moral.sampling.seed": (
+        "先验抽样的随机种子。固定它，两次运行抽到的是同一批人。"
+    ),
+    "moral.prompt": (
+        "把道德取向写进提示词的参数。和人格那套同名同义，读一遍就知道怎么调。"
+    ),
+
 }
 
 #: Full dotted path (or bare last segment) -> Chinese label. Full path wins.
@@ -2647,6 +2983,28 @@ LABELS: dict[str, str] = {
     "action_space": "动作空间生成", "activities_per_call": "每次调用问几个活动",
     # 大五人格
     "personality": "大五人格", "channels": "生效通道", "rules": "规则通道", "prompt": "提示词通道",
+    # ---- 道德取向 ----
+    "amplitude": "权衡幅度",
+    "licensing_discount": "道德许可·抑制利他",
+    "licensing_bonus": "道德许可·解锁利己",
+    "scarcity_damping": "匮乏·抑制利他",
+    "witness_damping": "目击者·抑制利己",
+    "gain_weight": "个人收益权重",
+    "cost_weight": "自我付出权重",
+    "credit_gain": "一次善举攒多少信用",
+    "transgression_penalty": "一次不端花掉多少信用",
+    "credit_decay": "信用每日衰减",
+    # ---- 声誉传播 ----
+    "reputation": "声誉传播",
+    "max_witnesses": "一次最多几个目击者",
+    "gossip_probability": "目击者转述概率",
+    "max_hops": "消息传多远",
+    "hearsay_factor": "二手消息的折价",
+    "trust_hit": "目击者损失多少信任",
+    "friction_rise": "目击者增加多少摩擦",
+    "closeness_hit": "目击者损失多少亲近",
+    "betrayal_decay": "背叛分每日衰减",
+    "max_history": "每段关系记多少条背叛",
     "voice": "文风通道", "profile_path": "人格分数表", "strength": "总力度",
     "style_fit_amplitude": "动作偏好幅度", "modifier_band": "乘性调节上限",
     "residual_ratio": "个体差异比例", "render_midpoint": "写入门槛", "render_spread": "门槛过渡带",
@@ -2930,6 +3288,20 @@ LABELS: dict[str, str] = {
     "min_elder_age": "最小升级长辈年龄", "max_new_agents": "新居民上限",
     "contagion_enabled": "启用户内情绪传染", "contagion_weight": "同住传染强度",
     "remote_contagion_weight": "异地家人传染强度",
+    # 健康
+    "health": "健康", "phys_baseline": "身体起点", "mental_baseline": "心理起点",
+    "age_decline_start": "开始衰老的年龄", "age_decline_per_year": "每年衰减幅度",
+    "phys_floor": "身体下限", "mental_floor": "心理下限",
+    "phys_recovery_rate": "身体恢复速度", "mental_recovery_rate": "心理恢复速度",
+    "stress_phys_drag": "压力对身体的拖累", "stress_mental_drag": "压力对精神的拖累",
+    "fatigue_phys_drag": "疲劳对身体的拖累", "social_mental_recovery": "社交带来的恢复",
+    "chronic_prevalence_scale": "慢性病患病率缩放", "max_chronic": "慢性病数量上限",
+    "illness_daily_probability": "每日突发小病概率", "illness_recovery_days": "自愈天数",
+    "illness_severity_drop": "每日病势下降", "illness_phys_drag": "病势对身体压制",
+    "clinic_cost": "一次门诊花费", "clinic_interval_days": "复诊间隔天数",
+    "medication_cost": "每种慢病月药费", "medication_interval_days": "买药间隔天数",
+    "checkup_cost": "一次体检花费", "checkup_interval_days": "体检间隔天数",
+    "sick_leave_phys_threshold": "请假的身体门槛",
 }
 
 

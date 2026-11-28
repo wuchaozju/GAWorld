@@ -1,5 +1,6 @@
 # Population education implementation plan
 
+
 **Goal:** Supply adult student samples and consistent education editing/filtering across generation, Studio, games and replication.
 
 **Architecture:** Central education vocabulary and legacy reader in `gaworld/population/education.py`. CSV is the structured source, explicit legacy prose is a fallback. Generation uses a separate RNG and reports unavailable capacity. Existing active-world write paths own additions.

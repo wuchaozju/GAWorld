@@ -111,7 +111,7 @@ def _num(value: Any, default: float) -> float:
 
 
 def parse_json(raw: Any) -> dict[str, Any]:
-    from gaworld.apps.games_api import first_json_object
+    from gaworld.llm.parsing import first_json_object
 
     return first_json_object(raw)
 
@@ -534,8 +534,8 @@ def resident_persona(city: str, agent_id: int | None, *, taken: set[int]) -> dic
     """A resident's persona card; ``agent_id=None`` picks one not yet seated."""
     import random
 
-    from gaworld.apps.games_api import load_persona
     from gaworld.interview.roster import load_population
+    from gaworld.persona.card import load_persona
 
     if agent_id is None:
         people = [p for p in load_population(city) if int(p["id"]) not in taken]
@@ -703,7 +703,7 @@ def _decision_schema(session: dict[str, Any]) -> str:
 
 
 def agent_prompt(session: dict[str, Any], seat: dict[str, Any]) -> str:
-    from gaworld.apps.games_api import persona_block
+    from gaworld.persona.card import persona_block
 
     spec = session["spec"]
     role = role_of(session, seat["role_id"])
@@ -859,7 +859,7 @@ def debrief_prompt(session: dict[str, Any]) -> str:
     spec = session["spec"]
     seats = {s["role_id"]: s for s in session["seats"]}
     players = "\n".join(
-        f"- {r['name']}（{'真人' if seats[r['id']]['kind'] == 'human' else '居民智能体'}·"
+        f"- {r['name']}（{'真人' if seats[r['id']]['kind'] == 'human' else '居民'}·"
         f"{seats[r['id']]['player_name']}）"
         + (f"：目标是{r['goal']}" if session.get("schema_version") != 2 or r.get("goal_public") else "")
         for r in spec["roles"]
@@ -1084,7 +1084,7 @@ def export_markdown(session: dict[str, Any]) -> str:
         out += [
             "## 冻结实验配置",
             "",
-            f"机制：{session['mechanism_version']}；身份安排：{session['casting_mode']}；种子：{session['seed']}",
+            f"机制：{session['mechanism_version']}；身份安排：{session['casting_mode']}；随机起点（种子）：{session['seed']}",
             f"输入摘要：{session['input_hash']}",
             "",
             "### 指标字典",
@@ -1176,7 +1176,7 @@ def export_markdown(session: dict[str, Any]) -> str:
 
 
 def games_root() -> Path:
-    from gaworld.apps import world_paths
+    from gaworld.worlds import paths as world_paths
 
     if world_paths.current_world():
         return Path(world_paths.world_file("research", "serious_games"))

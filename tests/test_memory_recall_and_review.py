@@ -4,7 +4,8 @@ from unittest.mock import patch
 
 import generative_city_sim as sim
 from gaworld.llm import providers as llm_providers
-from gaworld.sim import _action, _cognition, _diary, _memory_recall
+from gaworld.memory import recall as memory_recall
+from gaworld.memory import store as memory_store
 
 # ``patch.object(sim, ...)`` only intercepts a dependency when the function
 # under test also resolves that name from ``generative_city_sim``'s globals.
@@ -146,7 +147,7 @@ class TestMemoryRecallAndReview(unittest.TestCase):
             }
         ]
         with patch.object(
-            _memory_recall, "retrieve_relevant_memories", return_value=hits
+            memory_recall, "retrieve_relevant_memories", return_value=hits
         ) as stub:
             recall = sim.evoke_memory(agent, "planning", "类似任务")
         # Assert the stub was actually consumed. Without this the test would go
@@ -267,11 +268,11 @@ class TestMemoryRecallAndReview(unittest.TestCase):
         }
         budget = {"remaining": 1}
         # save_agent_memory / vector_db_add_entry are called from
-        # ``_diary._append_memory_record``; call_llm goes through
+        # ``gaworld.memory.store.append_memory_record``; call_llm goes through
         # ``_llm_providers.call_llm`` module-attribute dispatch, which is what
         # tests/fixtures/mock_llm.py reassigns too.
-        with patch.object(_diary, "save_agent_memory"), patch.object(
-            _diary, "vector_db_add_entry"
+        with patch.object(memory_store, "save_agent_memory"), patch.object(
+            memory_store, "vector_db_add_entry"
         ) as mock_vector, patch.object(
             llm_providers, "call_llm",
             return_value="你意识到稳定推进重点任务时，情绪和节奏都会更稳。",

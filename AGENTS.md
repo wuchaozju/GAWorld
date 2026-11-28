@@ -8,7 +8,7 @@ GAWorld/
 │   ├── kernel/               # 微内核（clock, bus, registry, controller, recorder, context, interventions）
 │   ├── plugins/              # 内置插件装配点（builtin_plugins()，9 个插件）
 │   ├── accounts/             # 多用户账号（store/policy/CLI：邀请码注册、强制密码、会话、角色、建城权限、审计；库不存在即单人模式）
-│   ├── worlds/               # 每人的世界（output/worlds/<id>/：config.json + 居民副本 + 全部运行产物；路径复用 city.config.RUN_PATHS）
+│   ├── worlds/               # 每人的世界（output/worlds/<id>/：config.json + 居民副本 + 全部运行产物；paths.py 解析当前世界的读写路径，路径复用 city.config.RUN_PATHS）
 │   ├── apps/                 # 服务器与可视化（dashboard 后端含 Agent Studio API, visualizer, …）
 │   ├── behavior/             # 动态行为模块（dynamic.py + plugin.py）
 │   ├── cognition/            # 人类真实感模块（realism.py）
@@ -25,6 +25,7 @@ GAWorld/
 │   ├── io/                   # IO 工具（avatar.py, http_guard.py, web_scrape.py）
 │   ├── llm/                  # LLM 提供商（providers.py）
 │   ├── memory/               # 记忆系统（store, experience, consolidation, decay, …）
+│   ├── moral/                # 道德取向层（traits/catalog/candidates/anchors/reputation + plugin：黑暗三角与共同体导向 → 决策侧利他/机会主义权衡、道德信用记账、声誉沿社交图传播；默认关）
 │   ├── multiplayer/          # 多人共玩插件（玩家认领居民：player_claim/act/say/release 干预 → 感知 + 动作；可选每 tick 等玩家）
 │   ├── moltbook/             # Moltbook 集成（accounts/client/log + plugin：居民上智能体社交网络发帖，行动逐条记录）
 │   ├── persona/              # 真人蒸馏（research/distill/render/store：姓名或网址 → 居民 + 思维框架）
@@ -54,9 +55,84 @@ GAWorld/
 旧 flat 模块的正式位置见 `legacy/README.md`。
 
 **规则：新子系统写成插件，不在 `generative_city_sim.py` 里加内联逻辑。** 这个文件和 `run_simulation` 有只减不增的行数上限（`tests/test_line_budget.py`，上限在 `tests/line_budget.json`）。
+
+**规则：分层由 `tests/test_architecture.py` 硬性把关。** 四条契约里前三条与第四条现状不同：
+
+| 契约 | 状态 |
+| --- | --- |
+| 内核不得 import 领域模块（只允许 `gaworld.logging_setup`） | 硬门禁，无基线 |
+| `gaworld/apps` 不得被反向依赖 | 有基线（2 条存量） |
+| `gaworld/` 不得 import CLI 入口 | **硬门禁，无基线**（2026-11 清零） |
+| `gaworld/sim/_*` 私有模块只在 `gaworld/sim` 内可用 | **硬门禁，无基线**（2026-11 清零） |
+
+存量违例记在 `tests/architecture_baseline.json`，那份清单**只许缩短**：修好一条就删一条（留着会失败），
+也不许为了放过新违例而加一条——违例要改依赖方向，不是改基线。
+
+sim 私有模块外部要用时，别把 `_private` 改成公开名字，把**被共享的那部分**搬到它该在的包：
+
+| 你需要什么 | 从哪 import |
+| --- | --- |
+| 运行日历（模拟第 N 天是周几、周末、步长） | `gaworld.core.sim_calendar` |
+| 时刻换算（`"08:30"` ↔ 分钟、时间网格吸附） | `gaworld.core.clock` |
+| 文本裁剪（去空白、截断）、稳定的 JSON 标记 | `gaworld.core.text` |
+| 模型回复里的 JSON 容错解析 | `gaworld.llm.parsing` |
+| 模型回复里的「取第一个完整对象 + 区间钳制」 | `gaworld.llm.reply` |
+| 记忆召回 / 写一条记忆 | `gaworld.memory.recall` / `gaworld.memory.store` |
+| 住址/工作地推断、通勤与移动 | `gaworld.world.location` |
+| 从档案文本抽兴趣关键词 | `gaworld.infosources.diet` |
+| 一步仿真的记录格式（生产者写的那个字段表） | `gaworld.sim.step_record` |
+| 按 id 重建一个居民（档案、状态、住址、记忆、目标） | `gaworld.worldrun.resident` |
+| 建居民（档案解析、初始状态、住址分配） | `gaworld.sim.agent_setup` |
+| 给居民播新闻背景（外部信息引导） | `gaworld.sim.rag_bootstrap` / `gaworld.sim.news` |
+| 研究跑起来用什么配置 / 读一个有权看的 study | `gaworld.research.base_config` / `gaworld.research.study_access` |
+| 研究工作台本体（作业、方案、实验、审计、论文） | `gaworld.research.runtime` |
+| 批量实验的矩阵、跑前检查、审计 | `gaworld.research.batches_api` |
+| 批量导入的解析/归一化/列映射（纯函数） | `gaworld.population.import_pipeline` |
+| 分布式世界的中继后端（消息与目录状态机） | `gaworld.cluster.relay` |
+
 写一个 `gaworld.kernel.Plugin` 子类，经 `gaworld/plugins/builtin_plugins()`
 （内置）或 `CONFIG["plugins"]` / entry point（第三方）装配；扩展点目录见
-`docs/PLUGIN_AUTHORING.md`。
+`docs/dev/PLUGIN_AUTHORING.md`。
+
+**规则：一个步长的边界与结算只有一处定义（`gaworld/sim/period.py`）。** 发 `on_day_start` /
+`on_day_end` 用 `emit_day_start` / `emit_day_end` 并传 `DayBoundary`——它会补齐
+`period_days` / `coarse` / `period_end` / `timeline`，手写 `hook_bus.emit` 会让另一条管线漏字段
+（历史上 tick 路径就是这样漏的，插件全靠 `hook_ctx.get("period_days") or 1` 猜）。手上同时有
+`(agent, digest)` 就用 `settle_digest` 结算状态增量/记忆/关系衰减，别抄第二遍。
+`tests/test_period_contract.py` 会跑一真一粗两次仿真比对两条管线发出的键集。
+
+### 文档系统
+
+`docs/` 按用途分类，**全部文档的唯一入口是 `docs/README.md`**（按「你要做什么」组织，不按文件名），
+英文孪生是 `docs/README.en.md`（两者要同步改）：
+
+| 目录 | 放什么 |
+| --- | --- |
+| `docs/guides/` | 使用教程（读者要动手操作时看这里） |
+| `docs/design/` | 子系统设计与架构 |
+| `docs/reference/` | 参考手册（接口、配置、代码结构） |
+| `docs/research/` | 研究方法与实验设计 |
+| `docs/dev/` | 开发、测试与实施计划 |
+| `docs/ops/` | 部署与运维 |
+| `docs/integrations/` | 外部系统对接 |
+| `docs/archive/` | 历史归档：一次性记录（合并报告、审计快照、周报），不保证时效 |
+
+`docs/` 根只留三份**机器读**文件：`FEATURES.md`（研究工作台每次重读的功能目录，
+`gaworld/research/workbench.py` 的 `CATALOGUE_PATH` 指向它）、`features.toml`（功能注册表）、
+`FEATURE_MAP.html`（由 `python scripts/build_feature_map.py` 生成，**不要手改**，改完注册表要跑测试
+`pytest tests/test_feature_registry.py`）。
+
+约定：
+- 新文档进分类目录，不平铺在 `docs/` 根；一次性记录写进 `archive/` 并在文中写清日期。
+- **英文孪生**：核心教程的英文版写作同目录下的 `X.en.md`（与 `PROJECT_GUIDE.en.md` 同一命名法），
+  中文版与英文版各自在元数据头下加一行 `> 中文 | [English](X.en.md)` 互指；
+  两边都要改时同步更新 `docs/README.md`、`docs/README.en.md` 与仪表盘面板清单
+  `site/dashboard/docs.js`。
+- 每篇文档在标题下第一行写统一元数据头：`> **类型**：… ｜ **状态**：… ｜ **更新**：YYYY-MM-DD ｜ [文档索引](…)`，
+  状态只有四个：✅ 可用 / 🚧 实现未落地 / 📋 计划中 / 🗄 归档（与 `docs/README.md` 的图例一致）。
+- 移动文档用 `git mv`，并同步修正引用（md 相对链接、代码里的 `docs/...` 字符串、
+  `docs/features.toml` 的 `doc` 字段、仪表盘文档面板清单 `site/dashboard/docs.js`）；
+  改完跑 `python scripts/check_doc_links.py` 查断链。
 
 ## Build, Test, and Development Commands
 - Install deps: `pip install -r requirements.txt`
@@ -73,7 +149,7 @@ GAWorld/
   `gaworld/accounts/policy.py`; `GAWORLD_DASHBOARD_TOKEN` stays an admin. Each user works in their own world
   (`/api/worlds`, the console's world switcher): a copy of a city's residents plus every run output under
   `output/worlds/<id>/`; the active world is the `gaworld_world` cookie and every path the dashboard resolves goes
-  through it (`gaworld/apps/world_paths.py`: `effective_config()`, `state_csv_path()`, `records_dir()`, …) — new
+  through it (`gaworld/worlds/paths.py`: `effective_config()`, `state_csv_path()`, `records_dir()`, …) — new
   dashboard code must not read `output/` through a module constant. Runs, their queue and limits live in
   `gaworld/apps/runs.py`; a delegate API module is one line in `gaworld/apps/routes.py`, not a handler branch, and every new route
   gets an entry in `gaworld/apps/openapi.py` (`tests/test_openapi.py` fails on an undocumented route; the
@@ -84,7 +160,7 @@ GAWorld/
   residents (`/api/play`, the 多人共玩 tab): a two-minute lease per resident, actions sent through the world's
   intervention queue to `gaworld/multiplayer/plugin.py`. Admins get a 教师控制台 tab (`site/dashboard/admin.html`):
   invites, roster and usage, limits, every world (stop, export the play log), and a class-wide life-event
-  broadcast (`POST /api/worlds/broadcast`). Docs in `docs/SERVER_DEPLOYMENT.md`,
+  broadcast (`POST /api/worlds/broadcast`). Docs in `docs/ops/SERVER_DEPLOYMENT.md`,
   design in `docs/proposals/2026-10-01-multi-user.md`
 - Distributed world (分布式世界): a world's owner assigns residents to nodes in 管理世界 → 分布式节点; another
   machine runs its share with `python -m gaworld.cluster join <hub> --token <world>.<node>.<secret>`. The dashboard
@@ -95,11 +171,11 @@ GAWorld/
 - Interview a crowd (群体采访): the dashboard panel at `/site/dashboard/survey.html`, backed by
   `/api/interview/*`. One round is split into one child process per city:
   - `python -m gaworld.interview --spec round.json --out answers.json`
-  - Sessions land in `output/interviews/<session_id>/`; docs in `docs/GROUP_INTERVIEW_TUTORIAL.md`
+  - Sessions land in `output/interviews/<session_id>/`; docs in `docs/guides/GROUP_INTERVIEW_TUTORIAL.md`
 - Play a round against residents (游戏场): the dashboard hub at `/site/dashboard/games.html`.
   The arena keeps its own `/api/arena/*`; every other game hangs off `/api/games/<game>/*`.
   A one-page overview (按"问题形状"分家族、按研究问题反查) lives at
-  `docs/GAMES_OVERVIEW.md`; how each game runs end-to-end is in `docs/PLAYGROUND_TUTORIAL.md`.
+  `docs/guides/GAMES_OVERVIEW.md`; how each game runs end-to-end is in `docs/guides/PLAYGROUND_TUTORIAL.md`.
   Games that need a background job share `gaworld/apps/game_jobs.py` (one `JobStore` each).
   Games keep their state in memory and never write to a city bundle.
   当前 14 个游戏,按玩法家族分四组:
@@ -133,7 +209,7 @@ GAWorld/
   (identity + state + Big Five + mental models / heuristics / expression DNA / limits):
   - Portraits land in `output/personas/<slug>/` (`persona.json`, `research.md`, `SKILL.md`)
   - Distilling writes only there; **deploying** is the separate, reviewed step that writes the
-    seed CSV and the profile Markdown. Docs in `docs/PERSONA_DISTILL_TUTORIAL.md`
+    seed CSV and the profile Markdown. Docs in `docs/guides/PERSONA_DISTILL_TUTORIAL.md`
 - Write a resident's life in two halves (自传 + 人生预测): Agent Studio's step 1 (身份) carries two
   long-form cards, both one model call served as a background job
   (`gaworld/apps/autobiography_api.py`, `gaworld/apps/life_prediction_api.py`):
@@ -177,8 +253,8 @@ GAWorld/
     `gaworld/parallel/interpret.py`: every finding is tied back to an estimates row and its verdict, cached per
     comparison world). Backed by `/api/parallel-worlds/*`; estimators in `gaworld/parallel/causal.py`
     (deterministic, no model calls); frontend `site/dashboard/worlds.js`. A study's verdicts also gate on
-    each seed's paired test (`gaworld/research/evaluate.py`). Docs in `docs/PARALLEL_WORLDS_TUTORIAL.md` §13
-  - Docs in `docs/RESEARCH_WORKBENCH_TUTORIAL.md`
+    each seed's paired test (`gaworld/research/evaluate.py`). Docs in `docs/guides/PARALLEL_WORLDS_TUTORIAL.md` §13
+  - Docs in `docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md`
 - Generate a new city map (single, in-place):
   - `python scripts/generate_citymap.py --description "a small city with about 1000 residents, in east china"`
 - Create a whole city from a place name (map + environment + agents, as a reusable bundle):
@@ -188,10 +264,12 @@ GAWorld/
   - `python -m gaworld.city add-agents <city> --size 200` / `add-agent <city> --name … --age …`
     / `migrate <city> --agent-id 31`
   - `python -m gaworld.city list` / `show <city>` / `use <city>` / `delete <city> --yes`
-  - A city carries three researched layers besides the map: `knowledge.json` (what the city
-    does for a living), `locale.json` (what its residents are called) and `region.json`
+  - A city carries four researched layers besides the map: `knowledge.json` (what the city
+    does for a living), `locale.json` (what its residents are called), `region.json`
     (**what the place itself is like** — terrain, weather hazards, customs, dialect, food,
-    transport, daily habits). The region dossier is researched at creation time from six
+    transport, daily habits) and `culture.json` (**how the people here live together** —
+    family structure, faith, manners, workplace rules, public manners, local festivals and
+    identity). The region dossier is researched at creation time from six
     web searches + one model call (`gaworld/city/region.py`); when it has evidence it
     **replaces** the latitude band in the environment's event pools, rides on the
     `background` every cognition prompt sees, and writes local habits into each
@@ -199,6 +277,19 @@ GAWorld/
     behaviour coarse rather than invented — never block creation on it.
     `python -m gaworld.city region <city> [--rebuild]` re-researches it and refreshes the
     event pools; `GET/POST /api/city/region` is the dashboard's route.
+  - The culture dossier (`gaworld/city/culture.py`) answers the question the other three
+    cannot: **how people here treat each other**. It is structured rather than one
+    "民风" string because these are constraints, not background: `family_structure`
+    changes the household shape the sampler draws, `rituals` and `work_culture` land in
+    each resident's daily-life line, `holidays` join the event pool, and the whole thing
+    rides on the `background` every cognition prompt sees. **Its research language
+    follows the country** (`culture_language()`: Chinese for China, Japanese for Japan,
+    German for Germany, …, English as the fallback) — searching a foreign city in
+    Chinese only finds travel-blog summaries; the output stays Chinese but keeps local
+    proper nouns. The prompt tells the model not to project China onto a foreign city
+    and, inside China, not to flatten the regions into one. `python -m gaworld.city
+    culture <city> [--rebuild]` re-researches it; `GET/POST /api/city/culture` is the
+    dashboard's route.
   - Cities live in `data/cities/<slug>/`; `use` writes `{"city": slug}` into
     `dashboard_config.json`, which repoints `map_path` / `csv_path` / `md_path`, the
     environment events and the background prompt at that bundle.
@@ -209,7 +300,7 @@ GAWorld/
     running one and edits it: agent ids restart at 1 in every city, so Studio only ever
     edits the running city, and `world_paths.state_csv_path()` / `profile_path()` /
     `big5_csv_path()` follow a city selected after the server started. Docs in
-    `docs/CITY_TUTORIAL.md`.
+    `docs/guides/CITY_TUTORIAL.md`.
 
 There is no build step beyond installing Python dependencies.
 
@@ -249,7 +340,7 @@ There is no build step beyond installing Python dependencies.
 ## Testing Guidelines
 - Tests live under `tests/` and use `pytest` discovery (`test_*.py`).
 - Run locally: `pytest tests` (or `python -m unittest discover -s tests -p 'test_*.py'`).
-- Two suites, designed in `docs/TEST_CASES.md`: `pytest --suite core` (~30 s smoke of the main simulation path, listed in `tests/suites/core.txt`) and `pytest --suite full` (everything). Keep the core suite green before committing; a stale entry in `core.txt` fails the run.
+- Two suites, designed in `docs/dev/TEST_CASES.md`: `pytest --suite core` (~30 s smoke of the main simulation path, listed in `tests/suites/core.txt`) and `pytest --suite full` (everything). Keep the core suite green before committing; a stale entry in `core.txt` fails the run.
 - New code MUST be covered by tests in the same PR; coverage is reported by `pytest-cov` in CI.
 - Prefer lightweight, reproducible tests: mock LLM calls (`call_llm`) and avoid real network IO.
 - If a change alters what a run with **default** config produces so that earlier runs are no longer comparable, append an `Epoch` to `gaworld/core/comparability.py` (never renumber old ones). Runs, compare-event dirs and parallel-worlds experiments are stamped with it, and replicate pooling, study verdicts and the bench gate refuse to combine across epochs. Opt-in switches that default off don't need one.

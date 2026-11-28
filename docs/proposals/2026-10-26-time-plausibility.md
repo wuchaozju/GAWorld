@@ -1,5 +1,6 @@
 # 时间合理性层（2026-10-26）
 
+
 状态：已实现。
 代码：`gaworld/sim/_timefit.py`（时段表与判定原语）、
 `gaworld/sim/_schedule.py`（`build_schedule_map` 入口的日程修复）、

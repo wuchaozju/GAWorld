@@ -8,20 +8,14 @@ import time
 from typing import Any
 
 from gaworld.accounts import ownership
-from gaworld.research import batches, study
+from gaworld.research import batches, batches_api, study
 from gaworld.research.progress import RunTiming
-
-
-def _api() -> Any:
-    from gaworld.apps import research_batches_api
-
-    return research_batches_api
 
 
 def _safe_error(exc: Exception) -> str:
     from gaworld.research.run_logs import configured_secrets, redact
 
-    return redact(str(exc), configured_secrets(_api()._research()._base_config()))
+    return redact(str(exc), configured_secrets(batches_api._research()._base_config()))
 
 
 def capture(record: dict[str, Any], cell: dict[str, Any], child: study.Study) -> dict[str, Any]:
@@ -71,7 +65,7 @@ def capture(record: dict[str, Any], cell: dict[str, Any], child: study.Study) ->
 
 
 def start(record: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
-    api = _api()
+    api = batches_api
     batch_id = record["id"]
     if batch_id in api._ACTIVE:
         raise ValueError("批次已在运行")
@@ -109,7 +103,7 @@ def start(record: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def control(record: dict[str, Any], action: str) -> dict[str, Any]:
-    api = _api()
+    api = batches_api
     handle = api._ACTIVE.get(record["id"])
     if not handle:
         raise ValueError("批次没有正在运行的任务")
@@ -145,7 +139,7 @@ def control(record: dict[str, Any], action: str) -> dict[str, Any]:
 
 
 def run(batch_id: str, handle: dict[str, Any]) -> None:
-    api = _api()
+    api = batches_api
     research = api._research()
     try:
         while not handle["stop"].is_set():

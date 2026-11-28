@@ -44,7 +44,7 @@ prepare → perceive → interrupts → plan → adjust_activity
 
 九个内置子系统都以插件形式注册：干预、技能、兴趣成长、人生事件、经济、物理感知、真实工作、动态行为、空间偏好。第三方插件走 `CONFIG["plugins"]` 或 pip entry points，核心代码不用动。
 
-<media src="../ppt_assets/screenshots/01_hero.png" />
+<media src="screenshots/01_hero.png" />
 
 ---
 
@@ -52,7 +52,7 @@ prepare → perceive → interrupts → plan → adjust_activity
 
 GAWorld 用一个七步 Agent Studio 把一个居民从头搭到位：身份、9 个 [0,1] 状态变量（可编辑雷达图）、技能、三层记忆、Dunbar 社交圈、行为转盘、复核与发布。每一步都回写到状态 CSV 与 profile Markdown。改 9 版的居民直接进入下一轮仿真。
 
-<media src="../ppt_assets/screenshots/04_dashboard_studio.png" />
+<media src="screenshots/04_dashboard_studio.png" />
 
 每位居民自带 OCEAN 大五人格（O / C / E / A / N z 分）。特质通过三条独立可关的通道影响行为：`rules`（确定性、零 token，加性风格分量 + 行为阈值倍率）、`prompt`（锚句注入日程/活动/目标/新闻提示词）、`voice`（仅注入日记）。通道分开是为了让实验区分"决策变了"和"文风变了"。特质一次性采样，成人 OCEAN 每十年只漂移 0.1–0.2 SD，所以仿真期不变。
 
@@ -68,7 +68,7 @@ GAWorld 用一个七步 Agent Studio 把一个居民从头搭到位：身份、9
 
 地图驱动空间感知：每个节点的拥挤度 / 营业时间、异常检测、当日重规划、学到的"绕开"地点记忆。仿真甚至区分了**离开本市**的行为：出差按职业（销售、外贸、咨询比图书管理员出差多得多）在工作日触发；探亲按社会义务与距上次联系的天数触发；旅行按周末 + 流动性储蓄 + 开放性 + 累积压力触发。目的地是真实距离，省中心表 + 地图中心节点的 haversine，按距离切换火车 / 飞机。
 
-<media src="../ppt_assets/screenshots/09_dashboard_city.png" />
+<media src="screenshots/09_dashboard_city.png" />
 
 ---
 
@@ -78,7 +78,7 @@ GAWorld 用一个七步 Agent Studio 把一个居民从头搭到位：身份、9
 
 每天的守恒审计把"漏的钱"和"注入的钱"分开记账。外部系统面板上可以往运行中的仿真注入一笔货币扰动——它会被审计识别为 deliberate injection 而不是漏账。
 
-<media src="../ppt_assets/screenshots/06_dashboard_external.png" />
+<media src="screenshots/06_dashboard_external.png" />
 
 每位在岗居民会被分配到一份真实的工作任务。他们浏览一份模拟职位市场，产出真实工件：HTML、Python、文章、教案、研究笔记。任务和岗位、技能匹配。每件工件落在 `output/work/<city>/<agent_id>/` 下，可读、可审、可复用。
 
@@ -88,7 +88,7 @@ GAWorld 用一个七步 Agent Studio 把一个居民从头搭到位：身份、9
 
 仿真面板把正在发生的事逐帧推出来：地图上的居民位置、当前活动、记忆写入、对话、外部事件触发。所有阶段都用真实时钟跑，但有 fast-forward 模式：一日一简报，跳过日内 tick 循环，配 `--sim-days 600` 跑两年；多年度还有 `--sim-months 24` 和 `--time-unit month`，每月一简报。
 
-<media src="../ppt_assets/screenshots/13_simviz.png" />
+<media src="screenshots/13_simviz.png" />
 
 回放文件存在 `output/environment/timeline.jsonl` 里，每行一个事件，按 agent 拆分的 `output/logs/agent_<id>.log` 里是动作级日志。state CSV 在 `output/state/agent_state_history.csv`——这是后续所有实证分析的事实底。
 
@@ -100,7 +100,7 @@ GAWorld 用一个七步 Agent Studio 把一个居民从头搭到位：身份、9
 
 报告在每一步上测每个世界与基线的距离——它回答的是"两个历史从**哪一步**开始分叉"，而不是只看终点差多远，并指出政策真正落到哪些个人头上。`compare-event` 旧实验不用重写，自动适配到同一个视图里。
 
-<media src="../ppt_assets/screenshots/11_dashboard_worlds.png" />
+<media src="screenshots/11_dashboard_worlds.png" />
 
 群体仿真把居民按群切分，每群一日一个 LLM 调用，然后在预算范围内把个体物质化为焦点 / 事件 / 长尾 / 审计四档。一个 20 人日物质化预算的群组比单人仿真便宜约 25 倍。L1–L4 验证门（分布距离、网络协同、长尾保持、政策因果响应）以参照层自身的跨种子噪声为阈值，CI 可直接用：任意一层不达标就让 CI 红。
 
@@ -110,7 +110,7 @@ GAWorld 用一个七步 Agent Studio 把一个居民从头搭到位：身份、9
 
 群体采访是对一群居民同时问一份问卷——单人居民和群组 agent 都行，**跨城市**同跑一场。题型可选（开放 / 单选 / 是非），选择 / 是非题的答案会被解析回选项标签并汇总成计数，而不是留在散文里。
 
-<media src="../ppt_assets/screenshots/07_dashboard_survey.png" />
+<media src="screenshots/07_dashboard_survey.png" />
 
 每道题可附**图片**或**URL**。图片在 OpenAI / Anthropic / Ollama 多模态可用时按真视觉内容块喂入，模型不支持视觉时降级成 caption 并明确标注。URL 由父进程取一次，所有受访者读同一份抓取。
 
@@ -130,7 +130,7 @@ GAWorld 用一个七步 Agent Studio 把一个居民从头搭到位：身份、9
 - **平行世界分叉点分析**：基线 vs 政策变种的逐步距离
 - **state 时序图**：`output/state/agent_state_over_time.png` 直接画出居民状态曲线
 
-<media src="../ppt_assets/screenshots/14_state_timeseries.png" />
+<media src="screenshots/14_state_timeseries.png" />
 
 实证的诚实标注写在 `benchmark/report.md` 里：哪些结果是代理 / 替代模型、哪些是真 LLM + GPU 跑出来的、哪些需要 V2 / V3 重跑才达到论文级。
 

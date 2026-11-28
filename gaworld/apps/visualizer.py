@@ -13,6 +13,7 @@ import time
 from datetime import UTC, datetime
 
 from gaworld.io.avatar import ensure_agent_avatar
+from gaworld.sim.step_record import build_agent_step_payload
 from gaworld.world.city_map import TERRAIN_LEGEND, project_to_tile
 
 
@@ -342,76 +343,3 @@ class SimulationVisualizer:
         self._write_trace()
         self._archive_trace(force=True)
         self._write_latest_frame()
-
-
-def build_agent_step_payload(
-    agent,
-    time_str,
-    location,
-    resolved_location,
-    target_location,
-    scheduled_activity,
-    activity,
-    action,
-    outcome,
-    perception,
-    plan,
-    reflection,
-    changed=False,
-    change_reason="",
-    travel=None,
-):
-    state = {}
-    for key, value in (agent.get("state", {}) or {}).items():
-        if isinstance(value, (int, float)):
-            state[key] = round(float(value), 4)
-    payload = {
-        "agent_id": int(agent.get("id", 0) or 0),
-        "name": agent.get("name", str(agent.get("id", "agent"))),
-        "avatar_path": str(agent.get("avatar_path", "") or ""),
-        "time": str(time_str),
-        "location": str(location or ""),
-        "resolved_location": str(resolved_location or ""),
-        "target_location": str(target_location or ""),
-        "home": agent.get("locations", {}).get("home", ""),
-        "workplace": agent.get("locations", {}).get("workplace", ""),
-        "scheduled_activity": str(scheduled_activity or ""),
-        "activity": str(activity or ""),
-        "action": str(action or ""),
-        "outcome": str(outcome or ""),
-        "perception": str(perception or "").strip(),
-        "plan": str(plan or "").strip(),
-        "reflection": str(reflection or "").strip(),
-        "changed": bool(changed),
-        "change_reason": str(change_reason or "").strip(),
-        "state": state,
-        "travel": travel or {},
-    }
-    # The room the resident stands in (``local_physical.rooms``); the indoor
-    # views seat them there instead of guessing from the activity.
-    locations = agent.get("locations") or {}
-    room = locations.get("room")
-    if (
-        isinstance(room, dict)
-        and not locations.get("in_transit")
-        and room.get("node") == locations.get("current")
-    ):
-        payload["room"] = {k: room.get(k) or "" for k in ("node", "unit", "arena", "object")}
-    # The room inside their own home (``home`` plugin): which room they are
-    # in and what they are doing there. The console's indoor mode draws the
-    # resident's own flat from it.
-    home_obs = agent.get("_home_observation") or {}
-    if home_obs.get("is_at_home"):
-        home_room = home_obs.get("current_room") or {}
-        payload["home_room"] = {
-            "key": home_room.get("key") or "",
-            "name": home_room.get("name") or "",
-            "activity": str(activity or scheduled_activity or ""),
-        }
-    # The household id (``family`` plugin): co-residents share one flat, so the
-    # indoor view can show the family at home instead of the whole block.
-    family = (agent.get("ext") or {}).get("family") or {}
-    household_id = family.get("household_id") if isinstance(family, dict) else ""
-    if household_id:
-        payload["household"] = str(household_id)
-    return payload

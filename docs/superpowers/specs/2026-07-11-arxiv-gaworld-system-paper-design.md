@@ -1,5 +1,6 @@
 # GAWorld arXiv System Paper Design
 
+
 **Date:** 2026-07-11  
 **Working title:** *GAWorld: Building Persistent and Situated LLM Agent Societies*  
 **Target:** arXiv system paper  

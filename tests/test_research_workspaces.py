@@ -7,7 +7,7 @@ import pytest
 
 from gaworld.accounts.context import USER, WORLD
 from gaworld.apps import research_api as api
-from gaworld.research import protocol, study, workbench
+from gaworld.research import protocol, runtime, study, workbench
 
 
 def protocol_data():
@@ -41,11 +41,11 @@ def protocol_data():
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
     monkeypatch.setattr(workbench, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(api, "_repo_root", lambda: str(tmp_path))
-    monkeypatch.setattr(api, "_ACTIVE_STUDIES", {}, raising=False)
-    monkeypatch.setattr(api, "_JOBS", {})
+    monkeypatch.setattr(runtime, "_repo_root", lambda: str(tmp_path))
+    monkeypatch.setattr(runtime, "_ACTIVE_STUDIES", {}, raising=False)
+    monkeypatch.setattr(runtime, "_JOBS", {})
     monkeypatch.setattr(
-        api,
+        runtime,
         "_base_config",
         lambda: {
             "agent_ids": [1],
@@ -84,7 +84,7 @@ def save_study(**fields):
     for key, value in fields.items():
         setattr(record, key, value)
     if record.stage == "approved":
-        api._bind_approval(record, api._base_config())
+        runtime._bind_approval(record, runtime._base_config())
     study.save_study(record)
     return record
 
@@ -180,10 +180,10 @@ def test_quick_discards_only_unused_unsupported_measure(workspace):
 def test_two_runs_have_independent_controls_and_limits(workspace, monkeypatch):
     records = [save_study(stage="approved") for _ in range(3)]
     launched = []
-    monkeypatch.setattr(api, "_run_in_background", lambda jid, work: launched.append(jid))
-    jobs = [api._launch_run(record.id) for record in records[:2]]
+    monkeypatch.setattr(runtime, "_run_in_background", lambda jid, work: launched.append(jid))
+    jobs = [runtime._launch_run(record.id) for record in records[:2]]
     assert len(set(jobs)) == 2
-    assert all(api._is_live(record.id) for record in records[:2])
+    assert all(runtime._is_live(record.id) for record in records[:2])
     api.pause_study(records[0].id)
     assert api.study_detail(records[0].id)["paused"]
     assert not api.study_detail(records[1].id)["paused"]
@@ -194,7 +194,7 @@ def test_two_runs_have_independent_controls_and_limits(workspace, monkeypatch):
 
 
 def test_job_status_denies_other_world(workspace):
-    job_id = api._new_job("test")
+    job_id = runtime._new_job("test")
     world = WORLD.set({"id": "world-other"})
     try:
         assert api.job_status(job_id) is None
@@ -204,13 +204,13 @@ def test_job_status_denies_other_world(workspace):
 
 def test_parallel_completion_does_not_release_other_run(workspace, monkeypatch):
     first, second = save_study(stage="approved"), save_study(stage="approved")
-    monkeypatch.setattr(api, "_run_in_background", lambda jid, work: None)
-    api._launch_run(first.id)
-    api._launch_run(second.id)
+    monkeypatch.setattr(runtime, "_run_in_background", lambda jid, work: None)
+    runtime._launch_run(first.id)
+    runtime._launch_run(second.id)
     api.stop_study(first.id)
-    api._run_study(first.id, lambda p, m: None)
-    assert not api._is_live(first.id)
-    assert api._is_live(second.id)
+    runtime._run_study(first.id, lambda p, m: None)
+    assert not runtime._is_live(first.id)
+    assert runtime._is_live(second.id)
 
 
 def test_edit_cannot_accept_aggregation_that_evaluator_does_not_implement(workspace):
@@ -289,17 +289,17 @@ def test_launch_is_atomic_with_protocol_mutations(workspace, monkeypatch, action
 
     record = save_study(stage="approved")
     entered, release, attempting = threading.Event(), threading.Event(), threading.Event()
-    original_check = api._check_runtime_compatibility
-    monkeypatch.setattr(api, "_run_in_background", lambda jid, work: None)
+    original_check = runtime._check_runtime_compatibility
+    monkeypatch.setattr(runtime, "_run_in_background", lambda jid, work: None)
 
     def blocked_check(*args):
         entered.set()
         assert release.wait(2)
         return original_check(*args)
 
-    monkeypatch.setattr(api, "_check_runtime_compatibility", blocked_check)
+    monkeypatch.setattr(runtime, "_check_runtime_compatibility", blocked_check)
     results = []
-    first = ownership.spawn(lambda: results.append(api._launch_run(record.id)), name="test-launch")
+    first = ownership.spawn(lambda: results.append(runtime._launch_run(record.id)), name="test-launch")
     assert entered.wait(2)
 
     def mutate():
@@ -336,7 +336,7 @@ def test_source_snapshot_survives_later_plan_edits_and_deletion(workspace, monke
     import time
 
     save_plan()
-    monkeypatch.setattr(api, "_llm", lambda *args: lambda prompt: json.dumps(protocol_data()))
+    monkeypatch.setattr(runtime, "_llm", lambda *args: lambda prompt: json.dumps(protocol_data()))
     result = api.start_study({"plan_id": "plan-alice"})
     deadline = time.monotonic() + 2
     while api.job_status(result["job_id"])["status"] == "running" and time.monotonic() < deadline:

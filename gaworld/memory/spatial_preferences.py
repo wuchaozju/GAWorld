@@ -1,6 +1,6 @@
 """Structured spatial learning from anomalies (P4).
 
-The analysis (``docs/physical_env_perception_analysis.md`` §4.3) noted that
+The analysis (``docs/design/physical_env_perception_analysis.md`` §4.3) noted that
 anomaly experiences only influenced future behaviour *indirectly*, via
 episode salience. This module adds an explicit, reusable preference: when
 an agent repeatedly hits a *local* physical anomaly at a place (a venue

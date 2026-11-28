@@ -1,5 +1,6 @@
 # Opinion Polarization and Echo Chamber Effects in Multi-Agent Social Networks: An Agent-Based Modeling Approach
 
+
 **Authors:** GAWorld Research Team
 **Subject:** Computer Science (cs.SI, cs.MA)
 

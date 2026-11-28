@@ -1,5 +1,6 @@
 # Indoor Run and Replay Implementation Plan
 
+
 **Goal:** Add the approved pixel indoor mode to live simulation and results replay.
 
 **Architecture:** Reuse IndoorScene with an instance-owned trace/frame state and an embedded renderer API. IndoorView owns building selection, city/indoor switching and zoom controls. Both pages supply their existing frame; no polling, simulation or iframe is started by the renderer.

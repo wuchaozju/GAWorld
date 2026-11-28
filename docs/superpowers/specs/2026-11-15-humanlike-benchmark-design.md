@@ -1,6 +1,7 @@
 # 人类相似度基准（Track H）设计规格
 
-**日期**：2026-11-15 · **状态**：设计已定稿，实现未落地 · **入口**：[`docs/HUMANLIKE_BENCH_TUTORIAL.md`](../../HUMANLIKE_BENCH_TUTORIAL.md)
+
+**日期**：2026-11-15 · **状态**：设计已定稿，实现未落地 · **入口**：[`docs/HUMANLIKE_BENCH_TUTORIAL.md`](../../guides/HUMANLIKE_BENCH_TUTORIAL.md)
 
 本规格只记录**决策与取舍**。完整说明（签名表、锚点清单、判据公式、CLI、待核清单）在入门文档里。
 

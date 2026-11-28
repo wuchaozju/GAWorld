@@ -146,7 +146,6 @@ class InfoSourcesPlugin(Plugin):
     def _build_diets(self, agents):
         if not self._sources:
             return
-        from gaworld.sim._news import _extract_interest_keywords
 
         diet_cfg = self._cfg.get("diet", {}) or {}
         report = {}
@@ -154,7 +153,7 @@ class InfoSourcesPlugin(Plugin):
             diet = self._diet.build_media_diet(
                 agent,
                 self._sources,
-                interests=_extract_interest_keywords(agent),
+                interests=self._diet.extract_interest_keywords(agent),
                 config=diet_cfg,
             )
             agent.setdefault("ext", {}).setdefault(self.id, {})["diet"] = diet

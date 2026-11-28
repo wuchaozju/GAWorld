@@ -29,6 +29,7 @@ from __future__ import annotations
 import random
 from typing import Any
 
+from gaworld.core.sim_calendar import calendar_from_config, resolve_day_context
 from gaworld.family import events as family_events
 from gaworld.family import finance as family_finance
 from gaworld.family import lifecycle, promote
@@ -40,7 +41,6 @@ from gaworld.family.schema import Household, family_config
 from gaworld.family.ties import TIE_PRESETS, apply_family_ties, reconcile_ghost_kin
 from gaworld.kernel import Plugin
 from gaworld.logging_setup import get_logger
-from gaworld.sim._utils import _resolve_day_context, calendar_from_config
 from gaworld.travel import itinerary as travel_itinerary
 from gaworld.world import away
 
@@ -263,9 +263,9 @@ class FamilyPlugin(Plugin):
         workplace = home
         if kind == "child" and city_map is not None:
             try:
-                from gaworld.sim._location import _infer_workplace
+                from gaworld.world.location import infer_workplace
 
-                workplace = _infer_workplace(resident, city_map, home_node=home) or home
+                workplace = infer_workplace(resident, city_map, home_node=home) or home
             except Exception as exc:  # a placement must not stop the run
                 _LOG.warning("school placement failed for %s: %s", resident.get("name"), exc)
         resident["locations"] = {
@@ -335,7 +335,7 @@ class FamilyPlugin(Plugin):
         not define it and read config keys that do not exist, so it always
         fell back to "day 1 is a Monday" — whatever ``calendar`` said.
         """
-        return _resolve_day_context(day, **self._calendar).get("day_type") == "weekend"
+        return resolve_day_context(day, **self._calendar).get("day_type") == "weekend"
 
     def _enqueue_events(self, hook_ctx):
         """One shared life event per household per day, at most."""
@@ -455,7 +455,7 @@ class FamilyPlugin(Plugin):
         """
         try:
             agent["family_facts"] = family_facts(record)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             _LOG.warning("family facts failed for %s: %s", agent.get("id"), exc)
 
     def _apply_life_transition(self, hook_ctx):

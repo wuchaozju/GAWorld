@@ -17,6 +17,7 @@ from unittest import mock
 
 import requests
 
+from gaworld.infosources import search as _search
 from gaworld.io import x_mcp
 from gaworld.io.x_mcp import XMCPClient, x_mcp_search
 from gaworld.sim import _news
@@ -37,10 +38,14 @@ class _FakeResponse:
 
 def _install_fake_server(client, *, tool_name="search_posts", posts=None, call_log=None):
     """Replace the client's HTTP session with a canned MCP server."""
-    posts = posts if posts is not None else [
-        {"id": "111", "text": "AI 教育 最新进展：新的课程发布"},
-        {"id": "222", "text": "第二条相关帖子"},
-    ]
+    posts = (
+        posts
+        if posts is not None
+        else [
+            {"id": "111", "text": "AI 教育 最新进展：新的课程发布"},
+            {"id": "222", "text": "第二条相关帖子"},
+        ]
+    )
 
     def _post(url, json=None, headers=None, timeout=None):
         if call_log is not None:
@@ -133,9 +138,7 @@ class TestXMCPClient(unittest.TestCase):
             for _, kwargs in post_mock.call_args_list
             if kwargs["json"].get("method") == "tools/call"
         ][0]
-        self.assertEqual(
-            tool_call["params"]["arguments"], {"query": "关键词", "max_results": 3}
-        )
+        self.assertEqual(tool_call["params"]["arguments"], {"query": "关键词", "max_results": 3})
 
     def test_repeat_query_served_from_cache(self):
         client = self._client()
@@ -213,9 +216,7 @@ class TestXMCPClient(unittest.TestCase):
                             "content": [
                                 {
                                     "type": "text",
-                                    "text": jsonlib.dumps(
-                                        {"data": [{"id": "333", "text": "sse post"}]}
-                                    ),
+                                    "text": jsonlib.dumps({"data": [{"id": "333", "text": "sse post"}]}),
                                 }
                             ]
                         },
@@ -242,35 +243,31 @@ class TestXMCPSearchEntry(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_disabled_block_returns_empty(self):
-        self.assertEqual(
-            x_mcp_search("query", config={"x_mcp": {"enabled": False}}), []
-        )
+        self.assertEqual(x_mcp_search("query", config={"x_mcp": {"enabled": False}}), [])
 
     def test_site_operator_stripped(self):
-        self.assertEqual(
-            x_mcp._strip_web_operators("AI 教育 site:zhihu.com"), "AI 教育"
-        )
+        self.assertEqual(x_mcp._strip_web_operators("AI 教育 site:zhihu.com"), "AI 教育")
 
 
 class TestNewsWiring(unittest.TestCase):
     def test_web_search_x_engine_returns_results(self):
         fake = [{"url": "https://x.com/i/status/1", "title": "t", "snippet": "post"}]
-        with mock.patch.object(_news, "x_mcp_search", return_value=fake) as m:
-            engine, results = _news.web_search("query", config={"engines": ["x"]})
+        with mock.patch.object(_search, "x_mcp_search", return_value=fake) as m:
+            engine, results = _search.web_search("query", config={"engines": ["x"]})
         self.assertEqual(engine, "x")
         self.assertEqual(results, fake)
         m.assert_called_once()
 
     def test_web_search_falls_through_when_x_empty(self):
-        with mock.patch.object(_news, "x_mcp_search", return_value=[]), \
-             mock.patch.object(
-                 _news.requests,
-                 "get",
-                 side_effect=requests.RequestException("offline"),
-             ) as web_get:
-            engine, results = _news.web_search(
-                "query", config={"engines": ["x", "baidu"]}
-            )
+        with (
+            mock.patch.object(_search, "x_mcp_search", return_value=[]),
+            mock.patch.object(
+                _search.requests,
+                "get",
+                side_effect=requests.RequestException("offline"),
+            ) as web_get,
+        ):
+            engine, results = _search.web_search("query", config={"engines": ["x", "baidu"]})
         self.assertEqual((engine, results), ("", []))
         web_get.assert_called_once()  # baidu was attempted after x
 
@@ -286,8 +283,10 @@ class TestNewsWiring(unittest.TestCase):
         def _no_fetch(*args, **kwargs):
             raise AssertionError("fetch_news_excerpt must not be called for x.com")
 
-        with mock.patch.object(_news, "web_search", return_value=("x", fake)), \
-             mock.patch.object(_news, "fetch_news_excerpt", side_effect=_no_fetch):
+        with (
+            mock.patch.object(_news, "web_search", return_value=("x", fake)),
+            mock.patch.object(_news, "fetch_news_excerpt", side_effect=_no_fetch),
+        ):
             target = _news._web_search_target(
                 agent={"id": 1, "name": "测试"},
                 query="q",

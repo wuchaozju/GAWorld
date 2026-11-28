@@ -1,5 +1,6 @@
 # Organization Rule Comparison Implementation Plan
 
+
 > **For agentic workers:** Execute this plan in the current session, test first, then request a read-only code review. Preserve unrelated edits and leave changes uncommitted.
 
 **Goal:** Complete the approved v1 design §9 by comparing two completed organization metric exports offline and writing auditable JSON, CSV and Chinese Markdown reports.

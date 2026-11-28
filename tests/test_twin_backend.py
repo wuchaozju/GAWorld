@@ -88,6 +88,11 @@ class TestTwinBackend(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(result["status"], 401)
 
+    def test_queued_batch_refuses_a_changed_binding(self):
+        rows = [_raw("first"), {**_raw("queued"), "bound_agent": "2"}]
+        self.assertEqual(self.backend.submit(self.token, rows)["status"], 409)
+        self.assertEqual(self.backend.reports(self.token)["reports"], [])
+
     def test_a_client_cannot_write_another_agents_data(self):
         # The single most important test in this plan. agent_id must come from
         # the token, so a body claiming a different agent changes nothing.

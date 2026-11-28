@@ -29,13 +29,13 @@ def test_preflight_runs_with_no_server_and_reports_a_budget(tmp_path):
 
 
 def test_dashboard_preflight_delegates_to_the_module(tmp_path, monkeypatch):
-    from gaworld.apps import research_api
     from gaworld.research import preflight as pf
+    from gaworld.research import runtime
 
     config = config_for(tmp_path)
-    monkeypatch.setattr(research_api, "_base_config", lambda: config)
-    monkeypatch.setattr(research_api, "_repo_root", lambda: str(tmp_path))
-    through_api = research_api._preflight(Protocol.from_dict(protocol_data()))
+    monkeypatch.setattr(runtime, "_base_config", lambda: config)
+    monkeypatch.setattr(runtime, "_repo_root", lambda: str(tmp_path))
+    through_api = runtime._preflight(Protocol.from_dict(protocol_data()))
     direct = pf.preflight(Protocol.from_dict(protocol_data()), base_config=config, repo_root=str(tmp_path))
     assert through_api["policy"] == direct["policy"]
     assert through_api["budget"] == direct["budget"]

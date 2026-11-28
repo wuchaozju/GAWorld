@@ -1,7 +1,8 @@
 # 可携带的研究产出（Portable Research Outputs）设计规格
 
+
 **日期**：2026-11-17 · **状态**：设计已定稿，实现未落地
-**入口**：[`docs/RESEARCH_WORKBENCH_TUTORIAL.md`](../../RESEARCH_WORKBENCH_TUTORIAL.md)
+**入口**：[`docs/RESEARCH_WORKBENCH_TUTORIAL.md`](../../guides/RESEARCH_WORKBENCH_TUTORIAL.md)
 **范围**：研究工作台的「独立可运行实验体」「自动写论文」「质疑性评审」三件事
 
 本规格只记录**决策与取舍**。签名表、判据公式与 CLI 细节在实现计划里逐条落定。

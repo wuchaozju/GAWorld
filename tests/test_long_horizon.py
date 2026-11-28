@@ -27,7 +27,7 @@ import tempfile
 import unittest
 from datetime import date
 
-import gaworld.sim._fastforward as ff
+import gaworld.sim.longrun as ff
 from gaworld.apps import world_paths
 from gaworld.economy import finance as eco
 from tests.fixtures.mock_llm import install

@@ -1,5 +1,6 @@
 # GAWorld-Bench Scorecard
 
+
 - generated: 2026-06-06T11:53:29
 - **trust gate: OK**
 - composite hint: 0.1925  _(trend only, 弱证据)_

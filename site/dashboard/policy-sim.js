@@ -352,7 +352,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     var html =
       '<div class="rw-result-head"><div><h3>' + esc(run.title) + '</h3><div class="rw-badges">' +
       '<span class="rw-badge">' + esc(run.city_name || run.city || t("sg_default_world", "默认世界")) + "</span>" +
-      '<span class="rw-badge">' + esc(tf("ps_sample_meta", "{n} 位居民 · 种子 {seed}", { n: run.residents.length, seed: run.seed })) + "</span>" +
+      '<span class="rw-badge">' + esc(tf("ps_sample_meta", "{n} 位居民 · 随机起点 {seed}", { n: run.residents.length, seed: run.seed })) + "</span>" +
       (run.best ? '<span class="rw-badge feas-high">' + esc(tf("ps_best_meta", "推荐：{version}", { version: versionLabel(run.best) })) + "</span>" : "") +
       '</div></div><div class="rw-actions">' +
       (rec.revised_policy ? '<button class="btn ghost tiny" id="psIterate">' + esc(t("ps_iterate", "以修订版为原政策再优化")) + "</button>" : "") +
@@ -360,7 +360,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       '<button class="btn ghost tiny danger" id="psDelete">' + esc(t("delete", "删除")) + "</button></div></div>" +
       "<h4>" + esc(t("ps_policies", "政策版本")) + '</h4><dl class="rw-dl">' + policies + "</dl>" +
       "<h4>" + esc(t("ps_results", "仿真结果")) + "</h4>" + metricsTable(run) + verdictLine(run) +
-      '<p class="rw-hint">' + esc(t("ps_score_note", "综合分 0–100 = 支持度 35% + 生活 30% + 钱包 15% + 遵从 20%（各自归一到 0–1）。")) + "</p>";
+      '<p class="rw-hint">' + esc(t("ps_score_note", "综合分 0–100 = 支持度 35% + 生活 30% + 钱包 15% + 遵从 20%（每一项先各自折算到 0–1）。")) + "</p>";
 
     if (rec.assessment || (rec.effects || []).length) {
       html += "<h4>" + esc(t("ps_assessment", "效果评估")) + '</h4><p class="rw-summary">' + esc(rec.assessment) + "</p>";
@@ -375,7 +375,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     if (rec.expected) html += "<h4>" + esc(t("ps_expected", "预期")) + '</h4><p class="rw-rationale">' + esc(rec.expected) + "</p>";
     html += "<h4>" + esc(t("ps_groups", "分组对比")) + "</h4>" + groupsTable(run);
     html += "<h4>" + esc(t("ps_reactions", "居民反应")) + "</h4>" + reactionsBlock(run);
-    html += '<p class="rw-hint">' + esc(t("ps_disclaimer", "居民反应由大模型按每位居民的档案扮演生成，是对政策反应的情景推演，不是民意调查。")) + "</p>";
+    html += '<p class="rw-hint">' + esc(t("ps_disclaimer", "居民的回答是大模型照着每个人的档案扮演出来的。这是对政策反应的情景推演，不是民意调查。")) + "</p>";
     host.innerHTML = gwHTML(html);
 
     var iterate = $("psIterate");

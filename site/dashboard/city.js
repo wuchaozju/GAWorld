@@ -488,6 +488,86 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     };
   }
 
+  // ---------------------------------------------------------- culture dossier
+
+  function renderCulture(payload) {
+    var card = el("cityCultureCard");
+    var node = el("cityCulture");
+    if (!card || !node) return;
+    card.hidden = false;
+
+    var culture = (payload && payload.culture) || {};
+    el("cityCultureSource").textContent = payload && payload.empty
+      ? __("city.culture_none")
+      : __("city.culture_source_" + (culture.source || "stub"));
+
+    if (!payload || payload.empty) {
+      node.innerHTML = gwHTML('<p class="city-hint">' + esc(__("city.culture_empty")) + "</p>");
+      return;
+    }
+
+    var rows = [];
+    function add(label, value) {
+      if (!value) return;
+      var items = Array.isArray(value) ? value : [value];
+      if (!items.length) return;
+      rows.push("<p><em>" + esc(label) + "</em>" + esc(items.join("、")) + "</p>");
+    }
+    add(__("city.culture_family"), culture.family_structure);
+    add(__("city.culture_religion"), culture.religion);
+    add(__("city.culture_etiquette"), culture.etiquette);
+    add(__("city.culture_work"), culture.work_culture);
+    add(__("city.culture_public"), culture.public_norms);
+    add(__("city.culture_gender"), culture.gender_generation);
+    add(__("city.culture_ethnicity"), culture.ethnicity);
+    add(__("city.culture_identity"), culture.identity);
+    add(__("city.culture_rituals"), culture.rituals);
+    add(__("city.culture_holidays"), culture.holidays);
+
+    var sources = (culture.sources || []).slice(0, 4).map(function (s) {
+      return '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' +
+             esc(s.title || s.url) + "</a>";
+    }).join(" · ");
+    if (sources) rows.push('<p class="city-knowledge-sources">' + sources + "</p>");
+
+    node.innerHTML = gwHTML(rows.join(""));
+  }
+
+  async function loadCulture(slug) {
+    var card = el("cityCultureCard");
+    if (!slug) {
+      if (card) card.hidden = true;
+      return;
+    }
+    try {
+      renderCulture(await api("/api/city/culture?city=" + encodeURIComponent(slug)));
+    } catch (err) {
+      if (card) card.hidden = false;
+      el("cityCulture").innerHTML = gwHTML('<p class="city-hint">' + esc(err.message) + "</p>");
+    }
+  }
+
+  function cultureAction(path, body, busyKey) {
+    return async function (event) {
+      if (state.busy || !state.detail) return;
+      var node = el("cityCultureStatus");
+      var btn = event && (event.currentTarget || event.target);
+      state._lastPressedButton = (btn && btn.tagName === "BUTTON") ? btn : null;
+      setBusy(true, __(busyKey));
+      status(node, __(busyKey), "busy");
+      try {
+        var result = await post(path, Object.assign({ city: state.detail.slug }, body || {}));
+        if (result.culture) renderCulture(result);
+        else await loadCulture(state.detail.slug);
+        status(node, __("city.culture_done"), "ok");
+      } catch (err) {
+        status(node, err.message, "error");
+      } finally {
+        setBusy(false);
+      }
+    };
+  }
+
   // ---------------------------------------------------------- residents
 
   /* The list is read from the city's own bundle, so it works for a city that
@@ -583,6 +663,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     loadMap(slug);
     loadKnowledge(slug);
     loadRegion(slug);
+    loadCulture(slug);
     loadAgents(slug);
   }
 
@@ -786,6 +867,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       "click", knowledgeAction("/api/city/news", { force: true }, "city.news_fetching"));
     el("cityRegionRebuild").addEventListener(
       "click", regionAction("/api/city/region", {}, "city.region_building"));
+    el("cityCultureRebuild").addEventListener(
+      "click", cultureAction("/api/city/culture", {}, "city.culture_building"));
 
     el("cityList").addEventListener("click", function (event) {
       var item = event.target.closest(".city-item");

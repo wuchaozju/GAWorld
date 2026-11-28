@@ -627,9 +627,9 @@ def preflight(
         from gaworld.research.quick import compatibility_errors
 
         errors.extend(compatibility_errors(protocol))
-        warnings.append("按天简报是近似探索：跳过日内交互，结果不作正式假设验证。")
+        warnings.append("按天简报是近似探索版：跳过了白天一步步的互动，结果只能用来探方向，不能当正式的假设验证。")
     if protocol.mode == "lean_tick":
-        warnings.append("精简认知仍运行日内循环；100 次/居民/天是粗略预算假设，不是调用上限。")
+        warnings.append("精简认知仍会走完一天里的循环；「每位居民每天 100 次」只是估算调用量用的粗略假设，不是真的上限。")
 
     if protocol.kind not in KINDS:
         errors.append(f"目前只支持 {' / '.join(KINDS)}，协议的 kind 是 {protocol.kind!r}")
@@ -637,22 +637,22 @@ def preflight(
     if protocol.kind == "composite" and not any(
         q.get("kind") in survey_mod.MEASURED_KINDS for q in survey_questions
     ):
-        errors.append("composite 研究需要至少一道可计分的问卷题（scale 或 boolean）")
+        errors.append("这种研究（先跑世界、再采访居民）至少要有一道能计分的问卷题（量表题或是非题）")
     if not any(cond["role"] == "treatment" for cond in protocol.conditions):
-        errors.append("没有处理条件：至少要有一个 role 为 treatment 的世界")
+        errors.append("没有处理组：至少要有一个「处理组」的世界")
     if not protocol.hypotheses:
         dropped = sum(1 for item in protocol.dropped if item.get("what") == "hypothesis")
-        errors.append("没有一条可评估的假设" + (f"（{dropped} 条被丢弃，原因见下）" if dropped else ""))
+        errors.append("一条可以检验的假设都没有" + (f"（{dropped} 条被丢弃，原因见下）" if dropped else ""))
 
     last_event = max((event["day"] for cond in protocol.conditions for event in cond["events"]), default=0)
     if last_event and protocol.sim_days <= last_event:
-        errors.append(f"仿真天数 {protocol.sim_days} 不晚于最后一个事件日 {last_event}，事件没有时间显形")
+        errors.append(f"仿真只跑到第 {protocol.sim_days} 天，不晚于最后一个事件发生的第 {last_event} 天——事情还没来得及发生")
 
     has_placebo = any(cond["role"] == "placebo" for cond in protocol.conditions)
     if len(protocol.seeds) < 2:
-        warnings.append("只有一个种子：没有跨种子一致性，判定最高只能到 inconclusive（有安慰剂世界时除外）")
+        warnings.append("只跑了一个随机起点：没法看结果换个起点还在不在，结论最多只能说「说不清」（有对照事件世界时除外）")
     if not has_placebo:
-        warnings.append("没有安慰剂世界：没有噪声底线，效应只能对最小效应 min_effect 判定")
+        warnings.append("没有对照事件世界：没有「仿真自己会抖多少」这条底线，只能拿差值和事先定下的最小差值比")
     for item in protocol.dropped:
         warnings.append(f"已丢弃{item.get('what', '')}「{item.get('where', '')}」：{item.get('reason', '')}")
 

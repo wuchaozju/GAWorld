@@ -8,9 +8,10 @@ import io
 from pathlib import Path
 
 from gaworld.accounts import ownership
-from gaworld.apps import research_api, world_paths
+from gaworld.apps import world_paths
 from gaworld.collaboration.organization_engine import execution_metrics
 from gaworld.collaboration.organization_methods import KINDS, digest
+from gaworld.research.base_config import base_config, providers
 from gaworld.research.organization_intelligence import common
 from gaworld.research.organization_intelligence.comparison import (
     analysis,
@@ -208,8 +209,8 @@ def handle_get(path, query=None):
             return summary(db), 200
         if parts == ["context"]:
             return {
-                "providers": research_api._providers(),
-                "default_provider": ((research_api._base_config().get("llm") or {}).get("routing") or {}).get(
+                "providers": providers(),
+                "default_provider": ((base_config().get("llm") or {}).get("routing") or {}).get(
                     "default", ""
                 ),
                 "members": common.population(),

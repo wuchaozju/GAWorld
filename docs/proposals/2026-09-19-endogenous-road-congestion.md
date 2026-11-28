@@ -1,5 +1,6 @@
 # P1:内生道路拥堵 —— 让通勤成为外部性
 
+
 日期:2026-09-19
 状态:待评审(未实现)
 范围:新增 `gaworld/world/traffic.py` + `TrafficPlugin`;改 `gaworld/world/city_map.py`(道路容量常量)、`gaworld/settings/environment.py`(新配置块)、`gaworld/settings/config_docs.py`(面板注册)、`gaworld/plugins/__init__.py`(注册插件)。

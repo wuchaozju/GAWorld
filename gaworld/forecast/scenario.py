@@ -89,11 +89,11 @@ class Scenario:
 
 def sim_start_date() -> date:
     """The simulator's first day, read from the same config it reads."""
+    from gaworld.core.sim_calendar import parse_sim_start_date
     from gaworld.settings import CONFIG
-    from gaworld.sim._utils import _parse_sim_start_date
 
     calendar = CONFIG.get("calendar") or {}
-    return _parse_sim_start_date(calendar.get("start_date", "today"))
+    return parse_sim_start_date(calendar.get("start_date", "today"))
 
 
 def plan_steps(unit: str, span_steps: int, after_steps: int, start: date) -> list[Any]:
@@ -103,7 +103,7 @@ def plan_steps(unit: str, span_steps: int, after_steps: int, start: date) -> lis
     plan is built over a horizon one step longer than needed and truncated —
     every period that survives is a full one.
     """
-    from gaworld.sim._fastforward import plan_horizon
+    from gaworld.sim.longrun import plan_horizon
 
     total_steps = span_steps + after_steps
     guess = (total_steps + 1) * DAYS_PER_STEP.get(unit, 31)

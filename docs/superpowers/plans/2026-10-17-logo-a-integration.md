@@ -1,5 +1,6 @@
 # Logo A Integration Plan
 
+
 **Goal:** Apply the selected logo across the website without changing feature behavior.
 
 **Architecture:** Place the exact selected images under the existing public auth asset prefix and extend the existing shared `site/brand.css` stylesheet. Insert images into native brand slots; use CSS to adapt contrast and keep existing iframe behavior.

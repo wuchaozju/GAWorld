@@ -23,7 +23,7 @@ import re
 import shutil
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +50,7 @@ ENVIRONMENT_NAME = "environment.json"
 KNOWLEDGE_NAME = "knowledge.json"
 LOCALE_NAME = "locale.json"
 REGION_NAME = "region.json"
+CULTURE_NAME = "culture.json"
 NEWS_NAME = "news.json"
 STATE_CSV_NAME = "agents.csv"
 PROFILES_MD_NAME = "profiles.md"
@@ -91,7 +92,7 @@ def slugify(name: str) -> str:
 
 
 def _utcnow() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 @dataclass
@@ -149,9 +150,15 @@ class CityBundle:
         return self.directory / REGION_NAME
 
     @property
+    def culture_path(self) -> Path:
+        """The culture dossier: how the people here live together."""
+        return self.directory / CULTURE_NAME
+
+    @property
     def news_path(self) -> Path:
         """Recent local news, refreshed on real-world time, not sim time."""
         return self.directory / NEWS_NAME
+
     @property
     def state_csv_path(self) -> Path:
         return self.directory / STATE_CSV_NAME
@@ -180,6 +187,7 @@ class CityBundle:
         Returned as repo-relative POSIX strings because that is what the rest of
         the config uses and what ``_resolve_existing_path`` expects.
         """
+
         def rel(path: Path) -> str:
             try:
                 return path.resolve().relative_to(PROJECT_ROOT).as_posix()

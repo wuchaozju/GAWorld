@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import generative_city_sim as sim
+from gaworld.sim import external_info
 
 
 def _run_main(args):
@@ -63,9 +64,9 @@ class TestRagAddCommand(unittest.TestCase):
     def test_rag_add_writes_the_text_to_vector_db_and_memory(self) -> None:
         memory = ["earlier note"]
         with (
-            patch.object(sim, "vector_db_add_entry") as add_entry,
-            patch.object(sim, "load_agent_memory", return_value=list(memory)),
-            patch.object(sim, "save_agent_memory") as save_memory,
+            patch.object(external_info, "vector_db_add_entry") as add_entry,
+            patch.object(external_info, "load_agent_memory", return_value=list(memory)),
+            patch.object(external_info, "save_agent_memory") as save_memory,
         ):
             _run_main(
                 SimpleNamespace(
@@ -86,8 +87,8 @@ class TestRagAddCommand(unittest.TestCase):
 
     def test_rag_add_refuses_blank_text(self) -> None:
         with (
-            patch.object(sim, "vector_db_add_entry") as add_entry,
-            patch.object(sim, "save_agent_memory") as save_memory,
+            patch.object(external_info, "vector_db_add_entry") as add_entry,
+            patch.object(external_info, "save_agent_memory") as save_memory,
         ):
             with self.assertRaises(ValueError):
                 _run_main(

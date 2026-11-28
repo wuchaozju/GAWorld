@@ -134,7 +134,7 @@ routine runs; run them only with Ollama active.
 
 ### Development
 
-See [AGENTS.md](./AGENTS.md) for project architecture and coding conventions.
+See [AGENTS.md](AGENTS.md) for project architecture and coding conventions.
 
 ---
 
@@ -250,7 +250,7 @@ npm run dev
 
 ### 开发说明
 
-详见 [AGENTS.md](./AGENTS.md) 了解项目架构和编码规范。
+详见 [AGENTS.md](AGENTS.md) 了解项目架构和编码规范。
 
 ## Data policy — experiment outputs
 

@@ -96,7 +96,7 @@ def _game_archive_stays_out_of_the_repo(monkeypatch, tmp_path):
 #
 # ``full`` is every collected test (the same as passing no flag). ``core`` keeps
 # only the node ids listed in ``tests/suites/core.txt`` — the smoke set for the
-# main simulation path, see ``docs/TEST_CASES.md``. An entry is a file, a class
+# main simulation path, see ``docs/dev/TEST_CASES.md``. An entry is a file, a class
 # or a single test (``tests/test_x.py[::Class[::test]]``); ``#`` starts a
 # comment. An entry that matches nothing in a collected file fails the run, so
 # a renamed test cannot silently drop out of the suite.

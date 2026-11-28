@@ -318,9 +318,9 @@ def world_overrides(
             "skip_daily_diary": True,
         }
         if "agent_ids" not in overrides:
-            from gaworld.sim._utils import _coerce_positive_int_list
+            from gaworld.settings.overrides import coerce_positive_int_list
 
-            overrides["agent_ids"] = _coerce_positive_int_list(base_config.get("agent_ids", [1, 2, 3]))
+            overrides["agent_ids"] = coerce_positive_int_list(base_config.get("agent_ids", [1, 2, 3]))
 
     if mode == "daily_brief":
         overrides["long_run"] = {"enabled": True, "unit": "day", "brief_llm": True}

@@ -1,5 +1,6 @@
 # 质疑性评审与自动写论文 Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 让研究工作台替研究者挑刺（分层严重度 + 出具发表判定），并把一次跑完的研究写成一篇数字全部可回指的 Markdown 论文。
@@ -10,7 +11,7 @@
 
 **规格：** [`docs/superpowers/specs/2026-11-17-portable-research-outputs-design.md`](../specs/2026-11-17-portable-research-outputs-design.md) §5–§8
 
-**前置：** 计划 A（[`2026-11-17-portable-experiment-package.md`](./2026-11-17-portable-experiment-package.md)）的 Task A1–A3 已完成——`gaworld/research/preflight.py`、`batch_plan.py`、`execution.py` 已就位。
+**前置：** 计划 A（[`2026-11-17-portable-experiment-package.md`](2026-11-17-portable-experiment-package.md)）的 Task A1–A3 已完成——`gaworld/research/preflight.py`、`batch_plan.py`、`execution.py` 已就位。
 
 ---
 

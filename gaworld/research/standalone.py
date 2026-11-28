@@ -323,7 +323,7 @@ def run_package(
     _write_inputs(output, manifest, assets)
     record = _record_from(manifest)
     if base_config is None:
-        from gaworld.apps.world_paths import effective_config
+        from gaworld.worlds.paths import effective_config
 
         base_config = effective_config(root=repo_root)
     cells = [cell for cell in record["cells"] if only is None or cell["id"] in only]
@@ -398,7 +398,7 @@ def check_package(directory: Path, *, repo_root: str, base_config: dict[str, Any
     directory = Path(directory)
     manifest, assets = load_package(directory)
     if base_config is None:
-        from gaworld.apps.world_paths import effective_config
+        from gaworld.worlds.paths import effective_config
 
         base_config = effective_config(root=repo_root)
     # The frozen inputs have to exist on disk before the cells are built: the

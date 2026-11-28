@@ -1,5 +1,6 @@
 # 居家模式并入室内模式（2026-10-26）
 
+
 状态：已实现。
 代码：`gaworld/world/home_environment.py`（家的分区与「活动 → 房间」映射）、
 `gaworld/apps/visualizer.py`（轨迹里的 `home_room` / `household`）、

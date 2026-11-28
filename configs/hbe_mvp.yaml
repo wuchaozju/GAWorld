@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "human_behavior": {
+    "enabled": true,
+    "engine_version": "hbe-v1"
+  },
+  "simulation": {
+    "clock_resolution_s": 1,
+    "report_interval_s": 900,
+    "max_events": 2000000,
+    "determinism": "strict",
+    "agents": 100,
+    "days": 30,
+    "seed": 20261115,
+    "checkpoint_every_events": 10000,
+    "checkpoint_at_day_boundary": true,
+    "max_microsteps_per_timestamp": 100,
+    "epoch": "2026-11-16T00:00:00+08:00",
+    "timezone": "Asia/Shanghai"
+  },
+  "data": {
+    "mode": "synthetic",
+    "dataset_id": "hbe-synthetic-v1",
+    "parameter_version": "hbe-synthetic-params-v1",
+    "allow_private_prompt_data": false
+  },
+  "routine": {
+    "model": "conditional_semi_markov",
+    "min_wait_s": 60,
+    "max_replans_per_trigger": 2
+  },
+  "output": {
+    "root": "artifacts/hbe",
+    "episode_format": "jsonl",
+    "write_15min_projection": true,
+    "include_raw_prompts": false
+  },
+  "evaluation": {
+    "synthetic_quality_gate": "hbe-synthetic-quality-v2",
+    "invariants": "strict",
+    "empirical_status": "pending"
+  },
+  "needs": {
+    "enabled": false,
+    "integration_method": "piecewise_analytic",
+    "threshold_enter": 0.85,
+    "threshold_exit": 0.65
+  },
+  "social": {
+    "enabled": false,
+    "max_invitations_per_agent_day": 3
+  },
+  "learning": {
+    "enabled": false,
+    "cadence": "daily"
+  },
+  "llm": {
+    "provider": "none",
+    "base_url": "http://localhost:11434",
+    "model": "gemma3n:e4b",
+    "temperature": 0,
+    "num_predict": 256,
+    "connect_timeout_s": 3,
+    "request_timeout_s": 60,
+    "decision_timeout_s": 120,
+    "max_attempts_total": 2,
+    "max_concurrency": 1,
+    "max_requests_per_agent_day": 2,
+    "max_requests_per_run": 600,
+    "circuit_failures": 3,
+    "strict_required": false,
+    "cache_scope": "agent",
+    "record_responses": false
+  }
+}

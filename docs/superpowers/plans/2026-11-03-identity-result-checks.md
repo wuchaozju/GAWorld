@@ -1,5 +1,6 @@
 # Identity cue result checks implementation plan
 
+
 **Goal:** Continue the approved result-check roadmap with opt-in matched identity cues in the existing replication workbench, preserving main outcomes and reporting per-result evidence.
 
 **Architecture:** A focused `gaworld/research/identity_checks.py` owns normalization, A/B variant construction and paired measurement. Existing replication execution, ownership, export and cards carry those variants. The UI exposes one shared template, two cue values, previews, independent item tolerances and the added call budget.

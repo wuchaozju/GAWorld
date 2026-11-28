@@ -133,4 +133,4 @@ development
 - [GitHub 仓库](https://github.com/wuchaozju/GAWorld)
 - [问题反馈](https://github.com/wuchaozju/GAWorld/issues)
 - [贡献者](https://github.com/wuchaozju/GAWorld/graphs/contributors)
-- <a href="read.doc" download>下载 Word 汇编</a>
+- <a href="../../../../read.doc" download>下载 Word 汇编</a>

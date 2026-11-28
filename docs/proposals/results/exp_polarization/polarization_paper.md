@@ -1,5 +1,6 @@
 # Diversity Intervention and Online Polarization: Evidence from Agent-Based Simulation
 
+
 **Authors:** Research Team  
 **Date:** 2026-05-19  
 **Experiment:** exp_polarization

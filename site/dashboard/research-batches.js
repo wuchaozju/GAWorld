@@ -30,13 +30,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     ].map(function (item) { return '<div><span>' + esc(item[0]) + "</span><strong>" + esc(item[1] == null ? 0 : item[1]) + "</strong></div>"; }).join("") + "</div>";
     if (root && root.GAWorldResultChecks) html += root.GAWorldResultChecks.render(data.result_checks);
     html += table([t("model", "模型"), t("city", "城市"), t("hypothesis", "假设"), t("version", "模式 / 版本"),
-      t("valid", "有效运行"), t("effect", "平均效应"), t("sd", "标准差"), "95% CI", t("direction", "方向一致率")],
+      t("valid", "有效运行"), t("effect", "平均差值"), t("sd", "标准差"), "95% CI", t("direction", "方向一致率")],
     (data.groups || []).map(function (g) { return [g.provider + " / " + g.model, g.city || t("current", "当前世界"), g.hypothesis,
-      (g.mode || "") + " / " + num(g.epoch), g.n + " · " + g.unique_seeds + " " + t("seeds", "种子"), num(g.mean), num(g.sd),
+      (g.mode || "") + " / " + num(g.epoch), g.n + " · " + g.unique_seeds + " " + t("seeds", "随机起点"), num(g.mean), num(g.sd),
       g.ci95 ? g.ci95.map(num).join(" ~ ") : "—", Math.round(100 * g.direction_rate) + "%"]; }));
-    if (!(data.groups || []).length) html += '<p class="rw-hint">' + esc(t("no_results", "尚无可纳入统计的完整运行。")) + "</p>";
+    if (!(data.groups || []).length) html += '<p class="rw-hint">' + esc(t("no_results", "还没有可以纳入统计的完整运行。")) + "</p>";
     if ((data.contrasts || []).length) html += "<h4>" + esc(t("contrasts", "模型 / 城市差异（右侧减左侧）")) + "</h4>" + table(
-      [t("dimension", "维度"), t("left", "左侧"), t("right", "右侧"), t("context", "比较范围"), t("hypothesis", "假设"), t("difference", "效应之差"), "95% CI"],
+      [t("dimension", "维度"), t("left", "左侧"), t("right", "右侧"), t("context", "比较范围"), t("hypothesis", "假设"), t("difference", "差值之差"), "95% CI"],
       data.contrasts.map(function (c) { return [c.kind, c.left, c.right, c.city || c.provider || "", c.hypothesis, num(c.difference), c.ci95 ? c.ci95.map(num).join(" ~ ") : "—"]; }));
     if (root && root.GAWorldResultChecks) (data.contrasts || []).forEach(function(c){html += root.GAWorldResultChecks.render(c.result_checks);});
     if ((data.runtime_metrics || []).length) html += "<h4>" + esc(t("reliability", "运行可靠性与实测请求")) + "</h4>" + table(
@@ -66,7 +66,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function preview() {
     if (!source || !$("rbRepeats")) return;
     var c = counts(checked("rbModel").length, checked("rbCity").length, Number($("rbRepeats").value), (source.protocol.conditions || []).length);
-    $("rbPreview").textContent = c.runs + " " + t("runs", "次完整实验") + " · " + c.worlds + " " + t("worlds", "个条件世界");
+    $("rbPreview").textContent = c.runs + " " + t("runs", "次完整实验") + " · " + c.worlds + " " + t("worlds", "条件世界");
   }
   function renderForm() {
     var host = $("rwBatchForm");
@@ -76,11 +76,11 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       providers.map(function (p, i) { return '<label><input type="checkbox" name="rbModel" value="' + esc(p.name) + '"' + ((source.protocol.sim_provider ? source.protocol.sim_provider === p.name : i === 0) ? " checked" : "") + ' /> <span>' + esc(p.label || p.name) + "</span></label>"; }).join("") +
       '</div></fieldset><fieldset><legend>' + esc(t("cities", "城市（可多选）")) + '</legend><div class="rb-choices"><label><input type="checkbox" name="rbCity" value="" checked /> <span>' + esc(t("current", "当前世界")) + "</span></label>" +
       (context.cities || []).map(function (c) { return '<label><input type="checkbox" name="rbCity" value="' + esc(c.slug) + '" /> <span>' + esc(c.display_name || c.name || c.slug) + "</span></label>"; }).join("") + '</div></fieldset></div><div class="rb-knobs">' +
-      '<label class="rw-field"><span>' + esc(t("repeat", "每个组合运行次数")) + '</span><input id="rbRepeats" type="number" min="1" max="100" value="3" /></label>' +
-      '<label class="rw-field"><span>' + esc(t("seed", "起始种子")) + '</span><input id="rbSeed" type="number" min="0" value="42" /></label>' +
-      '<label class="rw-field"><span>' + esc(t("strategy", "种子策略")) + '</span><select id="rbStrategy"><option value="vary">' + esc(t("vary", "不同种子 · 稳健性")) + '</option><option value="fixed">' + esc(t("fixed", "固定种子 · 输出波动")) + '</option></select></label>' +
+      '<label class="rw-field"><span>' + esc(t("repeat", "重复")) + '</span><input id="rbRepeats" type="number" min="1" max="100" value="3" /></label>' +
+      '<label class="rw-field"><span>' + esc(t("seed", "随机起点")) + '</span><input id="rbSeed" type="number" min="0" value="42" /></label>' +
+      '<label class="rw-field"><span>' + esc(t("strategy", "随机起点策略")) + '</span><select id="rbStrategy"><option value="vary">' + esc(t("vary", "换随机起点 · 稳不稳")) + '</option><option value="fixed">' + esc(t("fixed", "固定随机起点 · 输出波动")) + '</option></select></label>' +
       '<label class="rw-field"><span>' + esc(t("sample", "每城居民数（0 = 全体）")) + '</span><input id="rbSample" type="number" min="0" value="' + esc((source.protocol.sample.agent_ids || []).length) + '" /></label></div>' +
-      '<div class="rw-row"><strong id="rbPreview"></strong>' + button("rbCreate", t("create", "生成批次与预算"), !providers.length, false) + '</div><p class="rw-hint">' + esc(t("create_hint", "生成批次会冻结城市与人口，不调用模型；每次运行包含协议中的全部对照与处理条件。")) + "</p>");
+      '<div class="rw-row"><strong id="rbPreview"></strong>' + button("rbCreate", t("create", "生成批次与预算"), !providers.length, false) + '</div><p class="rw-hint">' + esc(t("create_hint", "生成批次时会把城市和人口定下来，不调用模型。每次运行都会跑协议里的全部对照与处理条件。")) + "</p>");
     host.querySelectorAll("input,select").forEach(function (el) { el.addEventListener("change", preview); });
     $("rbCreate").addEventListener("click", function () {
       if (busy) return;
@@ -125,11 +125,11 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       '<p class="rw-hint">' + esc(t("budget", "预计调用") + ": " + num(c.estimated_calls) + " / " + num(c.limit) + " · " + t("worlds", "条件世界") + ": " + num(c.worlds)) + '</p>' +
       (c.errors || []).map(function (e) { return '<p class="rw-warn">' + esc(e) + "</p>"; }).join("") +
       (c.warnings || []).map(function (e) { return '<p class="rw-hint rw-warn">' + esc(e) + "</p>"; }).join("") +
-      ((current.protocol.execution_mode === "daily_brief" || current.protocol.purpose === "exploratory") ? '<p class="rw-hint rw-warn">' + esc(t("exploratory", "近似探索：重复一致性不等于正式假设验证或现实效力。")) + "</p>" : "") +
+      ((current.protocol.execution_mode === "daily_brief" || current.protocol.purpose === "exploratory") ? '<p class="rw-hint rw-warn">' + esc(t("exploratory", "这只是近似探索。几次重复的结果一致，不等于假设被验证，也不等于在现实里有效。")) + "</p>" : "") +
       '<progress class="rb-progress" max="1" value="' + Number(current.progress || 0) + '"></progress><p class="rw-hint">' +
       esc(t("progress", "进度") + ": " + Math.round(100 * (current.progress || 0)) + "% · " + t("active_time", "运行秒数") + ": " + num(timing.elapsed_seconds) + " · " + t("eta", "预计剩余秒数") + ": " + num(timing.remaining_seconds)) + '</p>' +
       '<div class="rb-tasks rw-table-scroll"><table class="rw-table"><thead><tr><th><input id="rbSelectAll" type="checkbox" aria-label="' + esc(t("select_all", "选择全部运行")) + '"' + (selected.size === current.cells.length ? " checked" : "") + ' /></th>' +
-      [t("model", "模型"), t("city", "城市"), t("repeat", "重复"), t("seed", "种子"), t("status", "状态 / 实测调用"), t("record", "运行记录")].map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      [t("model", "模型"), t("city", "城市"), t("repeat", "重复"), t("seed", "随机起点"), t("status", "状态 / 实测调用"), t("record", "运行记录")].map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
       current.cells.map(function (cell) { var stats = (cell.result || {}).telemetry || (cell.run_status || {}).telemetry || {}; return '<tr><td><input type="checkbox" data-cell="' + esc(cell.id) + '" aria-label="' + esc(cell.id) + '"' + (selected.has(cell.id) ? " checked" : "") + ' /></td><td>' + esc(cell.provider) + '</td><td>' + esc(cell.city || t("current", "当前世界")) + '</td><td>' + cell.repeat + '</td><td>' + cell.seed + '</td><td title="' + esc(cell.error || "") + '">' + esc(cell.status) + " · " + num(stats.requests) + '</td><td>' +
         (cell.study_id ? '<button class="btn tiny ghost" data-study="' + esc(cell.study_id) + '">' + esc(t("logs", "查看结果与日志")) + "</button>" : "—") + "</td></tr>"; }).join("") + '</tbody></table></div><h4>' + esc(t("comparison", "所选运行的比较")) + '</h4><div id="rbComparison">' + comparisonHTML(current.comparison || {}) + "</div>");
     var bind = function (id, fn) { if ($(id)) $(id).addEventListener("click", fn); };

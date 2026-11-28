@@ -1,5 +1,6 @@
 # Rumor and disaster implementation plan
 
+
 **Goal:** Deliver the confirmed design in `../specs/2026-11-10-rumor-disaster-design.md`.
 
 **Architecture:** Keep the existing API/job stores. Add narrowly scoped structured-reply and disaster-context helpers under `gaworld/apps/`; retain injectable model functions and in-memory game state. Add mechanism metadata to new results.

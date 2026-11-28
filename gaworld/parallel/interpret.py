@@ -36,21 +36,28 @@ _PROMPT = """你是 GAWorld 平台的研究解读助手。下面是一次平行�
 - 判定不是「robust」的效应，不能写成确定的效应（可以写「没有证据表明……」）；
 - 如果没有安慰剂世界、只有一个种子、或有事件前不平衡，必须写进 limitations；
 - 机制顺序只是线索，不是因果证明；
-- next_experiments 给 2–3 个能在平行世界里继续做的实验（加安慰剂、加种子、剂量梯度、机制探查、换对照），每个说明怎么设计。
+- next_experiments 给 2–3 个能在平行世界里继续做的实验（加对照事件、加随机起点、剂量梯度、机制探查、换对照），每个说明怎么设计。
+
+## 写作要求（说人话）
+- 读者是社会科学研究者，不是统计或工程专家。遇到统计或工程说法（平均差值 / ATE、95% 区间、p 值、q 值、随机起点（种子）、对照事件（安慰剂世界）、噪声底线……），先用生活里的说法讲一遍，再在括号里留一次术语，读者回头查论文时用得上。
+- 先说结论，再说数字。一句话只说一件事，用短句。
+- 可以直接对研究者说话：中文用「我们」「你」，英文用 we / you；不要写成公文。
+- 不用感叹号，不用营销词（强大、革命性、智能、颠覆）。
+- 上面写过的限定一条都不能省，也不要为了好懂而删掉：结论只在这个仿真里成立；判定不是「robust」的不能写成确定的效应；没有对照事件、只有一个随机起点、或事件前不平衡，必须写进 limitations。
 
 ## 实验：{name}
-对照世界：{control}；噪声参照：{reference}；种子：{seeds}
+对照世界：{control}；仿真自己的抖动幅度参照：{reference}；随机起点（种子）：{seeds}
 
 ## 世界
 {worlds}
 
-## 效应估计（个体效应 = 处理 − 对照，事件后窗口均值；区间为按居民 bootstrap；q 为 BH-FDR）
+## 效应估计（每人的差值 = 处理 − 对照，只看事情发生之后的平均；范围是按居民重抽样算出来的；q 是多重比较校正）
 {table}
 
 ## 起效顺序（机制线索）
 {dynamics}
 
-## 跨种子重复
+## 各次重复（换随机起点再跑，看结果稳不稳）
 {replication}
 
 ## 剂量反应
@@ -95,7 +102,7 @@ def build_prompt(report: dict[str, Any], language: str = "zh-CN") -> str:
         world_lines.append("，".join(bits))
 
     rows = [
-        "| world | metric | 指标 | ATE | 95% CI | p | q | DiD | 事件前差 | n | verdict |",
+        "| world | metric | 指标 | 平均差值 | 95% 可能范围 | p | q | 差中之差 | 事件前差 | 人数 | 结论 |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in (causal.get("estimates") or [])[:MAX_ROWS]:
@@ -122,9 +129,9 @@ def build_prompt(report: dict[str, Any], language: str = "zh-CN") -> str:
 
     replication = report.get("replication") or {}
     rep_lines = [
-        f"- {row['world_id']} · {row['metric']}：各种子 "
+        f"- {row['world_id']} · {row['metric']}：各次随机起点的差值 "
         + ", ".join(_fmt(item["ate"]) for item in row.get("per_seed") or [])
-        + f"；均值 {_fmt(row.get('mean'))}；t 区间 {_fmt(row.get('ci_low'))} ~ {_fmt(row.get('ci_high'))}；{row.get('verdict')}"
+        + f"；平均 {_fmt(row.get('mean'))}；随机起点之间的 95% 可能范围 {_fmt(row.get('ci_low'))} ~ {_fmt(row.get('ci_high'))}；{row.get('verdict')}"
         for row in (replication.get("rows") or [])[:20]
     ]
     dose_lines = [
@@ -136,7 +143,7 @@ def build_prompt(report: dict[str, Any], language: str = "zh-CN") -> str:
         for item in causal.get("warnings") or []
     ]
     if not causal.get("placebo_ids"):
-        warning_lines.append("- 没有安慰剂世界：无法把效应与仿真自身的噪声分开")
+        warning_lines.append("- 没有对照事件世界：分不清真实影响和仿真自己的抖动")
     seeds = replication.get("seeds") or [report.get("seed")]
     return _PROMPT.format(
         name=report.get("name") or report.get("experiment_id") or "",
@@ -146,7 +153,7 @@ def build_prompt(report: dict[str, Any], language: str = "zh-CN") -> str:
         worlds="\n".join(world_lines) or "—",
         table="\n".join(rows),
         dynamics="\n".join(dynamics) or "无（没有指标稳定越过阈值）",
-        replication="\n".join(rep_lines) or "只有一个种子",
+        replication="\n".join(rep_lines) or "只跑了一个随机起点",
         dose="\n".join(dose_lines) or "无",
         warnings="\n".join(warning_lines) or "无",
         language_label=_LANGUAGE_LABELS.get(language, "简体中文"),

@@ -189,6 +189,15 @@
     return shifted.toISOString().slice(0, 10);
   }
 
+  function activityDay(reports, points, day) {
+    const selected = reports.filter(function (report) { return localDayKey(report) === day; });
+    const ids = new Set(selected.map(function (report) { return report.report_id; }));
+    return {
+      reports: selected,
+      points: drawableTrailPoints(points.filter(function (point) { return ids.has(point.report_id); })),
+    };
+  }
+
   function groupReportsByDay(reports) {
     const groups = [];
     const index = {};
@@ -216,7 +225,13 @@
    * which read as the location being thrown away. It never was — the
    * coordinate is recorded either way. What actually happens is that it
    * matches no map node, so the agent is marked as being away. */
+  function activityOnly(report) {
+    const loc = report && report.loc;
+    return loc && loc.source === "manual" && loc.lat === 0 && loc.lng === 0;
+  }
+
   function outOfMapNotice(report) {
+    if (activityOnly(report)) return "";
     if (report && report.out_of_map) {
       const place = String(report.place || "").trim();
       return place
@@ -232,6 +247,7 @@
    * cases, only its match to the simulated city differs. */
   function locationLabel(report) {
     if (!report) { return ""; }
+    if (activityOnly(report)) return "未记录位置";
     if (!report.out_of_map && report.node_id) { return report.node_id; }
     const place = String(report.place || "").trim();
     if (place) { return "异地（" + place + "）"; }
@@ -256,6 +272,7 @@
     stateBars: stateBars,
     localDayKey: localDayKey,
     groupReportsByDay: groupReportsByDay,
+    activityDay: activityDay,
     shouldAutoSample: shouldAutoSample,
     syncLabel: syncLabel,
     outOfMapNotice: outOfMapNotice,

@@ -90,7 +90,7 @@ def _mean(values: list[float]) -> float:
 
 
 def parse_json(raw: Any) -> dict[str, Any]:
-    from gaworld.apps.games_api import first_json_object
+    from gaworld.llm.parsing import first_json_object
 
     return first_json_object(raw)
 
@@ -335,6 +335,13 @@ def optimise_prompt(run: dict[str, Any]) -> str:
         "2. 修订版保留原政策的目标，主要解决受损最重、反对最强的人群的问题，同时不要明显伤害现在支持的人；\n"
         "3. 有候选政策时，修订版可以吸收两者各自做得好的部分；\n"
         "4. revised_policy 写成完整、具体、可执行的政策文本（含对象、标准、金额或期限）。\n"
+        "写作要求（说人话）：\n"
+        "- 读者是研究政策的同行，不是统计或工程专家。先说结论，再说数字；一句话只说一件事，用短句。\n"
+        "- 可以直接对读者说话：中文用「我们」「你」，英文用 we / you；不要写成公文。\n"
+        "- 遇到统计或工程说法（综合分、归一化、支持度、遵从度……），先用生活里的说法讲一遍，"
+        "再在括号里留一次术语，读者回头查材料时用得上。\n"
+        "- 不用感叹号，不用营销词（强大、革命性、智能、颠覆）。\n"
+        "- 限定必须写出来：这是情景推演、不是民意调查；结论只在这座城市、这批居民、这套设定下成立。\n"
         f"只输出一个 JSON 对象：\n{_OPTIMISE_SCHEMA}"
     )
     return "\n\n".join(parts)
@@ -432,7 +439,7 @@ def run_policy_sim(
     *react* and *optimise* are the two model entry points; *population* and
     *persona_fn* are injected by tests so no city bundle is read.
     """
-    from gaworld.apps.games_api import load_persona, persona_block
+    from gaworld.persona.card import load_persona, persona_block
 
     progress = progress or (lambda p, m: None)
     policy = _text(policy, MAX_POLICY_CHARS)
@@ -550,7 +557,11 @@ def export_markdown(run: dict[str, Any]) -> str:
             f"{m['mean_compliance']} | **{m['score']}** |"
         )
     weights = "、".join(f"{k} {v:.0%}" for k, v in SCORE_WEIGHTS.items())
-    lines += ["", f"综合分 = 0~100，由支持度、生活、钱包、遵从各自归一化后加权（{weights}）。", ""]
+    lines += [
+        "",
+        f"综合分（0~100）= 支持度、生活、钱包、遵从这四项各自换算到 0~100 之后，按权重加权（{weights}）。",
+        "",
+    ]
 
     rec = run.get("recommendation") or {}
     if rec:

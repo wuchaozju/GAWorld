@@ -1,5 +1,6 @@
 # 地点室内布局实施计划
 
+
 **Goal:** 根据地点用途展示不同的精细像素布局。
 **Architecture:** 现有 spatial-tree 保存蓝图与稳定分类，Phaser 只渲染；IndoorView 选择全部实际地点；运行和回放共用实现。
 **Tech Stack:** 原生 JavaScript、Phaser、Node 测试与 pytest。

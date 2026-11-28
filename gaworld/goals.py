@@ -331,6 +331,24 @@ def bootstrap_goals(agents: list, *, llm: LlmFn, memory_dir: str,
 # Prompt formatting & episode-salience matching (read side, no LLM)
 # ---------------------------------------------------------------------
 
+def format_hint(agent: Any) -> str:
+    """The goals block for a prompt; "无" when the goals layer is disabled.
+
+    The other end of :func:`load_agent_goals`: what was loaded, rendered for
+    the prompt. It used to be the CLI's ``_goals_hint``, which meant a
+    package outside the CLI could not render a resident's goals.
+    """
+    from gaworld.settings import CONFIG
+
+    goals_config_block = CONFIG.get("goals", {})
+    if not isinstance(goals_config_block, dict):
+        goals_config_block = {}
+    if not bool(goals_config_block.get("enabled", True)):
+        return "无"
+    goals = agent.get("goals") if isinstance(agent, dict) else None
+    return format_goals_context(goals)
+
+
 def format_goals_context(goals: Any, *, max_items: int = 8) -> str:
     """Compact goals block for prompts. Short-term/long-term goals carry
     ``[id]`` markers so consolidate_day's ``goal_progress`` can reference them."""

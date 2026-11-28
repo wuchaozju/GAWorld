@@ -23,12 +23,12 @@ DIMENSIONS = {
     "mechanism": "机制与参数",
 }
 STATUS = {
-    "untested": "未检验",
-    "insufficient": "证据不足",
-    "detected": "检出方向性差异",
-    "stable": "在预设容许范围内稳定",
-    "not_applicable": "不适用",
-    "observed": "描述性记录",
+    "untested": "没检验",
+    "insufficient": "证据不够",
+    "detected": "发现了一致的差别",
+    "stable": "在事先说好的范围内，差距稳定",
+    "not_applicable": "这项用不上",
+    "observed": "只做了记录",
 }
 SCOPE = "仅适用于记录的样本、模型和条件；未检验不等于无偏，一致性不等于现实有效性。"
 
@@ -75,7 +75,9 @@ def call_with_seed(answer: Any, prompt: str, seed: int | None) -> str:
     return str(answer(prompt, seed=seed))
 
 
-def check(key: str, status: str = "untested", detail: str = "尚无相应对照证据", **evidence: Any) -> dict:
+def check(
+    key: str, status: str = "untested", detail: str = "还没有做对应的对照检验", **evidence: Any
+) -> dict:
     return {"id": key, "label": DIMENSIONS[key], "status": status, "detail": detail, "evidence": evidence}
 
 
@@ -116,19 +118,31 @@ def interval_check(
         or not components
         or any(n < 2 or v < 0 or not math.isfinite(v) for v, n in components)
     ):
-        return check(key, "insufficient", "缺少可用的独立样本量或方差信息", **evidence)
+        return check(key, "insufficient", "样本量或波动情况没法算，这条检查做不了", **evidence)
     variance = sum(v for v, _ in components)
     if variance <= 0:
-        return check(key, "insufficient", "观测方差为零，无法据此建立可靠的抽样区间", **evidence)
+        return check(key, "insufficient", "大家的回答完全一样，算不出可信的范围", **evidence)
     df = variance**2 / sum(v**2 / (n - 1) for v, n in components)
     half = float(t.ppf(1 - 0.025 / max(1, family), df)) * math.sqrt(variance)
     low, high = difference - half, difference + half
     evidence.update(ci=[low, high], degrees_of_freedom=df)
     if margin is not None and math.isfinite(margin) and margin > 0 and -margin < low and high < margin:
-        return check(key, "stable", "校正后区间完全位于预先指定的容许误差内；仅对本项比较成立", **evidence)
+        return check(
+            key, "stable", "校正之后，范围稳稳落在事先说好的容许范围内；只对这一项比较成立", **evidence
+        )
     if low > 0 or high < 0:
-        return check(key, "detected", "校正后区间不含零；大小和实际意义仍须结合容许误差判断", **evidence)
-    return check(key, "insufficient", "区间未排除零，也未支持预设范围内等价；不能解释成无偏", **evidence)
+        return check(
+            key,
+            "detected",
+            "校正之后，范围不含 0，这个差别是真的；差多少、值不值得在意，还得看事先说好的容许范围",
+            **evidence,
+        )
+    return check(
+        key,
+        "insufficient",
+        "范围里还含着 0：既不能证明有差别，也不能说两者一样；不能当成「没有偏差」",
+        **evidence,
+    )
 
 
 def markdown(value: dict | None) -> str:
@@ -160,11 +174,11 @@ def hypothesis_card(row: dict, source: Any = None) -> dict:
             check(
                 "mechanism",
                 "observed",
-                row.get("measure_basis") or "机制来源未记录",
+                row.get("measure_basis") or "没记下这个指标是从哪来的",
                 grade=row.get("measure_grade"),
                 direction_only=row.get("direction_only"),
                 seeds=row.get("seeds_with_data"),
-                note="种子一致与指标来源等级不能代替参数敏感性检验",
+                note="每次随机起点一致、指标来源等级高，都不能代替「参数变了会怎样」的检验",
             )
         ],
         source=source or row,

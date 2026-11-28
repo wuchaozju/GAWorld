@@ -14,6 +14,10 @@ from __future__ import annotations
 
 def validate_runtime_config(config):
     """Run built-in preflight checks outside warning-only plugin setup."""
+    if config.get("human_behavior", {}).get("enabled", False):
+        raise ValueError(
+            "UNSUPPORTED_FEATURE: HBE legacy/server launch is not adapted; use the offline HBE CLI"
+        )
     from gaworld.group.plugin import validate_config as validate_group_config
     from gaworld.holiday import validate_config as validate_holiday_config
     from gaworld.organizations.validation import validate_config
@@ -25,8 +29,14 @@ def validate_runtime_config(config):
     validate_public_sector_config(config)
 
 
-def builtin_plugins():
+def builtin_plugins(*, engine_mode="legacy"):
     """Instantiate the built-in plugins (K3 migration adds one per stage)."""
+    if engine_mode == "hbe":
+        from gaworld.human_behavior.plugin import HumanBehaviorPlugin
+
+        return [HumanBehaviorPlugin()]
+    if engine_mode != "legacy":
+        raise ValueError(f"Unknown engine mode: {engine_mode}")
     from gaworld.behavior.plugin import DynamicBehaviorPlugin
     from gaworld.cluster.plugin import ClusterSyncPlugin
     from gaworld.collaboration.plugin import CollaborationPlugin
@@ -37,10 +47,12 @@ def builtin_plugins():
     from gaworld.family.plugin import FamilyPlugin
     from gaworld.goals_plugin import GoalsPlugin
     from gaworld.group.plugin import GroupPlugin
+    from gaworld.health.plugin import HealthPlugin
     from gaworld.holiday.plugin import HolidayPlugin
     from gaworld.infosources.plugin import InfoSourcesPlugin
     from gaworld.interests_plugin import InterestsPlugin
     from gaworld.moltbook.plugin import MoltbookPlugin
+    from gaworld.moral.plugin import MoralPlugin
     from gaworld.multiplayer.plugin import MultiplayerPlugin
     from gaworld.organizations.plugin import OrganizationsPlugin
     from gaworld.personality.plugin import BigFivePlugin
@@ -66,6 +78,9 @@ def builtin_plugins():
         # before any other `agents.built` handler means a subsystem that later
         # wants to consult traits at build time can, without a reordering.
         BigFivePlugin(),
+        # Health reads Big Five (neuroticism shifts the mental baseline), so it
+        # is seeded right after the traits and before the events that move it.
+        HealthPlugin(),
         # Timing observes work without changing resident decisions.
         PerformancePlugin(),
         # Media diets read Big Five openness, so they are built after traits
@@ -119,6 +134,12 @@ def builtin_plugins():
         # After every other filter of `action.selected`, so a person playing a
         # resident has the last word on what that resident does.
         MultiplayerPlugin(),
+        # Moral accounting rides the same filter, and sits *after* the
+        # multiplayer one on purpose: the credit has to be attached to the
+        # action the resident actually ended up doing, and a player's
+        # override is part of that. It contributes its own candidates
+        # through `action.candidates`, which is order-independent.
+        MoralPlugin(),
         # A distributed world's tick sync: after the wait for players, so a
         # tick first waits for the people, then for the other machines.
         ClusterSyncPlugin(),

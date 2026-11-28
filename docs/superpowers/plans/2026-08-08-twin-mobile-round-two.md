@@ -1,5 +1,6 @@
 # Twin Mobile Round Two Implementation Plan
 
+
 > **For agentic workers:** Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Close the "write-only" gap in the phone client — let it show what the agent is living, let the user correct and delete what they reported, cut the cost of reporting, and keep working when GPS is unavailable.

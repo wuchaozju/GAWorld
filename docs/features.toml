@@ -29,7 +29,7 @@ name = "群体采访"
 desc = "一群受访者同一套题，可跨城市，连续追问"
 entry = "`/site/dashboard/survey.html`"
 features = ["群体采访"]
-doc = "docs/GROUP_INTERVIEW_TUTORIAL.md"
+doc = "docs/guides/GROUP_INTERVIEW_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "RAG 外部知识注入"
@@ -57,7 +57,7 @@ name = "平行世界实验"
 desc = "最多 8 个世界共用居民/种子"
 entry = "`parallel-worlds --spec worlds.json`"
 features = ["平行世界实验"]
-doc = "docs/PARALLEL_WORLDS_TUTORIAL.md"
+doc = "docs/guides/PARALLEL_WORLDS_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "平行世界实验台"
@@ -118,7 +118,7 @@ name = "研究工作台"
 desc = "想法/论文 → 多种实验设计 → 预注册"
 entry = "`/site/dashboard/research.html`"
 features = ["研究工作台"]
-doc = "docs/RESEARCH_WORKBENCH_TUTORIAL.md"
+doc = "docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "论文解读"
@@ -142,14 +142,14 @@ name = "组织智能"
 desc = "冻结救援任务与人口，对照组织档案保留、移除和全员更替"
 entry = "`/site/dashboard/research.html?tab=organization-intelligence`"
 features = ["组织智能（研究工作台页签）"]
-doc = "docs/ORGANIZATION_INTELLIGENCE_TUTORIAL.md"
+doc = "docs/guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "未来预测"
 desc = "选城市、目标时刻与事件，用仿真预测会不会发生、发生时会怎样"
 entry = "`/site/dashboard/research.html?tab=forecast`"
 features = ["未来预测（研究工作台页签）"]
-doc = "docs/RESEARCH_WORKBENCH_TUTORIAL.md"
+doc = "docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "代码判定与报告"
@@ -162,7 +162,7 @@ name = "经典实验库（居民当被试）"
 desc = "六个教科书范式按人配对，只读方向"
 entry = "`python -m gaworld.experiments.classics run`"
 features = ["经典实验库（居民当被试）"]
-doc = "docs/CLASSIC_EXPERIMENTS.md"
+doc = "docs/guides/CLASSIC_EXPERIMENTS.md"
 
 [[axis.group]]
 name = "副作用：仿真加速器"
@@ -235,7 +235,7 @@ name = "城市面板"
 desc = "可视化建城/列表/批量加居民/删除"
 entry = "`/site/dashboard/city.html`"
 features = ["城市面板"]
-doc = "docs/CITY_TUTORIAL.md"
+doc = "docs/guides/CITY_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "切换当前城市"
@@ -284,7 +284,7 @@ name = "外部系统观测台"
 desc = "观察/编辑货币/环境/对外服务/公共部门"
 entry = "`/site/dashboard/external.html`"
 features = ["外部系统观测台"]
-doc = "docs/EXTERNAL_SYSTEMS_TUTORIAL.md"
+doc = "docs/guides/EXTERNAL_SYSTEMS_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "配置覆盖"
@@ -312,7 +312,7 @@ name = "群体（cohort）模拟"
 desc = "大规模人群低成本模拟"
 entry = "`python -m gaworld.group --size 500 --days 7`"
 features = ["群体（cohort）模拟"]
-doc = "docs/GROUP_SIMULATION_TUTORIAL.md"
+doc = "docs/guides/GROUP_SIMULATION_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "群体模式验证门"
@@ -369,6 +369,20 @@ entry = "`scripts/author_personality.py`"
 features = ["大五人格生成与合入闸门"]
 
 [[axis.group.feature]]
+name = "健康（生理 + 心理 + 慢性病）"
+desc = "两条 0–1 健康轴随时间与事件变化，反过来管就医、买药、体检与请假"
+entry = "`CONFIG[\"health\"][\"enabled\"]`"
+features = ["健康（生理 + 心理 + 慢性病）"]
+doc = "docs/proposals/2026-11-22-agent-health-model.md"
+
+[[axis.group.feature]]
+name = "道德取向（阴暗面）"
+desc = "黑暗三角 + 共同体导向；两项权衡分量、道德信用记账与声誉沿社交图传播，三通道可消融"
+entry = "`CONFIG[\"moral\"][\"enabled\"]`"
+features = ["道德取向（阴暗面）"]
+doc = "docs/proposals/2026-11-22-agent-dark-side.md"
+
+[[axis.group.feature]]
 name = "工作台家庭编辑"
 desc = "在 Agent Studio 里逐人改婚姻、子女、共居，跨运行生效"
 entry = "`/site/dashboard/studio.html`"
@@ -392,7 +406,7 @@ name = "家庭与户"
 desc = "婚姻抽样/共居/家庭日程与账目/情绪传染"
 entry = "`CONFIG[\"family\"]`"
 features = ["家庭与户"]
-doc = "docs/FAMILY_DESIGN.md"
+doc = "docs/design/FAMILY_DESIGN.md"
 
 [[axis.group.feature]]
 name = "离开本市（出差/探亲/旅行）"
@@ -484,10 +498,10 @@ features = ["经济仿真"]
 
 [[axis.group.feature]]
 name = "公共部门"
-desc = "不同政府与政策：税、社保、最低时薪、转移支付"
+desc = "不同政府与政策：税、社保、最低时薪、转移支付；运行中颁布与广播"
 entry = "`CONFIG[\"public_sector\"]`"
 features = ["公共部门"]
-doc = "docs/EXTERNAL_SYSTEMS_TUTORIAL.md"
+doc = "docs/guides/EXTERNAL_SYSTEMS_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "多后端 LLM 路由"
@@ -517,7 +531,7 @@ name = "持久组织主体"
 desc = "社区资助与企业招聘：稳定身份、版本化规则、账目与历史（默认关）"
 entry = "`/site/dashboard/organizations.html`"
 features = ["持久组织主体（默认关闭）"]
-doc = "docs/ORGANIZATIONS_TUTORIAL.md"
+doc = "docs/guides/ORGANIZATIONS_TUTORIAL.md"
 
 [[axis]]
 id = "player"
@@ -551,7 +565,7 @@ name = "互动游戏场"
 name = "斗兽场"
 desc = "居民同台答题，按正确率+中位耗时排座次，淘汰补人"
 features = ["游戏场（斗兽场 · 说服游戏 · 灾害模式 · 谣言扩散局 · 双队竞赛 · 公投局 · 猜人局 · 谁是真人）"]
-doc = "docs/PLAYGROUND_TUTORIAL.md"
+doc = "docs/guides/PLAYGROUND_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "说服游戏"
@@ -655,7 +669,7 @@ name = "插件与扩展"
 name = "微内核与 21 个扩展点"
 desc = "感知注入/中断源/动作过滤/状态效果等"
 features = ["第三方插件"]
-doc = "docs/PLUGIN_AUTHORING.md"
+doc = "docs/dev/PLUGIN_AUTHORING.md"
 
 [[axis.group.feature]]
 name = "第三方插件"

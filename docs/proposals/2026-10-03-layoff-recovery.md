@@ -1,5 +1,6 @@
 # 随机裁员会恢复；大病不算需求
 
+
 日期：2026-10-03
 状态：**已实施（2026-10-03）**——第一项为可比性版本 8；第二项只影响默认关的内生通胀，不加版本。
 实现见 `gaworld/economy/finance.py`（`_restore_after_layoff`、`_check_daily_shocks` 的恢复分支、`_record_real_demand`），

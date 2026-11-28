@@ -52,7 +52,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from gaworld.apps.game_jobs import JobStore
-from gaworld.apps.game_reactions import reply_object
+from gaworld.llm.reply import reply_object
 from gaworld.logging_setup import get_logger
 
 _LOG = get_logger("gaworld.dashboard.rumor_api")

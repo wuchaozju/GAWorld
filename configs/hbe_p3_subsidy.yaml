@@ -1,0 +1,12 @@
+# Synthetic care-household grant, in ledger minor units.
+simulation:
+  agents: 6
+  days: 3
+  seed: 21
+subsidy:
+  enabled: true
+  amount_minor: 800
+learning:
+  enabled: true
+llm:
+  provider: none

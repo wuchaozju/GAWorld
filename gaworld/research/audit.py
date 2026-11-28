@@ -111,52 +111,54 @@ def _a01_robustness(ctx: Context) -> dict[str, Any]:
         if thin:
             return _detected(
                 "A01",
-                "稳健性证据不足",
-                f"以下组合的有效重复不足 {MIN_REPEATS} 次，区间与方向一致率都不可靠",
+                "重复次数不够，结论不稳",
+                f"以下组合的有效重复不足 {MIN_REPEATS} 次，可能范围和方向一致率都不可靠",
                 thin,
             )
-        return _stable("A01", "稳健性证据不足", f"每个组合至少有 {MIN_REPEATS} 次有效重复")
+        return _stable("A01", "重复次数不够，结论不稳", f"每个组合都至少有 {MIN_REPEATS} 次有效重复")
     thin = [
         h.get("id") for h in ctx.evaluation.get("hypotheses") or [] if (h.get("seeds_with_data") or 0) < 2
     ]
     if thin:
         return _detected(
             "A01",
-            "稳健性证据不足",
-            "以下假设只有一次种子证据，不能当作稳健结论",
+            "重复次数不够，结论不稳",
+            "以下假设只有一次重复的证据，不能当成稳得住的结论",
             thin,
         )
     seeds = ctx.evaluation.get("seeds") or []
     if len(seeds) < 2:
-        return _detected("A01", "稳健性证据不足", "只有一次运行，没有跨种子证据", list(seeds))
-    return _stable("A01", "稳健性证据不足", f"有 {len(seeds)} 个种子")
+        return _detected(
+            "A01", "重复次数不够，结论不稳", "只跑了一次，没有换随机起点再跑过的证据", list(seeds)
+        )
+    return _stable("A01", "重复次数不够，结论不稳", f"有 {len(seeds)} 个种子")
 
 
 def _a02_ungrounded(ctx: Context) -> dict[str, Any]:
     """Every claim must hang on a hypothesis the code judged."""
     findings = ctx.interpretation.get("findings") or []
     if not findings:
-        return _not_applicable("A02", "结论不挂假设", "本次没有模型解读，无法检查")
+        return _not_applicable("A02", "有结论没对上假设", "这次没有模型解读，这项没法检查")
     bad = [f.get("hypothesis") for f in findings if not f.get("grounded")]
     if bad:
-        return _detected("A02", "结论不挂假设", "以下结论没有挂在任何已判定的假设上", bad)
-    return _stable("A02", "结论不挂假设", "每条结论都挂在已判定的假设上")
+        return _detected("A02", "有结论没对上假设", "以下结论没有对应到任何一条已判定的假设", bad)
+    return _stable("A02", "有结论没对上假设", "每条结论都对得上已判定的假设")
 
 
 def _a03_direction_as_size(ctx: Context) -> dict[str, Any]:
     """A direction-only measure has no size to quote."""
     findings = ctx.interpretation.get("findings") or []
     if not findings:
-        return _not_applicable("A03", "方向性指标被当大小引用", "本次没有模型解读，无法检查")
+        return _not_applicable("A03", "把只看方向的指标当成了大小", "这次没有模型解读，这项没法检查")
     bad = [f.get("hypothesis") for f in findings if f.get("cites_size")]
     if bad:
         return _detected(
             "A03",
-            "方向性指标被当大小引用",
-            "以下结论给方向性指标写了大小，这类指标的大小没有现实含义",
+            "把只看方向的指标当成了大小",
+            "以下结论给「只看方向」的指标写了具体大小——这类指标的大小没有现实含义",
             bad,
         )
-    return _stable("A03", "方向性指标被当大小引用", "没有给方向性指标写大小")
+    return _stable("A03", "把只看方向的指标当成了大小", "没有给「只看方向」的指标写大小")
 
 
 def _a04_interval(ctx: Context) -> dict[str, Any]:
@@ -178,17 +180,17 @@ def _a04_interval(ctx: Context) -> dict[str, Any]:
     if bad:
         return _detected(
             "A04",
-            "区间未排除零却判定为有效应",
-            "以下假设的种子区间包含零，方向尚未被区间确立",
+            "区间里还含着 0，却判成了有效",
+            "以下假设的可能范围里含着 0，方向还没被这个范围确立",
             bad,
         )
-    return _stable("A04", "区间未排除零却判定为有效应", "被判定的假设区间都不含零")
+    return _stable("A04", "区间里还含着 0，却判成了有效", "被判定的假设，可能范围都不含 0")
 
 
 def _a05_model_dependence(ctx: Context) -> dict[str, Any]:
     """Does the conclusion survive a change of model?"""
     if ctx.scope != "batch":
-        return _not_applicable("A05", "结论依赖模型选择", "单个研究没有跨模型比较")
+        return _not_applicable("A05", "换个模型结论就变了", "这项研究只用一个模型，没法跟别的模型比")
     by_hypothesis: dict[str, dict[str, str]] = {}
     for group in (ctx.comparison or {}).get("groups") or []:
         verdicts = group.get("verdicts") or {}
@@ -202,11 +204,11 @@ def _a05_model_dependence(ctx: Context) -> dict[str, Any]:
     if bad:
         return _detected(
             "A05",
-            "结论依赖模型选择",
-            "以下假设在不同模型下判定不同，结论取决于选了哪个模型",
+            "换个模型结论就变了",
+            "以下假设换模型就判出不同结果，结论取决于你选了哪个模型",
             bad,
         )
-    return _stable("A05", "结论依赖模型选择", "所有模型对每个假设的判定一致")
+    return _stable("A05", "换个模型结论就变了", "所有模型对每个假设的判定都一样")
 
 
 def _a06_direction(ctx: Context) -> dict[str, Any]:
@@ -226,11 +228,11 @@ def _a06_direction(ctx: Context) -> dict[str, Any]:
         if bad:
             return _detected(
                 "A06",
-                "跨种子方向不稳",
+                "换几次重复方向就不一致",
                 f"以下组合的方向一致率低于 {MIN_DIRECTION_RATE}",
                 bad,
             )
-        return _stable("A06", "跨种子方向不稳", "所有组合的方向一致率达标")
+        return _stable("A06", "换几次重复方向就不一致", "所有组合的方向一致率都达标")
     bad = []
     for hypothesis in ctx.evaluation.get("hypotheses") or []:
         effects = [
@@ -252,17 +254,17 @@ def _a06_direction(ctx: Context) -> dict[str, Any]:
     if bad:
         return _detected(
             "A06",
-            "跨种子方向不稳",
+            "换几次重复方向就不一致",
             f"以下假设的方向一致率低于 {MIN_DIRECTION_RATE}",
             bad,
         )
-    return _stable("A06", "跨种子方向不稳", "所有假设的方向一致率达标")
+    return _stable("A06", "换几次重复方向就不一致", "所有假设的方向一致率都达标")
 
 
 def _a07_city_without_interval(ctx: Context) -> dict[str, Any]:
     """A difference between cities, without an interval, is a description."""
     if ctx.scope != "batch":
-        return _not_applicable("A07", "跨城差异无区间", "单个研究没有跨城比较")
+        return _not_applicable("A07", "跨城市的比较没有区间", "这项研究只测了一个城市，没法跟别的城市比")
     bad = [
         {"left": row.get("left"), "right": row.get("right"), "difference": row.get("difference")}
         for row in (ctx.comparison or {}).get("contrasts") or []
@@ -271,17 +273,17 @@ def _a07_city_without_interval(ctx: Context) -> dict[str, Any]:
     if bad:
         return _detected(
             "A07",
-            "跨城差异无区间",
-            "以下跨城比较只有均值之差，没有区间，不能作显著性解读",
+            "跨城市的比较没有区间",
+            "以下跨城市的比较只给了平均差，没有可能范围，不能拿来说「显不显著」",
             bad,
         )
-    return _stable("A07", "跨城差异无区间", "跨城比较都有区间")
+    return _stable("A07", "跨城市的比较没有区间", "跨城市的比较都有可能范围")
 
 
 def _a08_failures(ctx: Context) -> dict[str, Any]:
     """A failed run that is not on the page is a result nobody checked."""
     if ctx.scope != "batch":
-        return _not_applicable("A08", "存在失败或缺失运行", "单个研究没有批次任务表")
+        return _not_applicable("A08", "有没跑完的任务", "这项研究没有批次任务表")
     bad = [
         {"cell": cell.get("id"), "status": cell.get("status"), "error": cell.get("error")}
         for cell in (ctx.batch or {}).get("cells") or []
@@ -290,17 +292,17 @@ def _a08_failures(ctx: Context) -> dict[str, Any]:
     if bad:
         return _detected(
             "A08",
-            "存在失败或缺失运行",
-            "以下任务没有跑完，稳健性统计只覆盖了剩下的部分",
+            "有没跑完的任务",
+            "以下任务没跑完，所以稳定性统计只覆盖了跑完的那部分",
             bad,
         )
-    return _stable("A08", "存在失败或缺失运行", "所有任务都跑完了")
+    return _stable("A08", "有没跑完的任务", "所有任务都跑完了")
 
 
 def _a09_request_failures(ctx: Context) -> dict[str, Any]:
     """Model calls that failed are missing data, not missing opinions."""
     if ctx.scope != "batch":
-        return _not_applicable("A09", "模型调用失败率过高", "单个研究没有批次遥测")
+        return _not_applicable("A09", "模型调用失败太多", "这项研究没有批次运行记录")
     bad = [
         {
             "provider": metric.get("provider"),
@@ -313,11 +315,11 @@ def _a09_request_failures(ctx: Context) -> dict[str, Any]:
     if bad:
         return _detected(
             "A09",
-            "模型调用失败率过高",
+            "模型调用失败太多",
             f"以下组合的模型请求失败率超过 {MAX_REQUEST_FAILURE_RATE}",
             bad,
         )
-    return _stable("A09", "模型调用失败率过高", "模型请求失败率都在阈值内")
+    return _stable("A09", "模型调用失败太多", "模型请求失败率都在阈值以内")
 
 
 def _a10_epoch(ctx: Context) -> dict[str, Any]:
@@ -327,18 +329,18 @@ def _a10_epoch(ctx: Context) -> dict[str, Any]:
     if mixed:
         return _detected(
             "A10",
-            "可比性版本混合",
-            "本次结果混入了不同代码版本或不同运行模式的种子，不能合并作正式判定",
+            "混进了不同的代码版本",
+            "这次结果里混进了不同代码版本或不同运行模式的随机起点，不能合并成一条正式结论",
             comparability,
             severity="fatal",
         )
-    return _stable("A10", "可比性版本混合", "全部种子来自同一代码版本与运行模式")
+    return _stable("A10", "混进了不同的代码版本", "全部随机起点都来自同一个代码版本和运行模式")
 
 
 def _a11_fingerprint(ctx: Context) -> dict[str, Any]:
     """The machine must be the machine the experiment was frozen on."""
     if ctx.scope != "batch" or ctx.base_config is None:
-        return _not_applicable("A11", "非传输配置指纹不符", "没有本机配置可比")
+        return _not_applicable("A11", "这台机器的配置变了", "没有这台机器的配置可比")
     from gaworld.research import batch_inputs
 
     bad = []
@@ -348,29 +350,29 @@ def _a11_fingerprint(ctx: Context) -> dict[str, Any]:
     if bad:
         return _detected(
             "A11",
-            "非传输配置指纹不符",
-            "本机的插件或服务配置与实验冻结时不同，跑的就不是同一个系统",
+            "这台机器的配置变了",
+            "这台机器的插件或服务配置和实验冻结时不一样，跑的就不是同一个系统了",
             bad,
             severity="fatal",
         )
-    return _stable("A11", "非传输配置指纹不符", "本机配置与实验冻结时一致")
+    return _stable("A11", "这台机器的配置变了", "这台机器的配置和实验冻结时一致")
 
 
 def _a12_scope(ctx: Context) -> dict[str, Any]:
     """One city is one city."""
     if ctx.scope != "batch":
-        return _not_applicable("A12", "外部效度未声明", "单个研究没有城市矩阵")
+        return _not_applicable("A12", "没说结论适用于哪些城市", "这项研究没有城市矩阵")
     cities = ((ctx.batch or {}).get("matrix") or {}).get("cities") or []
     notes = str(ctx.protocol.get("notes") or "")
     if len(cities) == 1 and not re.search(r"限于|仅适用|外部效度|范围", notes):
         return _detected(
             "A12",
-            "外部效度未声明",
-            "只测了一个城市，协议的适用范围里没有写明结论限于该城市",
+            "没说结论适用于哪些城市",
+            "只测了一个城市，协议的适用范围里也没写明结论只限于这座城市",
             cities,
             severity="minor",
         )
-    return _stable("A12", "外部效度未声明", "适用范围已声明")
+    return _stable("A12", "没说结论适用于哪些城市", "适用范围已经写明")
 
 
 def _a13_human_claims(ctx: Context) -> dict[str, Any]:
@@ -391,11 +393,11 @@ def _a13_human_claims(ctx: Context) -> dict[str, Any]:
     if bad:
         return _detected(
             "A13",
-            "把仿真结论说成真人行为",
-            "以下表述没有限定在仿真内，可能被读成关于真人的结论",
+            "把仿真结论说成了真人行为",
+            "以下说法没有限定「这是在仿真里」，可能被读成是在说真人",
             bad,
         )
-    return _stable("A13", "把仿真结论说成真人行为", "所有表述都限定在仿真内")
+    return _stable("A13", "把仿真结论说成了真人行为", "所有说法都限定了「这是在仿真里」")
 
 
 def _a14_circular(ctx: Context) -> dict[str, Any]:
@@ -409,29 +411,29 @@ def _a14_circular(ctx: Context) -> dict[str, Any]:
     if bad:
         return _detected(
             "A14",
-            "指标与处理同源",
-            "以下条件直接改写了被测指标，处理与测量同源，构成循环论证",
+            "指标和处理是同一个东西",
+            "以下条件直接改写了要测的指标——处理和测量是同一个东西，等于自己证明自己",
             bad,
         )
-    return _stable("A14", "指标与处理同源", "处理没有直接改写被测指标")
+    return _stable("A14", "指标和处理是同一个东西", "处理没有直接改写要测的指标")
 
 
 #: The catalogue, in the order a reviewer reads it.
 CHECKS = (
-    ("A01", "稳健性证据不足", _a01_robustness),
-    ("A02", "结论不挂假设", _a02_ungrounded),
-    ("A03", "方向性指标被当大小引用", _a03_direction_as_size),
-    ("A04", "区间未排除零却判定为有效应", _a04_interval),
-    ("A05", "结论依赖模型选择", _a05_model_dependence),
-    ("A06", "跨种子方向不稳", _a06_direction),
-    ("A07", "跨城差异无区间", _a07_city_without_interval),
-    ("A08", "存在失败或缺失运行", _a08_failures),
-    ("A09", "模型调用失败率过高", _a09_request_failures),
-    ("A10", "可比性版本混合", _a10_epoch),
-    ("A11", "非传输配置指纹不符", _a11_fingerprint),
-    ("A12", "外部效度未声明", _a12_scope),
-    ("A13", "把仿真结论说成真人行为", _a13_human_claims),
-    ("A14", "指标与处理同源", _a14_circular),
+    ("A01", "重复次数不够，结论不稳", _a01_robustness),
+    ("A02", "有结论没对上假设", _a02_ungrounded),
+    ("A03", "把只看方向的指标当成了大小", _a03_direction_as_size),
+    ("A04", "区间里还含着 0，却判成了有效", _a04_interval),
+    ("A05", "换个模型结论就变了", _a05_model_dependence),
+    ("A06", "换几次重复方向就不一致", _a06_direction),
+    ("A07", "跨城市的比较没有区间", _a07_city_without_interval),
+    ("A08", "有没跑完的任务", _a08_failures),
+    ("A09", "模型调用失败太多", _a09_request_failures),
+    ("A10", "混进了不同的代码版本", _a10_epoch),
+    ("A11", "这台机器的配置变了", _a11_fingerprint),
+    ("A12", "没说结论适用于哪些城市", _a12_scope),
+    ("A13", "把仿真结论说成了真人行为", _a13_human_claims),
+    ("A14", "指标和处理是同一个东西", _a14_circular),
 )
 
 

@@ -78,9 +78,9 @@ def _horizon_plans() -> list[dict[str, Any]]:
 
 def overview() -> dict[str, Any]:
     """What the page needs to draw itself."""
-    from gaworld.apps.research_api import _providers
     from gaworld.forecast.verdict import band_table
     from gaworld.interview.roster import city_catalogue
+    from gaworld.research.base_config import providers
 
     return {
         "events": fce.list_events(),
@@ -97,7 +97,7 @@ def overview() -> dict[str, Any]:
             "default_seeds": fcs.DEFAULT_SEEDS,
             "default_residents": fcs.DEFAULT_RESIDENTS,
         },
-        "providers": _providers(),
+        "providers": providers(),
         "runs": ownership.owned(fcrun.list_runs()),
     }
 

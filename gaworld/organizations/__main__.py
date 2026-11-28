@@ -14,8 +14,8 @@ from typing import Any
 
 from gaworld import worlds
 from gaworld.accounts import context, ownership
-from gaworld.apps import world_paths
 from gaworld.organizations.store import OrganizationStore
+from gaworld.worlds import paths as world_paths
 
 
 def _print(payload: Any, *, error: bool = False) -> None:

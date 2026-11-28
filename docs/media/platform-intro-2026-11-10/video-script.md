@@ -1,5 +1,6 @@
 # GAWorld 平台功能介绍｜视频脚本与分镜
 
+
 制作开始：2026-11-10 · 交付核对：2026-11-11 · 建议时长：180 秒 · 画幅：16:9（1920 × 1080）
 
 ## 创作设定
@@ -123,7 +124,7 @@
 以当前工作区文档为准（核对日期 2026-11-10）：
 
 - [功能总览](../../FEATURES.md)
-- [研究工作台教程](../../RESEARCH_WORKBENCH_TUTORIAL.md)
-- [教育背景与学生样本](../../POPULATION_EDUCATION_TUTORIAL.md)
+- [研究工作台教程](../../guides/RESEARCH_WORKBENCH_TUTORIAL.md)
+- [教育背景与学生样本](../../guides/POPULATION_EDUCATION_TUTORIAL.md)
 - [平台介绍章节](../../handbook/chapters/01-introduction.md)
 - 首页：`site/index.html`、`site/home/index.html`。两份的导航、快速开始及页脚已指向目标仓库，本次保留现有入口。

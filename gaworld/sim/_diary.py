@@ -35,9 +35,10 @@ import requests
 from gaworld.cognition.realism import intention_text
 from gaworld.goals import format_goals_context
 from gaworld.llm import providers as _llm_providers
+from gaworld.moral.anchors import anchor_block as moral_anchor_block
 from gaworld.personality import anchor_block
 from gaworld.logging_setup import get_logger
-from gaworld.memory.store import save_agent_memory, vector_db_add_entry
+from gaworld.memory.store import append_memory_record
 from gaworld.settings import CONFIG
 from gaworld.sim._schedule import _compact_text
 
@@ -53,24 +54,13 @@ def _fos_fast_mode_cfg() -> dict[str, Any]:
 
 # ---------------------------------------------------------------------------
 # Memory record append (used by daily_summary and other long-term writers).
+#
+# The write itself moved to ``gaworld.memory.store`` — events record memory
+# lines too, and they may not import a sim private module. Aliased back for the
+# call sites in this module and in ``sim/_memory_recall.py``.
 # ---------------------------------------------------------------------------
 
-def _append_memory_record(
-    agent: Any,
-    text: str,
-    entry_type: str = "memory",
-    day: int | None = None,
-    time_str: str | None = None,
-) -> bool:
-    payload = str(text or "").strip()
-    if not payload or not isinstance(agent, dict):
-        return False
-    memory = agent.setdefault("memory", [])
-    if payload not in memory:
-        memory.append(payload)
-    save_agent_memory(agent)
-    vector_db_add_entry(agent["id"], entry_type, payload, sim_day=day, sim_time=time_str)
-    return True
+_append_memory_record = append_memory_record
 
 
 # ---------------------------------------------------------------------------
@@ -193,6 +183,13 @@ def generate_daily_diary(
     # surrounding prompt is then byte-identical to the pre-personality build.
     voice_hint = anchor_block(agent, "diary")
     voice_block = f"\n我平时的样子：\n{voice_hint}\n" if voice_hint else ""
+    # The moral layer's own voice channel: how this resident treats people,
+    # as opposed to how they are wired. It sits on its own channel so an
+    # experiment can turn the prose difference on and the decision difference
+    # off and tell the two apart. Empty when the channel is off, and the
+    # surrounding prompt is then byte-identical to a run without it.
+    moral_voice_hint = moral_anchor_block(agent, "diary")
+    moral_voice_block = f"\n我待人的方式：\n{moral_voice_hint}\n" if moral_voice_hint else ""
     prompt = f"""
 你是{agent.get('name', '某位居民')}，请以第一人称写一篇日记。
 
@@ -207,7 +204,7 @@ def generate_daily_diary(
 今天的经验整合：{consolidation_text}
 明天的行为意图：{intent_hint}
 我的目标与追求：{goals_hint}
-{voice_block}
+{voice_block}{moral_voice_block}
 要求：
 1) 输出 markdown。
 2) 必须包含且只包含这三个二级标题：`## 今天主要发生的事情`、`## 今天的感想`、`## 明天的计划`。

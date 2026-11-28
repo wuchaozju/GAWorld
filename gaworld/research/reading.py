@@ -64,10 +64,10 @@ def study_summary(study: dict[str, Any]) -> dict[str, Any]:
     hypotheses = evaluation.get("hypotheses") or []
     stage = study.get("stage") or "protocol"
     labels = {
-        "supported": "Supported in this simulation" if en else "本次仿真支持",
-        "contradicted": "Opposite to the prediction" if en else "与预期方向相反",
-        "inconclusive": "Evidence is inconclusive" if en else "证据尚不足以判断",
-        "unmeasured": "No comparable measurements" if en else "没有可比较的测量结果",
+        "supported": "Supported in this simulation" if en else "支持这条假设",
+        "contradicted": "Opposite to the prediction" if en else "与预测相反",
+        "inconclusive": "Evidence is inconclusive" if en else "说不清",
+        "unmeasured": "No comparable measurements" if en else "没测到",
     }
     findings = []
     for item in hypotheses:
@@ -77,7 +77,7 @@ def study_summary(study: dict[str, Any]) -> dict[str, Any]:
             limit = (
                 "Read direction only; the effect size cannot support a claim."
                 if en
-                else "该指标只能观察方向；效应大小不能作为结论依据。"
+                else "该指标只能看方向；大小不能拿来当结论依据。"
             )
         findings.append(
             {
@@ -96,8 +96,8 @@ def study_summary(study: dict[str, Any]) -> dict[str, Any]:
             f"{counts['supported']} supported, {counts['contradicted']} opposite, "
             f"{counts['inconclusive']} inconclusive, {counts['unmeasured']} unmeasured. Read the reasons below."
             if en
-            else f"逐条假设判定：{counts['supported']} 条支持、{counts['contradicted']} 条反向、"
-            f"{counts['inconclusive']} 条尚不能判断、{counts['unmeasured']} 条未测到。请结合每条依据阅读。"
+            else f"逐条假设的结论：{counts['supported']} 条支持这条假设、{counts['contradicted']} 条与预测相反、"
+            f"{counts['inconclusive']} 条说不清、{counts['unmeasured']} 条没测到。请结合每条依据阅读。"
         )
     elif stage == "error":
         lead = (
@@ -175,7 +175,7 @@ def study_summary(study: dict[str, Any]) -> dict[str, Any]:
         "facts": [
             {"label": "Residents" if en else "参与居民数", "text": sample},
             {
-                "label": "Planned days / worlds / seeds" if en else "计划天数 / 世界数 / 种子数",
+                "label": "Planned days / worlds / seeds" if en else "计划天数 / 世界数 / 种子组数",
                 "text": f"{protocol.get('sim_days', '—')} / {len(protocol.get('conditions') or [])} / {len(seeds)}",
             },
         ],
@@ -184,28 +184,28 @@ def study_summary(study: dict[str, Any]) -> dict[str, Any]:
         "terms_title": "How to read the statistics" if en else "如何读统计表",
         "terms": [
             {
-                "label": "Effect" if en else "效应",
+                "label": "Effect" if en else "平均差值",
                 "text": "Treatment minus control; a negative value means the treatment is lower."
                 if en
-                else "处理组减去对照组；负值表示处理组更低，正值表示更高。",
+                else "处理组减对照组：负值表示处理组更低，正值表示更高。这个差值只在这个仿真里成立。",
             },
             {
-                "label": "95% CI" if en else "95% 区间",
+                "label": "95% CI" if en else "95% 可能范围",
                 "text": "The paired bootstrap interval describes estimation uncertainty; crossing zero weakens evidence for a clear direction."
                 if en
-                else "居民配对的自助法区间用于表达估计的不确定性；跨过 0 时，方向证据不足。",
+                else "这个差值可能落在的范围。区间里含着 0，就看不出方向。",
             },
             {
                 "label": "q" if en else "q 值",
                 "text": "A p-value adjusted for multiple comparisons; read it with effect, interval and quality checks."
                 if en
-                else "经过多重比较校正的 p 值；需要连同效应、区间和质量检查一起看。",
+                else "同时检验了好几项之后的修正值。要连同差值、区间和质量检查一起看。",
             },
             {
-                "label": "Seed" if en else "种子",
+                "label": "Seed" if en else "随机起点（种子）",
                 "text": "An independent random starting point used to check whether results repeat."
                 if en
-                else "控制随机过程的起点；换种子重复运行，用于观察结果是否稳定。",
+                else "一组随机起点：换一组种子就是一次完整仿真。换个起点再跑一次，看结果稳不稳。",
             },
         ],
     }

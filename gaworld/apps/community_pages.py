@@ -4,6 +4,8 @@ import re
 
 
 def page_target(path):
+    if path in {"/site/mobile/", "/site/mobile/index.html"}:
+        return "/site/mobile/world.html"
     path = path.rstrip("/") or "/"
     if path in {"/register", "/verify", "/recover"}:
         return "/site/auth/index.html"

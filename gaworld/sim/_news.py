@@ -28,31 +28,37 @@ import re
 from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import parse_qs, quote_plus, unquote, urlparse
+from urllib.parse import urlparse
 
 import requests
 
 from gaworld.infosources import diet as _diet
 from gaworld.infosources import feed as _feed
 from gaworld.infosources.schema import KIND_LABELS_ZH
-from gaworld.infosources.search import API_ENGINES, api_search
+from gaworld.infosources.search import web_search
 from gaworld.io.web_scrape import (
     extract_meta_description as _extract_meta_content,
+)
+from gaworld.io.web_scrape import (
     extract_news_main_content as _extract_news_main_content,
+)
+from gaworld.io.web_scrape import (
     extract_title as _extract_title,
+)
+from gaworld.io.web_scrape import (
     fetch_news_excerpt,
-    normalize_text as _normalize_text,
+)
+from gaworld.io.web_scrape import (
     strip_html as _strip_html,
 )
-from gaworld.io.x_mcp import x_mcp_search
 from gaworld.llm import providers as _llm_providers
 from gaworld.memory.store import save_agent_memory, vector_db_add_entry
 from gaworld.personality import personality_line
 
-
 # ---------------------------------------------------------------------------
 # 1. Source plumbing
 # ---------------------------------------------------------------------------
+
 
 def fetch_social_page_profile_source(
     url: str,
@@ -79,7 +85,8 @@ def fetch_social_page_profile_source(
     if len(content) < 200:
         content = _strip_html(raw_text)
     combined = "\n".join(
-        part for part in [
+        part
+        for part in [
             f"页面标题：{title}" if title else "",
             f"页面摘要：{meta_desc}" if meta_desc else "",
             content,
@@ -100,7 +107,7 @@ def load_news_sources(path: str | None) -> list[str]:
     if not path or not os.path.exists(path):
         return []
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             text = f.read()
     except OSError:
         return []
@@ -126,7 +133,7 @@ def load_news_cache(path: str | None) -> list[dict[str, str]]:
     if not path or not os.path.exists(path):
         return []
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (json.JSONDecodeError, OSError):
         return []
@@ -142,12 +149,14 @@ def load_news_cache(path: str | None) -> list[dict[str, str]]:
         text = str(item.get("text", "")).strip()
         if not url or not text:
             continue
-        cleaned.append({
-            "url": url,
-            "text": text,
-            "title": str(item.get("title", "")).strip(),
-            "fetched_at": str(item.get("fetched_at", "")).strip(),
-        })
+        cleaned.append(
+            {
+                "url": url,
+                "text": text,
+                "title": str(item.get("title", "")).strip(),
+                "fetched_at": str(item.get("fetched_at", "")).strip(),
+            }
+        )
     return cleaned
 
 
@@ -203,12 +212,14 @@ def update_news_cache(
         )
         if not excerpt:
             continue
-        items.append({
-            "url": url,
-            "title": title,
-            "text": excerpt,
-            "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        })
+        items.append(
+            {
+                "url": url,
+                "title": title,
+                "text": excerpt,
+                "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            }
+        )
     if not items:
         return existing
     cache_dir = os.path.dirname(path)
@@ -226,33 +237,11 @@ def update_news_cache(
 # 2. Interest scoring & target selection
 # ---------------------------------------------------------------------------
 
-def _extract_interest_keywords(agent: dict[str, Any], max_items: int = 24) -> list[str]:
-    profile_fields = [
-        "job",
-        "personality",
-        "daily_life",
-        "values",
-        "work_style",
-        "living",
-        "residence",
-    ]
-    seed_text = " ".join(str(agent.get(k, "")) for k in profile_fields)
-    tokens = re.findall(r"[A-Za-z]{3,}|[一-鿿]{2,8}", seed_text)
-    stopwords = {
-        "自己", "一些", "这种", "这个", "那个", "他们", "我们", "你们",
-        "以及", "对于", "非常", "比较", "可以", "因为", "所以", "但是",
-        "工作", "生活", "习惯", "日常", "态度", "价值观", "情绪", "性格",
-        "城市", "社会", "公共", "事务", "时候", "进行", "觉得", "喜欢",
-        "about", "into", "with", "from", "that", "this", "have", "their",
-    }
-    counts: dict[str, int] = defaultdict(int)
-    for raw in tokens:
-        token = raw.lower().strip()
-        if len(token) < 2 or token in stopwords:
-            continue
-        counts[token] += 1
-    ranked = sorted(counts.items(), key=lambda x: (-x[1], -len(x[0]), x[0]))
-    return [k for k, _ in ranked[:max_items]]
+
+#: Keyword extraction moved to ``gaworld.infosources.diet`` — the media
+#: diet is what consumes the keywords, and the plugin may not import a sim
+#: private module. Aliased back for the in-sim news pipeline.
+_extract_interest_keywords = _diet.extract_interest_keywords
 
 
 def _score_news_relevance(
@@ -403,7 +392,7 @@ def _build_agent_preferred_sites(
         if domain and entry.get("kind") in ("news", "professional"):
             domain_scores[domain] += 0.4 + float(entry.get("weight", 0.0) or 0.0)
     ranked = sorted(domain_scores.items(), key=lambda x: (-x[1], x[0]))
-    return [domain for domain, _ in ranked[:max(1, int(max_sites))]]
+    return [domain for domain, _ in ranked[: max(1, int(max_sites))]]
 
 
 #: Channels whose item URLs are search / app pages rather than articles — a
@@ -683,14 +672,16 @@ def info_seek_and_store(
     # Note: legacy source joins with literal "\n" (backslash-n), not a real
     # newline. Almost certainly a bug-in-source, but per Surgical Changes we
     # preserve it verbatim — fixing it would silently shift LLM prompt format.
-    profile_text = "\\n".join([
-        f"姓名：{agent.get('name', '')}",
-        f"职业：{agent.get('job', '')}",
-        personality_line(agent, "news"),
-        f"价值观与公共事务态度：{agent.get('values', '')}",
-    ])
+    profile_text = "\\n".join(
+        [
+            f"姓名：{agent.get('name', '')}",
+            f"职业：{agent.get('job', '')}",
+            personality_line(agent, "news"),
+            f"价值观与公共事务态度：{agent.get('values', '')}",
+        ]
+    )
     prompt = f"""
-你是{agent['name']}。
+你是{agent["name"]}。
 角色资料：
 {profile_text}
 
@@ -712,7 +703,11 @@ def info_seek_and_store(
     memory_excerpt_chars = int(config.get("memory_excerpt_chars", 700))
     memory_excerpt = content
     if memory_excerpt_chars > 0 and len(memory_excerpt) > memory_excerpt_chars:
-        memory_excerpt = memory_excerpt[:memory_excerpt_chars].rsplit(" ", 1)[0].strip() if " " in memory_excerpt else memory_excerpt[:memory_excerpt_chars]
+        memory_excerpt = (
+            memory_excerpt[:memory_excerpt_chars].rsplit(" ", 1)[0].strip()
+            if " " in memory_excerpt
+            else memory_excerpt[:memory_excerpt_chars]
+        )
         memory_excerpt = f"{memory_excerpt}..."
 
     stamp = f"Day {day} {time_str}" if day and time_str else "InfoSeek"
@@ -746,7 +741,7 @@ def info_seek_and_store(
     vector_db_add_entry(agent["id"], "info_seek", memory_entry, sim_day=day, sim_time=time_str or "info_seek")
 
     log = f"""
-[InfoSeek {agent['name']} @ {time_str}]
+[InfoSeek {agent["name"]} @ {time_str}]
 Mode: {mode}
 Source: {channel_line or "N/A"}
 Query: {query or "N/A"}
@@ -764,10 +759,7 @@ def _estimate_curiosity(agent: dict[str, Any]) -> float:
     state = agent.get("state", {})
     platform_dependence = float(state.get("platform_dependence", 0.5))
     risk_preference = float(state.get("risk_preference", 0.5))
-    text = " ".join(
-        str(agent.get(k, ""))
-        for k in ("personality", "daily_life", "values", "job")
-    )
+    text = " ".join(str(agent.get(k, "")) for k in ("personality", "daily_life", "values", "job"))
     boosts = {
         "好奇": 0.25,
         "探索": 0.20,
@@ -795,9 +787,7 @@ def _estimate_curiosity(agent: dict[str, Any]) -> float:
     return max(0.05, min(0.98, score))
 
 
-def _build_search_query(
-    agent: dict[str, Any], used_queries: set[str] | None = None
-) -> str:
+def _build_search_query(agent: dict[str, Any], used_queries: set[str] | None = None) -> str:
     used_queries = used_queries or set()
     interests = _extract_interest_keywords(agent, max_items=16)
     if not interests:
@@ -820,123 +810,6 @@ def _build_search_query(
         if q not in used_queries:
             return q
     return f"{name} 关注话题 今日新闻"
-
-
-def _extract_google_results(html_text: str, max_results: int = 5) -> list[dict[str, str]]:
-    results = []
-    blocks = re.findall(r'(?is)<a[^>]+href="(/url\?q=[^"]+)"[^>]*>(.*?)</a>', html_text)
-    for href, anchor in blocks:
-        qs = parse_qs(urlparse(href).query)
-        raw_url = (qs.get("q") or [""])[0]
-        raw_url = unquote(raw_url).strip()
-        if not raw_url.startswith("http"):
-            continue
-        title = _normalize_text(_strip_html(anchor))
-        if len(title) < 6:
-            continue
-        results.append({"url": raw_url, "title": title, "snippet": ""})
-        if len(results) >= max_results:
-            break
-    return results
-
-
-def _extract_baidu_results(html_text: str, max_results: int = 5) -> list[dict[str, str]]:
-    results = []
-    blocks = re.findall(r'(?is)<h3[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>\s*</h3>', html_text)
-    for href, anchor in blocks:
-        url = unquote(href).strip()
-        if not url.startswith("http"):
-            continue
-        title = _normalize_text(_strip_html(anchor))
-        if len(title) < 4:
-            continue
-        results.append({"url": url, "title": title, "snippet": ""})
-        if len(results) >= max_results:
-            break
-    return results
-
-
-def _extract_bing_results(html_text: str, max_results: int = 5) -> list[dict[str, str]]:
-    results = []
-    blocks = re.findall(r'(?is)<li[^>]*class="[^"]*b_algo[^"]*"[^>]*>.*?</li>', html_text)
-    for block in blocks:
-        link = re.search(r'(?is)<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>\s*</h2>', block)
-        if not link:
-            continue
-        url = unquote(link.group(1)).strip()
-        if not url.startswith("http"):
-            continue
-        title = _normalize_text(_strip_html(link.group(2)))
-        snippet_match = re.search(r'(?is)<p[^>]*>(.*?)</p>', block)
-        snippet = _normalize_text(_strip_html(snippet_match.group(1))) if snippet_match else ""
-        if len(title) < 4:
-            continue
-        results.append({"url": url, "title": title, "snippet": snippet})
-        if len(results) >= max_results:
-            break
-    return results
-
-
-def _extract_generic_results(html_text: str, max_results: int = 5) -> list[dict[str, str]]:
-    results = []
-    links = re.findall(r'(?is)<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', html_text)
-    for href, anchor in links:
-        title = _normalize_text(_strip_html(anchor))
-        if len(title) < 10:
-            continue
-        results.append({"url": unquote(href).strip(), "title": title, "snippet": ""})
-        if len(results) >= max_results:
-            break
-    return results
-
-
-def web_search(
-    query: str, config: dict[str, Any] | None = None
-) -> tuple[str, list[dict[str, str]]]:
-    config = config or {}
-    engines = config.get("engines", ["google", "baidu", "bing"])
-    timeout = int(config.get("timeout", 8))
-    max_results = int(config.get("max_results", 4))
-    user_agent = str(config.get("user_agent", "GAWorld/1.0"))
-    search_urls = {
-        "google": f"https://www.google.com/search?q={quote_plus(query)}&hl=zh-CN",
-        "baidu": f"https://www.baidu.com/s?wd={quote_plus(query)}",
-        "bing": f"https://www.bing.com/search?q={quote_plus(query)}",
-    }
-    extractors = {
-        "google": _extract_google_results,
-        "baidu": _extract_baidu_results,
-        "bing": _extract_bing_results,
-    }
-    headers = {"User-Agent": user_agent}
-    for engine in engines:
-        engine_name = str(engine).lower()
-        if engine_name in ("x", "x_mcp", "twitter"):
-            x_results = x_mcp_search(query, config=config)
-            if x_results:
-                return "x", x_results
-            continue
-        if engine_name in API_ENGINES:
-            api_results = api_search(engine_name, query, config=config)
-            if api_results:
-                return engine_name, api_results
-            continue
-        search_url = search_urls.get(engine_name)
-        if not search_url:
-            continue
-        try:
-            resp = requests.get(search_url, headers=headers, timeout=timeout)
-            resp.raise_for_status()
-            html_text = resp.text or ""
-        except requests.RequestException:
-            continue
-        extractor = extractors.get(str(engine).lower(), _extract_generic_results)
-        results = extractor(html_text, max_results=max_results)
-        if not results:
-            results = _extract_generic_results(html_text, max_results=max_results)
-        if results:
-            return engine, results
-    return "", []
 
 
 def search_web_and_store(
@@ -987,14 +860,16 @@ def search_web_and_store(
     # Note: legacy source joins with literal "\n" (backslash-n), not a real
     # newline. Almost certainly a bug-in-source, but per Surgical Changes we
     # preserve it verbatim — fixing it would silently shift LLM prompt format.
-    profile_text = "\\n".join([
-        f"姓名：{agent.get('name', '')}",
-        f"职业：{agent.get('job', '')}",
-        personality_line(agent, "news"),
-        f"价值观与公共事务态度：{agent.get('values', '')}",
-    ])
+    profile_text = "\\n".join(
+        [
+            f"姓名：{agent.get('name', '')}",
+            f"职业：{agent.get('job', '')}",
+            personality_line(agent, "news"),
+            f"价值观与公共事务态度：{agent.get('values', '')}",
+        ]
+    )
     prompt = f"""
-你是{agent['name']}。
+你是{agent["name"]}。
 角色资料：
 {profile_text}
 
@@ -1014,7 +889,11 @@ def search_web_and_store(
     memory_excerpt_chars = int(config.get("memory_excerpt_chars", 700))
     memory_excerpt = content.strip()
     if memory_excerpt_chars > 0 and len(memory_excerpt) > memory_excerpt_chars:
-        memory_excerpt = memory_excerpt[:memory_excerpt_chars].rsplit(" ", 1)[0].strip() if " " in memory_excerpt else memory_excerpt[:memory_excerpt_chars]
+        memory_excerpt = (
+            memory_excerpt[:memory_excerpt_chars].rsplit(" ", 1)[0].strip()
+            if " " in memory_excerpt
+            else memory_excerpt[:memory_excerpt_chars]
+        )
         memory_excerpt = f"{memory_excerpt}..."
 
     stamp = f"Day {day} {time_str}" if day and time_str else "WebSearch"
@@ -1030,7 +909,7 @@ def search_web_and_store(
     vector_db_add_entry(agent["id"], "web_search", memory_entry, sim_day=day, sim_time=time_str or "search")
 
     log = f"""
-[WebSearch {agent['name']} @ {time_str}]
+[WebSearch {agent["name"]} @ {time_str}]
 Query: {query}
 Engine: {engine or "N/A"}
 Result: {title}
@@ -1061,16 +940,18 @@ def read_news_and_store(
     if not excerpt:
         return None, None
     # Legacy literal "\n" preserved verbatim — see comment in info_seek_and_store.
-    profile_text = "\\n".join([
-        f"姓名：{agent.get('name', '')}",
-        f"年龄：{agent.get('age', '')}",
-        f"职业：{agent.get('job', '')}",
-        personality_line(agent, "news"),
-        f"日常生活与习惯：{agent.get('daily_life', '')}",
-        f"价值观与公共事务态度：{agent.get('values', '')}",
-    ])
+    profile_text = "\\n".join(
+        [
+            f"姓名：{agent.get('name', '')}",
+            f"年龄：{agent.get('age', '')}",
+            f"职业：{agent.get('job', '')}",
+            personality_line(agent, "news"),
+            f"日常生活与习惯：{agent.get('daily_life', '')}",
+            f"价值观与公共事务态度：{agent.get('values', '')}",
+        ]
+    )
     prompt = f"""
-你是{agent['name']}。
+你是{agent["name"]}。
 角色资料：
 {profile_text}
 
@@ -1089,18 +970,18 @@ def read_news_and_store(
     memory_excerpt_chars = int(config.get("memory_excerpt_chars", 600))
     memory_excerpt = excerpt.strip()
     if memory_excerpt_chars > 0 and len(memory_excerpt) > memory_excerpt_chars:
-        memory_excerpt = memory_excerpt[:memory_excerpt_chars].rsplit(" ", 1)[0].strip() if " " in memory_excerpt else memory_excerpt[:memory_excerpt_chars]
+        memory_excerpt = (
+            memory_excerpt[:memory_excerpt_chars].rsplit(" ", 1)[0].strip()
+            if " " in memory_excerpt
+            else memory_excerpt[:memory_excerpt_chars]
+        )
         memory_excerpt = f"{memory_excerpt}..."
-    memory_entry = (
-        f"[{stamp}] 来源：{source_url}{title_text}\n"
-        f"内容：{memory_excerpt}\n"
-        f"想法：{response}"
-    )
+    memory_entry = f"[{stamp}] 来源：{source_url}{title_text}\n内容：{memory_excerpt}\n想法：{response}"
     agent["memory"].append(memory_entry)
     save_agent_memory(agent)
     vector_db_add_entry(agent["id"], "news", memory_entry, sim_day=day, sim_time=time_str or "news")
     log = f"""
-[NewsRead {agent['name']} @ {time_str}]
+[NewsRead {agent["name"]} @ {time_str}]
 Source: {source_url}
 Title: {title or "N/A"}
 Response: {response}
@@ -1109,24 +990,20 @@ Response: {response}
 
 
 __all__ = [
-    "fetch_social_page_profile_source",
-    "load_news_sources",
-    "load_news_cache",
-    "update_news_cache",
+    "_build_agent_preferred_sites",
+    "_build_search_query",
+    "_choose_info_target",
+    "_domain_from_url",
+    "_estimate_curiosity",
     "_extract_interest_keywords",
     "_score_news_relevance",
     "choose_news_for_agent",
-    "_domain_from_url",
-    "_build_agent_preferred_sites",
-    "_choose_info_target",
+    "fetch_social_page_profile_source",
     "info_seek_and_store",
-    "_estimate_curiosity",
-    "_build_search_query",
-    "_extract_google_results",
-    "_extract_baidu_results",
-    "_extract_bing_results",
-    "_extract_generic_results",
-    "web_search",
-    "search_web_and_store",
+    "load_news_cache",
+    "load_news_sources",
     "read_news_and_store",
+    "search_web_and_store",
+    "update_news_cache",
+    "web_search",
 ]

@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-11-24 — 公共部门：政府能颁布政策，也能对全体居民广播
+
+### Added
+
+- **运行中颁布政策** — 公共部门面板「颁布政策」：挑一项政策（个税起征点、个税税负、社保缴费、
+  医保报销比例、最低时薪、失业救济 / 养老金 / 基本收入），填新值，颁发。改的是**在任政府**的
+  那条政策，经济规则随即**从开局的基准重新推导**，所以居民所处的运行环境立刻变（不是叠加在
+  上一条政策上）。面板记下这项法令动了经济里的哪几项（`economy.min_hourly_income 12 → 18`），
+  写在 `output/records/public_sector.decree.jsonl`。经内核干预队列 `public_sector.decree`，
+  在下一个 tick 由仿真自己执行——只有**开着公共部门启动**的运行能接。
+- **政府公告（广播给全体居民）** — 面板「政府公告」：一句话发给每一位居民。每人在**下一次感知**
+  时读到一次「市政府公告：…」，读过的人计数，面板看得到「已送达 42/50 位居民」，记录在
+  `public_sector.broadcast.jsonl`。颁布政策时勾上「同时广播给全体居民」，法令和公告一起发。
+  公告不受 `announce` 开关影响：每日简报可以关，明确发出的公告一定送到。
+- **一项政策只有一份目录** — `gaworld/public_sector/policy.py` 的 `LEVERS` 现在是政策项的
+  唯一目录（名称、取值形状、区间、中性值），面板的表单从服务器拿它，不再在浏览器里抄一份；
+  面板也不再自己列政策项和转移支付项。
+- API：`POST /api/external-systems/public/decree`、`POST /api/external-systems/public/broadcast`。
+  法令的值在入队前就校好（写错的项名、区间外的值当场 400），不会等到仿真里才失败。
+
 ## [Unreleased] — 2026-11-22 — 未来预测：用仿真（不是讨论）回答「三个月后会不会发生」
 
 ### Added
@@ -898,7 +918,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 草图走 `call_llm(images=...)` 现有的图片通道，**先查 `provider_supports_images`**：
   文本模型收到图片不是 400 就是照着地名瞎编一座，两种都比明确报错糟。
 - `tests/test_city_imagine.py`（20 例）+ `test_city_api.py` 的草图上传解码（6 例）。
-  文档见 [`CITY_TUTORIAL.md` §2.5](docs/CITY_TUTORIAL.md)。
+  文档见 [`CITY_TUTORIAL.md` §2.5](docs/guides/CITY_TUTORIAL.md)。
 
 ### Fixed
 
@@ -943,7 +963,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   按编号存放的一个扁平命名空间、属于当前运行那座城，跨城市编辑会写到别人身上。
   要改别城的居民，先「设为当前城市」再重启面板服务（`csv_path` / `md_path`
   在进程启动时解析一次，不热切换）。
-- `tests/test_city_api.py` 补 112 行；文档见 [`CITY_TUTORIAL.md`](docs/CITY_TUTORIAL.md)
+- `tests/test_city_api.py` 补 112 行；文档见 [`CITY_TUTORIAL.md`](docs/guides/CITY_TUTORIAL.md)
   的「在 Agent Studio 里看别的城市」。
 
 ---
@@ -995,7 +1015,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   同一时间只允许一轮——两轮同时往一个会话文件追加会写坏记录。
 - 会话落在 `output/interviews/<session_id>/`，**刻意不在 `output/cities/<slug>/` 下**：
   别的运行产物属于某一座城市的历史，一次跨城市的会话不属于其中任何一座。
-- 教程 [`docs/GROUP_INTERVIEW_TUTORIAL.md`](docs/GROUP_INTERVIEW_TUTORIAL.md)；
+- 教程 [`docs/GROUP_INTERVIEW_TUTORIAL.md`](docs/guides/GROUP_INTERVIEW_TUTORIAL.md)；
   测试 131 条（采访 122 + provider 图片输入 9）加 `survey-charts.test.js` 的 25 条断言，
   其中 `test_interview_end_to_end.py` 起一个本地 OpenAI 兼容 stub 端点，
   跑真实子进程、真实 `build_agent`、真实提示词——下面第一条 Fixed 就是它发现的，
@@ -1190,7 +1210,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Docs
 
-- 新增[城市教程](docs/CITY_TUTORIAL.md)；[地图模式](docs/MAP_MODES.md)补上
+- 新增[城市教程](docs/guides/CITY_TUTORIAL.md)；[地图模式](docs/design/MAP_MODES.md)补上
   `meta.origin` 投影锚点与地铁默认值的变化；README（中英）、`AGENTS.md`、
   `docs/FEATURES.md`、控制台文档索引同步。
 

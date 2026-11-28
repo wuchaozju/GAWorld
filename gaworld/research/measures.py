@@ -48,6 +48,7 @@ DIRECTION_ONLY = frozenset({"c"})
 _CORE = "九维状态之一，0–1 归一化"
 _INTERVENTION = "PolicySim 干预插件记录，0–1；需要 CONFIG[intervention][enabled]"
 _NEEDS = "生理 / 需求状态，0–1"
+_HEALTH = "健康子系统记录，0–1；需要 CONFIG[health][enabled]"
 
 #: What drives the nine core states, for every one of them. The first clause
 #: is the one a reader most needs: an event moves these states by a delta one
@@ -67,6 +68,12 @@ _INTERVENTION_BASIS = (
     "干预插件对信息流与居民所写文字做关键词匹配后打分（关键词表与权重都是定的），文字由模型生成"
 )
 _NEEDS_BASIS = "人类真实感模块的手写规则（目标值与回归速率都是定的）；人生事件与家庭事件另带固定增量"
+#: 健康两轴的驱动：年龄基线、慢性病拖累、压力与疲劳决定"目标"，
+#: 事件按查表给即时位移，回归速率与拖累系数都是手写的。
+_HEALTH_BASIS = (
+    "健康子系统的手写规则：目标值由年龄基线、慢性病拖累、压力与疲劳决定，"
+    "事件按类型查表给即时位移，回归速率与拖累系数都是定的（`gaworld/health/model.py`）"
+)
 
 #: A note per metric keeps the model from predicting a 0.5 shift on a
 #: variable whose whole range is 0–1, and from picking an intervention
@@ -92,6 +99,9 @@ _NOTES: dict[str, str] = {
     "self_control": _NEEDS,
     "social_need": _NEEDS,
     "time_pressure": _NEEDS,
+    "phys_health": _HEALTH,
+    "mental_health": _HEALTH,
+    "chronic_burden": _HEALTH,
 }
 
 
@@ -120,6 +130,8 @@ def _basis(metric: str) -> str:
         return _INTERVENTION_BASIS
     if _NOTES.get(metric) == _NEEDS:
         return _NEEDS_BASIS
+    if _NOTES.get(metric) == _HEALTH:
+        return _HEALTH_BASIS
     return ""
 
 

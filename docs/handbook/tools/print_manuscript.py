@@ -74,7 +74,7 @@ def main() -> int:
     html = html.replace("</head>", f"<style>{CSS}</style></head>")
     # the manuscript references images/ relative to the handbook root, so the
     # html has to live there for the browser to resolve them
-    html = html.replace('src="images/', 'src="../images/')
+    html = html.replace('src="images/', 'src="../images')
     HTML.write_text(html, encoding="utf-8")
 
     from playwright.sync_api import sync_playwright

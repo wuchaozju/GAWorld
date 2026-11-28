@@ -729,7 +729,7 @@ def analyze_experiment(
     series: dict[str, Any] = {}
     for world_id, entry in manifest.get("worlds", {}).items():
         if path_resolver is not None:
-            from gaworld.apps import world_paths  # late-bound, see module use
+            from gaworld.worlds import paths as world_paths  # late-bound, see module use
 
             resolved[world_id] = path_resolver(entry, world_paths.REPO_ROOT)
             csv_path = resolved[world_id]["state_csv"]

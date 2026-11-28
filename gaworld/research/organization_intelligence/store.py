@@ -10,8 +10,8 @@ import re
 import uuid
 from pathlib import Path
 
-from gaworld.apps import world_paths
 from gaworld.research import workbench
+from gaworld.worlds import paths as world_paths
 
 
 def root():

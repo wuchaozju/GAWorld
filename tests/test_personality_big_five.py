@@ -725,7 +725,9 @@ class TestPromptWiring(unittest.TestCase):
         "gaworld.sim._action": ("action", 2),
         "gaworld.sim._step": ("action", 1),
         "gaworld.sim._news": ("news", 3),
-        "gaworld.sim._rag": ("news", 2),
+        "gaworld.sim._rag": ("news", 1),
+        # The RAG web-item summariser moved here from ``gaworld.sim._rag``.
+        "gaworld.memory.ingest": ("news", 1),
         "gaworld.cognition.realism": ("routine", 1),
         "gaworld.goals": ("goals", 1),
     }

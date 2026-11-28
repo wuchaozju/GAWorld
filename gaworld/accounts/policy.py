@@ -146,6 +146,9 @@ OWNER_DELETES = {"/api/interview/delete", "/api/research/delete", "/api/persona/
 #: through the world-aware config (the Big Five table is the world's own copy
 #: under ``seed/``). Life events still read global files and so stay admin-only.
 WORLD_WRITES_EXACT = {
+    "/api/hbe/start",
+    "/api/hbe/stop",
+    "/api/hbe/resume",
     "/api/population/generate",
     "/api/population/group-run",
     "/api/population/validate",
@@ -248,9 +251,9 @@ def required(method: str, path: str) -> Level:
                 (
                     "/api/research/games/",
                     "/api/research/policy/",
-                    "/api/research/forecast/",
                     "/api/research/replication/",
                     "/api/research/studies/",
+                    "/api/research/forecast/",
                 )
             )
             and path.endswith("/delete")

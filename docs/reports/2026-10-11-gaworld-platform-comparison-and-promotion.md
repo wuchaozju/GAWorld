@@ -1,5 +1,6 @@
 # GAWorld 平台比较、优势分析与 90 天宣传方案
 
+
 资料核对日期：2026 年 10 月 11 日。方案状态：供决策和执行使用的设计稿；本次没有投放广告、联系机构或启动仿真。
 
 ## 1. 核心判断
@@ -429,9 +430,9 @@ flowchart LR
 
 | 主张 | 证据 |
 |---|---|
-| 城市生活、长期状态和配置入口 | [README.zh-CN.md](/Users/cw/dev/GAWorld/README.zh-CN.md:5)、[功能索引](/Users/cw/dev/GAWorld/docs/FEATURES.md) |
+| 城市生活、长期状态和配置入口 | [README.zh-CN.md](/Users/cw/dev/GAWorld/README.zh-CN.md:5)、[功能索引](../FEATURES.md) |
 | 当前插件装配 | [builtin_plugins](/Users/cw/dev/GAWorld/gaworld/plugins/__init__.py:28) |
-| 研究协议、运行与报告状态 | [study.py](/Users/cw/dev/GAWorld/gaworld/research/study.py:1)、[protocol.py](/Users/cw/dev/GAWorld/gaworld/research/protocol.py) |
+| 研究协议、运行与报告状态 | [study.py](/Users/cw/dev/GAWorld/gaworld/research/study.py:1)、[protocol.py](../../gaworld/research/protocol.py) |
 | 配对效应、噪声和多种子分析 | [causal.py](/Users/cw/dev/GAWorld/gaworld/parallel/causal.py:1)、[evaluate.py](/Users/cw/dev/GAWorld/gaworld/research/evaluate.py:1) |
 | 跨世代可比性 | [comparability.py](/Users/cw/dev/GAWorld/gaworld/core/comparability.py:1) |
 | 文献真人结果拟合工具 | [replication.py](/Users/cw/dev/GAWorld/gaworld/research/replication.py:1)（当前未提交新增文件） |
@@ -441,7 +442,7 @@ flowchart LR
 | 真人认领与行动路由 | [play_api.py](/Users/cw/dev/GAWorld/gaworld/apps/play_api.py:1) |
 | 世界与事件广播 | [worlds_api.py](/Users/cw/dev/GAWorld/gaworld/apps/worlds_api.py:239) |
 | 组织投票与延后执行 | [governance.py](/Users/cw/dev/GAWorld/gaworld/organizations/governance.py:204) |
-| 多样互动入口与沙盒边界 | [游戏目录](/Users/cw/dev/GAWorld/docs/GAMES_OVERVIEW.md:6)、[游戏大厅](/Users/cw/dev/GAWorld/site/dashboard/games.html) |
+| 多样互动入口与沙盒边界 | [游戏目录](/Users/cw/dev/GAWorld/docs/GAMES_OVERVIEW.md:6)、[游戏大厅](../../site/dashboard/games.html) |
 | 教材素材 | [教材目录](/Users/cw/dev/GAWorld/textbook/README.md:1)（编目数字有不同口径，本方案未引用字数或章数作为卖点） |
 | 当前许可元数据 | [pyproject.toml](/Users/cw/dev/GAWorld/pyproject.toml:12) |
 

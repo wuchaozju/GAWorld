@@ -1,5 +1,6 @@
 # Research workspaces implementation plan
 
+
 **Goal:** Deliver the six approved workbench improvements while preserving existing protocols, reports and unrelated checkout changes.
 
 **Architecture:** Keep stores backwards compatible; enforce user/world visibility at every API boundary. Use per-study active handles and bounded admission. Put structured editing and revision rules in a dedicated research module. Extend the existing frontend with persistent source access, editors and actionable checks.

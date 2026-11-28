@@ -4,17 +4,16 @@ import csv
 import pytest
 
 from gaworld.accounts.context import USER, WORLD
-from gaworld.apps import research_api
 from gaworld.apps import research_batches_api as api
-from gaworld.research import batches, study, workbench
+from gaworld.research import batches, batches_api, runtime, study, workbench
 from tests.test_research_batches import protocol_data
 
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(workbench, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(research_api, "_repo_root", lambda: str(tmp_path))
-    monkeypatch.setattr(api, "_ACTIVE", {})
+    monkeypatch.setattr(runtime, "_repo_root", lambda: str(tmp_path))
+    monkeypatch.setattr(batches_api, "_ACTIVE", {})
     (tmp_path / "agents.csv").write_text("agent_id,name\n1,A\n2,B\n3,C\n", encoding="utf-8")
     config = {
         "csv_path": str(tmp_path / "agents.csv"),
@@ -27,18 +26,16 @@ def env(tmp_path, monkeypatch):
             }
         },
     }
-    monkeypatch.setattr(research_api, "_base_config", lambda: copy.deepcopy(config))
+    monkeypatch.setattr(runtime, "_base_config", lambda: copy.deepcopy(config))
     monkeypatch.setattr(
-        research_api,
+        runtime,
         "_preflight",
         lambda p, **kw: {
             "ok": True,
             "errors": [],
             "warnings": [],
             "budget": {"estimated_calls": 10},
-            "policy": research_api._budget_policy(
-                kw.get("base_config") or research_api._base_config(), p.to_dict()
-            ),
+            "policy": runtime._budget_policy(kw.get("base_config") or runtime._base_config(), p.to_dict()),
         },
     )
     who = USER.set({"id": "alice", "role": "member"})
@@ -62,7 +59,7 @@ def create(source, **extra):
 
 def test_create_freezes_city_sample_and_models_without_launch(env, monkeypatch):
     root, source, config = env
-    monkeypatch.setattr(research_api, "_launch_run", lambda *a, **k: pytest.fail("create must not launch"))
+    monkeypatch.setattr(runtime, "_launch_run", lambda *a, **k: pytest.fail("create must not launch"))
     batch = create(source)
     assert len(batch["cells"]) == 4
     assert batch["preflight"]["estimated_calls"] == 40
@@ -202,7 +199,7 @@ def test_batch_checks_all_local_providers_before_launch(env, monkeypatch):
     batch = create(source)
     assert not batch["preflight"]["ok"]
     assert seen == ["a", "b"]
-    monkeypatch.setattr(research_api, "_launch_run", lambda *a, **kw: pytest.fail("preflight must block"))
+    monkeypatch.setattr(runtime, "_launch_run", lambda *a, **kw: pytest.fail("preflight must block"))
     assert api.handle_post(f"/api/research/batches/{batch['id']}/run", {})[1] == 400
 
 

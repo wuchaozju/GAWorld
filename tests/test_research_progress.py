@@ -41,11 +41,12 @@ def test_eta_is_unknown_at_start_and_when_complete():
 @pytest.mark.parametrize("status", ["done", "stopped", "error"])
 def test_late_control_requests_cannot_mark_terminal_jobs_paused_or_stopping(monkeypatch, status):
     from gaworld.apps import research_api
+    from gaworld.research import runtime
 
-    monkeypatch.setattr(research_api, "_JOBS", {})
-    job_id = research_api._new_job("run")
-    research_api._update_job(job_id, progress=0.4, status=status)
-    research_api._update_job(job_id, paused=True, stopping=True)
+    monkeypatch.setattr(runtime, "_JOBS", {})
+    job_id = runtime._new_job("run")
+    runtime._update_job(job_id, progress=0.4, status=status)
+    runtime._update_job(job_id, paused=True, stopping=True)
     job = research_api.job_status(job_id)
     assert job["status"] == status
     assert not job["paused"] and not job["stopping"]

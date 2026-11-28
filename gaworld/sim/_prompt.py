@@ -47,7 +47,8 @@ def _state_brief_for_prompt(agent: dict[str, Any]) -> str:
     """Return a short Chinese paragraph summarising the agent's current state.
 
     Reads ``agent['state']`` — emotion, stress, energy, hunger,
-    fatigue_debt, time_pressure, self_control, social_need.  Each value is
+    fatigue_debt, time_pressure, self_control, social_need, plus the two
+    health axes (``phys_health`` / ``mental_health``).  Each value is
     bucketed into a coarse band so the prompt language is robust to small
     numeric jitter.
     """
@@ -67,6 +68,8 @@ def _state_brief_for_prompt(agent: dict[str, Any]) -> str:
     time_pressure = _get("time_pressure", 0.3)
     self_control = _get("self_control", 0.6)
     social_need = _get("social_need", 0.5)
+    phys_health = _get("phys_health", 0.85)
+    mental_health = _get("mental_health", 0.75)
 
     lines = [
         f"- 情绪{_band_label(emotion, 0.4, 0.65, '偏低落', '中性', '偏积极')}"
@@ -85,6 +88,10 @@ def _state_brief_for_prompt(agent: dict[str, Any]) -> str:
         f"（self_control={self_control:.2f}），"
         f"社交需求{_band_label(social_need, 0.4, 0.65, '较低', '中等', '偏高')}"
         f"（social_need={social_need:.2f}）",
+        f"- 健康：身体{_band_label(phys_health, 0.4, 0.75, '较差', '尚可', '健康')}"
+        f"（phys_health={phys_health:.2f}），"
+        f"精神{_band_label(mental_health, 0.35, 0.7, '低落', '尚可', '平稳')}"
+        f"（mental_health={mental_health:.2f}）",
     ]
     return "当前身心状态：\n" + "\n".join(lines)
 

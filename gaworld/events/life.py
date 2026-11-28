@@ -724,6 +724,9 @@ STATE_EFFECT_KEYS = {
     "misinformation_risk",
     "cross_viewpoint_exposure",
     "intervention_reward",
+    # 健康：身体与精神分开记账（gaworld/health/）。
+    "phys_health",
+    "mental_health",
 }
 
 

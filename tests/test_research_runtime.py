@@ -6,6 +6,7 @@ import pytest
 
 from gaworld.parallel import spec as parallel_spec
 from gaworld.research import protocol as protocol_mod
+from gaworld.research import runtime
 from gaworld.research.evaluate import evaluate
 
 
@@ -120,14 +121,13 @@ def test_exploratory_placebo_never_produces_confirmatory_verdict():
 
 @pytest.fixture
 def runtime_root(tmp_path, monkeypatch):
-    from gaworld.apps import research_api
     from gaworld.research import workbench
 
     monkeypatch.setattr(workbench, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(research_api, "_repo_root", lambda: str(tmp_path))
-    monkeypatch.setattr(research_api, "_base_config", lambda: {"agent_ids": [1, 3], "city": "actual"})
-    monkeypatch.setattr(research_api, "_ACTIVE_STUDIES", {})
-    monkeypatch.setattr(research_api, "_ATTEMPT_LOG_SECRETS", {})
+    monkeypatch.setattr(runtime, "_repo_root", lambda: str(tmp_path))
+    monkeypatch.setattr(runtime, "_base_config", lambda: {"agent_ids": [1, 3], "city": "actual"})
+    monkeypatch.setattr(runtime, "_ACTIVE_STUDIES", {})
+    monkeypatch.setattr(runtime, "_ATTEMPT_LOG_SECRETS", {})
     return tmp_path
 
 
@@ -194,21 +194,21 @@ def test_logs_redact_frozen_credentials_after_config_rotation(runtime_root, monk
 
     study = store.new_study({"id": "plan-id"}, protocol().to_dict(), {"ok": True})
     store.save_study(study)
-    directory = research_api._attempt_dir(study)
+    directory = runtime._attempt_dir(study)
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "events.log").write_text("server echoed old-private-key and new-private-key\n")
     monkeypatch.setattr(
-        research_api,
+        runtime,
         "_base_config",
         lambda: {"llm": {"providers": {"fixed": {"api_key": "new-private-key"}}}},
     )
     if active:
-        research_api._ACTIVE_STUDIES[study.id] = {
+        runtime._ACTIVE_STUDIES[study.id] = {
             "study_id": study.id,
             "base_config": {"llm": {"providers": {"fixed": {"api_key": "old-private-key"}}}},
         }
     else:
-        research_api._ATTEMPT_LOG_SECRETS[(study.id, study.attempt)] = ["old-private-key"]
+        runtime._ATTEMPT_LOG_SECRETS[(study.id, study.attempt)] = ["old-private-key"]
     body = research_api.study_logs(study.id, {})
     assert "private-key" not in body["text"]
     assert body["text"].count("[REDACTED]") == 2
@@ -295,7 +295,7 @@ def test_logs_cannot_be_read_from_another_active_world(runtime_root, monkeypatch
     parent = store.new_study({"id": "plan-id"}, protocol().to_dict(), {"ok": True})
     parent.world_id = "world-a"
     store.save_study(parent)
-    monkeypatch.setattr(research_api.world_paths, "current_world", lambda: {"id": "world-b"})
+    monkeypatch.setattr(runtime.world_paths, "current_world", lambda: {"id": "world-b"})
     assert research_api.handle_get(f"/api/research/studies/{parent.id}/logs", {})[1] == 404
 
 
@@ -363,7 +363,7 @@ def test_quick_approval_accepts_defaults_disabled_by_parallel_worlds(runtime_roo
         "distributed": {"enabled": True},
         "moltbook": {"enabled": True},
     }
-    monkeypatch.setattr(research_api, "_base_config", lambda: config)
+    monkeypatch.setattr(runtime, "_base_config", lambda: config)
     parent = store.new_study({"id": "plan-id"}, protocol().to_dict(), {"ok": True})
     store.save_study(parent)
     before = parent.to_dict()

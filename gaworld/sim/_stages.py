@@ -37,7 +37,6 @@ from typing import Any
 
 import numpy as np
 
-from gaworld.apps.visualizer import build_agent_step_payload
 from gaworld.behavior.dynamic import insert_activity_into_schedule as dynamic_insert_activity
 from gaworld.cognition.realism import (
     compute_episode_salience,
@@ -71,7 +70,6 @@ from gaworld.sim._cognition import (
     perception,
     social_influence,
 )
-from gaworld.sim._location import move_agent
 from gaworld.sim._memory_recall import (
     _build_decision_reference_bundle,
     _build_recall_context_labels,
@@ -102,6 +100,8 @@ from gaworld.sim._utils import (
     _minutes_to_time_str,
     _time_str_to_minutes,
 )
+from gaworld.sim.step_record import build_agent_step_payload
+from gaworld.world.location import move_agent
 
 _LOG = get_logger("gaworld.sim")
 

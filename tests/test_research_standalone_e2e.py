@@ -18,8 +18,7 @@ def test_package_runs_in_process_and_produces_a_report(env, tmp_path, monkeypatc
     package = root / "package"
     archive.extractall(package)
 
-    from gaworld.apps import research_api
-    from gaworld.research import backends
+    from gaworld.research import backends, runtime
 
     def fake_runner(spec, seed, report):
         return {
@@ -38,7 +37,7 @@ def test_package_runs_in_process_and_produces_a_report(env, tmp_path, monkeypatc
         package,
         output=output,
         repo_root=str(root),
-        base_config=research_api._base_config(),
+        base_config=runtime._base_config(),
     )
     assert record["status"] == "done", record["cells"]
     assert (output / "batch.json").is_file()
@@ -55,13 +54,13 @@ def test_check_only_reads_the_package_without_calling_a_model(env, tmp_path):
     package = root / "package"
     archive.extractall(package)
 
-    from gaworld.apps import research_api
+    from gaworld.research import runtime
 
     assert (
         standalone.check_package(
             package,
             repo_root=str(root),
-            base_config=research_api._base_config(),
+            base_config=runtime._base_config(),
         )
         == 0
     )

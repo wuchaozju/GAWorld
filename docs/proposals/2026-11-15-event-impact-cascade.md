@@ -1,5 +1,6 @@
 # 事件影响级联与事件评估（2026-11-15）
 
+
 状态：已实现。
 代码：`gaworld/events/impact.py`（影响单与影响池）、
 `gaworld/events/impact_env.py`（环境事件规则表）、

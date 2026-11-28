@@ -1,5 +1,6 @@
 # 首页介绍视频接入
 
+
 两个首页 `site/index.html`、`site/home/index.html` 在首屏下方加入视频区块，首屏次要按钮直达 `#intro-video`。使用 2026-10-22 的背景音乐版本，179.433 秒，内嵌中文字幕。视频与封面放入公开的 `site/home/media/`，不依赖本地 output 目录；Git 忽略规则已允许这两个资源随项目交付。
 
 播放器使用原生 controls、playsinline 和 preload=none，不自动播放。初次打开页面未请求 MP4；点击后成功播放。复用现有语言切换与主题配色，新增样式在 390px、320px 无横向溢出。支持下载视频。

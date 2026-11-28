@@ -1,5 +1,6 @@
 # LLM transport performance implementation plan
 
+
 **Goal:** Reuse model HTTP connections without sharing request state or changing inference retry semantics.
 
 **Architecture:** Thread-owned bounded HTTPAdapter, fresh per-request Session and CookieJar. Keep providers._post as the ledger boundary and inject a package-owned http_post transport below it.
