@@ -1,0 +1,5 @@
+#!/bin/sh
+# Thin launcher only; all behavior lives in the gaworld package.
+set -eu
+cd "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+exec "${PYTHON:-python}" -m gaworld.human_behavior "$@"

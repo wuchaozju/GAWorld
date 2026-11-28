@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from gaworld.apps.game_reactions import boolean_answer, scale_integer
+from gaworld.llm.reply import boolean_answer, scale_integer
 
 
 def mechanism_versions(records: list[dict[str, Any]]) -> list[str]:

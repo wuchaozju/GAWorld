@@ -112,7 +112,7 @@ class TestProtocol:
         assert result["ok"], result["errors"]
         bare = Protocol.from_dict({**protocol.to_dict(), "survey": {"questions": [
             {"id": "Q3", "text": "?", "kind": "open", "options": []}]}})
-        assert any("可计分" in e for e in preflight(bare)["errors"])
+        assert any("能计分的问卷题" in e for e in preflight(bare)["errors"])
 
     def test_without_a_survey_nothing_changes(self):
         answer = _answer(kind="parallel_worlds")
@@ -181,7 +181,7 @@ class TestRunAndJudge:
         h1 = next(h for h in evaluate(protocol, runs)["hypotheses"] if h["id"] == "H1")
         assert round(h1["mean_effect"], 6) == 0.1
         assert h1["verdict"] == "inconclusive", h1["reasons"]
-        assert any("降为 inconclusive" in r for r in h1["reasons"])
+        assert any("降为说不清（inconclusive）" in r for r in h1["reasons"])
 
     def test_a_parallel_worlds_protocol_never_calls_the_survey(self):
         answer = _answer(kind="parallel_worlds")

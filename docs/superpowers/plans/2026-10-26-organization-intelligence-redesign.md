@@ -1,5 +1,6 @@
 # Organization intelligence redesign implementation plan
 
+
 > For agentic workers: execute the approved design task by task, using test-first changes and code review at integration checkpoints. Implementation stays in the current checkout to preserve the existing work.
 
 **Goal:** Complete the six-step organization comparison workflow and reuse the exact tested rules in cooperation sessions.

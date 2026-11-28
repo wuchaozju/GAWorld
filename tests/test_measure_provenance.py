@@ -62,7 +62,7 @@ class TestEvaluation:
         h1 = evaluate(make_protocol(), _supported_runs())["hypotheses"][0]
         assert h1["verdict"] == "supported"
         assert (h1["measure_grade"], h1["direction_only"]) == ("c", True)
-        assert "指标来源 (c) 级：只读方向，效应大小不作数" in h1["reasons"]
+        assert "这个指标是 (c) 级来源：只能看方向，差值大小不作数" in h1["reasons"]
 
     def test_a_graded_b_measure_is_read_with_its_size(self):
         data = make_protocol().to_dict()
@@ -109,8 +109,8 @@ class TestReading:
                  "interpretation": check_claims({"findings": [
                      {"hypothesis": "H1", "claim": "压力下降 0.1", "evidence": ""}]}, evaluation)}
         doc = render_study_markdown(study)
-        assert "### 指标来源" in doc and "不得单独立论，只读方向" in doc
-        assert "（c 级：只读方向，大小不作数）" in doc
-        assert "（对只读方向的指标写了效应大小，大小不作数）" in doc
+        assert "### 指标来源" in doc and "不能单独拿来下结论，只能看方向" in doc
+        assert "（c 级：只看方向，差值大小不作数）" in doc
+        assert "（这个指标只看方向，差值大小不作数）" in doc
         english = render_study_markdown({**study, "language": "en"})
         assert "### Measure provenance" in english and "direction only" in english

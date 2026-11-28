@@ -57,6 +57,7 @@ QUOTA_GATED_EXACT = {
     "/api/research/digest",
     "/api/persona/distill",
     "/api/research/policy/run",
+    "/api/research/forecast/run",
     "/api/research/replication/extract",
     "/api/research/replication/run",
     "/api/research/games/design",
@@ -133,6 +134,7 @@ MEMBER_WRITES_PREFIX = (
     "/api/arena/",
     "/api/research/games",
     "/api/research/policy",
+    "/api/research/forecast",
     "/api/research/replication",
     "/api/research/plans/",
 )
@@ -144,6 +146,9 @@ OWNER_DELETES = {"/api/interview/delete", "/api/research/delete", "/api/persona/
 #: through the world-aware config (the Big Five table is the world's own copy
 #: under ``seed/``). Life events still read global files and so stay admin-only.
 WORLD_WRITES_EXACT = {
+    "/api/hbe/start",
+    "/api/hbe/stop",
+    "/api/hbe/resume",
     "/api/population/generate",
     "/api/population/group-run",
     "/api/population/validate",
@@ -248,6 +253,7 @@ def required(method: str, path: str) -> Level:
                     "/api/research/policy/",
                     "/api/research/replication/",
                     "/api/research/studies/",
+                    "/api/research/forecast/",
                 )
             )
             and path.endswith("/delete")

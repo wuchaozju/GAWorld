@@ -1,5 +1,6 @@
 # Result bias checks implementation plan
 
+
 **Goal:** Attach inspectable, result-specific checks to research results; measure optional presentation/wording sensitivity and human-effect discrepancies without calling an LLM judge.
 
 **Architecture:** Pure functions in `gaworld/research/result_checks.py` own versioned cards and conservative interval decisions. `replication_checks.py` owns replication adapters and opt-in paired probes. Existing evaluators, reports and dashboard render the same evidence. Existing ownership and world-scoped stores remain the persistence boundary.

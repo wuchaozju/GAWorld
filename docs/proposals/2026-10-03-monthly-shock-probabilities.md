@@ -1,5 +1,6 @@
 # 加薪 / 裁员概率按月解释
 
+
 日期：2026-10-03
 状态：**已实施（2026-10-03）**——可比性版本 7。
 实现见 `gaworld/economy/finance.py`（`_monthly_to_daily`、`_check_daily_shocks`），

@@ -9,7 +9,7 @@ Three ways in, all writing the same two files the simulator already reads
                     ``data/`` corpus) and re-home it here
 
 Where an agent physically lives and works is *not* stored in these files —
-``gaworld.sim._location.assign_agent_locations`` picks real map nodes at
+``gaworld.world.location.assign_agent_locations`` picks real map nodes at
 startup.  The ``residence`` column is narrative ("区·板块"), so the only thing
 that has to follow the destination city is which districts it names.
 """
@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from gaworld.city.bundle import CityBundle
+from gaworld.city.culture import load_culture
 from gaworld.city.knowledge import CityProfile
 from gaworld.city.locale import load_locale
 from gaworld.city.procedural import districts_from_spec, seed_from_name
@@ -70,9 +71,14 @@ def _local_habit(city: CityBundle, agent_id: int) -> str:
     same residents. Only the general pool is used here: a hand-added or
     migrated resident's age and job are not always known, and a work habit
     ("骑电动车上下班") on a schoolchild reads as nonsense.
+
+    The culture dossier's rituals join the pool for the same reason: a weekly
+    market run or a temple visit is something anyone in the city does.
     """
     region = load_region(city)
+    culture = load_culture(city)
     habits = list(region.habits) or list(region.work_habits)
+    habits = habits + list(culture.rituals)
     if not habits:
         return ""
     return habits[max(0, int(agent_id) - 1) % len(habits)]
@@ -328,9 +334,17 @@ def add_population(
     — when the city has a web-researched economic profile — the job mix its
     industries imply.  Demographic numbers from the dossier also apply only
     when ``preset`` is ``None``, for the same reason as the locale's.
+
+    The culture dossier (``culture.json``, see :mod:`gaworld.city.culture`)
+    adds the layer that changes *how* the residents live together: family
+    structure (and with it the household shape the sampler draws), manners,
+    work hours, the rituals that fill a week.  Its household suggestion is
+    applied under the same rule as the other two — only when no preset was
+    named, because an explicit preset already fixes the household shape.
     """
     locale = load_locale(city)
     region = load_region(city)
+    culture = load_culture(city)
     districts = city_districts(city)
     raw: dict[str, Any] = {
         "preset": preset or "cn_county_town",
@@ -347,6 +361,11 @@ def add_population(
         # about this place, while the locale's numbers came from one unsourced
         # model call.
         raw = _merge_sections(raw, region.suggested_overrides)
+        # The culture dossier's own suggestion is the household shape — how
+        # many people live under one roof here — which is a cultural fact
+        # (three generations under one roof vs. everyone on their own) before
+        # it is a demographic one.
+        raw = _merge_sections(raw, culture.suggested_overrides)
     # The job mix follows the city whether or not a preset was named: a preset
     # describes the *shape* of a population, the city describes what its
     # residents actually do for a living.
@@ -376,7 +395,11 @@ def add_population(
         raise AgentError(f"population generation failed validation: {blocking or result.findings}")
 
     new_csv = render_state_csv(result.people)
-    new_md = render_profiles_markdown(spec, result.people, result.households, region.traits())
+    # The region says what the place looks like; the culture says how people
+    # here live together.  Both go into the profile: a resident's day is
+    # "晚饭吃笋干面" (region) *and* "周末去教堂做弥撒" (culture).
+    traits = {**region.traits(), **culture.traits()}
+    new_md = render_profiles_markdown(spec, result.people, result.households, traits)
 
     if replace or not city.state_csv_path.exists():
         city.state_csv_path.write_text(new_csv, encoding="utf-8-sig")
@@ -413,6 +436,8 @@ def add_population(
         total=total,
         preset=spec.preset,
         locale=locale.code,
+        region=region.source,
+        culture=culture.source,
         seed=spec.seed,
         replace=replace,
     )

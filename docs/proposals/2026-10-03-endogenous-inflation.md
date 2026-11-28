@@ -1,5 +1,6 @@
 # 通胀由居民行为决定（以及：现在的通胀其实什么都不影响）
 
+
 日期：2026-10-03
 状态：**已实施（2026-10-03）**——§3 选 C（需求拉动），§4.2 开启时压掉周期支出倍数，§4.3 工资跟涨 0.5。
 实现见 `gaworld/economy/finance.py`（`_inflation_cfg` / `_endogenous_inflation` / `_record_real_demand`、

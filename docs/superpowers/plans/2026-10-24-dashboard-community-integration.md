@@ -1,5 +1,6 @@
 # Dashboard community integration
 
+
 **Goal:** Integrate personal workspaces and community collaboration into the existing `/console` Dashboard, as requested by the user.
 
 **Architecture:** Reuse the persistent iframe shell and sidebar. A shared pure navigation module maps old URLs to console hashes, preserves research/publication deep links, and restricts frame targets to known pages. Embedded community pages hide their standalone navigation and inherit the Dashboard visual conventions. Anonymous public pages remain shareable. World changes reload the shell and all panels, preserving ownership and request context.

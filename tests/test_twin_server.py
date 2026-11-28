@@ -181,7 +181,9 @@ class TestTwinServer(unittest.TestCase):
     def test_mobile_assets_are_available(self):
         for path in ("/site/mobile/", "/site/mobile/app.js", "/site/mobile/styles.css",
                      "/site/mobile/core.js", "/site/mobile/sw.js",
-                     "/site/mobile/manifest.webmanifest"):
+                     "/site/mobile/manifest.webmanifest", "/site/mobile/mobile.css",
+                     "/site/mobile/icon-192.png", "/site/mobile/icon-512.png",
+                     "/site/mobile/city.webp"):
             for method in ("GET", "HEAD"):
                 with self.subTest(path=path, method=method):
                     request = urllib.request.Request(self.base + path, method=method)

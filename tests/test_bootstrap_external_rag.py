@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 import generative_city_sim as sim
+from gaworld.sim import external_info, rag_bootstrap
 
 
 def _agent():
@@ -47,15 +48,23 @@ class TestBootstrapExternalRag(unittest.TestCase):
             "query": "平台就业政策 最新消息",
         }
 
-        with patch.dict(sim.EXTERNAL_RAG_CONFIG, bootstrap_cfg, clear=True), \
-             patch.object(sim, "_llm_bootstrap_external_items", return_value=["背景记忆A", "背景记忆B"]), \
-             patch.object(sim, "_build_agent_preferred_sites", return_value=["example.com"]), \
-             patch.object(sim, "_choose_info_target", return_value=target), \
-             patch.object(sim, "_summarize_bootstrap_web_item", return_value="会长期关注平台就业政策对收入预期的影响。"), \
-             patch.object(sim, "STATEFUL", False), \
-             patch.object(sim, "vector_db_add_entry"), \
-             patch.object(sim, "save_agent_memory"):
-            inserted = sim._bootstrap_agent_external_rag(
+        with (
+            patch.dict(sim.EXTERNAL_RAG_CONFIG, bootstrap_cfg, clear=True),
+            patch.object(
+                rag_bootstrap, "_llm_bootstrap_external_items", return_value=["背景记忆A", "背景记忆B"]
+            ),
+            patch.object(rag_bootstrap, "_build_agent_preferred_sites", return_value=["example.com"]),
+            patch.object(rag_bootstrap, "_choose_info_target", return_value=target),
+            patch.object(
+                rag_bootstrap,
+                "_summarize_bootstrap_web_item",
+                return_value="会长期关注平台就业政策对收入预期的影响。",
+            ),
+            patch.dict(rag_bootstrap.CONFIG, {"stateful": False}),
+            patch.object(external_info, "vector_db_add_entry"),
+            patch.object(external_info, "save_agent_memory"),
+        ):
+            inserted = rag_bootstrap.bootstrap_external_rag(
                 agent,
                 news_cache=[],
                 news_sources=[],
@@ -79,13 +88,16 @@ class TestBootstrapExternalRag(unittest.TestCase):
                 "use_web_search": False,
             }
         }
-        with patch.dict(sim.EXTERNAL_RAG_CONFIG, bootstrap_cfg, clear=True), \
-             patch.object(
-                 sim, "_llm_bootstrap_external_items",
-                 side_effect=ConnectionError("connection refused"),
-             ), \
-             patch.object(sim, "STATEFUL", False):
-            inserted = sim._bootstrap_agent_external_rag(agent, news_cache=[], news_sources=[])
+        with (
+            patch.dict(sim.EXTERNAL_RAG_CONFIG, bootstrap_cfg, clear=True),
+            patch.object(
+                rag_bootstrap,
+                "_llm_bootstrap_external_items",
+                side_effect=ConnectionError("connection refused"),
+            ),
+            patch.dict(rag_bootstrap.CONFIG, {"stateful": False}),
+        ):
+            inserted = rag_bootstrap.bootstrap_external_rag(agent, news_cache=[], news_sources=[])
         self.assertEqual([], inserted)
         self.assertEqual([], agent["memory"])
 
@@ -108,18 +120,21 @@ class TestBootstrapExternalRag(unittest.TestCase):
             "content": "这条政策信息可能影响平台从业者的收入预期与工作安排。",
             "query": "平台就业政策 最新消息",
         }
-        with patch.dict(sim.EXTERNAL_RAG_CONFIG, bootstrap_cfg, clear=True), \
-             patch.object(sim, "_llm_bootstrap_external_items", return_value=["背景A", "背景B"]), \
-             patch.object(sim, "_build_agent_preferred_sites", return_value=["example.com"]), \
-             patch.object(sim, "_choose_info_target", return_value=target), \
-             patch.object(
-                 sim, "_summarize_bootstrap_web_item",
-                 side_effect=ConnectionError("connection refused"),
-             ), \
-             patch.object(sim, "STATEFUL", False), \
-             patch.object(sim, "vector_db_add_entry"), \
-             patch.object(sim, "save_agent_memory"):
-            inserted = sim._bootstrap_agent_external_rag(agent, news_cache=[], news_sources=[])
+        with (
+            patch.dict(sim.EXTERNAL_RAG_CONFIG, bootstrap_cfg, clear=True),
+            patch.object(rag_bootstrap, "_llm_bootstrap_external_items", return_value=["背景A", "背景B"]),
+            patch.object(rag_bootstrap, "_build_agent_preferred_sites", return_value=["example.com"]),
+            patch.object(rag_bootstrap, "_choose_info_target", return_value=target),
+            patch.object(
+                rag_bootstrap,
+                "_summarize_bootstrap_web_item",
+                side_effect=ConnectionError("connection refused"),
+            ),
+            patch.dict(rag_bootstrap.CONFIG, {"stateful": False}),
+            patch.object(external_info, "vector_db_add_entry"),
+            patch.object(external_info, "save_agent_memory"),
+        ):
+            inserted = rag_bootstrap.bootstrap_external_rag(agent, news_cache=[], news_sources=[])
         self.assertEqual(2, len(inserted))  # profile seed kept, web item skipped
         self.assertTrue(all("来源:init_seed_web" not in item for item in agent["memory"]))
 
@@ -135,9 +150,11 @@ class TestBootstrapExternalRag(unittest.TestCase):
                 "use_web_search": True,
             }
         }
-        with patch.dict(sim.EXTERNAL_RAG_CONFIG, bootstrap_cfg, clear=True), \
-             patch.object(sim, "_llm_bootstrap_external_items") as bootstrap_mock:
-            inserted = sim._bootstrap_agent_external_rag(agent, news_cache=[], news_sources=[])
+        with (
+            patch.dict(sim.EXTERNAL_RAG_CONFIG, bootstrap_cfg, clear=True),
+            patch.object(rag_bootstrap, "_llm_bootstrap_external_items") as bootstrap_mock,
+        ):
+            inserted = rag_bootstrap.bootstrap_external_rag(agent, news_cache=[], news_sources=[])
         self.assertEqual([], inserted)
         bootstrap_mock.assert_not_called()
 

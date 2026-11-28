@@ -16,7 +16,7 @@ import time
 import pytest
 
 from gaworld.apps import research_api
-from gaworld.research import backends, measures, workbench
+from gaworld.research import backends, measures, runtime, workbench
 from gaworld.research import study as study_mod
 from gaworld.research.evaluate import evaluate
 from gaworld.research.interpret import build_interpret_prompt, interpretation_from_answer
@@ -317,9 +317,9 @@ def test_preflight_blocks_what_cannot_be_judged():
     check = preflight(protocol, default_agents=50, call_budget=1000)
     assert check["ok"] is False
     joined = "\n".join(check["errors"])
-    assert "没有处理条件" in joined
-    assert "没有一条可评估的假设" in joined
-    assert "事件没有时间显形" in joined
+    assert "没有处理组" in joined
+    assert "一条可以检验的假设都没有" in joined
+    assert "事情还没来得及发生" in joined
     assert "超过上限" in joined
 
 
@@ -329,8 +329,8 @@ def test_preflight_warns_about_missing_noise_floor():
     protocol.conditions = [cond for cond in protocol.conditions if cond["role"] != "placebo"]
     check = preflight(protocol)
     assert check["ok"] is True
-    assert any("只有一个种子" in item for item in check["warnings"])
-    assert any("没有安慰剂世界" in item for item in check["warnings"])
+    assert any("只跑了一个随机起点" in item for item in check["warnings"])
+    assert any("没有对照事件世界" in item for item in check["warnings"])
 
 
 # ---------------------------------------------------------------------------
@@ -397,7 +397,7 @@ def test_supported_when_every_seed_agrees_and_clears_noise():
     assert h1["noise"] == pytest.approx(0.01)
     assert h1["effects"][0]["effect"] == pytest.approx(-0.1)
     assert h1["effects"][0]["placebo_gap"] == pytest.approx(0.01)
-    assert "2/2 个种子的方向与预测一致" in h1["reasons"][0]
+    assert "2/2 次重复（随机起点）朝预测的方向走" in h1["reasons"][0]
     assert h2["verdict"] == "supported"
     assert result["summary"] == {"supported": 2, "contradicted": 0, "inconclusive": 0, "unmeasured": 0}
     assert result["quality"]["ok"] is True
@@ -457,7 +457,7 @@ def test_single_seed_without_placebo_cannot_be_supported():
     protocol.validity["seeds"] = [42]
     item = evaluate(protocol, runs_for((42, series(0.5, 0.3))))["hypotheses"][0]
     assert item["verdict"] == "inconclusive"
-    assert any("只有一个种子" in reason for reason in item["reasons"])
+    assert any("只跑了一次" in reason for reason in item["reasons"])
     # A single seed *with* a placebo world has a noise floor and may pass.
     with_placebo = make_protocol()
     with_placebo.hypotheses = with_placebo.hypotheses[:1]
@@ -533,7 +533,7 @@ def test_a_seed_whose_residents_did_not_move_downgrades_the_verdict():
     )
     item = evaluate(protocol, runs)["hypotheses"][0]
     assert item["verdict"] == "inconclusive"
-    assert any("种子 43" in reason and "不显著" in reason for reason in item["reasons"])
+    assert any("随机起点 43" in reason and "不显著" in reason for reason in item["reasons"])
 
 
 def test_paired_evidence_against_another_control_is_not_used():
@@ -610,7 +610,7 @@ def test_report_has_every_section_and_marks_ungrounded_claims():
     assert "编译时丢弃的内容" in doc
     assert "## 执行记录" in doc and "`output/parallel_worlds/x_s42`" in doc
     assert "### H1 · 支持" in doc
-    assert "- **均值效应**: -0.1050（c 级：只读方向，大小不作数） · **噪声底线**: 0.0100" in doc
+    assert "- **平均差值**: -0.1050（c 级：只看方向，差值大小不作数） · **仿真抖动幅度**: 0.0100" in doc
     assert "所有世界都有数据" in doc
     assert "- **H1**: 补贴降低了压力 — 均值效应 -0.1" in doc
     assert "- **H9** （未挂到任何假设，不作数）: 凭空的结论" in doc
@@ -713,7 +713,7 @@ def stubbed_api(isolated_root, monkeypatch):
     monkeypatch.setattr(providers, "call_llm", fake_call)
     monkeypatch.setattr(providers, "resolve_provider", lambda **kwargs: kwargs.get("provider") or "routed")
     monkeypatch.setattr(
-        research_api,
+        runtime,
         "_base_config",
         lambda: {
             "agent_ids": [1, 2, 3, 4, 5, 6],
@@ -741,8 +741,8 @@ def stubbed_api(isolated_root, monkeypatch):
 
         return run
 
-    monkeypatch.setattr(research_api, "_seed_runner", fake_seed_runner)
-    monkeypatch.setattr(research_api, "_ACTIVE_STUDIES", {})
+    monkeypatch.setattr(runtime, "_seed_runner", fake_seed_runner)
+    monkeypatch.setattr(runtime, "_ACTIVE_STUDIES", {})
     return seen
 
 
@@ -892,7 +892,7 @@ def test_all_worlds_failed_is_an_error_without_model_interpretation(stubbed_api,
 
         return run
 
-    monkeypatch.setattr(research_api, "_seed_runner", failed_seed_runner)
+    monkeypatch.setattr(runtime, "_seed_runner", failed_seed_runner)
     body, _ = research_api.handle_post("/api/research/studies", {"plan_id": PLAN["id"], "autopilot": True})
     compiled = _await_job(body["job_id"])["result"]
     job = _await_job(compiled["run_job_id"])
@@ -937,11 +937,9 @@ def test_one_study_runs_at_a_time(stubbed_api):
     body, _ = research_api.handle_post("/api/research/studies", {"plan_id": PLAN["id"]})
     study_id = _await_job(body["job_id"])["result"]["study_id"]
     research_api.handle_post(f"/api/research/studies/{study_id}/approve", {})
-    with research_api._JOBS_LOCK:
-        research_api._JOBS["run-busy"] = {"id": "run-busy", "status": "running", "started_at": time.time()}
-    research_api._ACTIVE_STUDIES.update(
-        {str(i): {"study_id": str(i), "job_id": "run-busy"} for i in range(4)}
-    )
+    with runtime._JOBS_LOCK:
+        runtime._JOBS["run-busy"] = {"id": "run-busy", "status": "running", "started_at": time.time()}
+    runtime._ACTIVE_STUDIES.update({str(i): {"study_id": str(i), "job_id": "run-busy"} for i in range(4)})
     assert research_api.handle_post(f"/api/research/studies/{study_id}/run", {})[1] == 409
     assert research_api.handle_post(f"/api/research/studies/{study_id}/stop", {})[0]["stopping"] is False
 
@@ -1109,7 +1107,7 @@ def test_pause_holds_the_next_seed_until_resume(stubbed_api, monkeypatch):
 
         return run
 
-    monkeypatch.setattr(research_api, "_seed_runner", slow_seed_runner)
+    monkeypatch.setattr(runtime, "_seed_runner", slow_seed_runner)
     body, _ = research_api.handle_post("/api/research/studies", {"plan_id": PLAN["id"], "autopilot": True})
     study_id = _await_job(body["job_id"])["result"]["study_id"]
     deadline = time.time() + 5
@@ -1134,13 +1132,13 @@ def test_pause_holds_the_next_seed_until_resume(stubbed_api, monkeypatch):
 def test_a_re_run_writes_its_own_experiment_tree(isolated_root, monkeypatch):
     """Otherwise the second attempt would overwrite the first one's worlds."""
     seen: dict = {}
-    monkeypatch.setattr(research_api, "_base_config", lambda: {})
+    monkeypatch.setattr(runtime, "_base_config", dict)
     monkeypatch.setattr(backends, "default_seed_runner", lambda **kwargs: seen.update(kwargs))
     study = study_mod.Study(id="S20260101-000000-abcd", plan_id="p", title="t")
-    research_api._seed_runner(study)
+    runtime._seed_runner(study)
     assert seen["experiment_prefix"] == "study_S20260101-000000-abcd"
     study.attempt = 3
-    research_api._seed_runner(study)
+    runtime._seed_runner(study)
     assert seen["experiment_prefix"] == "study_S20260101-000000-abcd_r3"
 
 

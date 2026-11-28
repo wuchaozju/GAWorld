@@ -3,7 +3,7 @@
 Pipeline::
 
     file (CSV / xlsx / JSONL)
-      → parse + column mapping        (reused from gaworld.apps.import_api)
+      → parse + column mapping        (reused from gaworld.population.import_pipeline)
       → anonymise                     (this module)
       → render agents                 (same profile shape city.agents writes)
       → zip: agents.csv, profiles.md, agents.jsonl, report.json, README.md
@@ -38,23 +38,27 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from gaworld.apps.import_api import (
+from gaworld.city.agents import _render_single_profile
+from gaworld.population.import_pipeline import (
     _FAKE_CITY_POOL,
     _FAKE_NAME_POOL,
+    FREE_TEXT_FIELDS,
     _hash_to_index,
     _normalise_hukou,
     normalise_rows,
     parse_upload,
     suggest_mapping,
 )
-from gaworld.city.agents import _render_single_profile
+from gaworld.population.import_pipeline import DROPPED_FIELDS as _PIPELINE_DROPPED_FIELDS
 from gaworld.population.schema import CSV_COLUMNS, STATE_VAR_KEYS
 from gaworld.population.synth import RESIDENCE_SUFFIXES
 
-#: Recognised but never carried into an agent. ``id`` is already removed by
-#: ``normalise_rows`` (agents are renumbered); listed so reports say so.
-DROPPED_FIELDS: tuple[str, ...] = ("id", "phone", "email", "id_card", "company", "residence")
-FREE_TEXT_FIELDS: tuple[str, ...] = ("personality", "daily_life", "values")
+#: Recognised but never carried into an agent. The pipeline owns the shared
+#: list (``id`` is already removed by ``normalise_rows`` — agents are
+#: renumbered; ``phone`` / ``email`` / ``id_card`` are direct identifiers);
+#: the pack additionally drops ``company`` and ``residence`` because it
+#: re-draws the residence from the target city and never keeps the employer.
+DROPPED_FIELDS: tuple[str, ...] = (*_PIPELINE_DROPPED_FIELDS, "company", "residence")
 
 #: Order matters: e-mail and 18-digit IDs before the phone / digit-run patterns
 #: that would otherwise eat part of them.

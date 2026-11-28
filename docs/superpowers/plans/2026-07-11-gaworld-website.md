@@ -1,5 +1,6 @@
 # GAWorld Website Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build and publish a bilingual GAWorld project website that turns research credibility into GitHub visits and successful first runs.

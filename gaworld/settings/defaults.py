@@ -9,8 +9,10 @@ from .behavior import human_realism_settings, intervention_settings, news_settin
 from .economy import economy_settings
 from .environment import environment_settings
 from .family import family_settings
+from .health import health_settings
 from .integrations import integration_settings
 from .llm import llm_settings
+from .moral import moral_settings
 from .organizations import organizations_settings
 from .personality import personality_settings
 from .public_sector import public_sector_settings
@@ -32,6 +34,8 @@ def build_default_config() -> dict[str, Any]:
         family_settings(),
         organizations_settings(),
         personality_settings(),
+        moral_settings(),
+        health_settings(),
         integration_settings(),
     ):
         config.update(fragment)

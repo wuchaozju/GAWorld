@@ -60,7 +60,7 @@ class TestLifecycleOrchestrator(unittest.TestCase):
             ms.vector_db_add_entry(41, "memory", f"日常 {i}", sim_day=1)
         calls = {"n": 0}
 
-        def fake_llm(prompt):
+        def fake_llm(prompt, **kwargs):
             calls["n"] += 1
             return '["一条心得"]'
 

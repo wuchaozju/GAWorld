@@ -101,6 +101,17 @@ EPOCHS: tuple[Epoch, ...] = (
           "文献未报离散度则这一项计入水平准确度（此前该塌缩在分数里完全不可见）",
           ("replication", "fidelity_score", "survey"),
           "gaworld/research/replication.py; tests/test_replication.py::DegenerateIntervalTest"),
+    Epoch(14, "2026-11-15",
+          "事件影响级联：事件真的改写经济、家庭、日程与环境，且居民对同一事件的预估"
+          "按人格/状态/处境分个体（此前事件的全部后果只有一组固定的心理状态增量）",
+          ("events", "schedule", "economy", "family", "environment", "cognition"),
+          "docs/proposals/2026-11-15-event-impact-cascade.md; gaworld/events/impact.py"),
+    Epoch(15, "2026-11-22",
+          "健康子系统（默认开）：身体与心理分成两条 0..1 的轴，随年龄、慢性病、压力与"
+          "人生事件变化，并反过来安排就医、买药、体检、请假与医疗支出"
+          "（此前健康只作为情绪/压力的一部分被间接表达）",
+          ("health", "cognition", "schedule", "economy"),
+          "docs/proposals/2026-11-22-agent-health-model.md; gaworld/health/"),
 )
 
 #: The epoch of the code that is running now.

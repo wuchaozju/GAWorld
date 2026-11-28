@@ -1,5 +1,6 @@
 # Research batches implementation plan
 
+
 > Execute inline in this session, task by task, with failing regression tests before implementation. User confirmed implementation; no further design approval is needed.
 
 **Goal:** Model/city/repetition comparisons and portable Python experiments in the research workbench.

@@ -36,7 +36,7 @@ def test_replay_restores_partial_task_without_repeating_provider_calls():
     prefix = copy.deepcopy(complete[:6])
     events, submitted = [], []
 
-    def llm(prompt):
+    def llm(prompt, **kwargs):
         submitted.append(prompt)
         return fake(prompt)
 

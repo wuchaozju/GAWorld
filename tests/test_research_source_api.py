@@ -7,7 +7,7 @@ import sys
 from types import SimpleNamespace
 
 from gaworld.apps import research_api
-from gaworld.research import workbench
+from gaworld.research import runtime, workbench
 
 
 def test_pdf_keeps_page_boundaries_and_reports_textless_pages(monkeypatch):
@@ -27,15 +27,15 @@ def test_pdf_keeps_page_boundaries_and_reports_textless_pages(monkeypatch):
 
 def test_digest_job_keeps_original_text_after_long_input(tmp_path, monkeypatch):
     monkeypatch.setattr(workbench, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(research_api, "_JOBS", {})
+    monkeypatch.setattr(runtime, "_JOBS", {})
     monkeypatch.setattr(
-        research_api, "_llm", lambda *_: lambda _: json.dumps({"paper_digest": {"method": "test"}})
+        runtime, "_llm", lambda *_: lambda _: json.dumps({"paper_digest": {"method": "test"}})
     )
 
     def run(job_id, work):
-        research_api._update_job(job_id, status="done", result=work(lambda *_: None))
+        runtime._update_job(job_id, status="done", result=work(lambda *_: None))
 
-    monkeypatch.setattr(research_api, "_run_in_background", run)
+    monkeypatch.setattr(runtime, "_run_in_background", run)
     original = "start\n\n" + "x" * 80_001 + "\n\nend"
     created = research_api.start_digest({"text": original, "request_id": "long-material-123"})
     result = research_api.job_status(created["job_id"])["result"]

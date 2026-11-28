@@ -1,5 +1,6 @@
 # GAWorld 微内核插件化架构设计（参考 Agent-Kernel）
 
+
 > 状态：**已批准（2026-07-11），迁移进行中**。参考文献：Agent-Kernel 技术报告（arXiv:2512.01610，ZJU-LLMs），
 > 结合 GAWorld 现状（S1/S2 迁移中途，见 `docs/REFACTOR_PLAN.md`）。
 > 本方案**不另起炉灶**，是既有重构计划的架构升级版：REFACTOR_PLAN 解决"代码放哪"，

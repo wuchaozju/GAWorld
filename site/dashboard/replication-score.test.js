@@ -33,25 +33,25 @@ test('the note lists the weights the run was actually scored with', () => {
     score_weights: { level: 0.35, spread: 0.3, direction: 0.35 },
   });
   const weights = weightsOf(note);
-  assert.ok(weights.includes('35% 水平准确度'), note);
-  assert.ok(weights.includes('30% 离散度准确度'), note);
-  assert.ok(weights.includes('35% 效应方向一致率'), note);
+  assert.ok(weights.includes('35% 平均值对不对'), note);
+  assert.ok(weights.includes('30% 散得够不够开'), note);
+  assert.ok(weights.includes('35% 方向对不对'), note);
 });
 
 test('a run whose dispersion could not be judged says so instead of inventing a weight', () => {
   const ctx = loadScope();
   const note = ctx.scoreNote({ score_version: 2, score_weights: { level: 0.5, direction: 0.5 } });
   const weights = weightsOf(note);
-  assert.ok(!weights.includes('离散度'), note);
-  assert.ok(weights.includes('50% 水平准确度'), note);
-  assert.ok(weights.includes('50% 效应方向一致率'), note);
+  assert.ok(!weights.includes('散得够不够开'), note);
+  assert.ok(weights.includes('50% 平均值对不对'), note);
+  assert.ok(weights.includes('50% 方向对不对'), note);
 });
 
 test('a record scored under the old formula is flagged, not silently mixed in', () => {
   const ctx = loadScope();
   const note = ctx.scoreNote({ score_version: 1, score_weights: { level: 0.5, direction: 0.5 } });
   assert.ok(note.includes('旧公式'), note);
-  assert.ok(note.includes('没有计入离散度'), note);
+  assert.ok(note.includes('没有算离散度'), note);
   assert.ok(!note.includes('本次权重'), note);
 });
 
@@ -62,14 +62,14 @@ test('a collapsed interval charged to the score is said out loud', () => {
     score_weights: { level: 1 },
     degenerate_ci_cells: 2,
   });
-  assert.ok(note.includes('退化'), note);
+  assert.ok(note.includes('缩成了一个点'), note);
   assert.ok(note.includes('2'), note);
 });
 
 test('a run without a collapsed interval does not mention one', () => {
   const ctx = loadScope();
   const note = ctx.scoreNote({ score_version: 3, score_weights: { level: 1 } });
-  assert.ok(!note.includes('退化'), note);
+  assert.ok(!note.includes('缩成了一个点'), note);
 });
 
 test('a record scored before the collapse was charged keeps its own note', () => {
@@ -79,14 +79,14 @@ test('a record scored before the collapse was charged keeps its own note', () =>
     score_weights: { level: 1 },
     degenerate_ci_cells: 2,
   });
-  assert.ok(!note.includes('退化'), note);
+  assert.ok(!note.includes('缩成了一个点'), note);
 });
 
 test('a 0% hit rate caused by collapsed intervals is explained', () => {
   const ctx = loadScope();
   const note = ctx.withinNote({ collapsed_ci_cells: 4, degenerate_ci_cells: 4 });
   assert.ok(note.includes('4'), note);
-  assert.ok(note.includes('退化'), note);
+  assert.ok(note.includes('缩成了一个点'), note);
 });
 
 test('a healthy run carries no note about collapsed intervals', () => {
@@ -99,7 +99,7 @@ test('a run whose provider takes no seed says the answers cannot be reproduced',
   const ctx = loadScope();
   const note = ctx.seedScopeNote({ seed_scope: { provider_supports_seed: false } });
   assert.ok(note.includes('不接受 seed'), note);
-  assert.ok(note.includes('无法复现'), note);
+  assert.ok(note.includes('没法复现'), note);
 });
 
 test('a run whose provider takes a seed says what was asked for', () => {

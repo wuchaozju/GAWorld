@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from gaworld.core.comparability import CURRENT_EPOCH
-from gaworld.research import batch_inputs, batches
+from gaworld.research import batch_inputs, batches, batches_api
 from gaworld.research.editing import protocol_edit
 from gaworld.research.protocol import Protocol
 
@@ -29,6 +29,21 @@ SUFFIX = {
     "personality.profile_path": ".csv",
     "family.overrides_path": ".json",
 }
+
+#: The package ships a shim, not a copy of the driver: the real logic lives in
+#: ``gaworld.research.standalone`` so a package and the installed library can
+#: never drift apart.
+RUNNER = '''#!/usr/bin/env python3
+"""Run this GAWorld experiment package. No dashboard server required."""
+
+import sys
+from pathlib import Path
+
+from gaworld.research.standalone import main
+
+if __name__ == "__main__":
+    raise SystemExit(main([str(Path(__file__).resolve().parent), *sys.argv[1:]]))
+'''
 
 
 def export_zip(record: dict[str, Any]) -> dict[str, Any]:
@@ -46,7 +61,7 @@ def export_zip(record: dict[str, Any]) -> dict[str, Any]:
             "sample_size",
         )
     }
-    manifest.update(schema=1, inputs={})
+    manifest.update(schema=2, inputs={})
     # Machine-local identity is not portable; selected residents live in input entries.
     manifest["protocol"]["sample"] = {"agent_ids": [], "note": "样本以每城冻结输入为准"}
     files = {}
@@ -70,12 +85,7 @@ def export_zip(record: dict[str, Any]) -> dict[str, Any]:
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("experiment.json", json.dumps(manifest, ensure_ascii=False, indent=2))
-        archive.writestr(
-            "run_experiment.py", Path(__file__).with_name("batch_runner.py").read_text(encoding="utf-8")
-        )
-        archive.writestr(
-            "gaworld_client.py", Path(__file__).parents[1].joinpath("client.py").read_text(encoding="utf-8")
-        )
+        archive.writestr("run_experiment.py", RUNNER)
         archive.writestr("README.md", README)
         for name, data in files.items():
             archive.writestr(name, data)
@@ -87,8 +97,6 @@ def export_zip(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def import_bundle(payload: dict[str, Any]) -> dict[str, Any]:
-    from gaworld.apps import research_batches_api as api
-
     manifest = copy.deepcopy(payload.get("bundle"))
     files = payload.get("files")
     if not isinstance(manifest, dict) or not isinstance(files, dict):
@@ -98,8 +106,10 @@ def import_bundle(payload: dict[str, Any]) -> dict[str, Any]:
         or sum(len(value) for value in files.values()) > 56_000_000
     ):
         raise ValueError("实验包输入超过总大小上限")
-    if manifest.get("schema") != 1 or manifest.get("epoch") != CURRENT_EPOCH:
-        raise ValueError("实验包格式或代码可比性版本与本机不一致")
+    if manifest.get("schema") != 2:
+        raise ValueError(f"实验包格式为 schema {manifest.get('schema')}，本机只支持 schema 2；请重新导出")
+    if manifest.get("epoch") != CURRENT_EPOCH:
+        raise ValueError("实验包的代码可比性版本与本机不一致，请使用对应版本的 GAWorld")
     integrity = manifest.pop("integrity", None)
     if integrity != batches.digest(manifest):
         raise ValueError("实验包 manifest 校验失败")
@@ -184,7 +194,7 @@ def import_bundle(payload: dict[str, Any]) -> dict[str, Any]:
             record["inputs"][city] = frozen
         if expected_names != set(files):
             raise ValueError("实验包包含未声明的文件")
-        record["preflight"] = api.preflight(record)
+        record["preflight"] = batches_api.preflight(record)
         batches.save(record)
     except Exception:
         shutil.rmtree(batches.directory(record["id"]), ignore_errors=True)
@@ -192,20 +202,37 @@ def import_bundle(payload: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-README = """# GAWorld 本机实验包
+README = """# GAWorld 实验包
 
-1. 安装与来源相同版本的 GAWorld 及 requirements.txt 中的依赖。
+这个包可以在**不启动 GAWorld 服务**的机器上运行。仿真在本机执行。
+
+## 需要什么
+
+1. 装好与来源相同版本的 GAWorld 及 requirements.txt 中的依赖。
 2. 在本机配置 experiment.json 所列模型（相同 provider 名、模型和公开生成参数）；密钥只在本机设置。
-3. 启动本机服务：`python -m gaworld.apps.dashboard_server --port 8766`。
-4. 解压本包，运行 `python run_experiment.py --check-only`，导入冻结协议、城市和人口并检查预算；不调用模型。
-5. 运行 `python run_experiment.py`。可用 `--batch-id <上一步批次ID>` 复用已导入批次。
+3. 一个含 `generative_city_sim.py` 的工作区。装成 pip 包时用 `gaworld init <目录>` 准备；
+   源码检出直接用仓库根目录；也可用 `GAWORLD_WORKSPACE` 指向已有的工作区。
 
-脚本默认调用 http://127.0.0.1:8766，通过 GAWorldClient 访问公开 HTTP API；包内附带仅依赖标准库的客户端副本。
-需要账号时设置 GAWORLD_USER、GAWORLD_PASSWORD，或 GAWORLD_DASHBOARD_TOKEN；用 --world 选择有权限的世界。
-Ctrl-C 会请求停止，保留产物；重新运行配合 --batch-id 继续剩余任务，--retry-failed 明确重试失败任务。
-结果保存至 results/<批次ID>/（batch.json、report.md 及各子研究 JSON/报告）；网页中也可查看日志。
+## 怎么跑
 
-实验协议与输入均带 SHA-256；导入不会替换本机当前城市或全局模型配置。manifest 校验用于完整性，不是来源认证。
-缺少模型或本机版本不符会阻止启动，不能静默换模型。代码、默认参数和依赖版本仍应与来源保持一致；
-固定种子不能保证外部模型完全确定。多次运行比较是仿真稳健性分析，不能直接证明现实效力。
+```bash
+python run_experiment.py                 # 跑完整批次
+python run_experiment.py --check-only    # 只检查，不调用模型
+python run_experiment.py --only m0-c0-r1 # 只跑指定格子
+python run_experiment.py --reviewer      # 另请一个审稿人模型写质疑
+```
+
+结果写在 `results/` 下：`batch.json`、`report.md`、`audit.md`（代码检查与质疑）、
+`manuscript.md`（论文草稿）、每个格子的 JSON 与报告。
+Ctrl-C 会请求停止并保留已完成的结果。
+
+## 边界
+
+- 包内没有模型密钥。
+- 缺少模型或可比性版本不匹配会明确阻止运行，不会静默换模型。
+- 本机代码、依赖与默认配置应与来源保持一致；冻结配置不一致时不能启动。
+- 固定种子不能保证外部模型完全确定；重复运行只能描述输出波动，不构成跨种子稳健性证据。
+- 仍启用外部新闻、网络或真实工作时，外部数据无法由配置快照保证完全复现。
+- 完整性哈希不提供来源认证；只运行自己认可的实验协议。
+- 这些是仿真稳健性分析，不能直接证明现实效力。
 """

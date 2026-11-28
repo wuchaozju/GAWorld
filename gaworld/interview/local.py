@@ -6,9 +6,9 @@ the model calls. Everything else — prompts, parsing, tallies, the document —
 stays free of that dependency and therefore testable without a model.
 
 **Scope note.** "The current process" is literal: a process resolves exactly
-one city, the one its config selects, because ``build_agent`` and the memory
-store read module-level paths. Cross-city interviews are therefore run as one
-child process per city (see :mod:`gaworld.interview.__main__`), not by
+one city, the one its config selects, because the resident builder and the
+memory store read module-level paths. Cross-city interviews are therefore run
+as one child process per city (see :mod:`gaworld.interview.__main__`), not by
 mutating config under a thread pool — which would race the memory store's
 process-global SQLite connection and silently mix two cities' memories.
 
@@ -65,31 +65,35 @@ class CityInterviewer:
 
     # -- lazy shared inputs ------------------------------------------------
 
-    def _sim(self) -> Any:
-        # Imported inside the method: importing the simulator costs seconds
-        # and pulls in the whole plugin tree, which a roster-only caller (and
-        # every unit test of this package) must not pay for.
-        import generative_city_sim as sim
+    def _config(self) -> Any:
+        # Imported inside the method: the settings module builds the whole
+        # configuration, which a roster-only caller (and every unit test of
+        # this package) must not pay for.
+        from gaworld.settings import CONFIG
 
-        return sim
+        return CONFIG
 
     def _frame(self) -> Any:
         if self._df is None:
             import pandas as pd
 
-            sim = self._sim()
-            self._df = pd.read_csv(sim.CSV_PATH)
-            self._city_map = sim.load_city_map(sim.MAP_PATH)
-            self._background = str(sim.CONFIG.get("background") or "").strip()
+            from gaworld.world.city_map import load_city_map_for_mode
+
+            config = self._config()
+            self._df = pd.read_csv(str(config.get("csv_path", "")))
+            self._city_map = load_city_map_for_mode(str(config.get("map_path", "data/citymap.md")))
+            self._background = str(config.get("background") or "").strip()
         return self._df
 
     def _news_sources(self) -> tuple[list[Any], list[Any]]:
         if self._news is None:
-            sim = self._sim()
-            if getattr(sim, "NEWS_ENABLED", False):
+            from gaworld.sim.news import load_news_cache, load_news_sources
+
+            news_config = self._config().get("news") or {}
+            if bool(news_config.get("enabled", False)):
                 self._news = (
-                    sim.load_news_sources(sim.NEWS_SOURCES_PATH),
-                    sim.load_news_cache(sim.NEWS_CACHE_PATH),
+                    load_news_sources(news_config.get("sources_path")),
+                    load_news_cache(news_config.get("cache_path")),
                 )
             else:
                 self._news = ([], [])
@@ -110,33 +114,27 @@ class CityInterviewer:
         return self._final_states
 
     def _selected_city(self) -> str:
-        sim = self._sim()
-        return str(sim.CONFIG.get("city") or "")
+        return str(self._config().get("city") or "")
 
     # -- persona -----------------------------------------------------------
 
     def _agent_persona(self, respondent: Respondent, questions: list[Question]) -> str:
-        sim = self._sim()
-        df = self._frame()
-        agent = sim.build_agent(int(respondent.ref), df, city_map=self._city_map)
+        from gaworld.goals import format_hint
+        from gaworld.memory.recall import evoke_memory
+        from gaworld.worldrun.resident import reconstruct
 
-        if getattr(sim, "STATEFUL", False):
-            agent["memory"] = sim.load_agent_memory(agent["id"])
-            sim.seed_vector_db_from_memory(agent)
-        else:
-            agent["memory"] = []
-        agent["goals"] = (
-            sim.load_agent_goals(agent["id"], sim.CONFIG.get("memory_dir", "output/memory"))
-            if (getattr(sim, "STATEFUL", False) and getattr(sim, "GOALS_ENABLED", False))
-            else {}
+        frame = self._frame()
+        sources, cache = self._news_sources()
+        agent = reconstruct(
+            int(respondent.ref),
+            frame=frame,
+            city_map=self._city_map,
+            news_cache=cache,
+            news_sources=sources,
         )
         final = self.final_states().get(int(agent["id"]))
         if final:
             agent.setdefault("state", {}).update(final)
-        sources, cache = self._news_sources()
-        sim._bootstrap_agent_external_rag(agent, news_cache=cache, news_sources=sources)
-
-        from gaworld.sim._memory_recall import evoke_memory
 
         texts = [question.text for question in questions]
         recall = evoke_memory(agent, "interview", "群体采访", texts)
@@ -162,7 +160,7 @@ class CityInterviewer:
             lines.append(f"你所在的地方：{self._background}")
         lines.append(f"你现在的状态：{state_line}")
         lines.append(f"你的近期经验：{recall.get('hint') or '暂无重要经验'}")
-        lines.append(f"你的目标与追求：{sim._goals_hint(agent)}")
+        lines.append(f"你的目标与追求：{format_hint(agent)}")
         recollection = str(recall.get("recollection") or "").strip()
         if recollection:
             lines.append(f"这些问题勾起的回忆：{recollection}")

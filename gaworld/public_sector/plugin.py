@@ -22,6 +22,12 @@ Inert unless ``public_sector.enabled``. While on:
 - intervention ``public_sector.set_government(government, note)``: the
   dashboard's "switch now" — applied at the next tick through the kernel
   queue.
+- intervention ``public_sector.decree(lever, value, note, broadcast)``: the
+  government promulgates one policy while the city runs. The lever is set on
+  the government in office and the economy is re-derived from the base with
+  it, so the decree lands on the same rules a change of government would.
+- intervention ``public_sector.broadcast(message, note)``: an announcement to
+  every resident. Each of them reads it once, at their next perception.
 - ``on_simulation_end`` (priority -100): put the base economy back, so an
   in-process caller's CONFIG is left as it was found.
 """
@@ -49,11 +55,15 @@ class PublicSectorPlugin(Plugin):
         self._announce = bool(cfg.get("announce", True))
         self._schedule = [e for e in cfg.get("schedule") or [] if isinstance(e, dict)]
         ctx.controller.register_intervention("public_sector.set_government", self.set_government)
+        ctx.controller.register_intervention("public_sector.decree", self.decree)
+        ctx.controller.register_intervention("public_sector.broadcast", self.broadcast)
         ctx.bus.on("on_simulation_start", self._start, priority=50)
         ctx.bus.on("on_day_start", self._day_start, priority=50)
         ctx.bus.on("on_day_end", self._pay_transfers, priority=5)
         ctx.bus.on("on_day_end", self._record_day, priority=-50)
+        ctx.bus.on("on_day_end", self._record_broadcasts, priority=-48)
         ctx.bus.on("perception.compose", self._brief, priority=5)
+        ctx.bus.on("perception.compose", self._announcement, priority=4)
         ctx.bus.on("on_simulation_end", self._restore, priority=-100)
 
     # -- government changes ----------------------------------------------------
@@ -92,6 +102,91 @@ class PublicSectorPlugin(Plugin):
             return self._apply(ctx, str(government), day=ctx.clock.day, note=note, source="intervention")
         except KeyError:
             raise ValueError(f"unknown government `{government}`") from None
+
+    # -- decrees and announcements -------------------------------------------
+
+    def decree(
+        self,
+        ctx,
+        lever: str = "",
+        value: Any = None,
+        note: str = "",
+        broadcast: bool = False,
+    ) -> dict[str, Any]:
+        """Promulgate one policy, and let it change the running economy now.
+
+        The lever is set on the government in office and the economy is
+        re-derived from the run's *base* with it — the same derivation a
+        change of government uses, so a decree lands on the same rules a new
+        government would, rather than stacking on whatever the last one left.
+        """
+        state = self._state(ctx)
+        gid = str(state.get("government") or "")
+        if not gid:
+            raise ValueError("还没有政府在任")
+        section = ctx.config.get("public_sector") or {}
+        table = section.get("governments") if isinstance(section, dict) else None
+        government = (table or {}).get(gid)
+        if not isinstance(government, dict):
+            raise ValueError(f"unknown government `{gid}`")
+        new_value = self._policy.normalize_lever_value(lever, value)
+        policies = government.setdefault("policies", {})
+        old_value = policies.get(lever)
+        before = deepcopy(ctx.config.get("economy") or {})
+        policies[lever] = new_value
+        base = state.get("base_economy") or before
+        economy = self._policy.derive_economy(base, self._policy.policies_of(government))
+        live = ctx.config.setdefault("economy", {})
+        live.clear()
+        live.update(economy)
+        row = {
+            "run": state.get("run"),
+            "day": ctx.clock.day,
+            "government": gid,
+            "lever": str(lever),
+            "label": self._policy.lever_label(str(lever)),
+            "from": old_value,
+            "to": new_value,
+            "note": str(note or "")[:200],
+            # What the decree moved in the economy the residents live in.
+            "effect": self._policy.economy_diff(before, economy),
+        }
+        state.setdefault("decrees", []).append(row)
+        if ctx.recorder is not None:
+            ctx.recorder.record("public_sector.decree", row)
+        if broadcast:
+            message = f"市政府决定：{self._policy.describe_lever(str(lever), new_value)}。"
+            self.broadcast(ctx, message=message, note=note)
+            row["broadcast"] = True
+        return row
+
+    def broadcast(self, ctx, message: str = "", note: str = "") -> dict[str, Any]:
+        """Send one announcement to every resident.
+
+        The announcement is queued, not pushed: each resident reads it once,
+        at their next perception, and the count of those who have read it is
+        recorded with the announcement itself.
+        """
+        text = str(message or "").strip()[:400]
+        if not text:
+            raise ValueError("公告内容不能为空")
+        state = self._state(ctx)
+        seq = int(state.get("broadcast_seq") or 0) + 1
+        state["broadcast_seq"] = seq
+        row = {
+            "run": state.get("run"),
+            "seq": seq,
+            "day": ctx.clock.day,
+            "government": state.get("government"),
+            "message": text,
+            "note": str(note or "")[:200],
+            "audience": len(ctx.agents or []),
+            "delivered": 0,
+        }
+        state.setdefault("broadcasts", []).append(row)
+        if ctx.recorder is not None:
+            ctx.recorder.record("public_sector.broadcast", row)
+        return row
 
     # -- hooks -----------------------------------------------------------------
 
@@ -233,6 +328,47 @@ class PublicSectorPlugin(Plugin):
             )
             lines.append(f"你上次结算领到：{items}")
         return ["公共部门：" + " ".join(lines)]
+
+    def _announcement(self, hook_ctx):
+        """A government announcement reaches every resident, once.
+
+        Deliberately independent of the daily brief: the brief follows the
+        ``announce`` setting, but an announcement is an explicit act and is
+        always read.
+        """
+        ctx = hook_ctx["sim"]
+        state = self._state(ctx)
+        broadcasts = state.get("broadcasts") or []
+        if not broadcasts:
+            return None
+        agent = hook_ctx["agent"]
+        ext = ctx.agent_ext(agent, self.id)
+        seen = int(ext.get("seen_broadcast") or 0)
+        lines: list[str] = []
+        for row in broadcasts:
+            seq = int(row.get("seq") or 0)
+            if seq <= seen:
+                continue
+            lines.append("市政府公告：" + str(row.get("message") or ""))
+            seen = seq
+            row["delivered"] = int(row.get("delivered") or 0) + 1
+        if not lines:
+            return None
+        ext["seen_broadcast"] = seen
+        return lines
+
+    def _record_broadcasts(self, hook_ctx):
+        """Record how many residents have read each announcement so far."""
+        ctx = hook_ctx["sim"]
+        if ctx.recorder is None:
+            return
+        state = self._state(ctx)
+        for row in state.get("broadcasts") or []:
+            delivered = int(row.get("delivered") or 0)
+            if delivered == int(row.get("recorded_delivered") or 0):
+                continue
+            row["recorded_delivered"] = delivered
+            ctx.recorder.record("public_sector.broadcast", dict(row))
 
     def _restore(self, hook_ctx):
         ctx = hook_ctx["sim"]

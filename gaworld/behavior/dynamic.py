@@ -261,6 +261,13 @@ SPONTANEOUS_POOLS: Dict[str, List[Tuple[str, str, float]]] = {
         ("刷社交媒体", "想看看别人在干什么。", 0.40),
         ("打电话给家人", "突然想听听熟悉的声音。", 0.50),
     ],
+    # 身体撑不住时，想的不是"怎么玩"而是"怎么好起来"。
+    "sick": [
+        ("去医院", "身体实在撑不住了，得去医院看看。", 0.70),
+        ("买药", "该买点药备着了。", 0.45),
+        ("早点休息", "今天不折腾了，早点睡。", 0.55),
+        ("躺着缓一缓", "躺一会儿，等这阵劲过去。", 0.50),
+    ],
 }
 
 # Time-of-day filters: activities that don't make sense at certain hours
@@ -297,7 +304,11 @@ def _classify_mood(state: Dict) -> str:
     energy = _f(state.get("energy", 0.7), 0.7)
     fatigue = _f(state.get("fatigue_debt", 0.2), 0.2)
     social_need = _f(state.get("social_need", 0.5), 0.5)
+    phys = _f(state.get("phys_health", 0.85), 0.85)
 
+    # 身体不支最优先：生病的人想的不是"怎么玩"，而是"怎么好起来"。
+    if phys < 0.50:
+        return "sick"
     if energy < 0.35 or fatigue > 0.65:
         return "tired"
     if stress > 0.70:

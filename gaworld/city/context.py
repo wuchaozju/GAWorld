@@ -16,6 +16,11 @@ the kind of thing an agent should be able to bring up, and exactly the kind
 of thing that used to be missing — every city used to describe itself as
 "亚热带、中等城市" no matter where it was.
 
+The culture dossier (:mod:`gaworld.city.culture`) rides along the same way:
+how the people here live *together* (family structure, manners, work hours)
+is what turns "a city" into "this city", and an agent that cannot name the
+local conventions cannot reason about them either.
+
 Loading is cached on the bundle files' mtimes: this is read on hot paths (every
 cognition step asks for the prompt block) and re-parsing three JSON files per
 agent per tick would be pure waste.
@@ -28,6 +33,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from gaworld.city.culture import CultureProfile, normalize_culture
 from gaworld.city.knowledge import CityProfile
 from gaworld.city.news import NewsCache, for_sim_day
 from gaworld.city.news import prompt_block as news_prompt_block
@@ -37,7 +43,7 @@ from gaworld.logging_setup import get_logger
 _LOG = get_logger("gaworld.city.context")
 
 #: Parsed contexts keyed by (slug, knowledge mtime, news mtime, region mtime).
-_CACHE: dict[tuple, "CityContext"] = {}
+_CACHE: dict[tuple, CityContext] = {}
 _CACHE_LIMIT = 4
 
 
@@ -50,16 +56,23 @@ class CityContext:
     profile: CityProfile = field(default_factory=CityProfile)
     news: NewsCache = field(default_factory=NewsCache)
     region: RegionProfile = field(default_factory=RegionProfile)
+    culture: CultureProfile = field(default_factory=CultureProfile)
 
     @property
     def is_empty(self) -> bool:
-        return self.profile.is_empty and not self.news.items and self.region.is_empty
+        return (
+            self.profile.is_empty and not self.news.items and self.region.is_empty and self.culture.is_empty
+        )
 
     # -- channel A: cognition prompts --------------------------------------
 
     def prompt_block(self, sim_day: int | None = None, *, per_day: int = 2) -> str:
         """City briefing for the background prompt, optionally with the day's news."""
-        parts = [self.profile.prompt_block(), self.region.prompt_block()]
+        parts = [
+            self.profile.prompt_block(),
+            self.region.prompt_block(),
+            self.culture.prompt_block(),
+        ]
         if sim_day is not None:
             headlines = news_prompt_block(for_sim_day(self.news, sim_day, per_day=per_day))
             if headlines:
@@ -99,7 +112,7 @@ class CityContext:
         hint = self.growth_hint()
         if not hint:
             return ""
-        return hashlib.md5(f"{self.slug}\x01{hint}".encode("utf-8")).hexdigest()[:12]
+        return hashlib.md5(f"{self.slug}\x01{hint}".encode()).hexdigest()[:12]
 
     # -- channel C: the job market -----------------------------------------
 
@@ -112,7 +125,7 @@ class CityContext:
     def rag_chunks(self, *, max_chunks: int = 5) -> list[str]:
         """Short standalone facts to seed agents' external-info memory with."""
         chunks: list[str] = []
-        if self.profile.is_empty and self.region.is_empty:
+        if self.profile.is_empty and self.region.is_empty and self.culture.is_empty:
             return []
         if self.profile.summary:
             chunks.append(f"[城市概况] {self.name}：{self.profile.summary}")
@@ -127,6 +140,7 @@ class CityContext:
         if self.profile.priorities:
             chunks.append(f"[发展重点] {self.name}正在推进：" + "、".join(self.profile.priorities[:3]) + "。")
         chunks.extend(self.region.rag_chunks(max_chunks=max_chunks))
+        chunks.extend(self.culture.rag_chunks(max_chunks=max_chunks))
         return chunks[:max_chunks]
 
 
@@ -158,7 +172,7 @@ def load_context(config: Any = None, *, root: Any = None) -> CityContext:
         from gaworld.city.bundle import resolve_city
 
         bundle = resolve_city(slug, root)
-    except Exception:  # noqa: BLE001 - see docstring
+    except Exception:
         return _EMPTY
 
     def mtime(path) -> float:
@@ -167,7 +181,13 @@ def load_context(config: Any = None, *, root: Any = None) -> CityContext:
         except OSError:
             return 0.0
 
-    key = (bundle.slug, mtime(bundle.knowledge_path), mtime(bundle.news_path), mtime(bundle.region_path))
+    key = (
+        bundle.slug,
+        mtime(bundle.knowledge_path),
+        mtime(bundle.news_path),
+        mtime(bundle.region_path),
+        mtime(bundle.culture_path),
+    )
     cached = _CACHE.get(key)
     if cached is not None:
         return cached
@@ -175,12 +195,14 @@ def load_context(config: Any = None, *, root: Any = None) -> CityContext:
     profile = CityProfile.from_dict(_read_json(bundle.knowledge_path))
     news = NewsCache.from_dict(_read_json(bundle.news_path))
     region = normalize_region(_read_json(bundle.region_path))
+    culture = normalize_culture(_read_json(bundle.culture_path))
     context = CityContext(
         slug=bundle.slug,
         name=profile.name or region.label or bundle.name,
         profile=profile,
         news=news,
         region=region,
+        culture=culture,
     )
     if len(_CACHE) >= _CACHE_LIMIT:
         _CACHE.clear()

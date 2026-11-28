@@ -1,24 +1,84 @@
-"""Pure utility helpers extracted from ``generative_city_sim.py``.
+"""Small helpers that only the simulation needs, plus re-exports of the ones that were not.
 
-These functions are stateless and only depend on the Python standard
-library. They are kept private (leading underscore) because they remain
-internal implementation details of the simulator — the public API is
-re-defined as part of the sim sub-package once the migration is complete.
+What is left here for real is text cleaning aimed at prompts
+(``_clean_env_context`` / ``_clean_reflection`` / ``_format_external_env_event``)
+and two file/JSON primitives. Everything else moved to the package that owns the
+concept, and is re-exported under its old private name so the ~40 in-sim call
+sites did not have to move:
 
-Originally lived as the "Utils" banner in ``generative_city_sim.py``
-(plus the two log-mode helpers at the top of that file). Behaviour is
-preserved byte-for-byte; this file is intentionally a straight lift.
+* the run calendar → :mod:`gaworld.core.sim_calendar`
+* time-of-day arithmetic → :mod:`gaworld.core.clock`
+* whitespace shaping → :mod:`gaworld.core.text`
+* config list coercion → :mod:`gaworld.settings.overrides`
+
+That is deliberate. ``gaworld/sim/_*`` may not be imported from outside
+``gaworld/sim`` (``tests/test_architecture.py``), so a helper that two packages
+need cannot stay here — but the cost of touching every internal caller is not
+worth paying on the same day as the move.
+
+Originally the "Utils" banner of ``generative_city_sim.py``; behaviour preserved
+byte-for-byte through every move.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
-from collections.abc import Iterable, Sequence
-from datetime import date, datetime, timedelta
 from typing import Any
+
+#: Time-of-day arithmetic moved to ``gaworld.core.clock`` — the commute model
+#: (``gaworld.world.location``) and cognition need it too. Aliased back.
+from gaworld.core.clock import (
+    build_time_grid as _build_time_grid,
+)
+from gaworld.core.clock import (
+    minutes_to_time_str as _minutes_to_time_str,
+)
+from gaworld.core.clock import (
+    snap_schedule_to_grid,
+)
+from gaworld.core.clock import (
+    snap_time_to_grid as _snap_time_to_grid,
+)
+from gaworld.core.clock import (
+    time_str_to_minutes as _time_str_to_minutes,
+)
+
+#: The run calendar moved to ``gaworld.core.sim_calendar`` — family leave,
+#: travel windows, the forecast horizon and the dashboard all need it, and none
+#: of them may import a sim private module. Aliased back for in-sim callers.
+from gaworld.core.sim_calendar import (
+    WEEKDAY_ORDER as _WEEKDAY_ORDER,
+)
+from gaworld.core.sim_calendar import (
+    WEEKDAY_ZH as _WEEKDAY_ZH,
+)
+from gaworld.core.sim_calendar import (
+    build_weekend_indexes as _build_weekend_indexes,
+)
+from gaworld.core.sim_calendar import (
+    calendar_from_config,
+)
+from gaworld.core.sim_calendar import (
+    parse_sim_start_date as _parse_sim_start_date,
+)
+from gaworld.core.sim_calendar import (
+    parse_step_minutes as _parse_step_minutes,
+)
+from gaworld.core.sim_calendar import (
+    resolve_day_context as _resolve_day_context,
+)
+from gaworld.core.sim_calendar import (
+    weekday_index as _weekday_to_index,
+)
+
+#: Pure whitespace shaping now lives outside the sim package (memory, the info
+#: pipeline and the RAG bootstrap all need it); re-exported under the old
+#: private name so in-sim call sites stay untouched.
+from gaworld.core.text import sanitize_extra_text as _sanitize_extra_text
+from gaworld.core.text import stable_json_marker as _stable_json_marker
+from gaworld.settings.overrides import coerce_positive_int_list as _coerce_positive_int_list
 
 # ---------------------------------------------------------------------------
 # Text-cleaning helpers (used by the env-context summariser and reflection
@@ -86,94 +146,9 @@ def _clean_reflection(text: str, max_chars: int = 160) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Time / minute conversion helpers.
+# Time / minute conversion helpers — moved to ``gaworld.core.clock``; aliased
+# in the import block at the top of this file.
 # ---------------------------------------------------------------------------
-
-def _parse_step_minutes(value: Any) -> int | None:
-    if value is None:
-        return None
-    if isinstance(value, (int, float)):
-        return int(value)
-    text = str(value).strip().lower()
-    if not text:
-        return None
-    match = re.match(r"^(\d+)\s*(m|min|mins|minute|minutes|h|hour|hours)?$", text)
-    if not match:
-        return None
-    amount = int(match.group(1))
-    unit = match.group(2)
-    if not unit or unit.startswith("m"):
-        return amount
-    if unit.startswith("h"):
-        return amount * 60
-    return amount
-
-
-def _time_str_to_minutes(time_str: str) -> int | None:
-    if not re.match(r"^\d{2}:\d{2}$", str(time_str)):
-        return None
-    hh, mm = time_str.split(":")
-    return int(hh) * 60 + int(mm)
-
-
-def _minutes_to_time_str(minutes: int) -> str:
-    minutes = int(minutes) % (24 * 60)
-    hh = minutes // 60
-    mm = minutes % 60
-    return f"{hh:02d}:{mm:02d}"
-
-
-def _build_time_grid(step_minutes: int) -> list[str]:
-    step = max(1, int(step_minutes))
-    return [_minutes_to_time_str(m) for m in range(0, 24 * 60, step)]
-
-
-def _snap_time_to_grid(time_str: str, step_minutes: int) -> str | None:
-    """Round a ``"HH:MM"`` string to the nearest point of a ``step_minutes`` grid.
-
-    Returns ``None`` for unparseable input so callers can drop the slot.
-    Rounding is clamped to the last grid point of the day, so a late time such
-    as ``23:50`` on a 30-minute grid snaps back to ``23:30`` rather than
-    wrapping around to ``00:00`` and breaking the day's ordering.
-
-    Exact midpoints round up (``08:15`` → ``08:30`` on a 30-minute grid).
-    ``round()`` is deliberately avoided here: its banker's rounding would send
-    ``08:15`` down and ``08:45`` up on the same grid, which is hard to reason
-    about when comparing schedules.
-    """
-    minutes = _time_str_to_minutes(time_str)
-    if minutes is None:
-        return None
-    step = max(1, int(step_minutes))
-    last_index = (24 * 60 - 1) // step
-    index = min((minutes + step // 2) // step, last_index)
-    return _minutes_to_time_str(index * step)
-
-
-def snap_schedule_to_grid(
-    schedule: Sequence[tuple[str, str]], step_minutes: int
-) -> list[tuple[str, str]]:
-    """Align a ``[(time, activity), …]`` schedule onto a fixed time grid.
-
-    Every retained slot lands on a point of ``_build_time_grid(step_minutes)``,
-    which is what keeps the master timeline O(1) in agent count instead of
-    growing with the union of every agent's LLM-authored times.
-
-    When two activities collapse onto the same grid slot the later one wins,
-    matching the "last write at this time" semantics of
-    ``apply_schedule_override`` and ``get_activity_for_time``. Slots with an
-    unparseable time are dropped.
-    """
-    if not schedule or not step_minutes:
-        return [tuple(slot) for slot in schedule]  # type: ignore[misc]
-    snapped: dict[str, str] = {}
-    for slot in schedule:
-        time_str, activity = slot[0], slot[1]
-        grid_time = _snap_time_to_grid(time_str, step_minutes)
-        if grid_time is None:
-            continue
-        snapped[grid_time] = activity
-    return sorted(snapped.items(), key=lambda item: _time_str_to_minutes(item[0]) or 0)
 
 
 # ---------------------------------------------------------------------------
@@ -192,113 +167,9 @@ def _format_external_env_event(ev: Any) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Weekday / calendar helpers.
+# Weekday / calendar helpers — moved to ``gaworld.core.sim_calendar`` and
+# aliased in the import block at the top of this file.
 # ---------------------------------------------------------------------------
-
-_WEEKDAY_ORDER: list[str] = [
-    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
-]
-_WEEKDAY_ZH: list[str] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
-_WEEKDAY_ALIASES: dict[str, str] = {
-    "mon": "monday",
-    "tue": "tuesday",
-    "wed": "wednesday",
-    "thu": "thursday",
-    "fri": "friday",
-    "sat": "saturday",
-    "sun": "sunday",
-    "周一": "monday",
-    "周二": "tuesday",
-    "周三": "wednesday",
-    "周四": "thursday",
-    "周五": "friday",
-    "周六": "saturday",
-    "周日": "sunday",
-}
-
-
-def _weekday_to_index(name: Any) -> int | None:
-    key = str(name or "").strip().lower()
-    key = _WEEKDAY_ALIASES.get(key, key)
-    if key not in _WEEKDAY_ORDER:
-        return None
-    return _WEEKDAY_ORDER.index(key)
-
-
-def _build_weekend_indexes(raw_days: Any) -> set[int]:
-    if not isinstance(raw_days, (list, tuple, set)):
-        raw_days = [raw_days]
-    indexes: set[int] = set()
-    for day_name in raw_days:
-        idx = _weekday_to_index(day_name)
-        if idx is not None:
-            indexes.add(idx)
-    return indexes or {5, 6}
-
-
-def _parse_sim_start_date(value: Any) -> date:
-    if value is None:
-        return date.today()
-    if isinstance(value, date):
-        return value
-    text = str(value).strip()
-    if not text or text.lower() == "today":
-        return date.today()
-    for fmt in ("%Y-%m-%d", "%Y/%m/%d"):
-        try:
-            return datetime.strptime(text, fmt).date()
-        except ValueError:
-            continue
-    return date.today()
-
-
-def calendar_from_config(config: Any) -> dict[str, Any]:
-    """The run's calendar, as keyword arguments for :func:`_resolve_day_context`.
-
-    Reads ``config["calendar"]`` exactly as the main loop does (start date,
-    start weekday, weekend days). Plugins resolve it once, at setup, so that
-    ``start_date: "today"`` names one day for the whole run. A config with no
-    ``calendar`` block at all (bare unit-test configs) falls back to a Monday
-    start with no date.
-    """
-    cal = config.get("calendar") if isinstance(config, dict) else None
-    if not isinstance(cal, dict):
-        return {"start_weekday_idx": 0, "weekend_indexes": {5, 6}, "start_date": None}
-    idx = _weekday_to_index(cal.get("start_weekday", "monday"))
-    return {
-        "start_weekday_idx": 0 if idx is None else idx,
-        "weekend_indexes": _build_weekend_indexes(cal.get("weekend_days", ["saturday", "sunday"])),
-        "start_date": _parse_sim_start_date(cal.get("start_date", "today")),
-    }
-
-
-def _resolve_day_context(
-    day_number: Any,
-    start_weekday_idx: int = 0,
-    weekend_indexes: Iterable[int] | None = None,
-    start_date: date | None = None,
-) -> dict[str, Any]:
-    safe_day = max(1, int(day_number or 1))
-    sim_date: date | None = None
-    if isinstance(start_date, date):
-        sim_date = start_date + timedelta(days=safe_day - 1)
-        idx = sim_date.weekday()
-    else:
-        idx = (int(start_weekday_idx) + safe_day - 1) % 7
-    weekend_set = set(weekend_indexes) if weekend_indexes is not None else {5, 6}
-    is_weekend = idx in weekend_set
-    return {
-        "sim_date": sim_date.isoformat() if sim_date else "",
-        "sim_date_zh": (
-            f"{sim_date.year}年{sim_date.month:02d}月{sim_date.day:02d}日"
-            if sim_date else ""
-        ),
-        "weekday_index": idx,
-        "weekday_en": _WEEKDAY_ORDER[idx],
-        "weekday_zh": _WEEKDAY_ZH[idx],
-        "day_type": "weekend" if is_weekend else "weekday",
-        "day_type_zh": "周末" if is_weekend else "工作日",
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -319,50 +190,13 @@ def _clear_dir(path: str | None) -> None:
             continue
 
 
-def _stable_json_marker(value: Any) -> str:
-    try:
-        return json.dumps(value, ensure_ascii=False, sort_keys=True)
-    except (TypeError, ValueError):
-        return repr(value)
 
 
 # ---------------------------------------------------------------------------
 # Misc coercion helpers.
 # ---------------------------------------------------------------------------
 
-def _coerce_positive_int_list(values: Any) -> list[int]:
-    if values is None:
-        return []
-    if not isinstance(values, (list, tuple, set)):
-        values = [values]
-    seen: set[int] = set()
-    out: list[int] = []
-    for raw in values:
-        try:
-            value = int(raw)
-        except (TypeError, ValueError):
-            continue
-        if value <= 0 or value in seen:
-            continue
-        seen.add(value)
-        out.append(value)
-    return out
-
-
-def _sanitize_extra_text(text: Any, max_chars: int = 2000) -> str:
-    """Collapse runs of whitespace and clip to ``max_chars``.
-
-    Used by the RAG bootstrap helpers (and 19 other call sites in the
-    legacy simulator) to keep stored memory snippets short and uniform.
-    """
-    cleaned = re.sub(r"\s+", " ", str(text or "")).strip()
-    if len(cleaned) > max_chars:
-        cleaned = cleaned[:max_chars]
-    return cleaned
-
-
 __all__ = [
-    "_WEEKDAY_ALIASES",
     "_WEEKDAY_ORDER",
     "_WEEKDAY_ZH",
     "_build_time_grid",

@@ -56,7 +56,11 @@ _LOG = get_logger("gaworld.research.replication")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 REPLICATION_DIRNAME = "output/research/replication"
 
-MAX_PAPER_CHARS = 60_000
+#: Input ceiling for the paper, in characters — the same ceiling the study
+#: designer uses (``gaworld.research.workbench.MAX_MATERIAL_CHARS``). A full
+#: paper is around 60k; past that the tail is references and appendices, so the
+#: model is better served by the methods and the tables than by a bibliography.
+MAX_PAPER_CHARS = 80_000
 EXTRACT_MAX_TOKENS = 6_000
 #: A cap, not a target: a thinking model spends most of it before the one-line JSON.
 ANSWER_MAX_TOKENS = 2_000
@@ -98,6 +102,24 @@ COLLAPSE_PENALTY = 0.25
 #: to one of these in the text a resident reads is a leak: the resident is handed the
 #: very answer the score will then measure.
 LEAK_MARKERS = ("均值", "平均", "标准差", "得分", "分数", "显著", "比例", "占比")
+#: The upload path marks every page like this, so a cut-out stretch of a paper can be
+#: named back to the reader instead of silently vanishing.
+PAGE_MARKER = re.compile(r"^\[Page (\d+)\]$", re.M)
+#: A paper that reports no per-item human result is a paper this tab cannot score —
+#: but it is a common paper, and the researcher deserves to be told which one it is
+#: and what to do about it. Two causes cover most of them: the paper reports how a
+#: *model* lines up with the humans (a correlation, an MSE, a consistency ratio)
+#: rather than the humans' answers, or the humans' numbers live in an appendix or a
+#: dataset that did not come with the text.
+NO_HUMAN_RESULTS = (
+    "没有可用的真人结果：拟合度要一题一题、逐个条件地拿真人的答案来比（平均分、离散程度、"
+    "每个选项各占多少），这篇文献没有给出这些数字。"
+)
+NO_HUMAN_RESULTS_HELP = (
+    "常见原因：① 文献报的是模型和真人对得怎么样（相关系数、MSE、R²、一致率），不是真人自己每题的答案；"
+    "② 真人的数据在附录或公开数据集里，没有跟着正文一起给。"
+    "下一步：把附录里的真人数字接到正文后面再抽一次，或者在下面那张表里一格一格填进真人结果并写明出处。"
+)
 #: The same markers in Latin script, matched as whole words so "sd" does not fire
 #: inside "sponsored".
 LEAK_MARKERS_LATIN = (r"\bmean\b", r"\bsd\b", r"\bm\s*=", r"\bp\s*[<=>]", r"\br\s*=")
@@ -105,11 +127,11 @@ LEAK_MARKERS_LATIN = (r"\bmean\b", r"\bsd\b", r"\bm\s*=", r"\bp\s*[<=>]", r"\br\
 LEAK_WINDOW = 16
 
 VERDICTS = {
-    "replicated": "方向一致且显著（不代表效应等价）",
-    "same_direction": "方向一致，但不显著",
-    "not_replicated": "未复现：方向不一致，也不显著",
-    "reversed": "方向相反且显著",
-    "no_human_effect": "文献中无差异",
+    "replicated": "方向一致，而且站得住（不代表差值一样大）",
+    "same_direction": "方向一致，但还不够站得住",
+    "not_replicated": "没对上：方向不一致，也不够站得住",
+    "reversed": "方向相反，而且站得住",
+    "no_human_effect": "真人这边本来就没差多少",
 }
 
 LLMFn = Callable[[str], str]
@@ -164,9 +186,9 @@ def seed_scope(provider_supports_seed: bool) -> dict[str, Any]:
         "provider_supports_seed": bool(provider_supports_seed),
         "model_sampling_reproducible": bool(provider_supports_seed),
         "note": (
-            "种子固定抽哪些居民、怎么分组，并给每次模型调用派生一个格子种子；"
-            "provider 接受 seed 时会据此请求同一次抽样，但托管端点不承诺逐字复现，"
-            "同一种子重复运行的拟合度分仍可能有小幅差异。"
+            "随机起点（种子）固定了抽哪些居民、怎么分组，也给每次模型调用派了一个格子种子；"
+            "模型接口接受种子时，我们据此请求同一次抽样，但托管端点不保证逐字复现，"
+            "同一种子重复运行的拟合度分仍可能有小幅出入。"
         ),
     }
 
@@ -207,7 +229,7 @@ def _r(value: float | None, digits: int = 4) -> float | None:
 
 
 def parse_json(raw: Any) -> dict[str, Any]:
-    from gaworld.apps.games_api import first_json_object
+    from gaworld.llm.parsing import first_json_object
 
     return first_json_object(raw)
 
@@ -501,7 +523,7 @@ def normalize_spec(raw: Any) -> dict[str, Any]:
             }
         )
     if items and not results:
-        warnings.append("没有可用的真人结果：至少要有一个题目在一个条件下的均值或选项分布")
+        warnings.append(f"{NO_HUMAN_RESULTS}{NO_HUMAN_RESULTS_HELP}")
 
     age_min, age_max = _int(data.get("age_min")), _int(data.get("age_max"))
     if age_min is not None and age_max is not None and age_max < age_min:
@@ -538,8 +560,8 @@ def normalize_spec(raw: Any) -> dict[str, Any]:
     warnings.extend(coverage(spec)["warnings"])
     for leak in leak_findings(spec):
         warnings.append(
-            f"材料泄漏：{leak['item']}/{leak['condition']} 的真人{leak['kind']} {leak['value']} "
-            f"出现在{leak['where']}里（{leak['excerpt']}）——居民会照着答案答，这一格不计入评分"
+            f"材料里带着真人答案：{leak['item']}/{leak['condition']} 的真人{leak['kind']} {leak['value']} "
+            f"出现在{leak['where']}里（{leak['excerpt']}）——居民等于看到了答案，这一格不计入分数"
         )
     return spec
 
@@ -575,39 +597,86 @@ _EXTRACT_SCHEMA = """{
     {"id": "G1", "label": "女性", "gender": "女", "age_min": null, "age_max": null, "hukou": null},
     {"id": "G2", "label": "男性", "gender": "男", "age_min": null, "age_max": null, "hukou": null}
   ],
-  "notes": "文献里其他研究、没能抽取的结果、需要人工核对的地方"
+  "notes": "文献里其他研究、没能抽取的结果、需要人工核对的地方；如果文献没有逐题真人结果，在这里写清楚真人数据在哪里（附录、表号、数据集），以及文献到底报告了什么"
 }"""
 
 
-def extract_prompt(paper: str, title: str = "") -> str:
+def trim_paper(paper: str, *, limit: int = MAX_PAPER_CHARS) -> tuple[str, list[int]]:
+    """Keep the readable part of a long paper; report the pages left out.
+
+    A full paper is around 60k characters and past that the tail is references
+    and appendices, so the cut is at the end — but it is made on a page
+    boundary, because a table cut in half is a table nobody can read. The pages
+    that fell out are returned: a model that never read them must not claim the
+    paper does not report them.
+    """
+    text = str(paper or "")
+    if len(text) <= limit:
+        return text, []
+    marks = [(m.start(), int(m.group(1))) for m in PAGE_MARKER.finditer(text)]
+    cut = limit
+    for index, (_start, _number) in enumerate(marks):
+        end = marks[index + 1][0] if index + 1 < len(marks) else len(text)
+        if end <= limit:
+            cut = end
+    if cut <= 0:
+        cut = limit
+    omitted = [number for start, number in marks if start >= cut]
+    return text[:cut], omitted
+
+
+def _page_note(omitted: list[int] | None) -> str:
+    """What the reader was not shown, said to the model as well as to the researcher."""
+    if not omitted:
+        return ""
+    pages = "、".join(str(page) for page in omitted[:40])
+    more = f" 等 {len(omitted)} 页" if len(omitted) > 40 else ""
+    return f"（第 {pages}{more} 没有读；这些页里有什么，你不能断言。）"
+
+
+def extract_prompt(paper: str, title: str = "", omitted_pages: list[int] | None = None) -> str:
+    note = _page_note(omitted_pages)
     return (
         "你是一位社会科学方法学家。下面是一篇报告了真人社会调查或实验及其结果的文献。"
         "请把它的研究设计和真人结果抽取成一份可以原样交给另一批受访者重做的规格。\n\n"
-        "要求：\n"
-        "1. 只抽取文献里确实报告的数字，原样照抄；文献没报告的写 null，绝不估算或编造。每个结果在 source 里写出处（表号、图号或页码）。\n"
-        "2. 文献有多个研究时，选结果报告最完整的一个，其他写进 notes。\n"
-        "3. 实验：每个组间条件是一个 condition，对照组放第一个，stimulus 写受访者在该条件下看到的情境材料；"
-        "调查：只有一个 condition。组内设计的不同情境也拆成不同 condition。\n"
-        "   题目和选项对所有条件通用：每个选项在每个条件下都必须是一个合理的回答。"
-        "选项措辞随条件变化时（如收益框架的方案 A/B、损失框架的方案 C/D），选项写成与条件无关的说法"
-        "（如「确定的方案」「有风险的方案」），各条件下的具体措辞写进该条件的 stimulus。\n"
-        "4. 题目类型：李克特等有序量表用 scale（写 min / max，labels 写端点含义）；"
-        '单选、是非题用 choice（是非题的 options 写 ["是", "否"]）；金额、分配数、概率等数值用 number。\n'
-        "5. scale 题有均值就写 mean（和 sd）；有各分值的比例就写 distribution（键为分值）。"
-        "choice 题写 distribution（键为选项原文，值为百分比或比例）。\n"
-        "6. 文献按人群分组报告了结果时，把分组写进 groups，分组结果在 results 里带上 group（全体结果不写 group）。"
-        "分组可以按性别（gender：男 / 女）、年龄范围（age_min / age_max）或户籍（hukou：本地 / 外地）划分，"
-        "可以组合（如「30 岁以下女性」）；同一维度的分组放在一起，参照组放第一个。"
-        "学历（education，已获学历）、在读阶段（student_status）和职业关键词（job）也可作为分组或整体入选条件。"
-        "大学生不等于已本科毕业，未报告的学历、年龄或阶段不能猜测。收入、种族、党派等分组写入 notes。\n"
-        "7. 题目、选项和材料一律译成中文，保持原意和选项顺序。最多 "
-        f"{MAX_CONDITIONS} 个条件、{MAX_ITEMS} 道题、{MAX_GROUPS} 个分组，挑文献的核心结果。\n"
-        "8. 题目文字、选项、说明和 stimulus 里不要出现真人结果（均值、标准差、各选项比例、显著性、效应量）。"
-        "居民读到的就是当年受访者读到的；把结果带进材料等于把答案发给居民。"
-        "文献里结果和题干写在一起时，题干只保留受访者当时看到的那部分，结果放进 results。\n\n"
-        + (f"标题：{title}\n" if title else "")
-        + f"【文献】\n{paper[:MAX_PAPER_CHARS]}\n\n"
-        f"只输出一个 JSON 对象：\n{_EXTRACT_SCHEMA}"
+        + (note + "\n\n" if note else "")
+        + (
+            "要求：\n"
+            "1. 只抽取文献里确实报告的数字，原样照抄；文献没报告的写 null，绝不估算或编造。每个结果在 source 里写出处（表号、图号或页码）。\n"
+            "2. 文献有多个研究时，选结果报告最完整的一个，其他写进 notes。\n"
+            "3. 实验：每个组间条件是一个 condition，对照组放第一个，stimulus 写受访者在该条件下看到的情境材料；"
+            "调查：只有一个 condition。组内设计的不同情境也拆成不同 condition。\n"
+            "   题目和选项对所有条件通用：每个选项在每个条件下都必须是一个合理的回答。"
+            "选项措辞随条件变化时（如收益框架的方案 A/B、损失框架的方案 C/D），选项写成与条件无关的说法"
+            "（如「确定的方案」「有风险的方案」），各条件下的具体措辞写进该条件的 stimulus。\n"
+            "4. 题目类型：李克特等有序量表用 scale（写 min / max，labels 写端点含义）；"
+            '单选、是非题用 choice（是非题的 options 写 ["是", "否"]）；金额、分配数、概率等数值用 number。\n'
+            "5. scale 题有均值就写 mean（和 sd）；有各分值的比例就写 distribution（键为分值）。"
+            "choice 题写 distribution（键为选项原文，值为百分比或比例）。\n"
+            "6. 文献按人群分组报告了结果时，把分组写进 groups，分组结果在 results 里带上 group（全体结果不写 group）。"
+            "分组可以按性别（gender：男 / 女）、年龄范围（age_min / age_max）或户籍（hukou：本地 / 外地）划分，"
+            "可以组合（如「30 岁以下女性」）；同一维度的分组放在一起，参照组放第一个。"
+            "学历（education，已获学历）、在读阶段（student_status）和职业关键词（job）也可作为分组或整体入选条件。"
+            "大学生不等于已本科毕业，未报告的学历、年龄或阶段不能猜测。收入、种族、党派等分组写入 notes。\n"
+            "7. 题目、选项和材料一律译成中文，保持原意和选项顺序。最多 "
+            f"{MAX_CONDITIONS} 个条件、{MAX_ITEMS} 道题、{MAX_GROUPS} 个分组，挑文献的核心结果。\n"
+            "8. 题目文字、选项、说明和 stimulus 里不要出现真人结果（均值、标准差、各选项比例、显著性、效应量）。"
+            "居民读到的就是当年受访者读到的；把结果带进材料等于把答案发给居民。"
+            "文献里结果和题干写在一起时，题干只保留受访者当时看到的那部分，结果放进 results。\n"
+            "9. 逐题真人结果是这里唯一能拿来比较的东西：模型与真人的对应指标（相关系数、MSE、R²、"
+            "一致性比例、命中率、拟合优度）不是逐题答案，不能写进 results，也不能当成某道题的均值。"
+            "文献若是拿真人问卷/实验当基准、去检验某个模型或方法像不像真人，照样把真人问卷的题目抽成 items，"
+            "把真人的样本与出处写进 population / citation，并在 notes 里写清真人逐题数字在哪（附录、表号、公开数据集）。\n"
+            "10. 文献没给逐题真人结果时，results 留空（绝不用别处的数字顶替），"
+            "在 notes 里写清：文献到底报告了什么、真人数据在哪里（附录/表号/数据集/需要研究者自行补录）。"
+            "研究者会在抽取后逐格核对，notes 是他判断的唯一线索。\n"
+            "11. 只有模块名或题目类型、没有题目原文字的，不要建占位题：居民没法回答一个「某模块的自评题」"
+            "这样的题，填了真人结果也只是在比空气。把缺哪几道题、题目类型与出处写进 notes，"
+            "由研究者按原文补齐（附录里有原题时，把附录原题抄进 items）。\n\n"
+            + (f"标题：{title}\n" if title else "")
+            + f"【文献】\n{paper}\n\n"
+            f"只输出一个 JSON 对象：\n{_EXTRACT_SCHEMA}"
+        )
     )
 
 
@@ -615,12 +684,14 @@ def extract_spec(paper: str, *, title: str = "", llm: LLMFn) -> dict[str, Any]:
     paper = str(paper or "").strip()
     if len(paper) < 200:
         raise ValueError("文献内容太短：请上传或粘贴包含方法和结果的正文")
-    spec = normalize_spec(parse_json(llm(extract_prompt(paper, title))))
+    trimmed, omitted = trim_paper(paper)
+    spec = normalize_spec(parse_json(llm(extract_prompt(trimmed, title, omitted))))
     if not spec["items"]:
         raise ValueError("没能从文献里抽取出题目，请检查文献是否包含调查/实验的问题和结果")
     if not spec["title"]:
         spec["title"] = _text(title, 160)
     spec["truncated"] = len(paper) > MAX_PAPER_CHARS
+    spec["pages_omitted"] = omitted
     return spec
 
 
@@ -786,16 +857,16 @@ def coverage(spec: dict[str, Any]) -> dict[str, Any]:
     possible = len(item_ids) * len(condition_ids)
     warnings: list[str] = []
     if missing_items:
-        warnings.append(f"题目 {', '.join(missing_items)} 没有真人参照，不参与评分")
+        warnings.append(f"题目 {', '.join(missing_items)} 没有真人答案可以对，这些格子不计入分数")
     if missing_conditions:
-        warnings.append(f"条件 {', '.join(missing_conditions)} 没有真人参照，不参与评分")
+        warnings.append(f"条件 {', '.join(missing_conditions)} 没有真人答案可以对，这些格子不计入分数")
     if possible and len(pairs) < possible:
         warnings.append(
-            f"文献只报告了 {len(pairs)}/{possible} 个（题目×条件）的真人结果；"
-            "拟合度分只覆盖这一部分，不能代表整项研究"
+            f"文献只报了 {len(pairs)}/{possible} 个格子（题目×条件）的真人结果。"
+            "拟合度分只覆盖这一部分，不能代表整项研究。"
         )
     if (spec.get("groups") or []) and not any(r.get("group") for r in (spec.get("results") or [])):
-        warnings.append("文献没有按分组报告结果，分组对照不参与")
+        warnings.append("文献没有按人群分组报结果，分组之间的对照这次没做。")
     return {
         "cells_possible": possible,
         "cells_with_human": len(pairs),
@@ -1360,14 +1431,14 @@ def run_replication(
     *answer* is the model entry point; *population* and *profile_fn* are
     injected by tests so no city bundle is read.
     """
-    from gaworld.apps.games_api import persona_block
+    from gaworld.persona.card import persona_block
 
     progress = progress or (lambda p, m: None)
     spec = normalize_spec(spec)
     if not spec["items"]:
         raise ValueError("规格里没有题目")
     if not spec["results"]:
-        raise ValueError("规格里没有真人结果，无法比较")
+        raise ValueError(f"{NO_HUMAN_RESULTS}{NO_HUMAN_RESULTS_HELP}")
     design = design if design in DESIGNS else "between"
     size = max(MIN_SAMPLE, min(MAX_SAMPLE, int(sample_size or DEFAULT_SAMPLE)))
     seed = int(seed) if seed is not None else random.randrange(1, 1_000_000)
@@ -1564,11 +1635,11 @@ def _score_formula_text(summary: dict[str, Any]) -> str:
     """One line saying how this run's score was put together."""
     if (summary.get("score_version") or 1) < 2:
         return (
-            "拟合度分 = 100 ×（有处理效应时：50% 水平准确度 + 50% 效应方向一致率；只有调查时：水平准确度）"
-            "——本记录按旧公式计分，没有计入离散度。"
+            "拟合度分 = 100 ×（有处理效应时：50% 平均值对不对 + 50% 方向对不对；只有调查时：平均值对不对）"
+            "——这条记录按旧公式算的，没有把「散得够不够开」算进去。"
         )
     weights = summary.get("score_weights") or {}
-    names = {"level": "水平准确度", "spread": "离散度准确度", "direction": "效应方向一致率"}
+    names = {"level": "平均值对不对", "spread": "散得够不够开", "direction": "方向对不对"}
     parts = " + ".join(
         f"{round(weights[key] * 100)}% {names[key]}"
         for key in ("level", "spread", "direction")
@@ -1576,13 +1647,14 @@ def _score_formula_text(summary: dict[str, Any]) -> str:
     )
     text = (
         f"拟合度分 = 100 ×（{parts}）；"
-        "算不出的分量（文献未报离散度、或没有处理效应）不计入，剩下的权重按比例重新分配。"
+        "算不出的那项（文献没报离散度、或没有处理效应）不计分，剩下的权重按比例重新分配。"
+        "这三项在结果里仍写作水平准确度、离散度准确度、效应方向一致率。"
     )
     if (summary.get("score_version") or 1) >= 3 and summary.get("degenerate_ci_cells"):
         text += (
-            f"其中 {summary['degenerate_ci_cells']} 个单元格的居民 95% 区间退化成一个点"
-            "（全员同答）且没有覆盖真人均值；文献未报离散度时，这一项按 "
-            f"{int(COLLAPSE_PENALTY * 100)}% 计入水平准确度。"
+            f"其中 {summary['degenerate_ci_cells']} 个格子里，居民的 95% 区间缩成了一个点（全员同答），"
+            "也没盖住真人的平均值；文献没报离散度时，这一项按 "
+            f"{int(COLLAPSE_PENALTY * 100)}% 计入平均值对不对。"
         )
     return text
 
@@ -1618,17 +1690,17 @@ def _seed_scope_text(scope: dict[str, Any] | None) -> str:
     rather than assumed.
     """
     if not scope:
-        return "未记录（本次运行早于种子范围的记录）"
+        return "没记下来（这次运行早于「记录种子范围」那一步）"
     if scope.get("provider_supports_seed"):
         return (
-            "固定了抽哪些居民、怎么分组，并给每次模型调用派了格子种子；"
-            "本次模型的接口接受 seed，已据此请求同一次抽样，"
-            "但托管端点不承诺逐字复现，同一种子重复运行的拟合度分仍可能有小幅差异"
+            "随机起点（种子）固定了抽哪些居民、怎么分组，也给每次模型调用派了一个格子种子；"
+            "本次模型的接口接受种子，我们据此请求同一次抽样，"
+            "但托管端点不保证逐字复现，所以同一种子再跑一次，拟合度分仍可能有小幅出入"
         )
     return (
-        "固定了抽哪些居民、怎么分组，并给每次模型调用派了格子种子；"
-        "本次模型的接口不接受 seed，作答本身无法复现，"
-        "同一种子重复运行的拟合度分可能不同"
+        "随机起点（种子）固定了抽哪些居民、怎么分组，也给每次模型调用派了一个格子种子；"
+        "本次模型的接口不接受种子，居民的回答本身没法复现，"
+        "所以同一种子再跑一次，拟合度分可能不一样"
     )
 
 
@@ -1653,52 +1725,56 @@ def export_markdown(run: dict[str, Any]) -> str:
     lines = [
         f"# 社会调查/实验拟合度 · {run.get('title') or run['id']}",
         "",
-        f"- 文献：{spec.get('citation') or '—'}",
+        f"- 这篇文献：{spec.get('citation') or '—'}",
         f"- 真人样本：{spec.get('population') or '—'}（N = {spec.get('human_n') or '未报告'}）",
-        f"- 智能体：{run.get('city_name') or run.get('city') or '默认世界'}，{len(run['residents'])} 位居民"
-        f"（请求 {run.get('requested_sample')}，符合条件 {run.get('eligible')}，种子 {run.get('seed')}），{design}",
-        f"- 无效回答：{run.get('failed', 0)} / {len(run['responses'])}",
-        f"- 种子范围：{_seed_scope_text(run.get('seed_scope'))}",
+        f"- 我们请的居民：{run.get('city_name') or run.get('city') or '默认世界'}，{len(run['residents'])} 位"
+        f"（想抽 {run.get('requested_sample')} 位，符合条件 {run.get('eligible')} 位，"
+        f"随机起点（种子）{run.get('seed')}），{design}",
+        f"- 读不出答案的回答：{run.get('failed', 0)} / {len(run['responses'])}",
+        f"- 随机起点（种子）管到哪：{_seed_scope_text(run.get('seed_scope'))}",
         "",
         "## 拟合度",
         "",
         f"- **拟合度分：{_fmt(summary['score'], 1)}** / 100",
-        f"- 水平准确度（1 − 平均误差）：{_fmt(summary['level_accuracy'], 3)}（{summary['cells_compared']} 个单元格）",
-        f"- 离散度准确度（1 − 平均离散度误差）：{_fmt(summary.get('spread_accuracy'), 3)}"
-        f"（{summary.get('spread_cells_compared', 0)} 个单元格）",
-        f"- 真人数值落在智能体 95% 区间内的比例：{_pct(summary['within_ci_rate'])}",
-        f"- 95% 区间退化成一点（居民全员同答）的单元格：{summary.get('collapsed_ci_cells', 0)}"
-        f"（其中未覆盖真人均值的 {summary.get('degenerate_ci_cells', 0)} 个）",
-        f"- 单元格水平相关 r：{_fmt(summary['level_r'], 3)}",
-        f"- 效应方向一致率：{_pct(summary['direction_rate'])}；方向一致且显著比例：{_pct(summary['replication_rate'])}"
-        f"（{summary['effects_judged']} 个效应）；效应相关 r：{_fmt(summary['effect_r'], 3)}",
+        f"- 平均值对不对（水平准确度 = 1 − 平均误差）：{_fmt(summary['level_accuracy'], 3)}"
+        f"（{summary['cells_compared']} 个格子）",
+        f"- 散得够不够开（离散度准确度 = 1 − 平均离散度误差）：{_fmt(summary.get('spread_accuracy'), 3)}"
+        f"（{summary.get('spread_cells_compared', 0)} 个格子）",
+        f"- 真人的数值落进居民 95% 区间的比例：{_pct(summary['within_ci_rate'])}"
+        "（95% 区间就是居民平均值的可能范围，按惯例里面装着真人的平均值的可能性约 95%）",
+        f"- 全员同答、把 95% 区间挤成一个点的格子：{summary.get('collapsed_ci_cells', 0)}"
+        f"（其中没盖住真人平均值的有 {summary.get('degenerate_ci_cells', 0)} 个）",
+        f"- 各题之间对不对得上（单元格水平相关 r）：{_fmt(summary['level_r'], 3)}",
+        f"- 方向对不对（效应方向一致率）：{_pct(summary['direction_rate'])}；"
+        f"方向一致而且站得住的比例：{_pct(summary['replication_rate'])}"
+        f"（{summary['effects_judged']} 个效应）；各效应之间对不对得上（效应相关 r）：{_fmt(summary['effect_r'], 3)}",
         "",
         f"{_score_formula_text(summary)}",
-        "误差按题目自身量程归一到 0–1（单选题为分布的总变差距离）；"
-        "离散度误差按两个标准差之比算（比值取小的一边，误差 = 1 − 比值）。",
+        "误差按每道题自己的量程换算，一律落到 0–1（单选题算的是两种答案分布差多少，也就是总变差距离）；"
+        "离散度误差按居民和真人两个标准差之比算（比值取小的一边，误差 = 1 − 比值）。",
         "",
         "### 这个分数覆盖了多少",
         "",
         f"- 评分口径：{summary.get('score_scope', '—')}"
-        f"（研究共 {cover['items_total']} 道题 × {cover['conditions_total']} 个条件 = "
-        f"{cover['cells_possible']} 个单元格，文献报告了真人结果的有 {cover['cells_with_human']} 个）",
+        f"（这项研究一共 {cover['items_total']} 道题 × {cover['conditions_total']} 个条件 = "
+        f"{cover['cells_possible']} 个格子，文献报了真人答案的有 {cover['cells_with_human']} 个）",
         f"- 题目覆盖：{cover['items_covered']}/{cover['items_total']}；条件覆盖："
         f"{cover['conditions_covered']}/{cover['conditions_total']}",
         *(
             [f"- ⚠ {text}" for text in cover["warnings"]]
-            or ["- 覆盖完整：文献报告的真人结果覆盖了全部题目与条件"]
+            or ["- 覆盖完整：文献每一道题、每一个条件都报了真人答案。"]
         ),
         *(
             [
-                f"- ⚠ 材料泄漏：{leak['item']}/{leak['condition']} 的真人{leak['kind']} {leak['value']} "
-                f"出现在{leak['where']}里（{leak['excerpt']}）——这一格不计入评分"
+                f"- ⚠ 材料里带着真人答案：{leak['item']}/{leak['condition']} 的真人{leak['kind']} {leak['value']} "
+                f"出现在{leak['where']}里（{leak['excerpt']}）——居民等于看到了答案，这一格不计入分数"
                 for leak in summary.get("leak_findings") or []
             ]
         ),
         "",
         "## 逐题对照",
         "",
-        "| 题目 | 条件 | 真人 | 智能体 | 差值 | 误差 | 离散度误差 | SD 比 | 在 95% 区间内 |",
+        "| 题目 | 条件 | 真人 | 居民 | 差值 | 误差 | 离散度误差 | SD 比 | 真人值在 95% 区间内 |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for cell in run["comparison"]["cells"]:
@@ -1706,7 +1782,7 @@ def export_markdown(run: dict[str, Any]) -> str:
         h, a = _cell_values(item, cell)
         inside = "—" if "within_ci" not in cell else ("是" if cell["within_ci"] else "否")
         leak = cell.get("leak")
-        mark = "（材料含真人结果，不计入评分）" if leak else ""
+        mark = "（材料里带着真人答案，这一格不计入分数）" if leak else ""
         lines.append(
             f"| {item['id']} {item['text'][:30]} | {labels[cell['condition']]} | {h} | {a} | "
             f"{_fmt(cell.get('diff'))} | {_fmt(cell.get('error'), 3)}{mark} | "
@@ -1715,9 +1791,9 @@ def export_markdown(run: dict[str, Any]) -> str:
     if run["comparison"]["effects"]:
         lines += [
             "",
-            "## 处理效应（相对对照组，按量程归一）",
+            "## 处理效应（跟对照组比，差值按题目的量程换算过）",
             "",
-            "| 题目 | 条件 | 真人效应 | 智能体效应 | 智能体 p | 真人 p | 判定 |",
+            "| 题目 | 条件 | 真人效应 | 居民效应 | 居民 p | 真人 p | 结论 |",
             "|---|---|---|---|---|---|---|",
         ]
         for effect in run["comparison"]["effects"]:
@@ -1734,13 +1810,13 @@ def export_markdown(run: dict[str, Any]) -> str:
             "",
             "## 分组对照",
             "",
-            f"- 分组水平准确度：{_fmt(summary.get('group_level_accuracy'), 3)}（{summary.get('group_cells_compared')} 个单元格，"
+            f"- 分组平均值对不对：{_fmt(summary.get('group_level_accuracy'), 3)}（{summary.get('group_cells_compared')} 个格子，"
             f"其中 {summary.get('thin_group_cells')} 个居民不足 {MIN_GROUP_N} 人）",
-            f"- 分组离散度准确度：{_fmt(summary.get('group_spread_accuracy'), 3)}"
-            f"（{summary.get('group_spread_cells_compared', 0)} 个单元格）",
-            f"- 分组差异方向一致率：{_pct(summary.get('group_direction_rate'))}（{summary.get('group_gaps_judged')} 个差异）",
+            f"- 分组散得够不够开：{_fmt(summary.get('group_spread_accuracy'), 3)}"
+            f"（{summary.get('group_spread_cells_compared', 0)} 个格子）",
+            f"- 分组差异方向对不对：{_pct(summary.get('group_direction_rate'))}（{summary.get('group_gaps_judged')} 个差异）",
             "",
-            "| 题目 | 条件 | 分组 | 真人 | 智能体 | 误差 |",
+            "| 题目 | 条件 | 分组 | 真人 | 居民 | 误差 |",
             "|---|---|---|---|---|---|",
         ]
         for cell in group_cells:
@@ -1754,7 +1830,7 @@ def export_markdown(run: dict[str, Any]) -> str:
     if run["comparison"].get("group_gaps"):
         lines += [
             "",
-            "| 题目 | 条件 | 分组差异 | 真人差异 | 智能体差异 | 智能体 p | 判定 |",
+            "| 题目 | 条件 | 分组差异 | 真人差异 | 居民差异 | 居民 p | 结论 |",
             "|---|---|---|---|---|---|---|",
         ]
         for gap in run["comparison"]["group_gaps"]:
@@ -1781,8 +1857,8 @@ def export_markdown(run: dict[str, Any]) -> str:
         lines.append(f"- {_item_line(item)}")
     lines += [
         "",
-        "> 智能体回答由大模型按每位居民的档案扮演生成；p 值为正态近似。"
-        "拟合度衡量的是这批居民与文献中真人的接近程度，不等于真人在本城市会怎样作答。",
+        "> 居民的回答是大模型按每个人的档案扮演出来的；p 值用的是正态近似。"
+        "拟合度衡量的是这批居民和文献里真人的接近程度，不等于真人在这座城市里会怎么回答。",
     ]
     comparison = run["comparison"]
     lines.append(rc.markdown(comparison.get("result_checks")))

@@ -29,6 +29,7 @@ from gaworld.twin.backend import TwinBackend
 REPO_ROOT = str(Path(__file__).resolve().parents[2])
 MAX_BODY_BYTES = 1_000_000
 MOBILE_ASSETS = frozenset({
+    "mobile.css", "icons.svg", "icon-192.png", "icon-512.png", "city.webp",
     "index.html", "styles.css", "app.js", "core.js", "sw.js", "manifest.webmanifest",
 })
 

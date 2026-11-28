@@ -340,7 +340,7 @@ def _read(fetch_fn: Callable[[str], tuple[str, str]], url: str) -> tuple[str, st
 
 def default_search_fn(config: dict[str, Any] | None = None) -> Callable[[str], list[dict[str, Any]]]:
     """``web_search`` from the news pipeline, bound to the news config."""
-    from gaworld.sim._news import web_search
+    from gaworld.infosources.search import web_search
 
     def search(query: str) -> list[dict[str, Any]]:
         _engine, results = web_search(query, config=config or {})

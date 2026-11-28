@@ -1,0 +1,93 @@
+/* 未来预测 tab — the three evidence tracks sit side by side, and every
+   surface names a token so the dark theme stays readable. */
+/* One column: the pane's children are a flat stack, so the two-column grid
+   .rw-main inherits from the workbench would interleave them. */
+.fc-pane { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.fc-form { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+.fc-field { display: grid; gap: .3rem; }
+/* The custom-event fields are hidden with the attribute; the pane owns
+   that rule itself rather than relying on another stylesheet's. */
+.fc-field[hidden] { display: none; }
+.fc-field label { color: var(--muted); font-size: .86rem; }
+.fc-tracks { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.fc-track { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; }
+.fc-track h4 { margin: 0 0 .5rem; font-size: .95rem; }
+.fc-big { font-size: 2rem; font-weight: 700; margin: .25rem 0 .5rem; }
+.fc-note { color: var(--muted); font-size: .88rem; line-height: 1.6; margin: .25rem 0; }
+.fc-note-dim { opacity: .8; }
+.fc-disclaimer { color: var(--muted); font-size: .88rem; line-height: 1.7; }
+.fc-agreement { font-weight: 600; }
+.fc-tracks .fc-agreement { grid-column: 1 / -1; margin: 0; }
+
+/* The explainer: plain language, before the form. Every surface names a
+   token so the dark theme stays readable. */
+.fc-explainer { display: grid; gap: .75rem; }
+.fc-explainer h2 { margin: 0; font-size: 1.05rem; line-height: 1.5; }
+.fc-kicker {
+  margin: 0; color: var(--muted); font-size: .78rem; letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.fc-explainer p { margin: 0; font-size: .93rem; line-height: 1.75; }
+.fc-explainer strong { color: var(--ink); }
+/* A bold lead and the sentence after it are two translated strings, so
+   they meet without a space. English needs one, Chinese does not — the
+   margin is scoped to the language. */
+html[lang="en"] .fc-lead-body { padding-left: .28em; }
+.fc-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: .4rem; }
+.fc-steps li { font-size: .93rem; line-height: 1.7; }
+.fc-more {
+  border: 1px solid var(--line); border-radius: 8px; padding: .5rem .75rem;
+  background: var(--card);
+}
+.fc-more > summary { cursor: pointer; font-size: .9rem; font-weight: 600; }
+.fc-more[open] > summary { margin-bottom: .5rem; }
+.fc-defs { margin: 0; display: grid; gap: .15rem; }
+.fc-defs dt { font-size: .88rem; font-weight: 600; margin-top: .45rem; }
+.fc-defs dd { margin: 0 0 0; color: var(--muted); font-size: .87rem; line-height: 1.65; }
+.fc-defs dd strong { color: var(--ink); }
+
+/* The bands, with the run's own band marked. */
+.fc-bands { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .3rem; }
+.fc-band {
+  display: grid; gap: .1rem .6rem; grid-template-columns: 6.5rem 1fr;
+  border-left: 3px solid var(--line); padding: .25rem .6rem; border-radius: 0 6px 6px 0;
+}
+.fc-band-range { color: var(--muted); font-size: .84rem; }
+.fc-band-label { font-size: .88rem; font-weight: 600; }
+.fc-band-gloss { grid-column: 2; color: var(--muted); font-size: .84rem; line-height: 1.6; }
+.fc-band-now {
+  grid-column: 2; justify-self: start; margin-top: .2rem;
+  background: var(--green-soft); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 999px;
+  padding: 0 .5rem; font-size: .76rem;
+}
+.fc-band.is-current { border-left-color: var(--accent, var(--ink)); }
+.fc-band.is-current .fc-band-label { color: var(--ink); }
+
+/* The verdict's plain reading. */
+.fc-verdict-reading { font-size: .93rem; line-height: 1.7; margin: .25rem 0 .5rem; }
+.fc-warn { color: var(--ink); border-left: 3px solid var(--amber); padding-left: .6rem; }
+
+/* The evidence behind the numbers: the events and the residents' words. */
+.fc-hit { margin-top: .4rem; }
+.fc-hits { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .3rem; }
+.fc-hits li { font-size: .87rem; line-height: 1.6; }
+.fc-hit-meta { color: var(--muted); font-size: .8rem; margin-left: .4rem; }
+.fc-answers { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .45rem; }
+.fc-answers li { font-size: .87rem; line-height: 1.65; }
+.fc-answer-who { font-weight: 600; margin-right: .4rem; }
+.fc-answer-says {
+  color: var(--ink); background: var(--green-soft); border-radius: 999px;
+  padding: 0 .45rem; font-size: .78rem; margin-right: .4rem;
+}
+.fc-answer-line { color: var(--muted); }
+
+/* The reminders at the bottom of the pane. */
+.fc-remind h3 { margin: 0 0 .5rem; font-size: .95rem; }
+.fc-reminds { margin: 0; padding-left: 1.2rem; display: grid; gap: .3rem; }
+.fc-reminds li { font-size: .89rem; line-height: 1.7; color: var(--muted); }
+
+.rw-forecast-intro { display: none; }
+.studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-default-intro,
+.studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-topmeta { display: none; }
+.studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-forecast-intro { display: block; }

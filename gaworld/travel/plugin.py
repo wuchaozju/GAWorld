@@ -34,9 +34,9 @@ given day, so earlier runs are not comparable.
 
 from __future__ import annotations
 
+from gaworld.core.sim_calendar import calendar_from_config, resolve_day_context
 from gaworld.kernel import Plugin
 from gaworld.logging_setup import get_logger
-from gaworld.sim._utils import _resolve_day_context, calendar_from_config
 from gaworld.travel import destination, itinerary, trigger
 from gaworld.world import away
 
@@ -307,14 +307,17 @@ class TravelPlugin(Plugin):
         itinerary as the day's schedule and the "you are not in town" line as
         the day's description. Neighbours are left out: nobody from the city
         is there.
+
+        Settling goes through :func:`gaworld.sim.period.settle_digest` like
+        every other pipeline. ``realism_cfg=None`` keeps this path to state +
+        memory only, which is what it has always done: the digest can name a
+        ``social`` signal, but a trip's relationship work is left to the
+        day's own pass, and ``decay=False`` for the same reason — the
+        day-end pass decays; doing it here too would double it.
         """
         from gaworld.llm import providers
-        from gaworld.sim import _diary
-        from gaworld.sim._fastforward import (
-            apply_state_changes,
-            max_state_delta_for,
-            simulate_agent_day,
-        )
+        from gaworld.sim.longrun import simulate_agent_day
+        from gaworld.sim.period import DayBoundary, settle_digest
 
         config = hook_ctx.get("config")
         digest = simulate_agent_day(
@@ -326,15 +329,18 @@ class TravelPlugin(Plugin):
             llm_fn=providers.call_llm,
             rng=trigger.rng_for(self._seed, agent.get("id"), day, "digest"),
         )
-        apply_state_changes(
-            agent, digest.get("state_changes", {}), max_delta=max_state_delta_for("day", config)
+        settle_digest(
+            agent,
+            digest,
+            boundary=DayBoundary.intra_day(day),
+            unit="day",
+            config=config,
+            realism_cfg=None,
+            jitter=False,
+            decay=False,
+            stateful=False,
+            memory_time="travel_digest",
         )
-        for line in digest.get("memories") or [digest.get("memory", "")]:
-            text = str(line or "").strip()
-            if text:
-                _diary._append_memory_record(
-                    agent, text, entry_type="memory", day=day, time_str="travel_digest"
-                )
         brief = str(digest.get("brief", "")).strip() or "（在外的一天）"
         mark = "⚠️ [占位·模型未产出] " if digest.get("fallback") else ""
         self._note(hook_ctx, agent, f"[Travel Day {day}] {mark}{brief}\n")
@@ -367,7 +373,7 @@ class TravelPlugin(Plugin):
             return
         try:
             recorder.record(table, {"agent_id": agent.get("id"), **trip})
-        except Exception as exc:  # noqa: BLE001 — recording must never break a day
+        except Exception as exc:
             _LOG.debug("travel recording failed: %s", exc)
 
     def _is_weekend(self, day) -> bool:
@@ -377,4 +383,4 @@ class TravelPlugin(Plugin):
         not define it and read config keys that do not exist, so it always
         fell back to "day 1 is a Monday" — whatever ``calendar`` said.
         """
-        return _resolve_day_context(day, **self._calendar).get("day_type") == "weekend"
+        return resolve_day_context(day, **self._calendar).get("day_type") == "weekend"

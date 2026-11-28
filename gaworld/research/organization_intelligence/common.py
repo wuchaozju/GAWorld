@@ -15,8 +15,9 @@ import re
 from pathlib import Path
 
 from gaworld.accounts import usage
-from gaworld.apps import research_api, world_paths
 from gaworld.collaboration.organization_methods import digest
+from gaworld.research.base_config import base_config
+from gaworld.worlds import paths as world_paths
 
 #: Provider settings that are hashed into a study's fingerprint. Credentials
 #: and headers are never part of it.
@@ -137,7 +138,7 @@ def population():
 
 def model_info(name=""):
     """The provider settings a study freezes. Credentials stay out of it."""
-    config = research_api._base_config()
+    config = base_config()
     llm = config.get("llm") or {}
     name = name or (llm.get("routing") or {}).get("default", "")
     settings = (llm.get("providers") or {}).get(name)
@@ -159,7 +160,7 @@ def make_caller(spec):
     name = spec["model"]["name"]
     if model_info(name) != spec["model"]:
         raise ValueError("模型配置与冻结协议不同，请创建新研究")
-    settings = copy.deepcopy(research_api._base_config()["llm"]["providers"][name])
+    settings = copy.deepcopy(base_config()["llm"]["providers"][name])
     settings["authorization_retry_schemes"] = []
     router = LLMRouter({"llm": {"providers": {name: settings}, "routing": {"default": name}}})
     router.providers[name].attempts = 1

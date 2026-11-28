@@ -8,6 +8,8 @@ arguments through every call.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 
 @dataclass
@@ -18,6 +20,21 @@ class Clock:
     time_str: str = ""
     tick_index: int = -1
     minutes_per_tick: int | None = None
+
+    sim_time_s: int = 0
+
+    def advance_seconds(self, sim_time_s: int, *, epoch: str, timezone: str) -> None:
+        """Advance the same clock for an opt-in event driver, retaining old snapshots."""
+        if type(sim_time_s) is not int or sim_time_s < self.sim_time_s:
+            raise ValueError("simulation time must be a nondecreasing integer")
+        origin = datetime.fromisoformat(epoch)
+        if origin.utcoffset() is None:
+            raise ValueError("epoch must include a timezone offset")
+        zone = ZoneInfo(timezone)
+        instant = datetime.fromtimestamp(origin.timestamp() + sim_time_s, zone)
+        self.sim_time_s = sim_time_s
+        self.day = (instant.date() - origin.astimezone(zone).date()).days + 1
+        self.time_str = instant.strftime("%H:%M:%S")
 
     def start_day(self, day: int) -> None:
         self.day = int(day)

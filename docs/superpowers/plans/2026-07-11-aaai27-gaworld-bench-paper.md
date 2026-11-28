@@ -1,5 +1,6 @@
 # AAAI-27 GAWorld-Bench Paper Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Produce an anonymous, evidence-audited, seven-page AAAI-27 Main Technical Track paper and supplementary package for GAWorld-Bench without running new simulations.

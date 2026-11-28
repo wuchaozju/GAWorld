@@ -58,15 +58,14 @@ class LifeEventsPlugin(Plugin):
 
         from gaworld.economy.finance import apply_employment_event
         from gaworld.events import life as impl
-        from gaworld.memory.store import append_agent_log
-        from gaworld.sim._diary import _append_memory_record
+        from gaworld.memory.store import append_agent_log, append_memory_record
         from gaworld.social.network import generate_ghost_event, retire_work_ties
 
         self._impl = impl
         self._apply_employment_event = apply_employment_event
         self._rng = random
         self._append_agent_log = append_agent_log
-        self._append_memory_record = _append_memory_record
+        self._append_memory_record = append_memory_record
         self._generate_ghost_event = generate_ghost_event
         self._retire_work_ties = retire_work_ties
         self._push_aftermath = impl.push_event_aftermath
@@ -282,11 +281,23 @@ class LifeEventsPlugin(Plugin):
         daily_logs = hook_ctx.get("daily_logs")
         moves_by_agent = hook_ctx.get("moves_by_agent") or {}
         due = self._impl.drain_due_life_events(day, "23:59", sim.config)
+        # Publish what this step consumed, so a later handler (the event-impact
+        # cascade) can assess the same events instead of draining the queue a
+        # second time — a second drain would find them already consumed and
+        # the events would be applied to nobody.
+        plugin_state = sim.plugin_state(self.id)
+        plugin_state["due"] = list(due)
+        # Per agent, including the digest's life moves (which never pass
+        # through the queue): those are real events too, and the cascade
+        # should see them.
+        step_events = plugin_state.setdefault("step_events", {})
+        step_events.clear()
         for agent in hook_ctx.get("agents", []) or []:
             events = list(self._impl.life_events_for_agent(due, agent["id"]))
             events.extend(self._events_from_moves(moves_by_agent.get(agent["id"]), agent))
             if not events:
                 continue
+            step_events[int(agent["id"])] = list(events)
             self._record_for_agent(agent, events, day, time_str, daily_logs)
             step_ctx = {
                 "sim": sim, "agent": agent, "day": day, "time_str": time_str,

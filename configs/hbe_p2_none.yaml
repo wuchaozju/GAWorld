@@ -1,0 +1,7 @@
+# Synthetic engineering configuration; no empirical calibration.
+needs:
+  enabled: true
+decision:
+  enabled: true
+llm:
+  provider: none

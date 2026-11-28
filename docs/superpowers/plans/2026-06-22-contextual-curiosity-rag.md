@@ -1,5 +1,6 @@
 # Contextual Curiosity → RAG Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let simulation agents propose context-driven search keywords from what they are currently doing/experiencing, gate web-search via a cheap heuristic budget, and store the retrieved knowledge into their RAG — reusing the existing `info_seek` web-search + vector-DB plumbing.

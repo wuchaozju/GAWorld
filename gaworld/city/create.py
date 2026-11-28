@@ -27,11 +27,13 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from gaworld.city import bundle as bundle_mod
 from gaworld.city.bundle import CityBundle, city_root, new_manifest, slugify
+from gaworld.city.culture import CultureProfile, build_culture
 from gaworld.city.environment import build_environment
 from gaworld.city.geocode import GeocodeError, Place, geocode, offline_place
 from gaworld.city.imagine import ImaginedCity, ImagineError, imagine_city
@@ -101,7 +103,7 @@ def resolve_place(
 def default_search(query: str) -> list[dict[str, str]]:
     """Web search for the city layer, reusing the simulator's own engines."""
     from gaworld.settings import CONFIG
-    from gaworld.sim._news import web_search
+    from gaworld.infosources.search import web_search
 
     _engine, results = web_search(query, config=(CONFIG.get("news", {}) or {}))
     return results
@@ -124,22 +126,30 @@ def research_search(
     search_fn: Callable[[str], list[dict[str, str]]],
     *,
     queries: list[str] | None = None,
+    place: Place | None = None,
 ) -> Callable[[str], list[dict[str, str]]]:
     """A search function that answers every research query in parallel.
 
     Returns a callable with the same contract as ``search_fn``, backed by one
-    batch of concurrent queries.  Two callers (the economy's profile and the
-    region's dossier) ask different questions about the same place, so the
-    queries are collected up front and run together rather than one
-    round-trip at a time.
+    batch of concurrent queries.  Three callers (the economy's profile, the
+    region's dossier and the culture dossier) ask different questions about
+    the same place, so the queries are collected up front and run together
+    rather than one round-trip at a time.
+
+    ``place`` decides the *language* the culture questions are asked in: a
+    Japanese city is researched in Japanese, a German one in German.  Without
+    it every city would be asked about in Chinese, which finds travel-blog
+    summaries instead of the local sources the culture layer needs.
     """
     from concurrent.futures import ThreadPoolExecutor
 
+    from gaworld.city import culture as culture_mod
     from gaworld.city import knowledge as knowledge_mod
     from gaworld.city import region as region_mod
 
     if queries is None:
         queries = knowledge_mod.search_queries(name) + region_mod.search_queries(name)
+        queries += culture_mod.search_queries(name, language=culture_mod.culture_language(place))
     else:
         queries = list(queries)
     queries = list(dict.fromkeys(queries))
@@ -149,7 +159,7 @@ def research_search(
     def run(query: str) -> tuple[str, list[dict[str, str]]]:
         try:
             return query, list(search_fn(query) or [])
-        except Exception as exc:  # noqa: BLE001 - one failed query must not stop the rest
+        except Exception as exc:
             _LOG.warning("research search failed for %r: %s", query, exc)
             return query, []
 
@@ -222,7 +232,7 @@ def build_knowledge(
             researched = build_from_web(
                 name, search_fn=search_fn or default_search, llm_fn=llm_fn or default_llm
             )
-        except Exception as exc:  # noqa: BLE001 - knowledge must never block creation
+        except Exception as exc:
             _LOG.warning("city knowledge research failed for %s: %s", name, exc)
             researched = None
         if researched is not None:
@@ -249,19 +259,21 @@ def place_from_manifest(city: CityBundle) -> Place:
 
 
 def refresh_environment(
-    city: CityBundle, *, region: RegionProfile | None = None
+    city: CityBundle, *, region: RegionProfile | None = None, culture: CultureProfile | None = None
 ) -> dict[str, Any]:
-    """Rewrite ``environment.json`` so it matches the city's current dossier.
+    """Rewrite ``environment.json`` so it matches the city's current dossiers.
 
-    Called after a region rebuild: the weather events and the event
-    generator's context are *derived* from the dossier, so leaving them
-    stale would mean the city keeps broadcasting the latitude band's weather
-    after the research found better facts.
+    Called after a region or culture rebuild: the weather events, the cultural
+    holidays and the event generator's context are *derived* from the dossiers,
+    so leaving them stale would mean the city keeps broadcasting the latitude
+    band's weather after the research found better facts.
     """
+    from gaworld.city.culture import load_culture
     from gaworld.city.region import load_region
 
     place = place_from_manifest(city)
     dossier = region if region is not None else load_region(city)
+    dossier_culture = culture if culture is not None else load_culture(city)
     imagined = city.manifest.get("imagined") or {}
     note = str(imagined.get("summary") or "")
     seed = city.manifest.get("seed")
@@ -270,6 +282,7 @@ def refresh_environment(
         seed=int(seed) if seed is not None else None,
         note=note,
         region=dossier,
+        culture=dossier_culture,
     )
     city.environment_path.write_text(
         json.dumps(environment, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -278,6 +291,7 @@ def refresh_environment(
         "environment.refreshed",
         climate=environment["climate"],
         region=dossier.source,
+        culture=dossier_culture.source,
         events=len(environment["environment"]["natural_events"]),
     )
     return environment
@@ -387,11 +401,12 @@ def create_city(
     # environment) reproduces the same city rather than a different one.
     city.manifest["seed"] = int(map_seed)
 
-    # One batch of parallel searches, shared by the economy profile and the
-    # regional dossier: nine questions about one place, asked together.
+    # One batch of parallel searches, shared by the economy profile, the
+    # regional dossier and the culture dossier: fifteen questions about one
+    # place, asked together (the culture questions in the local language).
     web_search: Callable[[str], list[dict[str, str]]] | None = None
     if not offline and not is_imagined:
-        web_search = research_search(place.name or label, search_fn or default_search)
+        web_search = research_search(place.name or label, search_fn or default_search, place=place)
 
     # 1. Virtual map — always written. It doubles as the LLM prompt context
     #    and as the fallback if the real bundle is ever deleted.
@@ -421,16 +436,12 @@ def create_city(
     origin = projection_origin(place)
     if not offline and place.source == "nominatim":
         try:
-            geojson = fetch_bundle(
-                place.bbox, city=place.name or label, origin=origin, overpass=overpass
-            )
+            geojson = fetch_bundle(place.bbox, city=place.name or label, origin=origin, overpass=overpass)
         except OSMError as exc:
             _LOG.warning("real map unavailable for %s (%s); using the procedural map", label, exc)
             city.record("map.real.skipped", reason=str(exc))
         else:
-            city.real_map_path.write_text(
-                json.dumps(geojson, ensure_ascii=False, indent=1), encoding="utf-8"
-            )
+            city.real_map_path.write_text(json.dumps(geojson, ensure_ascii=False, indent=1), encoding="utf-8")
             node_count = sum(
                 1 for f in geojson.get("features", []) if (f.get("geometry") or {}).get("type") == "Point"
             )
@@ -458,15 +469,24 @@ def create_city(
         save_region(city, region)
         city.record("region.imagined", label=region.label)
     else:
-        region = build_region(
-            city, place, offline=offline, search_fn=web_search, llm_fn=llm_fn
-        )
+        region = build_region(city, place, offline=offline, search_fn=web_search, llm_fn=llm_fn)
 
-    # 4. Environment. An imagined city's own summary goes in as the note: it is
+    # 4. Culture dossier — how the people here live together: family structure,
+    #    faith, manners, work hours, public manners, local identity. The region
+    #    says what the place looks like; this says what a weekday here is like,
+    #    and it is what turns "a city" into "this city". Best effort and never
+    #    fatal: a city without one keeps the coarse behaviour.
+    culture = build_culture(city, place, offline=offline or is_imagined, search_fn=web_search, llm_fn=llm_fn)
+
+    # 5. Environment. An imagined city's own summary goes in as the note: it is
     #    the only place the volcano and the coral reef are written down, and
     #    without it the background prompt would describe a generic tropical town.
     environment = build_environment(
-        place, seed=map_seed, note=imagined.summary if imagined else "", region=region
+        place,
+        seed=map_seed,
+        note=imagined.summary if imagined else "",
+        region=region,
+        culture=culture,
     )
     city.environment_path.write_text(
         json.dumps(environment, ensure_ascii=False, indent=2) + "\n",
@@ -474,7 +494,7 @@ def create_city(
     )
     city.record("environment", climate=environment["climate"])
 
-    # 5. Knowledge base — what the city *is* economically. Best effort, and
+    # 6. Knowledge base — what the city *is* economically. Best effort, and
     #    never fatal: a city with no industry profile still simulates fine, it
     #    just does not steer its residents' careers. An imagined city already
     #    has one from the design pass; searching the web for a place that does
@@ -494,7 +514,7 @@ def create_city(
         industries=[i.name for i in profile.top_industries()],
     )
 
-    # 6. Locale — what this city's residents are called, and how their housing
+    # 7. Locale — what this city's residents are called, and how their housing
     #    and residency read. Skipped for an invented city, whose prompt would
     #    have no real administrative chain to reason from ("南城街道, 东莞市,
     #    广东省, 中国" is the whole point), and for an offline build, where the

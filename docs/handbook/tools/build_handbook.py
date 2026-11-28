@@ -55,7 +55,7 @@ GAWorld 是一���生成式多智能体社会仿真平台。它让人物档
 ## 延伸阅读
 
 - `textbook/` —— 22 章 + 4 附录的《多智能体社会仿真：原理、技术与案例》，讲思想、方法论与经典案例，另附 md / pdf / epub 三种格式
-- `docs/PROJECT_GUIDE.zh-CN.md` —— 中文完整使用指南，本手册的细节出处
+- `docs/guides/PROJECT_GUIDE.zh-CN.md` —— 中文完整使用指南，本手册的细节出处
 - `docs/FEATURES.md` —— 能力目录，按子系统罗列所有可调项
 - [GAWorld Bench](https://s2014628.github.io/gaworld-bench/) —— 功能效度与人类效度的评测方法
 

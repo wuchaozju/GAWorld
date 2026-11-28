@@ -33,6 +33,14 @@ from gaworld.cognition.realism import build_context_key
 from gaworld.interests import match_growth_items
 from gaworld.llm import providers as _llm_providers
 from gaworld.logging_setup import get_logger
+from gaworld.moral import (
+    cost_gain,
+    moral_context,
+    moral_extra,
+    moral_fit,
+    moral_tags,
+    wider_repertoire_hint,
+)
 from gaworld.personality import personality_line, style_fit, trait_modifier
 from gaworld.memory.store import (
     _format_memory_hint,
@@ -313,6 +321,7 @@ def _llm_generate_actions_batch(
         f"年龄：{agent.get('age', '')}",
         f"职业：{agent.get('job', '')}",
         personality_line(agent, "action"),
+        *moral_extra(agent, "action"),
         f"日常生活与习惯：{agent.get('daily_life', '')}",
         f"价值观与公共事务态度：{agent.get('values', '')}",
     ])
@@ -322,6 +331,10 @@ def _llm_generate_actions_batch(
     seed_text = ""
     if seed_actions:
         seed_text = f"\n已有动作参考（可改写、扩展、去重）：\n{json.dumps(seed_actions, ensure_ascii=False, indent=2)}"
+    # A resident whose character makes it plausible gets a wider repertoire:
+    # the moral layer can only select an option that exists, and the four
+    # standard types above contain no unfair share at all.
+    moral_hint = wider_repertoire_hint(agent)
     prompt = f"""
 你是城市生活模拟器的动作生成器。请基于角色资料，为每个活动生成具体动作。
 角色资料：
@@ -333,9 +346,12 @@ def _llm_generate_actions_batch(
 2) 动作要符合角色职业、性格与生活习惯。
 3) 每个活动尽量同时覆盖：推进型、维持型、回避型、社交/协调型动作。
 4) 仅输出 JSON 对象，键为活动名，值为动作列表，不要输出其他文字。
+{moral_hint}
 {seed_text}
 """
-    response = _llm_providers.call_llm(prompt, task="actions", agent_id=agent["id"])
+    response = _llm_providers.call_llm(
+        prompt, task="actions", agent_id=agent["id"], on_failure="empty"
+    )
     action_space = _parse_action_space(response, activities)
     missing = [a for a in activities if a not in action_space]
     if missing:
@@ -346,7 +362,9 @@ def _llm_generate_actions_batch(
 活动列表：{", ".join(missing)}
 每个活动 5-10 个动作，中文短语。
 """
-        retry_response = _llm_providers.call_llm(retry_prompt, task="actions", agent_id=agent["id"])
+        retry_response = _llm_providers.call_llm(
+            retry_prompt, task="actions", agent_id=agent["id"], on_failure="empty"
+        )
         retry_actions = _parse_action_space(retry_response, missing)
         for activity, acts in retry_actions.items():
             action_space[activity] = acts
@@ -398,6 +416,7 @@ def _llm_generate_location_bias(
         f"年龄：{agent.get('age', '')}",
         f"职业：{agent.get('job', '')}",
         personality_line(agent, "action"),
+        *moral_extra(agent, "action"),
         f"日常生活与习惯：{agent.get('daily_life', '')}",
         f"价值观与公共事务态度：{agent.get('values', '')}",
     ])
@@ -423,7 +442,9 @@ def _llm_generate_location_bias(
 3) 每个活动 0-5 个 prefer，0-5 个 avoid，允许为空数组。
 4) 不要输出其他文字。
 """
-    response = _llm_providers.call_llm(prompt, task="location_actions", agent_id=agent["id"])
+    response = _llm_providers.call_llm(
+        prompt, task="location_actions", agent_id=agent["id"], on_failure="empty"
+    )
     return _parse_location_bias(response, activities)
 
 
@@ -620,6 +641,11 @@ def choose_action(
         "friction": 0.5,
         "support": 0.5,
     }
+    # The situational multipliers the moral pulls depend on: how scarce things
+    # are for this resident, how many people could see what happens, and
+    # whether an unfair share is even on the table. Computed once per call,
+    # outside the option loop.
+    msit = moral_context(agent, activity, location)
     driver_labels = {
         "stress_avoidance": "压力驱动",
         "low_mood_avoidance": "低情绪回避",
@@ -656,6 +682,8 @@ def choose_action(
         "growth_skill": "技能成长",
         "growth_career": "职业成长牵引",
         "trait_style_fit": "性格倾向",
+        "prosocial_pull": "利他倾向",
+        "exploitative_pull": "机会主义倾向",
         "time_fit": "时段不合",
     }
     growth_profile = agent.get("growth_profile") if _interests_enabled() else {}
@@ -679,6 +707,30 @@ def choose_action(
         trait_fit = style_fit(agent, styles)
         if trait_fit:
             components["trait_style_fit"] = trait_fit
+
+        # Moral character enters the decision loop here and nowhere else:
+        # two additive terms, sized like the components around them. Both are
+        # exactly 0.0 for a resident with no moral record, so the keys never
+        # appear and the draw is bit-identical to a run without the moral
+        # layer. The two terms are the trade-off the whole subsystem exists
+        # for — one pulls towards the act that costs the actor, the other
+        # towards the act that takes an unfair share.
+        mtags = moral_tags(act)
+        if mtags:
+            m_cost, m_gain = cost_gain(act)
+            prosocial_pull, exploitative_pull = moral_fit(
+                agent,
+                mtags,
+                cost=m_cost,
+                gain=m_gain,
+                scarcity=msit["scarcity"],
+                witness=msit["witness"],
+                opportunity=msit["opportunity"],
+            )
+            if prosocial_pull:
+                components["prosocial_pull"] = prosocial_pull
+            if exploitative_pull:
+                components["exploitative_pull"] = exploitative_pull
 
         if s["stress"] > 0.7 and avoidant:
             components["stress_avoidance"] = 1.2 * avoidance_bonus_scale

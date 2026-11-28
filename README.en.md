@@ -63,10 +63,10 @@ Distribution is currently through GitHub, not PyPI. Existing workspaces retain t
 
 | Module | Capabilities | Guide |
 | --- | --- | --- |
-| **Residents and memory** | Resident portraits, Big Five personality, episodic memory, long-term goals and household obligations | [Complete guide](docs/PROJECT_GUIDE.en.md) |
-| **City environments** | Cities from place names; geography, movement, weather, work and an auditable economy | [Cities](docs/CITY_TUTORIAL.md) |
-| **Population and participation** | Population creation, crowd interviews, social games, shared and distributed participation | [Interviews](docs/GROUP_INTERVIEW_TUTORIAL.md) · [Games](docs/PLAYGROUND_TUTORIAL.md) |
-| **Controlled experiments** | Parallel worlds, interventions, paired outcomes and uncertainty analysis | [Research workbench](docs/RESEARCH_WORKBENCH_TUTORIAL.md) · [Parallel worlds](docs/PARALLEL_WORLDS_TUTORIAL.md) |
+| **Residents and memory** | Resident portraits, Big Five personality, episodic memory, long-term goals and household obligations | [Complete guide](docs/guides/PROJECT_GUIDE.en.md) |
+| **City environments** | Cities from place names; geography, movement, weather, work and an auditable economy | [Cities](docs/guides/CITY_TUTORIAL.md) |
+| **Population and participation** | Population creation, crowd interviews, social games, shared and distributed participation | [Interviews](docs/guides/GROUP_INTERVIEW_TUTORIAL.md) · [Games](docs/guides/PLAYGROUND_TUTORIAL.md) |
+| **Controlled experiments** | Parallel worlds, interventions, paired outcomes and uncertainty analysis | [Research workbench](docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md) · [Parallel worlds](docs/guides/PARALLEL_WORLDS_TUTORIAL.md) |
 
 ## GAWorld Bench · Functional validity and human validity
 
@@ -83,10 +83,14 @@ python -m pip install -e ".[dev]"
 python -m pytest --suite core
 ```
 
-[Plugin authoring](docs/PLUGIN_AUTHORING.md) · [Development workflow](CONTRIBUTING.md) · [Deployment](docs/SERVER_DEPLOYMENT.md)
+[Plugin authoring](docs/dev/PLUGIN_AUTHORING.md) · [Development workflow](CONTRIBUTING.md) · [Deployment](docs/ops/SERVER_DEPLOYMENT.md)
 
 ## Documentation and boundaries
 
-[Complete English guide](docs/PROJECT_GUIDE.en.md) · [中文完整指南](docs/PROJECT_GUIDE.zh-CN.md) · [Capability catalog](docs/FEATURES.md)
+**[Docs index](docs/README.en.md)** — the one entry point to every document, organised by what you want to do. ([中文](docs/README.md))
+
+[Complete English guide](docs/guides/PROJECT_GUIDE.en.md) · [中文完整指南](docs/guides/PROJECT_GUIDE.zh-CN.md) · [Capability catalog](docs/FEATURES.md)
+
+Core tutorials (English): [Tutorial](docs/guides/TUTORIAL.en.md) · [Cities](docs/guides/CITY_TUTORIAL.en.md) · [Parallel Worlds](docs/guides/PARALLEL_WORLDS_TUTORIAL.en.md) · [Research Workbench](docs/guides/RESEARCH_WORKBENCH_TUTORIAL.en.md) · [Playground](docs/guides/PLAYGROUND_TUTORIAL.en.md) · [Group Simulation](docs/guides/GROUP_SIMULATION_TUTORIAL.en.md) · [Group Interview](docs/guides/GROUP_INTERVIEW_TUTORIAL.en.md) · [External Systems](docs/guides/EXTERNAL_SYSTEMS_TUTORIAL.en.md) · [API Reference](docs/reference/API_REFERENCE.en.md) · [Plugin Authoring](docs/dev/PLUGIN_AUTHORING.en.md)
 
 The full guides preserve the existing commands, configuration and experimental notes. Simulation outputs are research artifacts produced by models and configurations, not validated predictions of real populations. Existing package metadata declares `Proprietary`; this update does not change licensing.

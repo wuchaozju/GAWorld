@@ -14,7 +14,7 @@ import time
 import pytest
 
 from gaworld.apps import research_api
-from gaworld.research import workbench
+from gaworld.research import runtime, workbench
 from gaworld.research.workbench import (
     MAX_MATERIAL_CHARS,
     ResearchError,
@@ -368,7 +368,7 @@ def test_empty_request_is_a_400_not_a_job():
 
 
 def test_context_lists_providers_catalogue_and_plans(isolated_root, monkeypatch):
-    monkeypatch.setattr(research_api, "_providers", lambda: [{"name": "m1", "model": "x", "is_default": True}])
+    monkeypatch.setattr(runtime, "_providers", lambda: [{"name": "m1", "model": "x", "is_default": True}])
     body, status = research_api.handle_get("/api/research/context")
     assert status == 200
     assert body["providers"][0]["name"] == "m1"
@@ -451,7 +451,7 @@ def test_failed_model_call_marks_the_job(isolated_root, monkeypatch):
 
 
 def test_extract_decodes_plain_text():
-    data = base64.b64encode("论文摘要：……".encode("utf-8")).decode("ascii")
+    data = base64.b64encode("论文摘要：……".encode()).decode("ascii")
     body, status = research_api.handle_post("/api/research/extract", {"name": "paper.txt", "data": "data:text/plain;base64," + data})
     assert status == 200
     assert body["text"] == "论文摘要：……"

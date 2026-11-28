@@ -543,10 +543,10 @@ def _provider_names(cfg):
 
 
 def _sim_start_date(cfg):
-    from gaworld.sim._utils import _parse_sim_start_date
+    from gaworld.core.sim_calendar import parse_sim_start_date
 
     calendar = cfg.get("calendar", {}) if isinstance(cfg.get("calendar"), dict) else {}
-    return _parse_sim_start_date(calendar.get("start_date", "today"))
+    return parse_sim_start_date(calendar.get("start_date", "today"))
 
 
 def _sim_span(cfg):
@@ -558,7 +558,7 @@ def _sim_span(cfg):
     year-unit run reads back as "10 年" rather than as a day count nobody
     typed.
     """
-    from gaworld.sim._fastforward import long_run_unit, plan_horizon
+    from gaworld.sim.longrun import long_run_unit, plan_horizon
 
     unit = long_run_unit(cfg)
     try:
@@ -633,7 +633,7 @@ def _sanitize_config_patch(payload):
     # when both are present.
     span = payload.get("sim_span")
     if isinstance(span, dict):
-        from gaworld.sim._fastforward import span_days
+        from gaworld.sim.longrun import span_days
 
         unit = str(span.get("unit") or "day").strip().lower()
         try:

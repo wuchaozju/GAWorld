@@ -1,10 +1,9 @@
 import threading
 import time
 
-from gaworld.apps import research_api
 from gaworld.apps import research_batches_api as api
 from gaworld.core.comparability import CURRENT_EPOCH
-from gaworld.research import batches, study
+from gaworld.research import batches, runtime, study
 from tests.test_research_batch_api import create
 from tests.test_research_batch_api import env as batch_env
 
@@ -31,13 +30,13 @@ def install_runner(monkeypatch, block=None, started=None):
         lambda cfg, selected, **kw: {"primary": selected, "status": "configuration_only"},
     )
     monkeypatch.setattr(interpret, "interpret", lambda *a, **kw: {})
-    monkeypatch.setattr(research_api, "_llm", lambda *args: lambda text: "unused")
+    monkeypatch.setattr(runtime, "_llm", lambda *args: lambda text: "unused")
 
     def seed_runner(child):
         def run(spec, seed, report):
             if started:
                 started.set()
-            active = research_api._active(child.id)
+            active = runtime._active(child.id)
             while block and not block.is_set() and not active["stop"].is_set():
                 time.sleep(0.01)
             return {
@@ -62,7 +61,7 @@ def install_runner(monkeypatch, block=None, started=None):
 
         return run
 
-    monkeypatch.setattr(research_api, "_seed_runner", seed_runner)
+    monkeypatch.setattr(runtime, "_seed_runner", seed_runner)
 
 
 def test_coordinator_creates_independent_studies_and_uses_real_lifecycle(env, monkeypatch):

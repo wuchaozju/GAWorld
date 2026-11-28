@@ -3,7 +3,7 @@
 Scope: every route the dashboard (default port 8766) answers under ``/api/`` —
 the programmatic surface (interventions, the record stream, benchmarks, …) and
 the console panels' own routes alike. The separate Twin, relay and external
-environment servers are described in docs/API_REFERENCE.md only.
+environment servers are described in docs/reference/API_REFERENCE.md only.
 
 Kept as Python rather than a JSON file so shared shapes are written once. Each
 operation gets, derived here rather than written by hand:
@@ -758,6 +758,68 @@ def _simulation() -> dict[str, Any]:
                 ),
             )
         },
+        # Isolated synthetic HBE workers share the normal run admission limits.
+        "/api/hbe/runs": {
+            "get": _op("run", "List owned HBE attempts in the active world", ok=_obj(runs=_arr(OBJ)))
+        },
+        "/api/hbe/run": {
+            "get": _op(
+                "run",
+                "Read an owned HBE attempt",
+                query=[_q("id", "Attempt id", required=True)],
+                errors={"404": "Run not found"},
+            )
+        },
+        "/api/hbe/download": {
+            "get": _op(
+                "run",
+                "Download an owned HBE artifact",
+                query=[
+                    _q("id", "Attempt id", required=True),
+                    _q(
+                        "artifact",
+                        "manifest, metrics, validation, performance, report, episodes or decisions",
+                        required=True,
+                    ),
+                ],
+                response={
+                    "description": "Artifact",
+                    "content": {"application/octet-stream": {"schema": STR}},
+                },
+                errors={"404": "Run or artifact not found"},
+            )
+        },
+        "/api/hbe/start": {
+            "post": _op(
+                "run",
+                "Start or queue an offline synthetic HBE experiment",
+                status="202",
+                body=_obj(config=OBJ, disruption=BOOL),
+                description="Provider none only; at most 1000 agents, 365 days and 30000 agent-days. Does not modify city residents.",
+                errors={
+                    "400": "Invalid or unsupported configuration",
+                    "403": "World owner required",
+                    "409": "World is busy",
+                },
+            )
+        },
+        "/api/hbe/resume": {
+            "post": _op(
+                "run",
+                "Recover an owned HBE run into a new attempt",
+                status="202",
+                body=_obj(("id",), id=STR),
+                errors={"404": "Run not found", "409": "World is busy or no state exists"},
+            )
+        },
+        "/api/hbe/stop": {
+            "post": _op(
+                "run",
+                "Cancel a queued HBE attempt or request a committed-boundary stop",
+                body=_obj(("id",), id=STR),
+                errors={"404": "Run not found", "409": "Worker is starting"},
+            )
+        },
         # runs
         "/api/run/status": {
             "get": _op(
@@ -1279,6 +1341,37 @@ def _panels() -> dict[str, Any]:
                 errors={"400": "Unknown government", "409": "No run, or the run has the public sector off"},
             )
         },
+        "/api/external-systems/public/decree": {
+            "post": _op(
+                "external-systems",
+                "Promulgate a policy into the running simulation",
+                description=(
+                    "The lever is set on the government in office and the economy is re-derived "
+                    "from the run's base, so the decree changes the rules residents live under "
+                    "at the next tick. `value` is a number, or a [lower, upper] pair for "
+                    "medical_reimbursement; omit it to put the lever back to neutral."
+                ),
+                body=_obj(
+                    ("lever",),
+                    lever=STR,
+                    value={"oneOf": [{"type": "number"}, _arr(NUM)]},
+                    note=STR,
+                    broadcast=BOOL,
+                ),
+                status="202",
+                errors={"400": "Unknown lever or unusable value", "409": "No run, or the run has the public sector off"},
+            )
+        },
+        "/api/external-systems/public/broadcast": {
+            "post": _op(
+                "external-systems",
+                "Broadcast a government announcement to every resident",
+                description="Every resident reads the announcement once, at their next perception.",
+                body=_obj(("message",), message=STR, note=STR),
+                status="202",
+                errors={"400": "Empty announcement", "409": "No run, or the run has the public sector off"},
+            )
+        },
     }
 
 
@@ -1338,6 +1431,10 @@ def _cities() -> dict[str, Any]:
         "/api/city/region": {
             "get": _op("city", "A city's regional dossier", query=[city_required]),
             "post": _op("city", "Rebuild the regional dossier", body=_obj(("city",), city=STR, offline=BOOL)),
+        },
+        "/api/city/culture": {
+            "get": _op("city", "A city's culture dossier", query=[city_required]),
+            "post": _op("city", "Rebuild the culture dossier", body=_obj(("city",), city=STR, offline=BOOL)),
         },
         "/api/city/news": {
             "get": _op("city", "A city's cached news", query=[city_required]),
@@ -1627,6 +1724,32 @@ def _studies() -> dict[str, Any]:
                 ("compare", "Compare a selected subset of cells", _obj(cells=STR_LIST), "200"),
             )
         },
+        # The critique and the manuscript: batch paths.
+        "/api/research/batches/{batch_id}/audit": {
+            "get": _op("research", "One batch's critique", errors={"404": "Unknown batch"}),
+            "post": _op(
+                "research",
+                "Run the batch critique (background job)",
+                status="202",
+                errors={"404": "Unknown batch"},
+            ),
+        },
+        "/api/research/batches/{batch_id}/manuscript": {
+            "get": _op("research", "One batch's manuscript", errors={"404": "Unknown batch"}),
+            "post": _op(
+                "research",
+                "Write the batch manuscript (background job)",
+                status="202",
+                errors={"404": "Unknown batch"},
+            ),
+        },
+        "/api/research/batches/{batch_id}/submission": {
+            "get": _op(
+                "research",
+                "One batch's submission draft; refused when the critique says do not publish",
+                errors={"404": "Unknown batch", "400": "The critique blocked this submission"},
+            )
+        },
         "/api/research/context": {
             "get": _op("research", "What the workbench can build on (features, cities)",
                        query=[_q("request_id", "Recover this scoped planning submission, including its terminal result")])
@@ -1702,6 +1825,35 @@ def _studies() -> dict[str, Any]:
                 )
             }
             for action, (summary, body, status) in study_actions.items()
+        },
+        # The critique and the manuscript: study paths.
+        "/api/research/studies/{study_id}/audit": {
+            "get": _op("research", "One study's critique", errors={"404": "Unknown study"}),
+            "post": _op(
+                "research",
+                "Run the critique (background job)",
+                status="202",
+                errors={"404": "Unknown study"},
+            ),
+        },
+        "/api/research/studies/{study_id}/manuscript": {
+            "get": _op("research", "One study's manuscript", errors={"404": "Unknown study"}),
+            "post": _op(
+                "research",
+                "Write the manuscript (background job)",
+                status="202",
+                errors={"404": "Unknown study"},
+            ),
+        },
+        "/api/research/studies/{study_id}/submission": {
+            "get": _op(
+                "research",
+                "One study's submission draft; refused when the critique says do not publish",
+                errors={"404": "Unknown study", "400": "The critique blocked this submission"},
+            )
+        },
+        "/api/research/audit/context": {
+            "get": _op("research", "Reviewer models and what a critique would cost")
         },
         "/api/research/games": {"get": _op("serious-games", "Designed games and sessions")},
         "/api/research/games/jobs/{job_id}": _job("serious-games"),
@@ -1785,6 +1937,31 @@ def _studies() -> dict[str, Any]:
         },
         "/api/research/policy/{run_id}/export": {"get": _op("policy-sim", "A run as Markdown")},
         "/api/research/policy/{run_id}/delete": {"post": _op("policy-sim", "Delete a run")},
+        "/api/research/forecast": {
+            "get": _op("forecast", "The event bank, the horizons, the limits and the runs")
+        },
+        "/api/research/forecast/jobs/{job_id}": _job("forecast"),
+        "/api/research/forecast/run": {
+            "post": _started(
+                "forecast",
+                "Predict a future event in a city by simulation",
+                _obj(
+                    ("city", "event"),
+                    city=STR,
+                    event=STR,
+                    horizon=STR,
+                    custom_event=_d(OBJ, "A custom event, when the event is not in the bank"),
+                    seeds=INT,
+                    residents=INT,
+                    provider=STR,
+                ),
+            )
+        },
+        "/api/research/forecast/{run_id}": {
+            "get": _op("forecast", "One run", errors={"404": "Unknown forecast run"})
+        },
+        "/api/research/forecast/{run_id}/export": {"get": _op("forecast", "A run as Markdown")},
+        "/api/research/forecast/{run_id}/delete": {"post": _op("forecast", "Delete a run")},
         "/api/research/replication": {
             "get": _op(
                 "replication",
@@ -2343,6 +2520,7 @@ TAGS = (
     "research",
     "serious-games",
     "policy-sim",
+    "forecast",
     "replication",
     "persona",
     "parallel-worlds",

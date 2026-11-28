@@ -17,7 +17,7 @@ The pipeline is:
 ``report``   validate the result and produce the panel's review charts
 ``writer``   serialise to state CSV + profile Markdown + a run manifest
 
-See ``docs/GROUP_AGENT_DESIGN.md`` §4 for the design rationale.
+See ``docs/design/GROUP_AGENT_DESIGN.md`` §4 for the design rationale.
 """
 
 from __future__ import annotations

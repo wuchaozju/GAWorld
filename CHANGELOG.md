@@ -4,6 +4,60 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-11-24 — 公共部门：政府能颁布政策，也能对全体居民广播
+
+### Added
+
+- **运行中颁布政策** — 公共部门面板「颁布政策」：挑一项政策（个税起征点、个税税负、社保缴费、
+  医保报销比例、最低时薪、失业救济 / 养老金 / 基本收入），填新值，颁发。改的是**在任政府**的
+  那条政策，经济规则随即**从开局的基准重新推导**，所以居民所处的运行环境立刻变（不是叠加在
+  上一条政策上）。面板记下这项法令动了经济里的哪几项（`economy.min_hourly_income 12 → 18`），
+  写在 `output/records/public_sector.decree.jsonl`。经内核干预队列 `public_sector.decree`，
+  在下一个 tick 由仿真自己执行——只有**开着公共部门启动**的运行能接。
+- **政府公告（广播给全体居民）** — 面板「政府公告」：一句话发给每一位居民。每人在**下一次感知**
+  时读到一次「市政府公告：…」，读过的人计数，面板看得到「已送达 42/50 位居民」，记录在
+  `public_sector.broadcast.jsonl`。颁布政策时勾上「同时广播给全体居民」，法令和公告一起发。
+  公告不受 `announce` 开关影响：每日简报可以关，明确发出的公告一定送到。
+- **一项政策只有一份目录** — `gaworld/public_sector/policy.py` 的 `LEVERS` 现在是政策项的
+  唯一目录（名称、取值形状、区间、中性值），面板的表单从服务器拿它，不再在浏览器里抄一份；
+  面板也不再自己列政策项和转移支付项。
+- API：`POST /api/external-systems/public/decree`、`POST /api/external-systems/public/broadcast`。
+  法令的值在入队前就校好（写错的项名、区间外的值当场 400），不会等到仿真里才失败。
+
+## [Unreleased] — 2026-11-22 — 未来预测：用仿真（不是讨论）回答「三个月后会不会发生」
+
+### Added
+
+- **未来预测页签** — 选一座城市、一个目标时刻（1 周 / 1 月 / 3 月 / 6 月 / 12 月）、一个事件，
+  用**仿真**的方式回答「它会不会在这座城市发生、发生时会怎样」：每个种子跑两个世界——
+  一个什么都不注入的「安静」世界，一个把事件作为**全城生命事件**注入的世界——
+  然后读三条**并排**的证据轨：
+  **机制轨**（安静世界里这座城市自己长出的事件流，按签名字面匹配，频率 = 命中的世界占存活安静世界的比例）、
+  **冲击轨**（同种子两个世界的配对差：bootstrap 95% 区间、符号翻转 p、事件前差与 DiD，
+  按**种子**汇总而不是按居民摊开算区间）、**居民轨**（一批居民各自单独回答，看不到别人的答案）。
+  三轨**从不平均成一个数**：机制频率与居民直觉不是同一种东西，混起来会把两边各稀释一半。
+  判定只看机制频率（≥0.8 几乎必然发生 / 0.5–0.8 更可能发生 / 0.2–0.5 存在风险 / <0.2 不太可能；
+  存活的安静世界少于 2 个时判**证据不足**）。**这个数是「在这 K 个种子、这套模型、这组设定下」的
+  经验频率，不是校准过的概率。** 事件库是封闭的 14 条（9 条内生 + 5 条只能注入），可以自定义事件，
+  但自定义的**内生**事件必须给签名关键词，否则没有可匹配的东西。跑之前页面先给出预计的模型调用数、
+  世界数与步数。实现：`gaworld/forecast/` + `gaworld/apps/forecast_api.py`；
+  页面 `site/dashboard/forecast.js`；教程见
+  [`RESEARCH_WORKBENCH_TUTORIAL.md` §22](docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md#22-未来预测)。
+
+### Fixed
+
+- **模型端点断了，世界不会跟着死** — 模拟器的热路径（日程、动作空间、感知、新闻反应、日记、
+  计划、反思、事件效应、环境生成……）现在用 `call_llm(..., on_failure="empty")`：
+  调用失败时返回空答案而不是抛异常，而**这些调用点本来就有「答案读不懂」的兜底**，
+  端点不可达应该读起来跟答案读不懂一样。默认仍是 `"raise"`——
+  实验宁可少一个格子，也不能拿一个空格子冒充答案。真跑验证：端点全程不通，6 个世界零异常退出。
+- **报告里每条命中写的是那件事发生的那一天**，不是这个世界的第一次命中日（月跨度下三处不同）。
+- **页面上的指标名是中文**（情绪、压力、经济安全感……），不再是 `emotion` 这样的内部 id。
+- **居民的回答不会被形状吃掉** — 答案模板把可选值写成一个列表（`"occurs": ["yes", "no", "partial"]`），
+  模型于是回 `"occurs": ["yes"]`；读法只认标量，于是真跑里 6 位居民有 4 位被判成「无效」，
+  居民轨只剩 2 位。现在读法接受标量、单元素列表与中文的「是／否／可能发生」——
+  **人回答了就不该因为回答的形状被丢掉**。真跑验证：6 位全部有效。
+
 ## [Unreleased] — 2026-11-10 — 拟合度页签：模型参数看得见、数据包带得走、采访历史自己滚
 
 ### Added
@@ -864,7 +918,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 草图走 `call_llm(images=...)` 现有的图片通道，**先查 `provider_supports_images`**：
   文本模型收到图片不是 400 就是照着地名瞎编一座，两种都比明确报错糟。
 - `tests/test_city_imagine.py`（20 例）+ `test_city_api.py` 的草图上传解码（6 例）。
-  文档见 [`CITY_TUTORIAL.md` §2.5](docs/CITY_TUTORIAL.md)。
+  文档见 [`CITY_TUTORIAL.md` §2.5](docs/guides/CITY_TUTORIAL.md)。
 
 ### Fixed
 
@@ -909,7 +963,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   按编号存放的一个扁平命名空间、属于当前运行那座城，跨城市编辑会写到别人身上。
   要改别城的居民，先「设为当前城市」再重启面板服务（`csv_path` / `md_path`
   在进程启动时解析一次，不热切换）。
-- `tests/test_city_api.py` 补 112 行；文档见 [`CITY_TUTORIAL.md`](docs/CITY_TUTORIAL.md)
+- `tests/test_city_api.py` 补 112 行；文档见 [`CITY_TUTORIAL.md`](docs/guides/CITY_TUTORIAL.md)
   的「在 Agent Studio 里看别的城市」。
 
 ---
@@ -961,7 +1015,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   同一时间只允许一轮——两轮同时往一个会话文件追加会写坏记录。
 - 会话落在 `output/interviews/<session_id>/`，**刻意不在 `output/cities/<slug>/` 下**：
   别的运行产物属于某一座城市的历史，一次跨城市的会话不属于其中任何一座。
-- 教程 [`docs/GROUP_INTERVIEW_TUTORIAL.md`](docs/GROUP_INTERVIEW_TUTORIAL.md)；
+- 教程 [`docs/GROUP_INTERVIEW_TUTORIAL.md`](docs/guides/GROUP_INTERVIEW_TUTORIAL.md)；
   测试 131 条（采访 122 + provider 图片输入 9）加 `survey-charts.test.js` 的 25 条断言，
   其中 `test_interview_end_to_end.py` 起一个本地 OpenAI 兼容 stub 端点，
   跑真实子进程、真实 `build_agent`、真实提示词——下面第一条 Fixed 就是它发现的，
@@ -1156,7 +1210,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Docs
 
-- 新增[城市教程](docs/CITY_TUTORIAL.md)；[地图模式](docs/MAP_MODES.md)补上
+- 新增[城市教程](docs/guides/CITY_TUTORIAL.md)；[地图模式](docs/design/MAP_MODES.md)补上
   `meta.origin` 投影锚点与地铁默认值的变化；README（中英）、`AGENTS.md`、
   `docs/FEATURES.md`、控制台文档索引同步。
 

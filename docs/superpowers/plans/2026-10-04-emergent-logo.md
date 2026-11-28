@@ -1,5 +1,6 @@
 # GAWorld B Logo Web Integration
 
+
 **Goal:** Apply the user-selected green emergent-society logo to the existing Web interfaces.
 
 **Architecture:** Keep the approved emblem as a transparent PNG in `site/assets/logo-emergent.png`. Replace existing GA tiles with an image and real text, share styles through `site/brand.css`, and retain each page's existing layout. Every standalone GAWorld HTML page uses the same favicon. Dark backgrounds use a white silhouette.

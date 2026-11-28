@@ -1,5 +1,6 @@
 # Indoor Pixel Refinement Implementation Plan
 
+
 **Goal:** Restore and refine the approved indoor pixel view with readable room layouts, detailed furniture and full-body residents.
 
 **Architecture:** Keep the existing Phaser scene and spatial-tree data source. Fit world geometry within the canvas, paint sorted objects on a shared graphics layer, and draw deterministic pixel characters from activity and resident id.

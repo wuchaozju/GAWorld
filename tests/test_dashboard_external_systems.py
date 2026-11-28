@@ -306,18 +306,23 @@ class RoutingTests(unittest.TestCase):
             self.fail("expected 404")
 
 
+def _publish_manifest(registered):
+    """Pretend a simulator is running and registered these interventions."""
+    from gaworld.apps import kernel_api
+    from gaworld.kernel import remote
+
+    path = kernel_api._queue_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"active": True, "pid": os.getpid(), "registered": registered, "pending": []}, f)
+    return path, remote
+
+
 class PublicSectorTests(unittest.TestCase):
     """The 公共部门 tab: governments side by side, next-run picker, live switch."""
 
     def _publish(self, registered):
-        from gaworld.apps import kernel_api
-        from gaworld.kernel import remote
-
-        path = kernel_api._queue_path()
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"active": True, "pid": os.getpid(), "registered": registered, "pending": []}, f)
-        return path, remote
+        return _publish_manifest(registered)
 
     def test_overview_carries_every_government(self):
         # records_dir is bound to the real repo at import; keep a real run's
@@ -403,6 +408,99 @@ class PublicSectorTests(unittest.TestCase):
             pending = remote.read(path)["pending"]
         self.assertEqual(api.SWITCH_INTERVENTION, pending[0]["name"])
         self.assertEqual({"government": "austerity", "note": "选举"}, pending[0]["kwargs"])
+
+
+class DecreeAndBroadcastTests(unittest.TestCase):
+    """颁布政策 and 广播: the two things a government can do while it governs."""
+
+    def test_promulgating_a_policy_queues_the_intervention(self):
+        with _TempRepo():
+            path, remote = _publish_manifest([api.DECREE_INTERVENTION])
+            self.assertTrue(api.public_runtime()["live"]["can_decree"])
+            body, status = api.promulgate_policy(
+                {"lever": "min_hourly_wage", "value": 18, "note": "上调最低工资"}
+            )
+            self.assertEqual(202, status, body)
+            pending = remote.read(path)["pending"]
+        self.assertEqual(api.DECREE_INTERVENTION, pending[0]["name"])
+        self.assertEqual("min_hourly_wage", pending[0]["kwargs"]["lever"])
+        self.assertEqual(18.0, pending[0]["kwargs"]["value"])
+        self.assertEqual("上调最低工资", pending[0]["kwargs"]["note"])
+
+    def test_a_pair_valued_policy_is_normalized_before_it_is_queued(self):
+        with _TempRepo():
+            path, remote = _publish_manifest([api.DECREE_INTERVENTION])
+            body, status = api.promulgate_policy({"lever": "medical_reimbursement", "value": [0.9, 0.4]})
+            self.assertEqual(202, status, body)
+            pending = remote.read(path)["pending"]
+        self.assertEqual([0.4, 0.9], pending[0]["kwargs"]["value"])
+
+    def test_an_unknown_lever_is_refused(self):
+        with _TempRepo():
+            _publish_manifest([api.DECREE_INTERVENTION])
+            with self.assertRaisesRegex(ValueError, "没有这项政策"):
+                api.promulgate_policy({"lever": "raise_the_moon", "value": 1})
+
+    def test_broadcasting_queues_the_intervention(self):
+        with _TempRepo():
+            path, remote = _publish_manifest([api.BROADCAST_INTERVENTION])
+            self.assertTrue(api.public_runtime()["live"]["can_broadcast"])
+            body, status = api.broadcast_to_residents({"message": "明日起最低时薪上调到 18 元。"})
+            self.assertEqual(202, status, body)
+            pending = remote.read(path)["pending"]
+        self.assertEqual(api.BROADCAST_INTERVENTION, pending[0]["name"])
+        self.assertEqual("明日起最低时薪上调到 18 元。", pending[0]["kwargs"]["message"])
+
+    def test_an_empty_announcement_is_refused(self):
+        with _TempRepo():
+            _publish_manifest([api.BROADCAST_INTERVENTION])
+            with self.assertRaisesRegex(ValueError, "公告内容不能为空"):
+                api.broadcast_to_residents({"message": "   "})
+
+    def test_both_need_a_run_with_the_public_sector_on(self):
+        with _TempRepo():
+            body, status = api.promulgate_policy({"lever": "min_hourly_wage", "value": 18})
+            self.assertEqual(409, status, body)
+            body, status = api.broadcast_to_residents({"message": "测试"})
+            self.assertEqual(409, status, body)
+
+    def test_the_runtime_carries_the_levers_the_decrees_and_the_announcements(self):
+        with _TempRepo() as repo, mock.patch.object(world_paths, "records_dir") as records_dir:
+            records = os.path.join(repo.root, "output", "records")
+            records_dir.return_value = records
+            os.makedirs(records)
+            with open(os.path.join(records, "public_sector.decree.jsonl"), "w", encoding="utf-8") as f:
+                f.write(json.dumps({"run": "r1", "day": 4, "government": "welfare", "lever": "min_hourly_wage",
+                                    "from": 12.0, "to": 18.0, "note": "上调最低工资",
+                                    "effect": [{"path": "min_hourly_income", "from": 12.0, "to": 18.0}]}) + "\n")
+            with open(os.path.join(records, "public_sector.broadcast.jsonl"), "w", encoding="utf-8") as f:
+                f.write(json.dumps({"run": "r1", "seq": 1, "message": "停水通知。", "delivered": 0,
+                                    "audience": 3}) + "\n")
+                f.write(json.dumps({"run": "r1", "seq": 1, "message": "停水通知。", "delivered": 3,
+                                    "audience": 3}) + "\n")
+            runtime = api.public_runtime()
+        keys = {lever["key"] for lever in runtime["levers"]}
+        self.assertIn("min_hourly_wage", keys)
+        self.assertEqual(1, len(runtime["decrees"]))
+        # The two rows of one announcement collapse to the newest count.
+        self.assertEqual(1, len(runtime["broadcasts"]))
+        self.assertEqual(3, runtime["broadcasts"][0]["delivered"])
+
+    def test_a_decree_is_shown_on_the_government_in_office(self):
+        with _TempRepo() as repo, mock.patch.object(world_paths, "records_dir") as records_dir:
+            records = os.path.join(repo.root, "output", "records")
+            records_dir.return_value = records
+            os.makedirs(records)
+            with open(os.path.join(records, "public_sector.change.jsonl"), "w", encoding="utf-8") as f:
+                f.write(json.dumps({"run": "r1", "day": 0, "government": "welfare", "source": "config"}) + "\n")
+            with open(os.path.join(records, "public_sector.decree.jsonl"), "w", encoding="utf-8") as f:
+                f.write(json.dumps({"run": "r1", "day": 4, "government": "welfare", "lever": "min_hourly_wage",
+                                    "from": 12.0, "to": 18.0}) + "\n")
+            runtime = api.public_runtime()
+        government = next(gov for gov in runtime["governments"] if gov["id"] == "welfare")
+        self.assertEqual(18.0, government["policies"]["min_hourly_wage"])
+        self.assertTrue(government["decreed"])
+        self.assertIn("最低时薪 18 元", government["summary"])
 
 
 class FrontendTests(unittest.TestCase):

@@ -6,6 +6,7 @@ import json
 import pytest
 
 from gaworld.apps import research_api
+from gaworld.research import runtime
 from gaworld.research import study as studies
 from gaworld.research.protocol import Protocol, preflight
 from tests import test_research_study as support
@@ -17,7 +18,7 @@ stubbed_api = support.stubbed_api
 @pytest.fixture(autouse=True)
 def no_workers(monkeypatch):
     """Admission tests never start a worker, even before the guard exists."""
-    monkeypatch.setattr(research_api, "_run_in_background", lambda *_: None)
+    monkeypatch.setattr(runtime, "_run_in_background", lambda *_: None)
 
 
 def test_requested_budget_uses_deployment_cap():
@@ -100,20 +101,20 @@ def make_study():
 
 
 def test_approved_large_budget_launches_with_same_limit(stubbed_api, monkeypatch):
-    config = research_api._base_config()
+    config = runtime._base_config()
     config["research_workbench"] = {"max_call_budget": 250_000}
-    monkeypatch.setattr(research_api, "_base_config", lambda: config)
+    monkeypatch.setattr(runtime, "_base_config", lambda: config)
     study = make_study()
     approved = research_api.approve_study(study.id, {})
     assert approved["stage"] == "approved"
     saved = studies.load_study(study.id)
     assert saved.preflight["budget"]["limit"] == 200_000
     assert saved.approval["policy"]["http_budget"] == 150_000
-    monkeypatch.setattr(research_api, "_run_in_background", lambda *_: None)
-    research_api._launch_run(study.id)
+    monkeypatch.setattr(runtime, "_run_in_background", lambda *_: None)
+    runtime._launch_run(study.id)
     from gaworld.llm.run_state import RunLedger
 
-    ledger = RunLedger(str(research_api._attempt_dir(saved) / "providers.sqlite"))
+    ledger = RunLedger(str(runtime._attempt_dir(saved) / "providers.sqlite"))
     assert ledger.snapshot()["http_budget"] == 150_000
 
 
@@ -122,14 +123,14 @@ def test_old_approval_and_changed_policy_require_review(stubbed_api, monkeypatch
     study.set_stage("approved")
     studies.save_study(study)
     with pytest.raises(ValueError, match="重新批准"):
-        research_api._launch_run(study.id)
+        runtime._launch_run(study.id)
     assert studies.load_study(study.id).stage == "protocol"
     research_api.approve_study(study.id, {})
-    config = research_api._base_config()
+    config = runtime._base_config()
     config["llm"]["providers"]["m1"]["model"] = "changed-model"
-    monkeypatch.setattr(research_api, "_base_config", lambda: config)
+    monkeypatch.setattr(runtime, "_base_config", lambda: config)
     with pytest.raises(ValueError, match="重新批准"):
-        research_api._launch_run(study.id)
+        runtime._launch_run(study.id)
     assert studies.load_study(study.id).stage == "protocol"
 
 
@@ -152,8 +153,8 @@ def test_overrides_accept_explicit_budgets_without_model_recompile():
 def test_all_residents_budget_counts_actual_csv_instead_of_five(tmp_path, monkeypatch):
     path = tmp_path / "seed.csv"
     path.write_text("agent_id,name\n" + "".join(f"{i},Resident\n" for i in range(1, 21)))
-    monkeypatch.setattr(research_api, "_repo_root", lambda: str(tmp_path))
-    assert research_api._default_agents({"csv_path": "seed.csv"}) == 20
+    monkeypatch.setattr(runtime, "_repo_root", lambda: str(tmp_path))
+    assert runtime._default_agents({"csv_path": "seed.csv"}) == 20
 
 
 def test_candidates_do_not_budget_all_csv_residents_as_one(tmp_path):

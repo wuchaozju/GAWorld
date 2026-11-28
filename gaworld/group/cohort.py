@@ -308,7 +308,7 @@ class NetworkCoupling:
     The Phase 3 gate measured exactly that — reference Moran's I on state
     changes came out at +0.05…+0.10 while the cohort tier produced −0.02, and no
     materialisation budget below 80% of the population closed the gap
-    (see ``docs/GROUP_AGENT_DESIGN.md`` §8.5).
+    (see ``docs/design/GROUP_AGENT_DESIGN.md`` §8.5).
 
     The mechanism is a clean split of ownership:
 

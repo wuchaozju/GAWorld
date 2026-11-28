@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 
 from gaworld.llm import providers as _llm_providers
+from gaworld.moral import moral_extra
 from gaworld.personality import personality_line
 from gaworld.settings import CONFIG
 from gaworld.sim._memory_recall import _commitment_weight
@@ -527,6 +528,7 @@ def maybe_adjust_activity(
             f"年龄：{agent.get('age', '')}",
             f"职业：{agent.get('job', '')}",
             personality_line(agent, "action"),
+            *moral_extra(agent, "action"),
             f"日常生活与习惯：{agent.get('daily_life', '')}",
             f"价值观与公共事务态度：{agent.get('values', '')}",
         ]
@@ -566,7 +568,9 @@ def maybe_adjust_activity(
 4) 高承诺活动除非触发很强，否则尽量不改；低承诺活动可以更灵活。
 5) 不要输出其他文字。
 """
-    response = _llm_providers.call_llm(prompt, task="routine_change", agent_id=agent["id"])
+    response = _llm_providers.call_llm(
+        prompt, task="routine_change", agent_id=agent["id"], on_failure="empty"
+    )
     parsed = _parse_schedule_change(response)
     if not parsed:
         suggestion = str(thought.get("activity_suggestion", "")).strip()

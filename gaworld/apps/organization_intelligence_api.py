@@ -19,9 +19,9 @@ import uuid
 from pathlib import Path
 
 from gaworld.accounts import ownership
-from gaworld.apps import research_api
 from gaworld.llm.run_state import RunLedger, ledger_context
 from gaworld.research import workspaces
+from gaworld.research.base_config import base_config
 from gaworld.research.organization_intelligence import analysis, common, experiment, protocol, recovery, store
 from gaworld.research.progress import RunTiming
 from gaworld.research.run_logs import configured_secrets, redact
@@ -285,7 +285,7 @@ def _execute(record, handle, caller):
     identifier = record["id"]
     directory = store.directory(identifier)
     ledger = RunLedger(str(directory / "providers.sqlite"))
-    secrets = configured_secrets(research_api._base_config())
+    secrets = configured_secrets(base_config())
 
     def checkpoint():
         if handle["stop"].is_set() or (directory / "stop.request").exists():
@@ -372,7 +372,7 @@ def handle_get(path, query=None):
                 if limit_info(record):
                     summary["display_status"] = "rate_limited"
                 summaries.append(summary)
-            config = research_api._base_config()
+            config = base_config()
             names = (config.get("llm") or {}).get("providers") or {}
             providers = [model_info(n) for n in names]
             return {
@@ -435,5 +435,5 @@ def handle_post(path, payload):
                     _ACTIVE[record["id"]]["stop"].set()
             return {"id": record["id"], "status": "stopping"}, 200
     except (ValueError, OSError) as exc:
-        return {"error": redact(str(exc), configured_secrets(research_api._base_config()))}, 400
+        return {"error": redact(str(exc), configured_secrets(base_config()))}, 400
     return {"error": "Unknown endpoint"}, 404

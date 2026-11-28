@@ -10,7 +10,7 @@ every condition in separate stateless calls, so each contrast is paired
 by person; the verdict reads its direction only (grade (c)).
 
 Entry point: ``python -m gaworld.experiments.classics``. See
-``docs/CLASSIC_EXPERIMENTS.md``.
+``docs/guides/CLASSIC_EXPERIMENTS.md``.
 """
 
 from __future__ import annotations

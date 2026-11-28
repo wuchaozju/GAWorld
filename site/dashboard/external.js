@@ -164,7 +164,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     "year_end_bonus_months",
     // 公共部门
     "basic_income_daily", "income_tax_exemption", "income_tax_rate_scale", "medical_reimbursement",
-    "min_hourly_wage", "pension_daily", "pub.balance", "pub.brief", "pub.compare", "pub.fiscal",
+    "min_hourly_wage", "pension_daily", "pub.balance", "pub.brief", "pub.broadcast",
+    "pub.compare", "pub.decree", "pub.fiscal",
     "pub.new", "pub.pick", "pub.switch", "public_sector", "public_sector.announce",
     "public_sector.enabled", "public_sector.government", "public_sector.governments",
     "public_sector.schedule", "social_insurance_rate_scale", "tab.public",
@@ -698,13 +699,12 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   /* --------------------------------------------------- observe: public sector */
 
-  /* The levers a government pulls, in the order a resident would feel them. */
-  var LEVERS = [
-    "income_tax_exemption", "income_tax_rate_scale", "social_insurance_rate_scale",
-    "medical_reimbursement", "min_hourly_wage", "unemployment_benefit_daily",
-    "pension_daily", "basic_income_daily",
-  ];
-  var TRANSFER_LEVERS = ["unemployment_benefit_daily", "pension_daily", "basic_income_daily"];
+  /* The levers a government pulls come from the server (see leverSpec below):
+     one catalogue, in the simulator and in the browser. */
+  function leverList() {
+    return publicRuntime().levers || [];
+  }
+
   var CHANGE_SOURCES = ["config", "schedule", "intervention"];
 
   function publicRuntime() {
@@ -741,6 +741,30 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     }).join("");
   }
 
+  /* The levers come from the server's catalogue (gaworld/public_sector/policy.py):
+     the browser must not keep a second list of them, or the form and the
+     simulator would disagree about what a policy is. */
+  function leverSpec(key) {
+    var list = leverList();
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
+    return null;
+  }
+
+  function leverOptions() {
+    return leverList().map(function (lever) {
+      return '<option value="' + esc(lever.key) + '" data-kind="' + esc(lever.kind) + '">' +
+        esc(lever.label) + (lever.unit ? "（" + esc(lever.unit) + "）" : "") + "</option>";
+    }).join("");
+  }
+
+  /** What the government in office runs for this lever right now. */
+  function leverCurrent(key) {
+    var gov = findGovernment(publicRuntime().government);
+    if (!gov) return null;
+    var policies = gov.policies || {};
+    return Object.prototype.hasOwnProperty.call(policies, key) ? policies[key] : null;
+  }
+
   function liveNoteKey(live) {
     if (live.can_switch) return "ext.pub_live_on";
     return live.running ? "ext.pub_live_off" : "ext.pub_no_run";
@@ -754,11 +778,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var totals = rt.transfer_totals || {};
     var grand = Object.keys(totals).reduce(function (sum, key) { return sum + Number(totals[key] || 0); }, 0);
     var balance = rt.latest_balance;
+    var transferKeys = leverList().filter(function (lever) { return lever.transfer; })
+      .map(function (lever) { return lever.key; });
     return tiles([
       { label: __("ext.pub_days"), value: daily.length },
       { label: __("ext.pub_transfers_total"), value: money(grand) },
       { label: __("ext.pub_balance"), value: money(balance), warn: Number(balance) < 0, help: "pub.balance" },
-    ].concat(TRANSFER_LEVERS.map(function (key) {
+    ].concat(transferKeys.map(function (key) {
       return { label: label(key), value: money(totals[key] || 0) };
     }))) +
       lineChart([{
@@ -769,6 +795,38 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         label: __("ext.pub_transfers_series"), color: "#0e7a58",
         points: daily.map(function (d) { return Number(d.transfers_total); }),
       }], { hiLabel: __("ext.axis_high"), loLabel: __("ext.axis_low") });
+  }
+
+  /* What the government did while the city was running: the policies it
+     promulgated and the announcements it sent, with the count of residents
+     who have read each announcement. */
+  function renderPublicActions(rt) {
+    var decrees = rt.decrees || [];
+    var broadcasts = rt.broadcasts || [];
+    if (!decrees.length && !broadcasts.length) {
+      return '<p class="ext-hint">' + esc(__("ext.pub_no_decrees")) + "</p>";
+    }
+    var decreeItems = decrees.map(function (row) {
+      var effect = (row.effect || []).map(function (item) {
+        return esc(item.path) + " " + esc(String(item.from)) + " → " + esc(String(item.to));
+      }).join("；");
+      return "<li><b>" + esc(__f("ext.env_day", { day: row.day })) + "</b> · " +
+        esc(row.label || row.lever || "") + " " + esc(String(row.from)) + " → " + esc(String(row.to)) +
+        (row.note ? " · " + esc(row.note) : "") +
+        (effect ? '<div class="ext-hint">' + effect + "</div>" : "") + "</li>";
+    }).join("");
+    var broadcastItems = broadcasts.map(function (row) {
+      return "<li><b>" + esc(__f("ext.env_day", { day: row.day })) + "</b> · " + esc(row.message || "") +
+        ' <span class="ext-hint">' + esc(__f("ext.pub_delivered", {
+          delivered: Number(row.delivered || 0), audience: Number(row.audience || 0),
+        })) + "</span></li>";
+    }).join("");
+    return (decrees.length
+      ? "<h3>" + esc(__("ext.pub_decrees_title")) + "</h3><ul class=\"ext-queue\">" + decreeItems + "</ul>"
+      : "") +
+      (broadcasts.length
+        ? "<h3>" + esc(__("ext.pub_broadcasts_title")) + "</h3><ul class=\"ext-queue\">" + broadcastItems + "</ul>"
+        : "");
   }
 
   function renderPublicObserve(data) {
@@ -783,9 +841,12 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var govs = rt.governments || [];
     var head = "<tr><th>" + esc(__("ext.pub_col_policy")) + "</th>" + govs.map(function (gov) {
       var on = gov.id === rt.government;
-      return "<th" + (on ? ' class="is-current"' : "") + ">" + esc(gov.name) + (on ? " ★" : "") + "</th>";
+      return "<th" + (on ? ' class="is-current"' : "") + ">" + esc(gov.name) + (on ? " ★" : "") +
+        (gov.decreed ? ' <span class="ext-badge t-political">' + esc(__("ext.pub_decreed")) + "</span>" : "") +
+        "</th>";
     }).join("") + "</tr>";
-    var rows = LEVERS.map(function (key) {
+    var rows = leverList().map(function (lever) {
+      var key = lever.key;
       return "<tr><td>" + esc(label(key)) + tip(key) + "</td>" + govs.map(function (gov) {
         return '<td class="num' + (gov.id === rt.government ? " is-current" : "") + '">' +
           esc(leverValue(key, (gov.policies || {})[key])) + "</td>";
@@ -820,6 +881,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       "<h3>" + esc(__("ext.pub_changes_title")) + "</h3>" +
       (changes ? '<ul class="ext-queue">' + changes + "</ul>"
         : '<p class="ext-hint">' + esc(__("ext.pub_no_changes")) + "</p>") +
+      "</div>" +
+
+      '<div class="ext-card"><h2>' + esc(__("ext.pub_actions_title")) + tip("pub.decree") + "</h2>" +
+      renderPublicActions(rt) +
       "</div>"
     );
   }
@@ -839,7 +904,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       '<label class="ext-field inline"><input type="checkbox" id="pubEnabled"' + (rt.enabled ? " checked" : "") +
         " /><span>" + esc(__("ext.pub_enable")) + tip("public_sector.enabled") + "</span></label>" +
       '<label class="ext-field"><span>' + esc(__("ext.pub_government")) + tip("public_sector.government") +
-        '</span><select id="pubGovernment">' + governmentOptions(rt.government) + "</select></label>" +
+        '</span><select id="pubGovernment">' + governmentOptions(rt.next_government || rt.government) + "</select></label>" +
       '<div class="ext-edit-actions"><button class="button" id="pubApply">' + esc(__("ext.pub_apply")) +
         "</button></div></div>" +
 
@@ -851,6 +916,37 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         '</span><input type="text" id="pubSwitchNote" placeholder="' + esc(__("ext.pub_switch_note_ph")) + '" /></label>' +
       '<div class="ext-edit-actions"><button class="button" id="pubSwitch"' + (live.can_switch ? "" : " disabled") + ">" +
         esc(__("ext.pub_switch_btn")) + "</button></div></div>" +
+
+      '<div class="ext-edit-card"><h3>' + esc(__("ext.pub_decree_title")) + tip("pub.decree") + "</h3>" +
+      '<p class="ext-note">' + esc(__("ext.pub_decree_note")) + "</p>" +
+      '<p class="ext-hint ' + (live.can_decree ? "ext-ok" : "ext-warn") + '">' +
+        esc(__(live.can_decree ? "ext.pub_decree_ready" : liveNoteKey(live))) + "</p>" +
+      '<label class="ext-field"><span>' + esc(__("ext.pub_lever")) +
+        '</span><select id="pubLever">' + leverOptions() + "</select></label>" +
+      '<label class="ext-field" id="pubValueField"><span>' + esc(__("ext.pub_value")) +
+        '</span><input type="text" id="pubValue" /></label>' +
+      '<div id="pubPairFields" style="display:none">' +
+      '<label class="ext-field"><span>' + esc(__("ext.pub_value_low")) +
+        '</span><input type="text" id="pubValueLow" /></label>' +
+      '<label class="ext-field"><span>' + esc(__("ext.pub_value_high")) +
+        '</span><input type="text" id="pubValueHigh" /></label>' +
+      "</div>" +
+      '<p class="ext-hint">' + esc(__("ext.pub_value_hint")) + "</p>" +
+      '<label class="ext-field"><span>' + esc(__("ext.pub_note")) +
+        '</span><input type="text" id="pubDecreeNote" /></label>' +
+      '<label class="ext-field inline"><input type="checkbox" id="pubDecreeBroadcast" />' +
+        "<span>" + esc(__("ext.pub_decree_broadcast")) + "</span></label>" +
+      '<div class="ext-edit-actions"><button class="button" id="pubDecree"' +
+        (live.can_decree ? "" : " disabled") + ">" + esc(__("ext.pub_decree_btn")) + "</button></div></div>" +
+
+      '<div class="ext-edit-card"><h3>' + esc(__("ext.pub_broadcast_title")) + tip("pub.broadcast") + "</h3>" +
+      '<p class="ext-note">' + esc(__("ext.pub_broadcast_note")) + "</p>" +
+      '<p class="ext-hint ' + (live.can_broadcast ? "ext-ok" : "ext-warn") + '">' +
+        esc(__(live.can_broadcast ? "ext.pub_broadcast_ready" : liveNoteKey(live))) + "</p>" +
+      '<label class="ext-field"><span>' + esc(__("ext.pub_broadcast_message")) +
+        '</span><textarea id="pubBroadcastMessage" rows="3"></textarea></label>' +
+      '<div class="ext-edit-actions"><button class="button" id="pubBroadcast"' +
+        (live.can_broadcast ? "" : " disabled") + ">" + esc(__("ext.pub_broadcast_btn")) + "</button></div></div>" +
 
       '<div class="ext-edit-card"><h3>' + esc(__("ext.pub_new_title")) + tip("pub.new") + "</h3>" +
       '<p class="ext-note">' + esc(__("ext.pub_new_note")) + "</p>" +
@@ -906,6 +1002,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var renderer = RENDERERS[state.tab];
     $("extObserve").innerHTML = gwHTML(renderer.observe(data));
     $("extEdit").innerHTML = gwHTML(renderer.edit(data));
+    // The decree form shows the fields the chosen lever needs, and what that
+    // lever runs right now — only meaningful once the pane exists.
+    if (state.tab === "public") syncLeverForm();
 
     Array.prototype.forEach.call(document.querySelectorAll("#extTabs .step"), function (btn) {
       btn.classList.toggle("is-active", btn.dataset.tab === state.tab);
@@ -1089,6 +1188,68 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     });
   }
 
+  /* ------------------------------------------------------------ decrees */
+
+  /** Show the fields the chosen lever needs, and prefill what it runs now. */
+  function syncLeverForm() {
+    var select = $("pubLever");
+    if (!select) return;
+    var spec = leverSpec(select.value);
+    var pair = !!(spec && spec.kind === "pair");
+    var pairFields = $("pubPairFields");
+    var singleField = $("pubValueField");
+    if (pairFields && pairFields.style) pairFields.style.display = pair ? "" : "none";
+    if (singleField && singleField.style) singleField.style.display = pair ? "none" : "";
+    var current = leverCurrent(select.value);
+    var value = $("pubValue");
+    if (value) {
+      value.value = !pair && current !== null && current !== undefined ? String(current) : "";
+      value.placeholder = spec && spec.neutral !== null && spec.neutral !== undefined ? String(spec.neutral) : "";
+    }
+    var low = $("pubValueLow");
+    var high = $("pubValueHigh");
+    if (low) low.value = pair && Array.isArray(current) ? String(current[0]) : "";
+    if (high) high.value = pair && Array.isArray(current) ? String(current[1]) : "";
+  }
+
+  function promulgatePolicy() {
+    var select = $("pubLever");
+    if (!select) return;
+    var lever = select.value;
+    var spec = leverSpec(lever);
+    var value = null;
+    if (spec && spec.kind === "pair") {
+      var low = $("pubValueLow").value;
+      var high = $("pubValueHigh").value;
+      if (low !== "" || high !== "") value = [Number(low || 0), Number(high || 0)];
+    } else {
+      var raw = $("pubValue").value;
+      if (raw !== "") value = Number(raw);
+    }
+    status(__("ext.submitting_iv"));
+    api("POST", "/api/external-systems/public/decree", {
+      lever: lever,
+      value: value,
+      note: $("pubDecreeNote").value,
+      broadcast: $("pubDecreeBroadcast").checked,
+    }).then(function (res) {
+      if (res.error) { status(res.error, "err"); return; }
+      status(__f("ext.pub_decree_queued", { name: spec ? spec.label : lever }), "ok");
+      load();
+    });
+  }
+
+  function broadcastToResidents() {
+    status(__("ext.submitting_iv"));
+    api("POST", "/api/external-systems/public/broadcast", {
+      message: $("pubBroadcastMessage").value,
+    }).then(function (res) {
+      if (res.error) { status(res.error, "err"); return; }
+      status(__("ext.pub_broadcast_queued"), "ok");
+      load();
+    });
+  }
+
   function deleteGovernment(id) {
     if (!window.confirm(__f("ext.pub_delete_confirm", { name: governmentName(id) }))) return;
     api("POST", "/api/external-systems/public/governments/delete", { id: id }).then(function (res) {
@@ -1127,6 +1288,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     });
 
     $("extEdit").addEventListener("change", onConfigInput);
+    $("extEdit").addEventListener("change", function (event) {
+      if (event.target && event.target.id === "pubLever") syncLeverForm();
+    });
     $("extEdit").addEventListener("click", function (event) {
       var id = event.target.id;
       if (id === "cfgSave") saveConfig();
@@ -1135,6 +1299,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       else if (id === "ivClear") clearInterventions();
       else if (id === "pubApply") applyGovernment();
       else if (id === "pubSwitch") switchGovernment();
+      else if (id === "pubDecree") promulgatePolicy();
+      else if (id === "pubBroadcast") broadcastToResidents();
       else if (id === "pubCreate") createGovernment();
       else if (event.target.dataset && event.target.dataset.del) deleteGovernment(event.target.dataset.del);
     });

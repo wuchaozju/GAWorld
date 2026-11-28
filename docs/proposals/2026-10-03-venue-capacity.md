@@ -1,5 +1,6 @@
 # 场所容量：满了就进不去
 
+
 日期：2026-10-03
 状态：**已实施（2026-10-03）**——§2.2 选 B（实时计数 + 每 tick 按种子洗牌），§2.4 用默认的 commerce + leisure。
 实现：`gaworld/world/venue_capacity.py`（记账与洗牌）+ `VenueCapacityPlugin`（`gaworld/world/plugin.py`）

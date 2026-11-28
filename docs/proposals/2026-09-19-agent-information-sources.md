@@ -1,5 +1,6 @@
 # 居民的外部信息源：新闻 · 社交媒体 · 专业网站 · 搜索
 
+
 日期：2026-09-19
 状态：已实现（本提案随代码一起落地）
 范围：新增 `gaworld/infosources/`（schema / registry / channels / feed / diet / search / plugin / CLI）+ `data/info_sources.json`；改 `gaworld/sim/_news.py`（feed 模式、新搜索引擎、源清单正则修复、首页缓存 TTL）、`gaworld/settings/behavior.py`（`news.sources`、`news.cache_ttl_hours`、`info_seek.engines` / `search_api`）、`gaworld/settings/config_docs.py`、`gaworld/plugins/__init__.py`（注册插件）。

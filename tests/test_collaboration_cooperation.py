@@ -23,7 +23,7 @@ def _step(title, agent_id, artifact):
     }
 
 
-def _basic_llm(prompt, task=None, agent_id=None):
+def _basic_llm(prompt, task=None, agent_id=None, **kwargs):
     if task == "collaboration_review":
         return json.dumps({"approved": True, "feedback": "通过"}, ensure_ascii=False)
     if task == "collaboration_synthesis":
@@ -32,7 +32,7 @@ def _basic_llm(prompt, task=None, agent_id=None):
 
 
 def test_cooperation_plans_executes_reviews_and_synthesizes(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_plan":
             return json.dumps(
                 {
@@ -82,7 +82,7 @@ def test_cooperation_announces_every_turn_with_an_excerpt(tmp_path):
     )
     store.create(session)
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_execute":
             return "# 初稿\n第一段。"
         if task == "collaboration_review":
@@ -127,7 +127,7 @@ def test_cooperation_does_not_replay_turn_markers_on_resume(tmp_path):
     store.create(session)
     failed_once = False
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         nonlocal failed_once
         if task == "collaboration_execute" and agent_id == 2 and not failed_once:
             failed_once = True
@@ -167,7 +167,7 @@ def test_cooperation_uses_fallback_for_malformed_plan(tmp_path):
     )
     store.create(session)
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_plan":
             return "{malformed"
         return _basic_llm(prompt, task=task, agent_id=agent_id)
@@ -192,7 +192,7 @@ def test_cooperation_applies_user_leader_and_role_overrides(tmp_path):
     )
     store.create(session)
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_plan":
             return json.dumps(
                 {
@@ -216,7 +216,7 @@ def test_cooperation_replaces_unsafe_artifact_name(tmp_path):
     session = CollaborationSession.new(kind="cooperation", member_ids=[1, 2], task="安全交付")
     store.create(session)
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_plan":
             return json.dumps(
                 {
@@ -253,7 +253,7 @@ def test_cooperation_honours_fenced_review_approval(tmp_path):
     store.create(session)
     revision_calls = 0
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         nonlocal revision_calls
         if task == "collaboration_execute":
             return "初稿"
@@ -286,7 +286,7 @@ def test_cooperation_replaces_prose_artifact_name(tmp_path):
 
     prose = "已整理社区公共空间改造要点清单：功能复合、空间可达、绿化景观。"
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_plan":
             return json.dumps(
                 {"steps": [{"title": "整理要点", "agent_id": 1, "artifact": prose}]},
@@ -376,7 +376,7 @@ def test_cooperation_allocates_unique_step_artifacts_and_reserves_final(tmp_path
     )
     store.create(session)
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_plan":
             return json.dumps(
                 {
@@ -428,7 +428,7 @@ def test_cooperation_revises_rejected_artifact_once(tmp_path):
     store.create(session)
     revision_calls = 0
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         nonlocal revision_calls
         if task == "collaboration_execute":
             return "初稿"
@@ -504,7 +504,7 @@ def test_cooperation_marks_failed_after_retry_exhaustion(tmp_path):
     store.create(session)
     attempts = 0
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         nonlocal attempts
         attempts += 1
         raise RuntimeError("execute unavailable")
@@ -537,7 +537,7 @@ def test_cooperation_resumes_current_step_without_duplicate_artifacts_or_reviews
     store.create(session)
     failed_once = False
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         nonlocal failed_once
         if task == "collaboration_execute" and agent_id == 2 and not failed_once:
             failed_once = True
@@ -643,7 +643,7 @@ def test_cooperation_carries_member_persona_into_every_call(tmp_path):
     store.create(session)
     prompts = {}
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         prompts[task] = json.loads(prompt)
         if task == "collaboration_review":
             return json.dumps({"approved": False, "feedback": "补充数据"}, ensure_ascii=False)
@@ -673,7 +673,7 @@ def test_cooperation_reassigns_step_to_the_competent_member(tmp_path):
     )
     store.create(session)
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_plan":
             return json.dumps(
                 {
@@ -707,7 +707,7 @@ def test_cooperation_keeps_assignment_when_no_member_matches(tmp_path):
     )
     store.create(session)
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_plan":
             return json.dumps(
                 {"steps": [{"title": "布置会场桌椅", "agent_id": 2, "artifact": "venue.md"}]},

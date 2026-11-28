@@ -27,15 +27,73 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from gaworld.settings import CONFIG
+from gaworld.core.text import sanitize_extra_text
+from gaworld.llm import providers as _llm_providers
 from gaworld.logging_setup import get_logger
 from gaworld.memory.store import vector_db_add_entry
+from gaworld.personality import personality_line
+from gaworld.settings import CONFIG
 
 _LOG = get_logger("gaworld.memory.ingest")
 
 
+def summarize_bootstrap_web_item(
+    agent: dict[str, Any],
+    title: str,
+    content: str,
+    url: str,
+    max_chars: int = 280,
+) -> str:
+    """Rewrite one web item as a long-term background note for the agent's RAG.
+
+    One model call, then a deterministic fallback: a note that names the topic
+    is still useful when the model is down, and a silent empty string would
+    lose the item entirely.
+
+    Lived in ``gaworld/sim/_rag.py`` until the ingest pipeline needed it too —
+    the ingest loop is the running-simulation counterpart of the init-time
+    bootstrap, so the summariser belongs with both callers.
+    """
+    profile_text = "\n".join(
+        [
+            f"姓名：{agent.get('name', '')}",
+            f"职业：{agent.get('job', '')}",
+            personality_line(agent, "news"),
+            f"价值观与公共事务态度：{agent.get('values', '')}",
+        ]
+    )
+    prompt = f"""
+你是城市模拟器的初始化器。请把下面一条外部信息转写成适合放入角色 RAG 的“长期背景知识”。
+
+角色资料：
+{profile_text}
+
+标题：{title or "N/A"}
+链接：{url}
+内容摘要：
+{content}
+
+要求：
+1) 输出 1 句中文，20-80 字。
+2) 要体现“这条信息为什么会长期影响/被该角色持续关注”。
+3) 不要出现“根据新闻”“网页显示”等措辞。
+4) 只输出这一句。
+"""
+    response = _llm_providers.call_llm(
+        prompt, task="external_rag_bootstrap", agent_id=agent["id"], on_failure="empty"
+    ).strip()
+    cleaned = sanitize_extra_text(response, max_chars=max_chars)
+    if cleaned:
+        return cleaned
+    title_text = sanitize_extra_text(title, max_chars=80)
+    excerpt = sanitize_extra_text(content, max_chars=max_chars)
+    if title_text:
+        return f"持续关注“{title_text}”这类信息，因为它可能影响自己的工作机会、生活成本或公共环境判断。 {excerpt}"
+    return excerpt
+
+
 def _ingest_config() -> dict[str, Any]:
-    return (CONFIG.get("external_rag", {}) or {})
+    return CONFIG.get("external_rag", {}) or {}
 
 
 def derive_absorb_queries(agent: dict[str, Any], *, max_queries: int = 2) -> list[str]:
@@ -57,6 +115,7 @@ def derive_absorb_queries(agent: dict[str, Any], *, max_queries: int = 2) -> lis
     if profile:
         try:
             from gaworld.interests import growth_focus
+
             for focus in growth_focus(profile, limit=max_queries):
                 if focus and focus not in candidates:
                     candidates.append(focus)
@@ -125,14 +184,6 @@ def absorb_external_for_agent(
     if not queries:
         return []
 
-    # Late import — avoids circular: _rag imports memory.store, and
-    # this module sits in memory.* too.
-    try:
-        from gaworld.sim._rag import _summarize_bootstrap_web_item
-    except Exception as exc:  # pragma: no cover
-        _LOG.warning("ingest: cannot import summariser: %s", exc)
-        return []
-
     written: list[str] = []
     remaining = quota
     for query in queries:
@@ -152,9 +203,7 @@ def absorb_external_for_agent(
             if not content and not title:
                 continue
             try:
-                summary = _summarize_bootstrap_web_item(
-                    agent, title, content, url
-                )
+                summary = summarize_bootstrap_web_item(agent, title, content, url)
             except Exception as exc:
                 _LOG.debug("ingest: summariser failed for %s: %s", url or title, exc)
                 continue
@@ -181,4 +230,5 @@ def absorb_external_for_agent(
 __all__ = [
     "absorb_external_for_agent",
     "derive_absorb_queries",
+    "summarize_bootstrap_web_item",
 ]

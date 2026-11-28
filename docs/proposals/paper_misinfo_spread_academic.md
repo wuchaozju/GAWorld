@@ -1,5 +1,6 @@
 # 社交网络谣言传播与干预机制的多智能体仿真研究
 
+
 **A Multi-Agent Agent-Based Simulation Study of Misinformation Spread and Intervention Mechanisms in Social Networks**
 
 **基于GAWorld人工社会平台的计算实验**

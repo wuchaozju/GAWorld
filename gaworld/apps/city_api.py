@@ -340,9 +340,7 @@ def rebuild_knowledge(payload: dict[str, Any]) -> dict[str, Any]:
     bundle.knowledge_path.write_text(
         json.dumps(profile.to_dict(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    bundle.record(
-        "knowledge", source=profile.source, industries=[i.name for i in profile.top_industries()]
-    )
+    bundle.record("knowledge", source=profile.source, industries=[i.name for i in profile.top_industries()])
     bundle.save()
     clear_cache()
     return knowledge(bundle.slug)
@@ -388,6 +386,45 @@ def rebuild_region(payload: dict[str, Any]) -> dict[str, Any]:
     bundle.save()
     clear_cache()
     return region(bundle.slug)
+
+
+def culture(ref: str) -> dict[str, Any]:
+    """The city's culture dossier plus the channels it drives."""
+    from gaworld.city.culture import load_culture
+
+    bundle = resolve_city(ref)
+    dossier = load_culture(bundle)
+    return {
+        "city": bundle.summary(),
+        "culture": dossier.to_dict(),
+        "empty": dossier.is_empty,
+        # What the dossier actually does, so the panel can show effect not just data.
+        "channels": {
+            "prompt": dossier.prompt_block(),
+            "background": dossier.background(),
+            "events": {"social": dossier.social_events()},
+            "rag": dossier.rag_chunks(),
+        },
+    }
+
+
+def rebuild_culture(payload: dict[str, Any]) -> dict[str, Any]:
+    from gaworld.city.context import clear_cache
+    from gaworld.city.create import place_from_manifest, refresh_environment
+    from gaworld.city.culture import build_culture
+
+    bundle = resolve_city(str(payload.get("city") or ""))
+    dossier = build_culture(
+        bundle,
+        place_from_manifest(bundle),
+        offline=bool(payload.get("offline", False)),
+    )
+    # The cultural holidays and the event generator's context are derived from
+    # the dossier, so they are rewritten with it.
+    refresh_environment(bundle, culture=dossier)
+    bundle.save()
+    clear_cache()
+    return culture(bundle.slug)
 
 
 def city_news(ref: str) -> dict[str, Any]:
@@ -575,9 +612,7 @@ def select(payload: dict[str, Any]) -> dict[str, Any]:
     else:
         selected = resolve_city(ref).slug
         config["city"] = selected
-    DASHBOARD_CONFIG.write_text(
-        json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    DASHBOARD_CONFIG.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return {"selected": selected, "restart_required": True}
 
 
@@ -642,6 +677,11 @@ def handle_get(path: str, query: dict[str, Any]) -> tuple[dict[str, Any], int]:
             if not ref:
                 return {"error": "city is required"}, 400
             return region(ref), 200
+        if path in ("/api/city/culture", "/api/city/culture/"):
+            ref = (query.get("city") or [""])[0] if isinstance(query, dict) else ""
+            if not ref:
+                return {"error": "city is required"}, 400
+            return culture(ref), 200
         if path in ("/api/city/news", "/api/city/news/"):
             ref = (query.get("city") or [""])[0] if isinstance(query, dict) else ""
             if not ref:
@@ -664,6 +704,7 @@ _POST_ROUTES = {
     "/api/city/migrate": migrate,
     "/api/city/knowledge": rebuild_knowledge,
     "/api/city/region": rebuild_region,
+    "/api/city/culture": rebuild_culture,
     "/api/city/news": refresh_news,
     "/api/city/select": select,
     "/api/city/delete": remove,
@@ -692,10 +733,12 @@ __all__ = [
     "catalogue",
     "city_map",
     "city_news",
+    "culture",
     "handle_get",
     "handle_post",
     "knowledge",
     "overview",
+    "rebuild_culture",
     "rebuild_region",
     "region",
 ]

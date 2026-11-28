@@ -27,6 +27,7 @@ dependencies = [
     "matplotlib>=3.6,<4.0",
     "networkx>=3.0,<4.0",
     "pypdf>=4.0,<7.0",
+    "PyYAML>=6.0,<7.0",
 ]
 
 [project.optional-dependencies]
@@ -56,6 +57,9 @@ build_py = "gaworld.packaging.build.BuildRuntime"
 [tool.setuptools.packages.find]
 include = ["gaworld*"]
 exclude = ["backup*", "legacy*", "tests*", "output*", "tmp*", "video*", "site*"]
+
+[tool.setuptools.package-data]
+"gaworld.human_behavior" = ["synthetic_quality_gate.json"]
 
 # ----------------------------------------------------------------------
 # Tooling

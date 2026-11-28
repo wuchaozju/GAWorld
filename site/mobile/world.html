@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#163c32" />
+    <title>GAWorld · 掌上实验室</title>
+    <link rel="icon" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="manifest" href="world.webmanifest" />
+    <link rel="stylesheet" href="mobile.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="mast">
+        <div class="wordmark">
+          <img src="icon-192.png" width="32" height="32" alt="" />
+          GAWorld
+        </div>
+        <span>掌上实验室</span>
+      </header>
+      <main id="world">
+        <section data-page="home">
+          <div class="hero">
+            <div class="hero-copy">
+              <h1>世界观察站</h1>
+              <p>
+                走进城市，认识居民，
+                <br />
+                探索他们共同生活的世界。
+              </p>
+              <a class="cta" href="#cities">
+                浏览城市
+                <span>→</span>
+              </a>
+            </div>
+          </div>
+          <div class="stats" aria-label="城市目录统计">
+            <div>
+              <strong id="cityCount">—</strong>
+              <span>座城市</span>
+            </div>
+            <div>
+              <strong id="residentCount">—</strong>
+              <span>位模拟居民</span>
+            </div>
+          </div>
+
+          <div class="section-title">
+            <h2>常用工具</h2>
+            <a href="#lab">查看全部 →</a>
+          </div>
+          <div class="list">
+            <a class="action-row" href="#studies">
+              <span class="iconbox">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#lab"></use></svg>
+              </span>
+              <span>
+                <b>我的研究</b>
+                <small>查看实验进度，阅读已有结果</small>
+              </span>
+              <span class="chev" aria-hidden="true">→</span>
+            </a>
+            <a class="action-row" href="/site/dashboard/survey.html">
+              <span class="iconbox">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#chat"></use></svg>
+              </span>
+              <span>
+                <b>群体采访</b>
+                <small>向一组居民提出同一个问题</small>
+              </span>
+              <span class="chev" aria-hidden="true">↗</span>
+            </a>
+            <a class="action-row" href="/site/dashboard/games.html">
+              <span class="iconbox">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#games"></use></svg>
+              </span>
+              <span>
+                <b>游戏场</b>
+                <small>在情境中观察居民的选择</small>
+              </span>
+              <span class="chev" aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </section>
+        <section data-page="cities" hidden>
+          <h1>城市与居民</h1>
+          <form id="rosterForm" class="box filters">
+            <label>
+              浏览城市
+              <select id="citySelect"></select>
+            </label>
+            <label>
+              查找居民
+              <input id="residentQuery" type="search" placeholder="姓名、职业、住址或编号" />
+            </label>
+            <button type="submit" class="cta">搜索居民</button>
+          </form>
+          <div class="section-title">
+            <h2>居民名册</h2>
+            <output id="rosterCount"></output>
+          </div>
+          <div id="roster" class="list"></div>
+          <div id="paging" class="paging" hidden>
+            <button id="prevPage">上一页</button>
+            <span id="pageNumber"></span>
+            <button id="nextPage">下一页</button>
+          </div>
+        </section>
+        <section data-page="resident" hidden>
+          <a id="rosterBack" class="back" href="#cities">← 返回居民名册</a>
+          <article id="residentCard" class="box"></article>
+        </section>
+        <section data-page="lab" hidden>
+          <h1>实验工具</h1>
+          <div class="chips" aria-label="按用途筛选">
+            <button data-group="全部" aria-pressed="true">全部</button>
+            <button data-group="研究" aria-pressed="false">研究</button>
+            <button data-group="互动" aria-pressed="false">互动</button>
+          </div>
+          <div class="list" id="toolsList">
+            <a class="action-row" data-group-row="研究" href="/site/dashboard/research.html">
+              <span class="iconbox">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#lab"></use></svg>
+              </span>
+              <span>
+                <b>研究工作台</b>
+                <small>从研究问题出发，设计并运行研究</small>
+              </span>
+              <span class="chev" aria-hidden="true">↗</span>
+            </a>
+            <a class="action-row" data-group-row="研究" href="/site/dashboard/research.html?tab=worlds">
+              <span class="iconbox">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#city"></use></svg>
+              </span>
+              <span>
+                <b>平行世界</b>
+                <small>对照干预前后不同世界的变化</small>
+              </span>
+              <span class="chev" aria-hidden="true">↗</span>
+            </a>
+            <a class="action-row" data-group-row="研究" href="/site/dashboard/research.html?tab=replication">
+              <span class="iconbox">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#record"></use></svg>
+              </span>
+              <span>
+                <b>社会研究复现</b>
+                <small>比较模拟居民与论文中的人类结果</small>
+              </span>
+              <span class="chev" aria-hidden="true">↗</span>
+            </a>
+            <a class="action-row" data-group-row="互动" href="/site/dashboard/survey.html">
+              <span class="iconbox">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#chat"></use></svg>
+              </span>
+              <span>
+                <b>群体采访</b>
+                <small>设置问题，选择城市和受访居民</small>
+              </span>
+              <span class="chev" aria-hidden="true">↗</span>
+            </a>
+            <a class="action-row" data-group-row="互动" href="/site/dashboard/games.html">
+              <span class="iconbox">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#games"></use></svg>
+              </span>
+              <span>
+                <b>游戏场</b>
+                <small>体验说服、陪审团与多人情境游戏</small>
+              </span>
+              <span class="chev" aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </section>
+        <section data-page="me" hidden>
+          <h1>我的工作台</h1>
+          <div class="box identity">
+            <small>当前身份</small>
+            <h2 id="identity">正在读取…</h2>
+            <p id="accountHint" class="muted"></p>
+          </div>
+          <div class="list">
+            <a class="action-row" href="/console#workspace">
+              <span class="iconbox">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#user"></use></svg>
+              </span>
+              <span>
+                <b>个人工作区</b>
+                <small>查看研究与运行记录</small>
+              </span>
+              <span class="chev" aria-hidden="true">↗</span>
+            </a>
+            <a class="action-row" href="/site/home/docs/">
+              <span class="iconbox">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#record"></use></svg>
+              </span>
+              <span>
+                <b>使用手册</b>
+                <small>查看操作步骤和功能说明</small>
+              </span>
+              <span class="chev" aria-hidden="true">↗</span>
+            </a>
+          </div>
+          <a class="action-row box" href="#studies">
+            <span>
+              <b>我的研究</b>
+              <small>查看研究进度、仿真结果与解读</small>
+            </span>
+            <span aria-hidden="true">→</span>
+          </a>
+          <details class="box">
+            <summary>连接我的数字孪生</summary>
+            <p>打开管理员提供的孪生服务地址，使用孪生邀请码绑定居民。</p>
+            <form id="twinConnect">
+              <label>
+                孪生服务地址
+                <input id="twinAddress" type="url" inputmode="url" required placeholder="https://…" />
+              </label>
+              <button class="cta">打开数字孪生 ↗</button>
+            </form>
+          </details>
+        </section>
+        <section data-page="studies" hidden>
+          <a href="#me" class="back">← 我的工作台</a>
+          <div class="section-title">
+            <h1>我的研究</h1>
+            <button id="refreshStudies">刷新</button>
+          </div>
+          <div id="studyList" class="list"></div>
+        </section>
+        <section data-page="study" hidden>
+          <a href="#studies" class="back">← 研究列表</a>
+          <article id="studyCard" class="box"></article>
+        </section>
+        <div id="worldError" class="box errorbox" role="status" hidden>
+          <p id="errorText"></p>
+          <button id="retry">重新加载</button>
+          <a id="loginLink" href="/login?next=/site/mobile/world.html" hidden>登录</a>
+        </div>
+      </main>
+      <nav class="dock" aria-label="底部导航">
+        <a href="#home" data-nav="home">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#home"></use></svg>
+          <span>概览</span>
+        </a>
+        <a href="#cities" data-nav="cities">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#city"></use></svg>
+          <span>城市</span>
+        </a>
+        <a href="#lab" data-nav="lab">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#lab"></use></svg>
+          <span>实验</span>
+        </a>
+        <a href="#me" data-nav="me">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#user"></use></svg>
+          <span>我的</span>
+        </a>
+      </nav>
+    </div>
+    <script src="world.js"></script>
+  </body>
+</html>

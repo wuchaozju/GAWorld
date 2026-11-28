@@ -1,5 +1,6 @@
 # AI Social Scientist：把研究工作台接成一个有闸门的研究闭环
 
+
 日期：2026-09-19
 状态：阶段一已实现；阶段二的 composite（先跑世界，再采访居民）已实现（2026-10-03，见 §2.6），独立问卷与经济 / 网络指标未做
 范围：新增 `gaworld/research/{measures,protocol,backends,evaluate,interpret,report,study}.py`；扩展 `gaworld/apps/research_api.py` 与 `site/dashboard/research.*`。

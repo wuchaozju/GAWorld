@@ -26,6 +26,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from gaworld.core.sim_calendar import parse_step_minutes
+
 # ---------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------
@@ -188,29 +190,6 @@ def _build_llm(raw: Mapping[str, Any]) -> LLMConfig:
     return LLMConfig(providers=providers, routing=routing)
 
 
-def _parse_step_minutes(value: Any) -> int | None:
-    """Mirror ``generative_city_sim._parse_step_minutes`` without importing it."""
-    if value is None:
-        return None
-    if isinstance(value, (int, float)):
-        return int(value)
-    text = str(value).strip().lower()
-    if not text:
-        return None
-    import re
-
-    match = re.match(r"^(\d+)\s*(m|min|mins|minute|minutes|h|hour|hours)?$", text)
-    if not match:
-        return None
-    amount = int(match.group(1))
-    unit = match.group(2)
-    if not unit or unit.startswith("m"):
-        return amount
-    if unit.startswith("h"):
-        return amount * 60
-    return amount
-
-
 def from_legacy(raw: Mapping[str, Any]) -> SimulationConfig:
     """Build a :class:`SimulationConfig` from the legacy ``CONFIG`` dict."""
     return SimulationConfig(
@@ -218,7 +197,7 @@ def from_legacy(raw: Mapping[str, Any]) -> SimulationConfig:
         sim_days=_safe_int(raw.get("sim_days", 30), 30),
         seconds_per_day=_safe_int(raw.get("seconds_per_day", 10), 10),
         simulate_realtime=_safe_bool(raw.get("simulate_realtime", False)),
-        time_step_minutes=_parse_step_minutes(raw.get("time_step_minutes")),
+        time_step_minutes=parse_step_minutes(raw.get("time_step_minutes")),
         time_grid_snap=_safe_bool(raw.get("time_grid_snap", False)),
         stateful=_safe_bool(raw.get("stateful", True), True),
         print_agent_profile=_safe_bool(raw.get("print_agent_profile", False)),

@@ -16,32 +16,32 @@ from gaworld.research.evaluate import has_comparable_data
 
 _L = {
     "zh-CN": {
-        "stage": "阶段", "plan": "来源方案", "model": "编译模型", "created": "创建时间", "sim_model": "仿真模型",
-        "routed": "按配置路由", "prereg": "预注册", "sample": "样本", "agents": "参与居民", "all_agents": "配置里的全部居民",
-        "days": "仿真天数", "fast": "快速模式", "seeds": "种子", "placebo": "安慰剂世界", "yes": "有", "no": "无",
+        "stage": "阶段", "plan": "来源方案", "model": "编译用的模型", "created": "创建时间", "sim_model": "仿真用的模型",
+        "routed": "按配置路由", "prereg": "预注册（实验开始前就写死的假设）", "sample": "样本", "agents": "参与的居民", "all_agents": "配置里的全部居民",
+        "days": "仿真天数", "fast": "快速模式", "seeds": "随机起点（种子）", "placebo": "对照事件世界", "yes": "有", "no": "无",
         "conditions": "条件", "cid": "id", "label": "名称", "role": "角色", "events": "事件", "none": "无",
         "hypotheses": "假设与预测", "hid": "id", "statement": "假设", "measure": "指标", "contrast": "对比",
-        "direction": "预测方向", "min_effect": "最小效应", "aggregation": "聚合", "dropped": "编译时丢弃的内容",
+        "direction": "预测方向", "min_effect": "最小差值", "aggregation": "取数方式", "dropped": "编译时丢弃的内容",
         "preflight": "跑前检查", "errors": "错误", "warnings": "警告", "budget": "估算调用量",
-        "runs": "执行记录", "seed": "种子", "dir": "目录", "status": "状态", "worlds": "各世界",
-        "results": "结果", "effects_per_seed": "各种子效应", "treatment_value": "处理值", "control_value": "对照值",
-        "effect": "效应", "placebo_gap": "安慰剂偏差", "paired": "居民配对检验（事件后 ATE · 95% CI · q）", "mean": "均值效应", "noise": "噪声底线", "verdict": "判定",
-        "reasons": "判定依据", "summary": "汇总", "quality": "数据质量", "quality_ok": "所有世界都有数据，所有指标都有变化。",
+        "runs": "执行记录", "seed": "随机起点", "dir": "目录", "status": "状态", "worlds": "各世界",
+        "results": "结果", "effects_per_seed": "各次重复的差值", "treatment_value": "处理组数值", "control_value": "对照组数值",
+        "effect": "差值", "placebo_gap": "对照事件差值", "paired": "居民配对检验（平均差值 · 95% 可能范围 · q 值）", "mean": "平均差值", "noise": "仿真抖动幅度", "verdict": "结论",
+        "reasons": "结论依据", "summary": "汇总", "quality": "数据质量", "quality_ok": "所有世界都有数据，所有指标都有变化。",
         "interpretation": "解读", "interpretation_missing": "解读不可用", "findings": "发现", "ungrounded": "（未挂到任何假设，不作数）",
-        "limitations": "局限", "next": "后续研究", "change": "改动", "notes": "备注", "values": "各世界终值",
+        "limitations": "局限", "next": "后续研究", "change": "改动", "notes": "备注", "values": "各世界的数值",
         "world": "世界", "increase": "上升", "decrease": "下降",
-        "supported": "支持", "contradicted": "反向", "inconclusive": "不确定", "unmeasured": "未测到",
-        "baseline": "基准", "treatment": "处理", "placebo_role": "安慰剂",
-        "survey": "问卷（跑完后在每个世界里用该世界的记忆采访居民）", "survey_context": "开场白",
+        "supported": "支持", "contradicted": "与预测相反", "inconclusive": "说不清", "unmeasured": "没测到",
+        "baseline": "基准", "treatment": "处理", "placebo_role": "对照事件",
+        "survey": "问卷（跑完后在每个世界里，用这个世界的记忆采访居民）", "survey_context": "开场白",
         "scale": "量表", "boolean": "是/否", "open": "开放题（不计分）",
         "survey_answers": "问卷作答", "answered": "计分人数", "unparsed": "无法计分", "respondents": "受访者",
-        "provenance": "指标来源", "grade": "等级", "basis": "由什么驱动",
-        "grade_legend": "等级取它依赖的机制里最弱的一级（定义见 benchmark/MECHANISM_PROVENANCE.md）。(c) = 自定的合理猜测或按目标标定的旋钮：不得单独立论，只读方向，效应大小不作数。",
-        "direction_only": "（{grade} 级：只读方向，大小不作数）",
-        "cites_size": "（对只读方向的指标写了效应大小，大小不作数）",
+        "provenance": "指标来源", "grade": "等级", "basis": "数字从哪来",
+        "grade_legend": "等级取它背后的机制里最弱的一级（定义见 benchmark/MECHANISM_PROVENANCE.md）。(c) = 我们自己定的合理猜测，或是按目标标定过的旋钮：它不能单独拿来下结论，只能看方向，差值大小不作数。",
+        "direction_only": "（{grade} 级：只看方向，差值大小不作数）",
+        "cites_size": "（这个指标只看方向，差值大小不作数）",
         "failed_run": "运行失败",
-        "no_evidence": "没有可用于判定假设的数据。以下内容是失败记录，不能据此判断政策有效或无效。",
-        "partial_run": "执行不完整：部分世界运行失败，请结合数据质量和每个假设的判定依据阅读结果。",
+        "no_evidence": "没有可以用来检验假设的数据。下面是失败记录，不能据此判断政策有效或无效。",
+        "partial_run": "执行不完整：有些世界跑失败了，请结合数据质量和每条假设的结论依据一起看。",
     },
     "en": {
         "stage": "Stage", "plan": "Source plan", "model": "Compiled by", "created": "Created", "sim_model": "Simulation model",
@@ -123,7 +123,7 @@ def render_study_markdown(study: dict[str, Any]) -> str:
     mode = protocol.get("execution_mode") or ("lean_tick" if protocol.get("fast") else "tick")
     lines += [f"- execution_mode: {mode}", ""]
     if protocol.get("purpose") == "exploratory" or mode == "daily_brief":
-        lines += ["> 近似探索 / Exploratory pilot：仅用于流程检查与方向探索，不作正式假设验证。", ""]
+        lines += ["> 近似探索版（Exploratory pilot）：只用来检查流程通不通、方向对不对，不作正式的假设验证。", ""]
     if study.get("parent_study_id"):
         lines += [
             f"- parent_study_id: {study['parent_study_id']}",

@@ -1,5 +1,6 @@
 # GAWorld arXiv System Paper Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Produce an English, single-column, arXiv-ready system paper titled *GAWorld: Building Persistent and Situated LLM Agent Societies* using only existing repository code, documentation, and result artifacts.

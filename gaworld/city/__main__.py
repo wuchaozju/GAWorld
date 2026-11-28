@@ -136,6 +136,11 @@ def _build_parser() -> argparse.ArgumentParser:
     reg.add_argument("--rebuild", action="store_true", help="Research the region again")
     reg.add_argument("--offline", action="store_true", help="Clear the dossier without researching")
 
+    cul = sub.add_parser("culture", help="Show or rebuild a city's culture dossier")
+    cul.add_argument("city")
+    cul.add_argument("--rebuild", action="store_true", help="Research the culture again")
+    cul.add_argument("--offline", action="store_true", help="Clear the dossier without researching")
+
     news_cmd = sub.add_parser("news", help="Show or refresh a city's local news")
     news_cmd.add_argument("city")
     news_cmd.add_argument("--refresh", action="store_true", help="Fetch now if the cache is stale")
@@ -383,6 +388,50 @@ def _cmd_region(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_culture(args: argparse.Namespace) -> int:
+    from gaworld.city.create import place_from_manifest, refresh_environment
+    from gaworld.city.culture import build_culture, culture_language, load_culture
+
+    city = resolve_city(args.city)
+    if args.rebuild:
+        place = place_from_manifest(city)
+        culture = build_culture(city, place, offline=args.offline)
+        # The cultural holidays and the event generator's context are derived
+        # from the dossier, so they have to be rewritten with it.
+        refresh_environment(city, culture=culture)
+        city.save()
+        print(f"（用 {culture_language(place)} 检索）")
+    else:
+        culture = load_culture(city)
+    if culture.is_empty:
+        print(f"{city.slug}: 还没有文化档案 — 用 --rebuild 调研一次")
+        return 0
+    print(f"{culture.label or city.display_name}  [{culture.source}]")
+    if culture.summary:
+        print(f"  {culture.summary}")
+    for label, items in (
+        ("家庭", culture.family_structure),
+        ("信仰", culture.religion),
+        ("礼数", culture.etiquette),
+        ("职场", culture.work_culture),
+        ("公共规矩", culture.public_norms),
+        ("性别与代际", culture.gender_generation),
+        ("时间与金钱", culture.time_money),
+        ("族群与语言", culture.ethnicity),
+        ("本地认同", culture.identity),
+        ("节庆", culture.holidays),
+    ):
+        if items:
+            print(f"  {label}: " + "、".join(items))
+    if culture.rituals:
+        print("  日常仪式: " + "；".join(culture.rituals))
+    if culture.suggested_overrides:
+        print("  家庭结构建议: " + json.dumps(culture.suggested_overrides, ensure_ascii=False))
+    for source in culture.sources[:5]:
+        print(f"  · {source.get('title', '')} {source.get('url', '')}")
+    return 0
+
+
 def _cmd_news(args: argparse.Namespace) -> int:
     city = resolve_city(args.city)
     if args.refresh or args.force:
@@ -435,6 +484,7 @@ _COMMANDS = {
     "knowledge": _cmd_knowledge,
     "locale": _cmd_locale,
     "region": _cmd_region,
+    "culture": _cmd_culture,
     "news": _cmd_news,
     "use": _cmd_use,
     "delete": _cmd_delete,

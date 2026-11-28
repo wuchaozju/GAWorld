@@ -27,12 +27,12 @@ else:
 
 
 @contextlib.contextmanager
-def file_lock(path: str):
+def file_lock(path: str, *, blocking: bool = True):
     """Hold an exclusive advisory lock on *path* for the ``with`` body."""
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "a") as lock:
         if _IMPL == "win32":
-            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, _LOCK_REGION_SIZE)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, _LOCK_REGION_SIZE)
             try:
                 yield
             finally:
@@ -40,7 +40,7 @@ def file_lock(path: str):
                     lock.seek(0)
                     msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, _LOCK_REGION_SIZE)
         else:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            fcntl.flock(lock, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
             try:
                 yield
             finally:

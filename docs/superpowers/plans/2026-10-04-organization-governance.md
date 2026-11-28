@@ -1,5 +1,6 @@
 # Organization Governance Implementation Plan
 
+
 > **For agentic workers:** Execute task-by-task in this authorized session; use test-driven-development and requesting-code-review. Preserve the shared dirty checkout; no commit is requested.
 
 **Goal:** Give persistent community and company organizations an auditable proposal, decision and delayed rule execution loop.

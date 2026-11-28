@@ -10,10 +10,10 @@ import pytest
 
 from gaworld.accounts import policy
 from gaworld.accounts.context import USER, WORLD
-from gaworld.apps import research_api, world_paths
+from gaworld.apps import world_paths
 from gaworld.parallel import runner
 from gaworld.parallel.spec import normalize_experiment
-from gaworld.research import study, workbench
+from gaworld.research import runtime, study, workbench
 from tests import test_accounts as account_support
 from tests import test_research_study as support
 
@@ -27,7 +27,7 @@ def classroom(monkeypatch, request):
     monkeypatch.setattr(workbench, "PROJECT_ROOT", root)
     monkeypatch.setattr(world_paths, "REPO_ROOT", str(root))
     monkeypatch.setattr(
-        research_api,
+        runtime,
         "_base_config",
         lambda: {
             "agent_ids": [1, 2, 3],
@@ -37,8 +37,8 @@ def classroom(monkeypatch, request):
             },
         },
     )
-    monkeypatch.setattr(research_api, "_JOBS", {})
-    monkeypatch.setattr(research_api, "_ACTIVE_STUDIES", {})
+    monkeypatch.setattr(runtime, "_JOBS", {})
+    monkeypatch.setattr(runtime, "_ACTIVE_STUDIES", {})
     store = account_support._store(host.tmp.name)
     users = {
         name: store.create_user(name, account_support.PASSWORD, role=role)
@@ -71,8 +71,8 @@ def classroom(monkeypatch, request):
 
         return run
 
-    monkeypatch.setattr(research_api, "_llm", llm)
-    monkeypatch.setattr(research_api, "_seed_runner", seed_runner)
+    monkeypatch.setattr(runtime, "_llm", llm)
+    monkeypatch.setattr(runtime, "_seed_runner", seed_runner)
     host.store, host.users, host.cookies, host.seen = store, users, cookies, seen
     yield host
 
@@ -186,7 +186,7 @@ def test_generated_infrastructure_changes_fail_preflight(classroom, patch):
     try:
         protocol = support.make_protocol()
         protocol.conditions[1]["config"] = copy.deepcopy(patch)
-        check = research_api._preflight(protocol)
+        check = runtime._preflight(protocol)
         assert not check["ok"]
     finally:
         USER.reset(token)
@@ -198,14 +198,14 @@ def test_allowed_parameters_and_world_binding(classroom):
     try:
         protocol = support.make_protocol()
         protocol.conditions[1]["config"] = {"economy": {"tax_rate": 0.1}}
-        assert research_api._preflight(protocol)["ok"]
+        assert runtime._preflight(protocol)["ok"]
         current = study.new_study(support.PLAN, protocol.to_dict(), {"ok": True})
         current.owner_id = classroom.users["owner"]["id"]
         current.world_id = "waaaaaaaa"
         with pytest.raises(ValueError, match="世界"):
-            research_api._check_scope(current)
+            runtime._check_scope(current)
         WORLD.set({"id": "waaaaaaaa"})
-        research_api._check_scope(current)
+        runtime._check_scope(current)
     finally:
         WORLD.reset(world_token)
         USER.reset(token)
@@ -292,7 +292,7 @@ def test_finished_study_cannot_stop_another_active_study(classroom, monkeypatch)
     sid = create(classroom)["study_id"]
     other_stop = mock.Mock()
     monkeypatch.setattr(
-        research_api, "_ACTIVE_STUDIES", {"another-study": {"study_id": "another-study", "stop": other_stop}}
+        runtime, "_ACTIVE_STUDIES", {"another-study": {"study_id": "another-study", "stop": other_stop}}
     )
     status, result = req(classroom, "owner", "POST", "/api/research/studies/" + sid + "/stop", {})
     assert status == 200 and result["stopping"] is False

@@ -237,17 +237,18 @@ def dispatch_queue():
                 if not gate_open(store, entry["user_id"]):
                     continue
                 RUN_QUEUE.remove(entry)
-                entry["context"].run(reserve, entry["user_id"])
+                entry["context"].run(reserve, entry["user_id"], worker_id=entry.get("worker_id"))
                 ready.append(entry)
         # Outside the lock: a reset can take a while, and every status poll needs it.
         for entry in ready:
             entry["context"].run(launch_queued, entry)
 
 
-def reserve(user_id):
+def reserve(user_id, *, worker_id=None):
     """Claim the active world's run slot. Call with ``_RUNS_LOCK`` held; the
     reset and the launch then happen outside it."""
     state = run_state()
+    state["managed_worker_id"] = worker_id
     state["starting"] = True
     state["started_by"] = user_id
     return state
@@ -256,7 +257,7 @@ def reserve(user_id):
 def launch_queued(entry):
     state = run_state()
     try:
-        launch(state, entry["payload"])
+        entry.get("launcher", launch)(state, entry["payload"])
     except Exception as exc:
         # Nobody is waiting on this call; park the failure where the panel looks.
         _LOG.exception("Queued run failed to start: %s", exc)
@@ -359,16 +360,17 @@ def foreign_simulator_pid():
     start — left over from before a restart, or run from the command line.
     Read from the intervention manifest every simulator publishes at start."""
     from gaworld.apps import kernel_api
+    from gaworld.human_behavior.service import foreign_pid
     from gaworld.kernel import remote
 
     data = remote.read(kernel_api._queue_path())
     if not remote.is_running(data):
-        return None
+        return foreign_pid()
     pid = data["pid"]
     own = run_state().get("process")
     if own is not None and getattr(own, "pid", None) == pid:
         return None
-    return pid if is_simulator_process(pid) else None
+    return pid if is_simulator_process(pid) else foreign_pid()
 
 
 def start_simulation(payload):
@@ -411,6 +413,42 @@ def start_simulation(payload):
     return run_status()
 
 
+def start_managed(payload, launcher, *, worker_id):
+    """Admit a subsystem worker under the same world slot and FIFO limits.
+
+    The caller validates its own payload before admission. The launcher accepts
+    (state, payload), installs a real subprocess in state, and retains ownership
+    context for any background monitoring.
+    """
+    with _RUNS_LOCK:
+        state = run_state()
+        proc = state.get("process")
+        if state.get("starting") or (proc and proc.poll() is None):
+            raise RunConflict("Simulation is already running")
+        if queue_position() is not None or foreign_simulator_pid():
+            raise RunConflict("Simulation is already queued or running externally")
+        state["start_error"] = None
+        user_id = limited_user_id()
+        if RUN_QUEUE or not gate_open(accounts.enabled_store(paths.REPO_ROOT), user_id):
+            RUN_QUEUE.append(
+                {
+                    "world_id": queue_key(),
+                    "user_id": user_id,
+                    "payload": payload,
+                    "context": contextvars.copy_context(),
+                    "launcher": launcher,
+                    "worker_id": worker_id,
+                }
+            )
+            ensure_dispatcher()
+            return
+        reserve(user_id, worker_id=worker_id)
+    try:
+        launcher(state, payload)
+    finally:
+        state["starting"] = False
+
+
 def simulation_env():
     from gaworld.accounts import usage
 
@@ -446,6 +484,7 @@ def validate_launch_config(config, *, reset=False):
 
 
 def launch(state, payload):
+    state["managed_worker_id"] = None
     config = paths.effective_config()
     validate_launch_config(config, reset=bool(payload.get("reset")))
     env = simulation_env()

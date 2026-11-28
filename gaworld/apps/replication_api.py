@@ -182,6 +182,10 @@ def start_extract(payload: dict[str, Any]) -> dict[str, Any]:
         spec = rp.extract_spec(text, title=title, llm=llm)
         return {
             "spec": spec,
+            # What the paper reported against what the score needs: the panel
+            # shows this before anything is run, so an empty result is a fact
+            # the researcher can act on, not a dead end.
+            "coverage": rp.coverage(spec),
             "generation": {"extract": stage},
             "model": dict(getattr(llm, "provenance", {}) or {}),
         }
@@ -242,7 +246,7 @@ def start_run(payload: dict[str, Any]) -> dict[str, Any]:
     if not spec["items"]:
         raise ValueError("规格里没有题目")
     if not spec["results"]:
-        raise ValueError("规格里没有真人结果，无法比较")
+        raise ValueError(f"{rp.NO_HUMAN_RESULTS}{rp.NO_HUMAN_RESULTS_HELP}")
     provider = str(payload.get("provider") or "")
     seed = payload.get("seed")
     city = str(payload.get("city") or "")

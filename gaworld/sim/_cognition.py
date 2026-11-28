@@ -127,7 +127,9 @@ def perception(
 {skill_suffix}
 请描述你此刻对环境、他人和制度的感知。（1-2句）
 """
-    return _llm_providers.call_llm(prompt, task="perception", agent_id=agent["id"])
+    return _llm_providers.call_llm(
+        prompt, task="perception", agent_id=agent["id"], on_failure="empty"
+    )
 
 
 # ---------------------------------------------------------------------------

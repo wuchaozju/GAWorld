@@ -2,7 +2,7 @@
 
 Two layers:
 
-* **Unit** — :mod:`gaworld.sim._fastforward` in isolation: JSON parse +
+* **Unit** — :mod:`gaworld.sim.longrun` in isolation: JSON parse +
   delta clamping, whitelist enforcement, deterministic fallback, state
   application, and brief rendering. These need no heavy sim deps.
 * **E2E smoke** — a 3-day fast-forward run of
@@ -22,7 +22,7 @@ import sys
 import tempfile
 import unittest
 
-import gaworld.sim._fastforward as ff
+import gaworld.sim.longrun as ff
 from tests.fixtures.mock_llm import install
 
 
@@ -47,7 +47,7 @@ class TestFastForwardUnit(unittest.TestCase):
         }
 
     def test_digest_parses_and_clamps(self):
-        def llm(prompt, task=None, agent_id=None):
+        def llm(prompt, task=None, agent_id=None, **kwargs):
             self.assertEqual(task, "fast_forward_day")
             return json.dumps(
                 {

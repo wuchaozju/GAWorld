@@ -1,5 +1,6 @@
 # 第 16 章　多用户部署：把平台交给一班学生
 
+
 前十五章讲的都是「一个人怎么用 GAWorld」。这一章换一个视角：如果服务器上要同时坐着一个班的学生，每个人都有自己的城市、自己的运行、自己的结果，而且谁也看不见谁的东西——平台要做哪些改变？
 
 答案是：加一个账号库，剩下的事情就都从这个开关长出来了。这一章把中间那档部署形态（多用户共享）讲透：怎么开账号库、权限分成哪几层、每个人的世界放在哪、结果怎么归属、配额怎么算，以及教师手里那块能管全班的面板。
@@ -139,7 +140,7 @@ output/worlds/<id>/
 
 cookie 只是一种**意愿**。`_guard` 在每个请求上重新查一次这个用户的可见性，查不到就退回共享的默认世界。也就是说，伪造 cookie 没用。
 
-在这个 cookie 之下，每个 dashboard 解析出来的路径都经由 `gaworld/apps/world_paths.py` 解析。这个模块提供了一组按世界切换的函数：
+在这个 cookie 之下，每个 dashboard 解析出来的路径都经由 `gaworld/worlds/paths.py` 解析。这个模块提供了一组按世界切换的函数（`gaworld/apps/world_paths.py` 是同名别名，指向同一个模块对象，老代码和老测试里的 `patch.object(world_paths, "REPO_ROOT")` 照旧生效）：
 
 | 函数 | 解析出什么 |
 |---|---|
@@ -362,14 +363,14 @@ curl -H "Authorization: Bearer $GAWORLD_DASHBOARD_TOKEN" http://127.0.0.1:8766/a
 
 **审计要看。** 每个写请求都进 `audit` 表，教师控制台能看到最近 50 条。学生改了谁的世界的可见性、谁重置了谁的密码、谁把配额调成了 0，都在上面。
 
-**自己写代码时的两条硬规则**，前面已经讲过，这里再强调一次：新 dashboard 代码不许通过模块常量读 `output/`，一律走 `gaworld/apps/world_paths.py`；后台任务一律用 `ownership.spawn()` 启动，不要直接开线程。
+**自己写代码时的两条硬规则**，前面已经讲过，这里再强调一次：新 dashboard 代码不许通过模块常量读 `output/`，一律走 `gaworld/worlds/paths.py`；后台任务一律用 `ownership.spawn()` 启动，不要直接开线程。
 
 ## 本章小结
 
 - 账号库是一个开关：文件不存在就是单机单人模式，存在则控制台要求登录；`GAWORLD_REQUIRE_ACCOUNTS=1` 能防止它悄悄退回单人模式。
 - 账号管理只有五个命令：`init`（建库 + 第一个管理员）、`invite`（一次性邀请码，默认 14 天有效）、`users`、`reset`（一次性重置码）、`city-permission`（建城权限）。
 - 权限分三层：接口能不能调看 `gaworld/accounts/policy.py`；角色（admin / member）与建城权限（`can_create_city`）是分开的两件事；能不能改某个世界只看属主，共享默认世界只限管理员。
-- 每个人的世界在 `output/worlds/<id>/`，含居民副本（`seed/`）、`config.json` 和全部运行产物；当前世界由 `gaworld_world` cookie 决定，所有路径经 `gaworld/apps/world_paths.py` 解析，新代码不许用模块常量读 `output/`。
+- 每个人的世界在 `output/worlds/<id>/`，含居民副本（`seed/`）、`config.json` 和全部运行产物；当前世界由 `gaworld_world` cookie 决定，所有路径经 `gaworld/worlds/paths.py` 解析，新代码不许用模块常量读 `output/`。
 - 归属靠三件事：`ownership.stamp()` 打标、`visible()` / `owned()` 过滤、`ownership.spawn()` 让后台任务带着发起人。
 - 模型调用按用户计数记在 `output/accounts/usage.jsonl`，软配额只拦新的模型工作、不打断在跑的任务；运行限额存在账号库 `settings` 表，超出的排队而不是报错。
 

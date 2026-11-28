@@ -61,15 +61,15 @@ def source_preview(user, data):
             raise ValueError("来源研究不存在或不属于当前工作台")
         plan, body, status = record, record.get("summary", ""), "plan"
     elif kind == "study":
-        from gaworld.apps.research_api import _load_study
+        from gaworld.research.study_access import load_visible_study
 
-        found = _load_study(sid)
+        found = load_visible_study(sid)
         record, plan, body = found.to_dict(), found.source_plan, found.report_markdown
         status = (
             "completed" if found.stage == "reported" else "failed" if found.stage == "error" else "partial"
         )
     elif kind == "simulation":
-        from gaworld.apps import world_paths
+        from gaworld.worlds import paths as world_paths
 
         world = WORLD.get() or {}
         if world.get("owner_id") != user["id"] or sid != world.get("id"):

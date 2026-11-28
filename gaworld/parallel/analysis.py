@@ -49,6 +49,9 @@ METRIC_LABELS: dict[str, str] = {
     "self_control": "自控力",
     "social_need": "社交需求",
     "time_pressure": "时间压力",
+    "phys_health": "生理健康",
+    "mental_health": "心理健康",
+    "chronic_burden": "慢性病负担",
 }
 
 #: Divergence below this is indistinguishable from the run-to-run wobble two

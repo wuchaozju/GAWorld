@@ -1,7 +1,7 @@
 """The simulator's main file and main loop may only shrink.
 
 ``generative_city_sim.py`` grew from 1,380 lines of ``run_simulation`` (when
-the extraction plan in ``docs/RUN_SIMULATION_EXTRACTION_PLAN.md`` was shelved) to 2,285. The
+the extraction plan in ``docs/dev/RUN_SIMULATION_EXTRACTION_PLAN.md`` was shelved) to 2,285. The
 budgets in ``tests/line_budget.json`` are upper bounds: going over fails, and
 going 50+ lines under fails too, asking for the bound to be lowered, so room
 freed by moving code out cannot quietly fill up again.
@@ -42,7 +42,7 @@ class LineBudgetTest(unittest.TestCase):
             count,
             bound,
             f"{what} is {count} lines, over its budget of {bound}: move code out "
-            "(docs/RUN_SIMULATION_EXTRACTION_PLAN.md) instead of adding to it",
+            "(docs/dev/RUN_SIMULATION_EXTRACTION_PLAN.md) instead of adding to it",
         )
         self.assertGreater(
             count,

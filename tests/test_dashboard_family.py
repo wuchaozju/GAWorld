@@ -408,7 +408,7 @@ class FrontendWiringTests(unittest.TestCase):
 
     def test_the_design_doc_is_listed_in_the_docs_panel(self):
         docs = _read("docs.js")
-        self.assertIn("/docs/FAMILY_DESIGN.md", docs)
+        self.assertIn("/docs/design/FAMILY_DESIGN.md", docs)
 
     def test_both_locales_carry_the_card_keys(self):
         with open(os.path.join(DASHBOARD, "locales", "zh-CN.json"), encoding="utf-8") as fh:

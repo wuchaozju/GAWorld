@@ -1,5 +1,6 @@
 # Organization Intelligence OI-2 Implementation Plan
 
+
 **Goal:** Deliver and run the approved zero-model-call, paired organization-mechanism pilot in the research workbench.
 
 **Architecture:** A standard-library-only frozen engine generates role-limited evidence and executes bounded actions. SQLite commits an episode's validated action log, score and next organization state in one transaction. A process lock and reclaimable leases allow the same study to resume without applying an episode twice. A separate subprocess imports the study's verified source bundle, independent of later workspace edits.

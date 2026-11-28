@@ -1,5 +1,6 @@
 # Multi-Agent Research Team Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Create a multi-agent research team (Experimenter, Data Analyst, Paper Writer, Paper Reviewer) to collaboratively run exp_macro_economy (50-day simulation) and produce a research paper.

@@ -23,7 +23,7 @@ class TestIntentionPromptInjection(unittest.TestCase):
     def test_goals_context_in_prompt(self):
         prompts = []
 
-        def fake_llm(prompt, task=None, agent_id=None):
+        def fake_llm(prompt, task=None, agent_id=None, **kwargs):
             prompts.append(prompt)
             return json.dumps({"priorities": ["推进课题"], "avoidances": ["拖延"],
                                "target_social": "", "target_recovery": "",
@@ -46,7 +46,7 @@ class TestConsolidationGoalProgress(unittest.TestCase):
     def test_prompt_contains_goals_and_result_carries_goal_progress(self):
         prompts = []
 
-        def fake_llm(prompt, task=None, agent_id=None):
+        def fake_llm(prompt, task=None, agent_id=None, **kwargs):
             prompts.append(prompt)
             return json.dumps({
                 "summary": "有推进", "priorities": ["继续"], "avoidances": [],
@@ -71,7 +71,7 @@ class TestConsolidationGoalProgress(unittest.TestCase):
         self.assertEqual(result["goal_progress"], [])
 
     def test_malformed_goal_progress_becomes_empty_list(self):
-        def fake_llm(prompt, task=None, agent_id=None):
+        def fake_llm(prompt, task=None, agent_id=None, **kwargs):
             return json.dumps({"summary": "ok", "priorities": [], "avoidances": [],
                                "target_social": "", "target_recovery": "",
                                "growth_focus": [], "goal_progress": "不是列表"},
@@ -115,7 +115,7 @@ class TestMainSimGoalsWiring(unittest.TestCase):
 
         prompts = []
 
-        def fake_llm(prompt, task=None, agent_id=None):
+        def fake_llm(prompt, task=None, agent_id=None, **kwargs):
             prompts.append(prompt)
             return "[]"
 
@@ -133,7 +133,7 @@ class TestMainSimGoalsWiring(unittest.TestCase):
 
         prompts = []
 
-        def fake_llm(prompt, task=None, agent_id=None):
+        def fake_llm(prompt, task=None, agent_id=None, **kwargs):
             prompts.append(prompt)
             return json.dumps([{"question": "q", "answer": "a"}], ensure_ascii=False)
 
@@ -152,7 +152,7 @@ class TestDiaryGoalsInjection(unittest.TestCase):
 
         prompts = []
 
-        def fake_llm(prompt, task=None, agent_id=None):
+        def fake_llm(prompt, task=None, agent_id=None, **kwargs):
             prompts.append(prompt)
             return ("## 今天主要发生的事情\nx\n## 今天的感想\ny\n## 明天的计划\nz")
 

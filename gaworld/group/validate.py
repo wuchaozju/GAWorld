@@ -1,6 +1,6 @@
 """The L0–L4 validation gate for group mode.
 
-This is the go/no-go decision from ``docs/GROUP_AGENT_DESIGN.md`` §5: does the
+This is the go/no-go decision from ``docs/design/GROUP_AGENT_DESIGN.md`` §5: does the
 cohort approximation preserve enough of what the individual tier produces to be
 usable, and *for which research questions*?
 

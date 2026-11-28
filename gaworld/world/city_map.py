@@ -348,6 +348,23 @@ def load_city_map(map_path):
     )
 
 
+def load_city_map_for_mode(map_path):
+    """The world map for the configured mode.
+
+    ``map_mode="real"`` builds the map from the real OSM bundle
+    (``real_map_path``); otherwise the procedural grid map from ``map_path``.
+    Every caller routes through here, so switching modes is config-only.
+
+    This used to be the CLI's ``load_city_map``; it moved here so a package
+    outside the CLI could read the world's map without importing it.
+    """
+    from gaworld.settings import CONFIG
+
+    if str(CONFIG.get("map_mode", "virtual")).lower() == "real":
+        return load_real_city_map(str(CONFIG.get("real_map_path", "data/hangzhou_real.geojson")))
+    return load_city_map(map_path)
+
+
 def load_city_map_text(map_path):
     map_path = _resolve_existing_path(map_path)
     if not os.path.exists(map_path):

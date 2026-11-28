@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "human_behavior": {"enabled": true, "engine_version": "hbe-v1"},
+  "simulation": {
+    "agents": 100, "days": 30, "seed": 20261115,
+    "epoch": "2026-11-16T00:00:00+08:00", "timezone": "Asia/Shanghai"
+  },
+  "needs": {"enabled": false},
+  "social": {"enabled": false},
+  "learning": {"enabled": false},
+  "llm": {"provider": "none"}
+}

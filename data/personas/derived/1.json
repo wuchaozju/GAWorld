@@ -1,0 +1,19 @@
+{
+  "agent_id": 1,
+  "persona_source": "llm_enriched",
+  "task": "persona_author",
+  "provider": "",
+  "model": "",
+  "timestamp": "2026-11-24T11:51:57",
+  "created_at": "2026-11-24T11:51:57",
+  "scope": "selected",
+  "structural_hash": "1fe7b72fcbf7c44bf250bb3f8b6732252e0d1ee2866ca0d8e8b4443a185df0dc",
+  "structural_fields": {
+    "name": "李泽宇",
+    "gender": "男",
+    "age": 24,
+    "hukou": "外省",
+    "residence": "余杭·未来科技城"
+  },
+  "labelling": "synthetic"
+}

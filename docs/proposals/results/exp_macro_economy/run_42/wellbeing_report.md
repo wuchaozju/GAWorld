@@ -1,5 +1,6 @@
 # Agent Wellbeing Dynamics in a Simulated Macro-Economy: A 3-Day Multi-Agent Study
 
+
 ## Introduction
 
 Understanding how economic conditions affect individual wellbeing is a central question in social science and policy research. Traditional approaches rely on survey data and observational studies, which face challenges including self-reporting biases, confounding variables, and limited temporal resolution. This study proposes an alternative approach: using multi-agent simulation to model the co-evolution of economic security, emotional states, and stress across multiple agents over time.

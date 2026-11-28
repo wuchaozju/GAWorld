@@ -35,7 +35,7 @@ from typing import Any
 
 from gaworld.apps import disaster_context
 from gaworld.apps.game_jobs import JobStore
-from gaworld.apps.game_reactions import boolean_answer, reply_object, scale_integer
+from gaworld.llm.reply import boolean_answer, reply_object, scale_integer
 from gaworld.logging_setup import get_logger
 
 _LOG = get_logger("gaworld.dashboard.disaster_api")

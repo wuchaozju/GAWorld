@@ -1,5 +1,6 @@
 # Website navigation implementation plan
 
+
 **Goal:** Implement the approved homepage and console layout design in this checkout.
 
 **Architecture:** Keep the existing static pages, theme tokens, translation systems and iframe routes. Home uses a single responsive navigation panel and a desktop disclosure for auxiliary actions. Console uses a tool disclosure, compact world context and a keyboard-accessible mobile drawer.

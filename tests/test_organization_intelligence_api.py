@@ -4,8 +4,8 @@ import importlib.util
 import pytest
 
 from gaworld.accounts.context import USER, WORLD
-from gaworld.apps import research_api
 from gaworld.research import workbench
+from gaworld.research.organization_intelligence import common
 from tests.test_organization_intelligence import residents
 
 
@@ -24,7 +24,8 @@ def env(tmp_path, monkeypatch):
             "routing": {"default": "test"},
         }
     }
-    monkeypatch.setattr(research_api, "_base_config", lambda: copy.deepcopy(config))
+    monkeypatch.setattr(common, "base_config", lambda: copy.deepcopy(config))
+    monkeypatch.setattr(api, "base_config", lambda: copy.deepcopy(config))
     monkeypatch.setattr(api, "population", residents)
     monkeypatch.setattr(api, "_ACTIVE", {})
     monkeypatch.setattr(api, "pace", lambda *a: None)
@@ -44,7 +45,7 @@ def create(api):
     from gaworld.research.organization_intelligence import protocol
 
     payload = {"repeats": 1, "provider": "test"}
-    payload["city"] = str(research_api._base_config().get("city") or "")
+    payload["city"] = str(common.base_config().get("city") or "")
     spec = protocol.freeze(payload, api.population(), api.model_info("test"))
     return api.save_draft(spec)
 

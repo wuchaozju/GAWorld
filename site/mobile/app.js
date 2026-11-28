@@ -14,7 +14,7 @@
   const STORE = "queue";
   const POLL_MS = 30000;
 
-  const LAST_TAG_KEY = "gaworld.twin.lastTag";
+  const AGENT_KEY = "gaworld.twin.boundAgent";
   const AUTO_KEY = "gaworld.twin.autoSample";
   const AUTO_INTERVAL_MIN = 10;
 
@@ -24,6 +24,42 @@
   let lastAutoSampleTs = null;
   let pendingManualReport = null;
   let lastAgentList = {};
+  let agentId = localStorage.getItem(AGENT_KEY);
+  let pollTimer;
+  let reconnect;
+  let replayTimer;
+  let refreshSequence = 0;
+  let placeSequence = 0;
+  let reportBusy = false;
+  let allReports = [];
+  let allPoints = [];
+  let selectedDay = "";
+  let lastDay = "";
+  let bindingVersion = 0;
+
+  function navigate() {
+    const target = location.hash.slice(1);
+    const page = ["record", "history", "settings"].includes(target) ? target : "today";
+    document.querySelectorAll("[data-page]").forEach(node => { node.hidden = node.dataset.page !== page; });
+    document.querySelectorAll("[data-nav]").forEach(node => {
+      if (node.dataset.nav === page) node.setAttribute("aria-current", "page");
+      else node.removeAttribute("aria-current");
+    });
+    clearInterval(replayTimer);
+    window.scrollTo(0, 0);
+  }
+
+  function feedback(text) { el("feedback").textContent = text; }
+
+  function stopSession() {
+    clearInterval(pollTimer);
+    reconnect = null;
+    clearInterval(replayTimer);
+    refreshSequence++;
+    bindingVersion++;
+    closePicker();
+  }
+
 
   const el = function (id) { return document.getElementById(id); };
 
@@ -134,9 +170,9 @@
       : "尚无有效位置记录";
     el("replayButton").disabled = trailPoints.length < 2;
     if (!points.length) {
-      ctx.fillStyle = "#97a3b4";
+      ctx.fillStyle = "#486554";
       ctx.font = "16px sans-serif";
-      ctx.fillText("今日还没有轨迹", 20, 30);
+      ctx.fillText("这一天还没有轨迹", 20, 30);
       return;
     }
     const bounds = core.trailBounds(trailPoints.length ? trailPoints : points);
@@ -144,7 +180,7 @@
       return core.projectPoint(p, bounds, w, h, 24);
     });
 
-    ctx.strokeStyle = "#6ea8fe";
+    ctx.strokeStyle = "#3e765c";
     ctx.lineWidth = 2;
     ctx.beginPath();
     projected.forEach(function (pt, i) {
@@ -155,7 +191,7 @@
     projected.forEach(function (pt, i) {
       const last = i === projected.length - 1;
       ctx.beginPath();
-      ctx.fillStyle = last ? "#5cc2a8" : "#2c3644";
+      ctx.fillStyle = last ? "#bc643e" : "#386a51";
       ctx.arc(pt.x, pt.y, last ? 7 : 4, 0, Math.PI * 2);
       ctx.fill();
     });
@@ -217,13 +253,12 @@
   function renderHistory(reports) {
     const listEl = el("historyList");
     listEl.innerHTML = "";
-    const groups = core.groupReportsByDay(reports);
-    const today = groups.length ? groups[0].reports : [];
+    const today = reports;
 
     if (!today.length) {
       const empty = document.createElement("p");
       empty.className = "muted";
-      empty.textContent = "今天还没有上报。";
+      empty.textContent = "这一天还没有上报。";
       listEl.appendChild(empty);
       return;
     }
@@ -287,24 +322,48 @@
         amend_id: (crypto.randomUUID && crypto.randomUUID())
           || String(Date.now()) + Math.random().toString(16).slice(2),
       },
-    }).then(function () { return refresh(); });
+    }).then(function (result) {
+      if (result.status !== 200) throw new Error();
+      feedback("记录已更新");
+      return refresh();
+    }).catch(function () {
+      feedback("更新失败，请联网后重试。");
+      renderActivity();
+    });
   }
 
   /* Temporal animation: replay the day's points along their own timeline. */
   function replayTrail() {
     if (trailPoints.length < 2) { drawTrail(trailPoints); return; }
     let index = 1;
-    const timer = setInterval(function () {
+    clearInterval(replayTimer);
+    replayTimer = setInterval(function () {
       drawTrail(trailPoints.slice(0, index));
       index += 1;
-      if (index > trailPoints.length) { clearInterval(timer); }
+      if (index > trailPoints.length) { clearInterval(replayTimer); }
     }, 240);
   }
 
   /* -- flows ---------------------------------------------------------- */
 
+  function renderActivity() {
+    clearInterval(replayTimer);
+    const today = core.localDayKey({ts: Date.now() / 1000, tz_offset: -new Date().getTimezoneOffset()});
+    const days = [...new Set([today, ...allReports.map(core.localDayKey)])].sort().reverse();
+    if (!days.includes(selectedDay) || (today !== lastDay && selectedDay === lastDay)) selectedDay = today;
+    lastDay = today;
+    const picker = el("historyDay");
+    picker.replaceChildren(...days.map(day => new Option(day === today ? "今天 · " + day : day, day)));
+    picker.value = selectedDay;
+    const activity = core.activityDay(allReports, allPoints, selectedDay);
+    trailPoints = activity.points;
+    drawTrail(trailPoints);
+    renderHistory(activity.reports);
+  }
+
   function refresh() {
     if (!token) { return Promise.resolve(); }
+    const sequence = ++refreshSequence;
     return Promise.all([
       api("/api/twin/snapshot"),
       api("/api/twin/trail"),
@@ -312,6 +371,7 @@
       api("/api/twin/reports"),
     ])
       .then(function (results) {
+        if (sequence !== refreshSequence || el("main").hidden) return;
         const snapshot = results[0];
         const trail = results[1];
         if (snapshot.status === 401 || trail.status === 401) {
@@ -321,21 +381,26 @@
         if (snapshot.status === 409) {
           return showAgentGate();
         }
+        if (results.some(result => result.status !== 200)) throw new Error();
         renderSnapshot(snapshot.data);
-        trailPoints = core.drawableTrailPoints(trail.data.points);
-        drawTrail(trailPoints);
+        allReports = results[3].data.reports || [];
+        allPoints = trail.data.points || [];
+        renderActivity();
         renderLife(results[2].data || {});
-        renderHistory((results[3].data || {}).reports || []);
         renderRepeat(snapshot.data.report);
       })
       .catch(function () {
         /* Offline: keep the last render rather than blanking the screen. */
-        el("syncState").textContent = "离线";
+        if (sequence === refreshSequence) el("syncState").textContent = "暂未连接";
       });
   }
 
   function flushQueue() {
-    return readQueue().then(function (queue) {
+    if (!token || !agentId || el("main").hidden) return Promise.resolve();
+    const version = bindingVersion;
+    return readQueue().then(function (rows) {
+      if (version !== bindingVersion) return;
+      const queue = rows.filter(row => row.bound_agent == null || String(row.bound_agent) === String(agentId));
       if (!queue.length) {
         el("queueState").textContent = "";
         return null;
@@ -343,7 +408,11 @@
       el("queueState").textContent = "待上传 " + queue.length + " 条";
       return api("/api/twin/report", {method: "POST", body: queue})
         .then(function (result) {
-          if (result.status !== 200) { return null; }
+          if (result.status !== 200) {
+            el("queueState").textContent = result.status === 409
+              ? "绑定已变更，记录仍留在本机。" : "尚未上传，请检查连接后重试。";
+            return null;
+          }
           /* The server is idempotent on report_id, so everything we just sent
            * is now durable regardless of accepted-vs-duplicate. */
           const ids = queue.map(function (r) { return r.report_id; });
@@ -401,7 +470,10 @@
       note: opts.note === undefined ? el("noteInput").value : opts.note,
       manual: !!opts.manual,
     });
+    if (!agentId) return Promise.reject(new Error("未绑定居民"));
+    report.bound_agent = agentId;
     return enqueue(report).then(flushQueue).then(function () {
+      feedback(el("queueState").textContent || "行为已上报");
       if (opts.note === undefined) { el("noteInput").value = ""; }
     });
   }
@@ -422,14 +494,15 @@
       button.appendChild(name);
       button.appendChild(dist);
       button.addEventListener("click", function () {
+        const tag = pendingManualReport && pendingManualReport.tag;
         closePicker();
         /* A manually chosen node still travels as a coordinate, so the server
          * runs the same snapping and out-of-map logic as a real GPS fix — the
          * client never gets to assert a node id directly. */
         sendReport(
           {latitude: place.lat, longitude: place.lng, accuracy: 0},
-          {manual: true, tag: pendingManualReport && pendingManualReport.tag}
-        );
+          {manual: true, tag: tag}
+        ).catch(() => feedback("保存失败，请重试。"));
       });
       listEl.appendChild(button);
     });
@@ -439,38 +512,49 @@
     pendingManualReport = {tag: selectedTag};
     el("placePicker").hidden = false;
     el("placeSearch").value = "";
-    api("/api/twin/places").then(function (result) {
-      renderPlaces((result.data || {}).places);
-    });
+    el("placeList").textContent = "正在读取地点…";
+    el("placePicker").scrollIntoView({block: "nearest"});
+    searchPlaces();
   }
 
   function closePicker() {
+    placeSequence++;
     el("placePicker").hidden = true;
     pendingManualReport = null;
   }
 
-  function searchPlaces() {
+  async function searchPlaces() {
+    const sequence = ++placeSequence;
     const q = encodeURIComponent(el("placeSearch").value.trim());
-    api("/api/twin/places?q=" + q).then(function (result) {
-      renderPlaces((result.data || {}).places);
-    });
+    try {
+      const result = await api("/api/twin/places?q=" + q);
+      if (sequence !== placeSequence) return;
+      if (result.status !== 200) throw new Error();
+      renderPlaces(result.data.places);
+      if (!result.data.places.length) el("placeList").textContent = "没有匹配的地点。";
+    } catch {
+      if (sequence === placeSequence) el("placeList").textContent = "地点列表暂不可用，仍可仅上报行为。";
+    }
   }
 
-  function submitReport() {
-    const button = el("reportButton");
-    button.disabled = true;
-    return currentPosition().then(function (coords) {
-      if (!coords) {
-        /* Permission denied or unavailable. Offer a manual pick rather than
-         * silently sending 0,0 — those coordinates land ~12000 km from the
-         * map and get flagged out-of-map, losing the location entirely. */
-        openPicker();
-        return null;
-      }
-      return sendReport(coords);
-    }).finally(function () {
-      button.disabled = false;
-    });
+  async function submitReport() {
+    if (reportBusy) return;
+    if (!agentId) return feedback("请先联网确认绑定的居民。");
+    const version = bindingVersion;
+    reportBusy = true;
+    el("reportButton").disabled = true;
+    closePicker();
+    try {
+      const coords = await currentPosition();
+      if (version !== bindingVersion) return;
+      if (coords) await sendReport(coords);
+      else openPicker();
+    } catch {
+      feedback("未能保存，请重试。");
+    } finally {
+      reportBusy = false;
+      el("reportButton").disabled = false;
+    }
   }
 
   /* -- auto-sampling --------------------------------------------------- */
@@ -482,16 +566,18 @@
     if (!core.shouldAutoSample(lastAutoSampleTs, now, AUTO_INTERVAL_MIN, visible)) {
       return;
     }
+    const version = bindingVersion;
     currentPosition().then(function (coords) {
-      if (!coords) { return; }
+      if (!coords || version !== bindingVersion) { return; }
       lastAutoSampleTs = now;
       /* Auto samples carry the last chosen tag and no note: they record where
        * you were, not a fresh claim about what you were doing. */
-      sendReport(coords, {note: ""});
+      sendReport(coords, {note: ""}).catch(() => feedback("自动记录保存失败。"));
     });
   }
 
   function showAuthGate() {
+    stopSession();
     el("intro").hidden = true;
     el("agentGate").hidden = true;
     el("main").hidden = true;
@@ -551,25 +637,31 @@
             }
             el("agentError").textContent = "";
             el("agentGate").hidden = true;
-            start();
-          });
+            start(result.data.agent_id);
+          }).catch(() => { el("agentError").textContent = "连接失败，请重试。"; });
       });
       listEl.appendChild(button);
     });
+    if (!listEl.childElementCount) listEl.textContent = "没有匹配的居民。";
   }
 
   function showAgentGate() {
+    stopSession();
+    el("cancelSwitch").hidden = !agentId;
+    el("agentList").replaceChildren();
     el("intro").hidden = true;
     el("authGate").hidden = true;
     el("main").hidden = true;
     el("agentGate").hidden = false;
     el("agentSearch").value = "";
     el("agentError").textContent = "";
+    lastAgentList = {};
     api("/api/twin/agents").then(function (result) {
       if (result.status === 401) { return signOut(); }
+      if (result.status !== 200) throw new Error();
       lastAgentList = result.data || {};
       renderAgents(lastAgentList);
-    });
+    }).catch(() => { el("agentError").textContent = "无法读取名单，请联网后刷新页面。"; });
   }
 
   function dismissIntro() {
@@ -579,6 +671,8 @@
 
   function signOut() {
     token = "";
+    agentId = null;
+    localStorage.removeItem(AGENT_KEY);
     localStorage.removeItem(TOKEN_KEY);
     el("main").hidden = true;
     /* Signing out returns to the gate, not the intro: the user has already
@@ -589,6 +683,8 @@
   function signIn() {
     const code = el("codeInput").value.trim();
     if (!code) { return; }
+    if (el("codeSubmit").disabled) return;
+    el("codeSubmit").disabled = true;
     el("authError").textContent = "";
     api("/api/twin/auth", {method: "POST", body: {code: code}})
       .then(function (result) {
@@ -602,60 +698,107 @@
         if (result.data.agent_id === null || result.data.agent_id === undefined) {
           showAgentGate();
         } else {
-          start();
+          start(result.data.agent_id);
         }
       })
       .catch(function () {
         el("authError").textContent = "无法连接服务器";
-      });
+      }).finally(() => { el("codeSubmit").disabled = false; });
   }
 
-  function start() {
-    el("intro").hidden = true;
-    el("authGate").hidden = true;
+  function start(boundAgent) {
+    stopSession();
+    const version = bindingVersion;
+    if (boundAgent != null) {
+      agentId = String(boundAgent);
+      localStorage.setItem(AGENT_KEY, agentId);
+    }
+    allReports = [];
+    allPoints = [];
+    selectedDay = "";
+    lastAutoSampleTs = null;
+    renderActivity();
+    renderSnapshot({});
+    renderLife({});
+    renderRepeat(null);
+    el("agentLabel").textContent = "我的居民";
+    el("avatar").replaceChildren();
+    el("noteInput").value = "";
+    feedback("");
+    el("intro").hidden = el("agentGate").hidden = el("authGate").hidden = true;
     el("main").hidden = false;
-    renderTagGrid();
-    api("/api/twin/profile").then(function (result) {
-      if (result.status === 401) { return signOut(); }
-      if (result.status === 409) { return showAgentGate(); }
-      /* Any other non-200 must not fall through: writing the label anyway
-       * rendered a literal "Agent undefined" in the header. */
-      if (result.status !== 200) { return; }
-      el("avatar").innerHTML = result.data.avatar_svg || "";
-      el("agentLabel").textContent = result.data.label
-        || ("Agent " + result.data.agent_id);
-    });
     el("autoSample").checked = localStorage.getItem(AUTO_KEY) === "1";
-    refresh();
-    flushQueue();
-    setInterval(function () {
-      refresh();
-      flushQueue();
-      maybeAutoSample();
-    }, POLL_MS);
+    renderTagGrid();
+    navigate();
+
+    async function synchronize() {
+      const result = await api("/api/twin/profile");
+      if (version !== bindingVersion) return;
+      if (result.status === 401) return signOut();
+      if (result.status === 409) {
+        agentId = null;
+        localStorage.removeItem(AGENT_KEY);
+        return showAgentGate();
+      }
+      if (result.status !== 200) throw new Error();
+      agentId = String(result.data.agent_id);
+      localStorage.setItem(AGENT_KEY, agentId);
+      el("avatar").innerHTML = result.data.avatar_svg || "";
+      el("agentLabel").textContent = result.data.label || "居民 #" + agentId;
+      await flushQueue();
+      if (version !== bindingVersion) return;
+      await refresh();
+    }
+    let syncing = false;
+    async function tick(sample) {
+      if (syncing || version !== bindingVersion) return;
+      syncing = true;
+      try {
+        await synchronize();
+        if (sample && version === bindingVersion) maybeAutoSample();
+      } catch {
+        if (version === bindingVersion) el("syncState").textContent = "暂未连接";
+      } finally { syncing = false; }
+    }
+    reconnect = () => tick(false);
+    reconnect();
+    pollTimer = setInterval(() => tick(true), POLL_MS);
   }
 
   function init() {
-    el("codeSubmit").addEventListener("click", signIn);
+    window.addEventListener("hashchange", navigate);
+    el("historyDay").onchange = function () { selectedDay = this.value; renderActivity(); };
+    el("codeForm").onsubmit = function (event) { event.preventDefault(); signIn(); };
+    el("cancelSwitch").onclick = () => start();
     el("introStart").addEventListener("click", dismissIntro);
     el("reportButton").addEventListener("click", submitReport);
     el("replayButton").addEventListener("click", replayTrail);
     el("placeCancel").addEventListener("click", function () {
+      const tag = pendingManualReport && pendingManualReport.tag;
       closePicker();
       /* "Activity only": send with no usable fix. The server flags it
        * out-of-map and the mirror channel skips the position, but the
        * behaviour is still recorded. */
-      sendReport({latitude: 0, longitude: 0, accuracy: 0}, {manual: true});
+      sendReport({latitude: 0, longitude: 0, accuracy: 0}, {manual: true, tag: tag}).catch(() => feedback("未能保存，请重试。"));
     });
     el("placeSearch").addEventListener("input", searchPlaces);
     el("agentSearch").addEventListener("input", function () {
       renderAgents(lastAgentList);
     });
-    el("switchAgent").addEventListener("click", showAgentGate);
+    el("switchAgent").onclick = async function () {
+      if (reportBusy) return feedback("请等待本次记录完成。");
+      try {
+        const queue = await readQueue();
+        if (queue.some(row => row.bound_agent == null || String(row.bound_agent) === String(agentId))) {
+          return feedback("请先联网同步待上传的记录，再更换居民。");
+        }
+        showAgentGate();
+      } catch { feedback("无法读取待上传的记录，请重试。"); }
+    };
     el("autoSample").addEventListener("change", function () {
       localStorage.setItem(AUTO_KEY, el("autoSample").checked ? "1" : "0");
     });
-    window.addEventListener("online", flushQueue);
+    window.addEventListener("online", () => reconnect?.());
 
     if (token) {
       start();

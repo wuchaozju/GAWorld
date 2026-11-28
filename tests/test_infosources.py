@@ -578,11 +578,14 @@ class TestNewsWiring(unittest.TestCase):
 
     def test_web_search_ddg_engine_and_fall_through(self):
         fake = [{"url": "https://a/1", "title": "t", "snippet": "s"}]
-        with mock.patch.object(_news, "api_search", return_value=fake) as api:
+        # ``_news.web_search`` is now the function from ``infosources.search``,
+        # so its engine chain resolves ``api_search`` in that module's globals —
+        # patching it on ``_news`` would intercept nothing.
+        with mock.patch.object(search, "api_search", return_value=fake) as api:
             self.assertEqual(_news.web_search("q", config={"engines": ["ddg"]}), ("ddg", fake))
         api.assert_called_once_with("ddg", "q", config={"engines": ["ddg"]})
-        with mock.patch.object(_news, "api_search", return_value=[]), \
-             mock.patch.object(_news.requests, "get", side_effect=requests.RequestException("offline")) as get:
+        with mock.patch.object(search, "api_search", return_value=[]), \
+             mock.patch.object(search.requests, "get", side_effect=requests.RequestException("offline")) as get:
             self.assertEqual(_news.web_search("q", config={"engines": ["brave", "bing"]}), ("", []))
         get.assert_called_once()  # bing was tried after brave returned nothing
 

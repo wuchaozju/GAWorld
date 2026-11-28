@@ -1,5 +1,6 @@
 # AAAI-27 GAWorld-Bench Paper Design
 
+
 **Date:** 2026-07-11
 **Target venue:** AAAI-27 Main Technical Track (Multiagent Systems)
 **Working title:** *GAWorld-Bench: A Layered Validation Framework for LLM-Based Artificial Societies*

@@ -32,7 +32,7 @@ from gaworld.group.materialize import adapt_audit_boost, select_materialized
 from gaworld.group.plugin import GroupPlugin, validate_config
 from gaworld.population.generate import generate_population
 from gaworld.population.schema import normalize_spec
-from gaworld.sim._fastforward import LONG_RUN_STATE_KEYS
+from gaworld.sim.longrun import LONG_RUN_STATE_KEYS
 from tests.fixtures.mock_llm import install
 
 

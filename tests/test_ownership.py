@@ -136,7 +136,7 @@ class StoresTest(unittest.TestCase):
 
     def test_research_plans(self):
         from gaworld.apps import research_api
-        from gaworld.research import workbench
+        from gaworld.research import runtime, workbench
 
         plan = workbench.ResearchPlan.from_dict(
             {
@@ -157,8 +157,8 @@ class StoresTest(unittest.TestCase):
                 from gaworld.research import study as study_mod
 
                 with (
-                    mock.patch.object(research_api, "_heal_all"),
-                    mock.patch.object(research_api, "_providers", return_value=[]),
+                    mock.patch.object(runtime, "_heal_all"),
+                    mock.patch.object(runtime, "_providers", return_value=[]),
                     mock.patch.object(study_mod, "list_studies", return_value=[{"id": "st1"}]),
                 ):
                     ctx = research_api.context()

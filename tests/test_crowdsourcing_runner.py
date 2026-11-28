@@ -60,7 +60,7 @@ def _run(service, **kwargs):
 
 
 def test_a_crowd_session_completes_and_writes_its_trajectory(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_bid":
             return json.dumps({"bid": 0.6, "confidence": 0.7, "reason": "有把握"})
         if task == "crowdsourcing_attempt":
@@ -90,7 +90,7 @@ def test_a_crowd_session_completes_and_writes_its_trajectory(tmp_path):
 def test_the_market_clears_to_the_highest_bidders(tmp_path):
     bids = {1: 0.10, 2: 0.90, 3: 0.50, 4: 0.20, 5: 0.30, 6: 0.40}
 
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_bid":
             return json.dumps({"bid": bids[agent_id], "confidence": 0.5, "reason": "r"})
         if task == "crowdsourcing_attempt":
@@ -117,7 +117,7 @@ def test_the_market_clears_to_the_highest_bidders(tmp_path):
 
 
 def test_the_market_turns_credit_into_the_next_bid(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_bid":
             return json.dumps({"bid": 0.5, "confidence": 0.5, "reason": "r"})
         if task == "crowdsourcing_attempt":
@@ -149,7 +149,7 @@ def test_the_market_turns_credit_into_the_next_bid(tmp_path):
 
 
 def test_pruning_narrows_the_pool_towards_the_strongest(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_attempt":
             return f"居民{agent_id}的方案。"
         if task == "crowdsourcing_judge":
@@ -185,7 +185,7 @@ def test_pruning_narrows_the_pool_towards_the_strongest(tmp_path):
 
 
 def test_pruning_can_be_switched_off(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_attempt":
             return f"居民{agent_id}的方案。"
         if task == "crowdsourcing_judge":
@@ -212,7 +212,7 @@ def test_pruning_can_be_switched_off(tmp_path):
 
 
 def test_pruning_keeps_an_exploration_slot(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_attempt":
             return f"居民{agent_id}的方案。"
         if task == "crowdsourcing_judge":
@@ -241,7 +241,7 @@ def test_pruning_keeps_an_exploration_slot(tmp_path):
 
 
 def test_voting_picks_the_majority_cluster(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_attempt":
             if agent_id in {1, 2, 3}:
                 return "社区商业街夜间照明改造：加装地灯，延长照明时段，调整色温。"
@@ -274,7 +274,7 @@ def test_voting_picks_the_majority_cluster(tmp_path):
 
 
 def test_the_debate_strategy_critiques_and_decides(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_attempt":
             return f"居民{agent_id}的方案正文，包含可行性与成本说明。"
         if task == "crowdsourcing_critique":
@@ -309,7 +309,7 @@ def test_the_debate_strategy_critiques_and_decides(tmp_path):
 
 
 def test_a_failed_judge_falls_back_to_agreement_and_says_so(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_attempt":
             return f"居民{agent_id}的方案。"
         if task == "crowdsourcing_judge":
@@ -325,7 +325,7 @@ def test_a_failed_judge_falls_back_to_agreement_and_says_so(tmp_path):
 
 
 def test_a_failed_attempt_does_not_take_the_round_down(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_attempt" and agent_id == 2:
             raise RuntimeError("this resident is unreachable")
         if task == "crowdsourcing_attempt":
@@ -361,7 +361,7 @@ def test_a_failed_attempt_does_not_take_the_round_down(tmp_path):
 
 
 def test_a_cancelled_session_stops_running(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_attempt":
             return f"居民{agent_id}的方案。"
         return "{}"
@@ -377,7 +377,7 @@ def test_a_cancelled_session_stops_running(tmp_path):
 
 
 def test_the_leaderboard_marks_the_eliminated(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_attempt":
             return f"居民{agent_id}的方案。"
         if task == "crowdsourcing_judge":
@@ -411,7 +411,7 @@ def test_the_leaderboard_marks_the_eliminated(tmp_path):
 
 
 def test_only_the_bid_strategy_reports_a_bid_adjustment(tmp_path):
-    def llm(prompt, task=None, agent_id=None):
+    def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "crowdsourcing_attempt":
             return f"居民{agent_id}的方案。"
         if task == "crowdsourcing_judge":

@@ -287,3 +287,24 @@ test("locationLabel falls back to coordinates when there is no place name", () =
 test("locationLabel never returns blank for a real report", () => {
   assert.equal(core.locationLabel({out_of_map: true, node_id: null}), "异地");
 });
+
+test("activity view selects a recorded local day and matches only its trail", () => {
+  const reports = [
+    {report_id: "am", ts: 86400 - 1800, tz_offset: 60},
+    {report_id: "pm", ts: 80000, tz_offset: 60},
+  ];
+  const points = [
+    {report_id: "pm", grid: {x: 1, y: 1}, has_location: true},
+    {report_id: "am", grid: {x: 2, y: 2}, has_location: true},
+  ];
+  assert.deepEqual(core.activityDay(reports, points, "1970-01-02"), {
+    reports: [reports[0]], points: [points[1]],
+  });
+  assert.deepEqual(core.activityDay(reports, points, "1970-01-03"), {reports: [], points: []});
+});
+
+test("activity-only manual reports never display a fictitious place", () => {
+  const report = {out_of_map: true, loc: {source: "manual", lat: 0, lng: 0}};
+  assert.equal(core.locationLabel(report), "未记录位置");
+  assert.equal(core.outOfMapNotice(report), "");
+});

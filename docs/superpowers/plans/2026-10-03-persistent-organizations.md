@@ -1,5 +1,6 @@
 # Persistent Organizations Implementation Plan
 
+
 > **For agentic workers:** Execute the approved design task by task with tests first and independent code review. The referenced subagent-driven-development/executing-plans skills are unavailable in this installation; use the available writing-plans, test-driven-development and requesting-code-review workflows.
 
 **Goal:** Deliver persistent community aid and company hiring with finite accounts and auditable outcomes.

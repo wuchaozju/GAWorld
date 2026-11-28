@@ -1,5 +1,6 @@
 # City Lab appearance implementation plan
 
+
 **Goal:** Apply the approved City Lab design to GAWorld's website, with persistent light and dark modes.
 
 **Architecture:** Keep the existing HTML, navigation, API calls and rendering. A small shared script sets the appearance before paint, mounts two accessible controls on standalone pages, and synchronizes the console's same-origin frames. Shared tokens and a final stylesheet supply the warm paper, ink, orange accents and editorial hierarchy in both modes.

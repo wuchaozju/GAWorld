@@ -1,5 +1,6 @@
 # Organization Metric Download Implementation Plan
 
+
 > **For agentic workers:** Execute in this session with test-first changes and read-only review. Preserve unrelated edits; leave changes uncommitted.
 
 **Goal:** Complete the approved v1 design's world-scoped CSV/JSON output workflow by letting dashboard users retrieve completed organization metric JSON files for offline rule comparison.

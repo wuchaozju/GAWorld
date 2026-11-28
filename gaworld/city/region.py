@@ -435,8 +435,8 @@ _PROMPT = """你是一位熟悉当地的地理与民俗研究者。下面是关�
 
 def default_region_search(query: str) -> list[dict[str, str]]:
     """Web search for the region layer, reusing the simulator's own engines."""
+    from gaworld.infosources.search import web_search
     from gaworld.settings import CONFIG
-    from gaworld.sim._news import web_search
 
     _engine, results = web_search(query, config=(CONFIG.get("news", {}) or {}))
     return results

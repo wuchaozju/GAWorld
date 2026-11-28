@@ -161,6 +161,8 @@ class TwinBackend:
         for raw in reports:
             if not isinstance(raw, dict):
                 return {"ok": False, "status": 400, "error": "each report must be an object"}
+            if raw.get("bound_agent") is not None and str(raw["bound_agent"]) != str(agent_id):
+                return {"ok": False, "status": 409, "error": "resident binding changed"}
             record = self._enrich(raw)
             if not record["report_id"]:
                 return {"ok": False, "status": 400, "error": "report_id is required"}

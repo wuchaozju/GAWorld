@@ -71,7 +71,7 @@ def test_provider_stats_and_invalid_brief_are_persisted(tmp_path):
 
 
 def test_daily_research_never_silently_uses_placeholder(tmp_path, monkeypatch):
-    from gaworld.sim._fastforward import _run_digest
+    from gaworld.sim.longrun import _run_digest
 
     monkeypatch.setenv("GAWORLD_RESEARCH_RUN_STATE", str(tmp_path / "run.sqlite"))
     monkeypatch.setenv("GAWORLD_RESEARCH_DAILY_BRIEF", "1")

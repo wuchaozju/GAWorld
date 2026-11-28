@@ -1,5 +1,6 @@
 # Personal workspaces and public research community implementation plan
 
+
 > Execution: inline, test-first implementation of the approved design. Request independent code review at the integration checkpoint.
 
 **Goal:** Deliver open registration, private workspaces, versioned research sharing, public discussion, and permission-checked reuse.

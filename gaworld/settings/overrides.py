@@ -81,6 +81,32 @@ def load_environment_config(path: str | None) -> dict[str, Any]:
     return allowed
 
 
+def coerce_positive_int_list(values: Any) -> list[int]:
+    """A config list of ids as positive, de-duplicated ints, in order.
+
+    Config values arrive as whatever the dashboard, a JSON override or a test
+    wrote — ``"3"``, ``[1, "2", 2, 0, None]``, a bare ``5``. Anything that is
+    not a positive integer is dropped rather than raising, because a typo in one
+    id should cost that id, not the run.
+    """
+    if values is None:
+        return []
+    if not isinstance(values, (list, tuple, set)):
+        values = [values]
+    seen: set[int] = set()
+    out: list[int] = []
+    for raw in values:
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if value <= 0 or value in seen:
+            continue
+        seen.add(value)
+        out.append(value)
+    return out
+
+
 def apply_runtime_overrides(config: dict[str, Any]) -> dict[str, Any]:
     overrides = load_env_override()
     if os.environ.get("GAWORLD_RESEARCH_FROZEN_CONFIG") == "1":

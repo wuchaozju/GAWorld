@@ -1,5 +1,6 @@
 # 室内房间：空间树进入仿真（2026-10-04）
 
+
 状态：已实现，默认关（`local_physical.rooms.enabled`）。
 代码：`gaworld/world/spatial_tree.py`（树、布局、分户、选房间）、`gaworld/world/plugin.py` 的 `RoomsPlugin`
 与 `VenueCapacityPlugin`（按房间计容量）、`gaworld/behavior/dynamic.py` 的 `detect_co_located_agents`（同屋才算碰面）。

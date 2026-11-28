@@ -1,5 +1,6 @@
 # Repeated-answer calibration and live acceptance
 
+
 User authorized roadmap items 1 and 2. Extend replication with default-off `sampling_probe` (`enabled`, `repeats` 2–5). Repeats are EXTRA independent draws per main/active variant; original main and one-shot probes remain unchanged. Extra draws are seed-shuffled within each resident. All inputs/model/personas fixed, no memory writes. Budget `(1 + variants) * (1 + repeats)` per assigned resident-condition pair when enabled. Interaction rounds are separate and not repeated by this setting.
 
 New sampling card uses only repeated draws (not the always-first original answer), so original fixed position cannot bias calibrated contrasts. Numeric per-resident mean repeated variant minus mean repeated main; identity contrast uses repeated B minus A. Independent unit resident, never draw. Within-person per-variant SD and nominal disagreement are descriptive; contrasts use existing Bonferroni intervals across all predeclared item/condition/contrasts. Separate sampling_margin. Any missing draw excludes resident for that contrast; missing residents block equivalence, duplicates/malformed records block inference. Effects/group gaps remain untested. No claim of proven causation or subtracting random noise from observed bias.

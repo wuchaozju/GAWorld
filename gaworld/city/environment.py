@@ -127,7 +127,7 @@ def climate_of(lat: float) -> str:
     return "polar"
 
 
-def describe(place: Place, region: Any = None) -> str:
+def describe(place: Place, region: Any = None, culture: Any = None) -> str:
     """The prompt context an LLM uses to invent plausible events here."""
     climate = CLIMATE_LABEL_ZH[climate_of(place.lat)]
     scale = SCALE_LABEL_ZH.get(place.scale, "城市")
@@ -137,7 +137,7 @@ def describe(place: Place, region: Any = None) -> str:
         f"{where}{place.name}，{scale}，{climate}气候，季节性天气变化明显；{population}"
         f"当地经济与就业结构随规模而定，居民对物价、就业与公共服务变化敏感。"
     )
-    return text + _region_context(region)
+    return text + _region_context(region) + _culture_context(culture)
 
 
 def _region_context(region: Any) -> str:
@@ -169,6 +169,28 @@ def _region_context(region: Any) -> str:
     return ("本地情况：" + "；".join(bits) + "。") if bits else ""
 
 
+def _culture_context(culture: Any) -> str:
+    """The culture dossier's event-relevant half, as prompt context.
+
+    What a *festival* looks like depends on how this place celebrates: a
+    Chinese Spring Festival is a family reunion, a German Christmas is a
+    market stall, a Japanese Obon is a return of the dead. The generator
+    needs that to invent an event that fits, so only the festival-shaped
+    fields are passed on — family structure and work hours are the residents'
+    business, not the calendar's.
+    """
+    if culture is None:
+        return ""
+    holidays = list(getattr(culture, "holidays", ()) or ())
+    identity = list(getattr(culture, "identity", ()) or ())
+    bits: list[str] = []
+    if holidays:
+        bits.append("本地节日：" + "、".join(holidays[:3]))
+    if identity:
+        bits.append("本地认同：" + "、".join(identity[:2]))
+    return ("当地文化：" + "；".join(bits) + "。") if bits else ""
+
+
 def background_for(place: Place) -> str:
     """The simulation ``background`` prompt for this city.
 
@@ -192,6 +214,7 @@ def build_environment(
     seed: int | None = None,
     note: str = "",
     region: Any = None,
+    culture: Any = None,
 ) -> dict[str, Any]:
     """The ``environment.json`` fragment for a city bundle.
 
@@ -208,6 +231,10 @@ def build_environment(
     carries real weather evidence, its hazards and seasonal phenomena become
     this city's event pools instead of the latitude band's, and the generator
     context gains the terrain and climate the dossier actually found.
+
+    ``culture`` is the culture dossier (:mod:`gaworld.city.culture`). Its
+    festivals join the social event pool, so a city celebrates its own days
+    instead of the generic "学校放假".
     """
     climate = climate_of(place.lat)
     social_bucket = SCALE_TO_SOCIAL.get(place.scale, "medium")
@@ -228,6 +255,13 @@ def build_environment(
         regional_social = list(region.social_events())
         if len(regional_social) >= 2:
             social = regional_social
+    if culture is not None:
+        # Cultural festivals join the social pool rather than replacing it:
+        # the band's social events are still plausible, the festivals are the
+        # ones that would otherwise never happen in this city.
+        for festival in culture.social_events():
+            if festival not in social:
+                social.append(festival)
 
     return {
         "city": place.name,
@@ -247,7 +281,7 @@ def build_environment(
             "generator": {
                 "mode": "llm",
                 "history_days": 3,
-                "description": describe(place, region) + extra,
+                "description": describe(place, region, culture) + extra,
             },
         },
     }

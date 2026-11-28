@@ -1,0 +1,17 @@
+# Synthetic community consultation. An inter-household honorarium is due on completion.
+simulation:
+  agents: 6
+  days: 3
+  seed: 21
+social:
+  enabled: true
+  max_invitations_per_agent_day: 3
+  honorarium_minor: 75
+learning:
+  enabled: true
+needs:
+  enabled: true
+decision:
+  enabled: true
+llm:
+  provider: none

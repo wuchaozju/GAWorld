@@ -157,7 +157,7 @@ def load_population(slug: str) -> list[dict[str, Any]]:
 
 
 def _recruitment_paths(slug: str) -> tuple[Path, Path] | None:
-    from gaworld.apps import world_paths
+    from gaworld.worlds import paths as world_paths
 
     # A specific other city remains a bundle browse. The default/current-city
     # picker in a user's world must see its edited seed, including additions.

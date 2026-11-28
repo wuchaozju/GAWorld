@@ -150,7 +150,7 @@ class PluginRunTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
-    def _world(self, government="welfare", schedule=None, enabled=True):
+    def _world(self, government="welfare", schedule=None, enabled=True, announce=True):
         root = self.tmp.name
         config = {
             "stateful": False,
@@ -166,7 +166,7 @@ class PluginRunTests(unittest.TestCase):
             "public_sector": {
                 "enabled": enabled,
                 "government": government,
-                "announce": True,
+                "announce": announce,
                 "schedule": schedule or [],
                 "governments": _governments(),
             },
@@ -269,6 +269,94 @@ class PluginRunTests(unittest.TestCase):
         ctx.controller.intervene("public_sector.set_government", ctx, government="minimal", note="")
         told = ctx.bus.collect("perception.compose", agent=retiree, day=2, time_str="10:00")
         self.assertIn("本市政府更迭：小政府上任", told[0])
+
+    # -- decrees: a policy promulgated while the city is running --------------
+
+    def test_a_decree_changes_the_running_economy(self):
+        ctx, _agents = self._world("welfare")
+        ctx.clock.day = 5
+        result = ctx.controller.intervene(
+            "public_sector.decree", ctx, lever="min_hourly_wage", value=18, note="上调最低工资"
+        )
+        self.assertEqual(18.0, ctx.config["economy"]["min_hourly_income"])
+        self.assertEqual("min_hourly_wage", result["lever"])
+        self.assertEqual(12.0, result["from"])  # what the welfare government set
+        self.assertEqual([{"path": "min_hourly_income", "from": 12.0, "to": 18.0}], result["effect"])
+
+    def test_a_decree_lands_on_the_government_in_office(self):
+        ctx, agents = self._world("welfare")
+        ctx.controller.intervene("public_sector.decree", ctx, lever="pension_daily", value=200)
+        government = ctx.config["public_sector"]["governments"]["welfare"]
+        self.assertEqual(200.0, government["policies"]["pension_daily"])
+        # And the transfer it pays out follows.
+        self._day(ctx, agents, 1)
+        self.assertEqual(200.0, self._records("public_sector.daily")[-1]["transfers"]["pension_daily"])
+
+    def test_a_decree_is_derived_from_the_base_not_from_the_last_decree(self):
+        ctx, _agents = self._world("welfare")
+        ctx.controller.intervene("public_sector.decree", ctx, lever="income_tax_rate_scale", value=1.6)
+        ctx.controller.intervene("public_sector.decree", ctx, lever="income_tax_rate_scale", value=0.8)
+        base_rate = finance.DEFAULT_ECONOMY_CONFIG["tax"]["brackets"][0][1]
+        live_rate = ctx.config["economy"]["tax"]["brackets"][0][1]
+        self.assertAlmostEqual(base_rate * 0.8, live_rate, places=4)
+
+    def test_an_unknown_lever_is_refused(self):
+        ctx, _agents = self._world("welfare")
+        with self.assertRaisesRegex(ValueError, "没有这项政策"):
+            ctx.controller.intervene("public_sector.decree", ctx, lever="raise_the_moon", value=1)
+
+    def test_a_decree_is_recorded(self):
+        ctx, _agents = self._world("welfare")
+        ctx.controller.intervene(
+            "public_sector.decree", ctx, lever="min_hourly_wage", value=18, note="上调最低工资"
+        )
+        row = self._records("public_sector.decree")[-1]
+        self.assertEqual("min_hourly_wage", row["lever"])
+        self.assertEqual("最低时薪", row["label"])
+        self.assertEqual(12.0, row["from"])
+        self.assertEqual(18.0, row["to"])
+        self.assertEqual("上调最低工资", row["note"])
+        self.assertEqual("welfare", row["government"])
+
+    # -- announcements -------------------------------------------------------
+
+    def test_a_broadcast_reaches_every_resident_once(self):
+        ctx, agents = self._world("welfare")
+        ctx.clock.day = 3
+        ctx.controller.intervene("public_sector.broadcast", ctx, message="明日起最低时薪上调到 18 元。")
+        for agent in agents:
+            lines = ctx.bus.collect("perception.compose", agent=agent, day=3, time_str="09:00")
+            self.assertTrue(any("市政府公告：明日起最低时薪上调到 18 元。" in line for line in lines))
+            # The second perception of the day has nothing new to say.
+            again = ctx.bus.collect("perception.compose", agent=agent, day=3, time_str="10:00")
+            self.assertFalse(any("市政府公告" in line for line in again))
+
+    def test_the_delivery_count_is_recorded(self):
+        ctx, agents = self._world("welfare")
+        ctx.clock.day = 3
+        ctx.controller.intervene("public_sector.broadcast", ctx, message="全体居民请注意。")
+        for agent in agents:
+            ctx.bus.collect("perception.compose", agent=agent, day=3, time_str="09:00")
+        self._day(ctx, agents, 3)
+        rows = self._records("public_sector.broadcast")
+        self.assertEqual("全体居民请注意。", rows[0]["message"])
+        self.assertEqual(3, rows[-1]["delivered"])
+        self.assertEqual(3, rows[-1]["audience"])
+
+    def test_an_announcement_is_read_even_when_the_daily_brief_is_off(self):
+        ctx, agents = self._world("welfare", announce=False)
+        ctx.controller.intervene("public_sector.broadcast", ctx, message="停水通知。")
+        lines = ctx.bus.collect("perception.compose", agent=agents[0], day=1, time_str="09:00")
+        self.assertTrue(any("市政府公告：停水通知。" in line for line in lines))
+
+    def test_a_decree_can_announce_itself(self):
+        ctx, agents = self._world("welfare")
+        ctx.clock.day = 2
+        ctx.controller.intervene(
+            "public_sector.decree", ctx, lever="min_hourly_wage", value=18, broadcast=True
+        )
+        lines = ctx.bus.collect("perception.compose", agent=agents[0], day=2, time_str="09:00")
+        self.assertTrue(any("市政府公告" in line and "最低时薪" in line for line in lines))
 
     def test_the_base_economy_is_restored_at_the_end(self):
         ctx, agents = self._world("welfare")

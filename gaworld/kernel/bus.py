@@ -18,13 +18,39 @@ raise when ``strict`` is set.
 
 from __future__ import annotations
 
+import importlib
 from collections import defaultdict
 from typing import Any, Callable
 
-from gaworld.hooks import HookBus
 from gaworld.logging_setup import get_logger
 
 _LOG = get_logger("gaworld.kernel.bus")
+
+
+def load_callable(path: str | None) -> Callable | None:
+    """Resolve a ``"package.module:function"`` string, or ``None``.
+
+    Lives here rather than in the legacy :mod:`gaworld.hooks` so the kernel
+    imports nothing but the logging setup: the compat shim depends on the
+    kernel, never the other way round (enforced by
+    ``tests/test_architecture.py``).
+    """
+    if not path:
+        return None
+    text = str(path).strip()
+    if ":" not in text:
+        return None
+    module_name, fn_name = (part.strip() for part in text.split(":", 1))
+    if not module_name or not fn_name:
+        return None
+    try:
+        module = importlib.import_module(module_name)
+        fn = getattr(module, fn_name, None)
+    except (ImportError, AttributeError, ValueError) as exc:
+        # ImportError: module not found / not on path; AttributeError: package without `module`.
+        _LOG.warning("Failed to load extension %s:%s — %s", module_name, fn_name, exc)
+        return None
+    return fn if callable(fn) else None
 
 
 class EventBus:
@@ -46,7 +72,7 @@ class EventBus:
                 if not isinstance(paths, list):
                     continue
                 for path in paths:
-                    fn = HookBus._load_callable(path)
+                    fn = load_callable(path)
                     if fn:
                         self.on(event, fn)
 

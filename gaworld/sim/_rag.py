@@ -28,6 +28,7 @@ import json
 from typing import Any
 
 from gaworld.llm import providers as _llm_providers
+from gaworld.memory.ingest import summarize_bootstrap_web_item as _summarize_bootstrap_web_item
 from gaworld.memory.store import _format_memory_hint, retrieve_relevant_memories
 from gaworld.personality import personality_line
 from gaworld.settings import CONFIG
@@ -209,48 +210,13 @@ def _llm_bootstrap_external_items(
 3) 每条 20-80 字，中文。
 4) 仅输出 JSON 数组，每项是字符串，不能输出其他文字。
 """
-    response = _llm_providers.call_llm(prompt, task="external_rag_bootstrap", agent_id=agent["id"])
+    response = _llm_providers.call_llm(
+        prompt, task="external_rag_bootstrap", agent_id=agent["id"], on_failure="empty"
+    )
     items = _parse_bootstrap_external_items(response, max_items=max_items)
     if items:
         return [_sanitize_extra_text(item, max_chars=max_chars) for item in items]
     return _heuristic_bootstrap_external_items(agent, max_items=max_items, max_chars=max_chars)
-
-
-def _summarize_bootstrap_web_item(
-    agent: dict[str, Any], title: str, content: str, url: str, max_chars: int = 280,
-) -> str:
-    profile_text = "\n".join([
-        f"姓名：{agent.get('name', '')}",
-        f"职业：{agent.get('job', '')}",
-        personality_line(agent, "news"),
-        f"价值观与公共事务态度：{agent.get('values', '')}",
-    ])
-    prompt = f"""
-你是城市模拟器的初始化器。请把下面一条外部信息转写成适合放入角色 RAG 的“长期背景知识”。
-
-角色资料：
-{profile_text}
-
-标题：{title or "N/A"}
-链接：{url}
-内容摘要：
-{content}
-
-要求：
-1) 输出 1 句中文，20-80 字。
-2) 要体现“这条信息为什么会长期影响/被该角色持续关注”。
-3) 不要出现“根据新闻”“网页显示”等措辞。
-4) 只输出这一句。
-"""
-    response = _llm_providers.call_llm(prompt, task="external_rag_bootstrap", agent_id=agent["id"]).strip()
-    cleaned = _sanitize_extra_text(response, max_chars=max_chars)
-    if cleaned:
-        return cleaned
-    title_text = _sanitize_extra_text(title, max_chars=80)
-    excerpt = _sanitize_extra_text(content, max_chars=max_chars)
-    if title_text:
-        return f"持续关注“{title_text}”这类信息，因为它可能影响自己的工作机会、生活成本或公共环境判断。 {excerpt}"
-    return excerpt
 
 
 __all__ = [

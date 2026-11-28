@@ -81,7 +81,7 @@ def test_shared_tokens_cover_dashboard_and_console():
 
 
 def test_dashboard_resolves_the_selected_city_before_final_env_override(monkeypatch):
-    monkeypatch.setattr(world_paths, "dashboard_config", lambda: {"city": "wuzhen"})
+    monkeypatch.setattr(world_paths, "dashboard_config", lambda root=None: {"city": "wuzhen"})
     monkeypatch.delenv("GAWORLD_CONFIG_OVERRIDES", raising=False)
     cfg = world_paths.effective_config()
     assert cfg["visualization"]["output_dir"] == "output/cities/wuzhen/visualization"

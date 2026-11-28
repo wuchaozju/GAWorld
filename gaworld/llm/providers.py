@@ -1156,6 +1156,7 @@ class LLMRouter:
         failure_policy=None,
         fallback_order=None,
         seed=None,
+        on_failure="raise",
     ):
         resolved = resolve_llm_target(self.routing, task=task, agent_id=agent_id, provider=provider)
         primary = resolved["provider"] or next(iter(self.providers))
@@ -1322,6 +1323,20 @@ class LLMRouter:
             # Keep the final exception's type and response, but retain the
             # primary failure in str(exc), which reports and job APIs store.
             last_exc.args = ("All LLM providers failed: " + " ; ".join(failures), *last_exc.args[1:])
+        if on_failure == "empty" and not (
+            (failure_policy is not None or "failure_policy" in self.routing)
+            and policy in ("pause_and_ask", "fail")
+        ):
+            # The caller asked to degrade rather than to stop: an
+            # unreachable model reads like an unreadable answer, and every
+            # caller that has a fallback for the second already has one for
+            # the first. A long run should lose one enrichment, not the
+            # whole world.
+            #
+            # An explicit experiment policy outranks this: a study that
+            # asked to be told when a cell failed must hear it, even if the
+            # caller would otherwise have shrugged.
+            return ""
         # Phase 4: an explicit experiment policy stops progression with a
         # structured, secret-free failure instead of the raw exception.
         policy_configured = failure_policy is not None or "failure_policy" in self.routing
@@ -1393,6 +1408,7 @@ def call_llm(
     images=None,
     max_tokens=None,
     seed=None,
+    on_failure="raise",
 ):
     """Public helper for model calls used across the simulator.
 
@@ -1416,6 +1432,14 @@ def call_llm(
     entries, forwarded only when non-empty so provider-shaped test doubles
     whose ``call`` takes the prompt alone keep working. Check
     :func:`provider_supports_images` first — this function does not.
+
+    ``on_failure="empty"`` makes a failed call return an empty answer
+    instead of raising. It is for the simulation's hot path, where every
+    caller already falls back for an answer it cannot parse: an
+    unreachable model should read like an unreadable one, so a long run
+    loses one enrichment rather than the whole world. The default is
+    ``"raise"``, which is what an experiment wants — a lost cell must not
+    pass for an answer.
 
     ``max_tokens`` raises (or lowers) the output cap for one call. The
     configured default suits this simulator's usual turn — one event, one
@@ -1446,6 +1470,8 @@ def call_llm(
         }
         if seed is not None:
             call_kwargs["seed"] = int(seed)
+        if on_failure != "raise":
+            call_kwargs["on_failure"] = on_failure
         return LLM_ROUTER.call(prompt, **call_kwargs)
     finally:
         if reservation is not None:

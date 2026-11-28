@@ -1,0 +1,29 @@
+# All synthetic P3 mechanisms with P2 offline decisions.
+simulation:
+  agents: 12
+  days: 3
+  seed: 21
+  max_events: 5000000
+needs:
+  enabled: true
+decision:
+  enabled: true
+llm:
+  provider: none
+social:
+  enabled: true
+  required_participants: 3
+  optional_participants: 1
+  max_invitations_per_agent_day: 3
+  honorarium_minor: 75
+norms:
+  enabled: true
+learning:
+  enabled: true
+subsidy:
+  enabled: true
+  eligibility: care_obligation
+  delivery: application
+  opens_s: 36300
+  expires_s: 86400
+  amount_minor: 800

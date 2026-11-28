@@ -1,5 +1,6 @@
 # Organization intelligence implementation plan
 
+
 **Goal:** Add an executable, preregistered organization-intelligence template to the research workbench and start the authorized first exploratory study.
 
 **Architecture:** A standalone research experiment package under `gaworld/research/organization_intelligence/`, following the existing policy/replication workbench delegates. It does not change the city simulation loop or default run comparability. An API delegate provides frozen creation, explicit launch, progress, stop and export. Artifacts are user/world scoped. Existing city seeds and live organization accounts are read-only.

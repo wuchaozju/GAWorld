@@ -1,5 +1,6 @@
 # 个人发展与兴趣系统 v2(科学家团队评审)
 
+
 日期:2026-07-04
 状态:已实现
 范围:`gaworld/interests.py`、`generative_city_sim.py`(日终 tick 接线)、`gaworld/sim/_summary.py`(bug 修复)、`gaworld/settings/behavior.py`(配置)

@@ -15,8 +15,8 @@ import threading
 import time
 from typing import Any
 
-from gaworld.apps.distributed_comm_server import DistributedRelayBackend
 from gaworld.cluster.nodes import HUB
+from gaworld.cluster.relay import DistributedRelayBackend
 
 #: A node whose process has not sent a heartbeat for this long is offline:
 #: tick sync stops waiting for it.

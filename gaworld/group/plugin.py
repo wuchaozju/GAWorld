@@ -129,7 +129,7 @@ class GroupPlugin(Plugin):
         from gaworld.group.cohort import apply_cohort_state_changes, refresh_cohort_statistics
         from gaworld.group.cohort_day import effective_state_changes, simulate_cohort_day
         from gaworld.group.materialize import select_materialized
-        from gaworld.sim._fastforward import LONG_RUN_STATE_KEYS
+        from gaworld.sim.longrun import LONG_RUN_STATE_KEYS
 
         agents = list(hook_ctx.get("agents") or [])
         if not agents:

@@ -191,7 +191,7 @@ def compare(batch: dict[str, Any], selected: list[str] | None = None) -> dict[st
                     "difference": right["mean"] - left["mean"],
                     "paired_seeds": 0,
                     "ci95": None,
-                    "note": "城市内处理效应均值之差；城市居民不配对，不作显著性判定",
+                    "note": "同一座城里，处理组比对照组平均差多少；两座城市的居民不是同一批人，所以不做「显不显著」的判定",
                 }
             )
     for row in contrasts:
@@ -201,7 +201,7 @@ def compare(batch: dict[str, Any], selected: list[str] | None = None) -> dict[st
                 rc.check(
                     "model" if row["kind"] == "model" else "mechanism",
                     "observed",
-                    "运行层面描述性比较；区间未作多重比较校正，未指定等价范围，不能据此声称无偏或等价",
+                    "这只是几次运行之间的描述性比较；可能范围没有做多重比较校正，也没有事先说定「差多少算一样」，所以不能说两者相等",
                     difference=row["difference"],
                     ci95=row["ci95"],
                     paired_seeds=row["paired_seeds"],
@@ -218,7 +218,7 @@ def compare(batch: dict[str, Any], selected: list[str] | None = None) -> dict[st
                 rc.check(
                     "quality",
                     "observed",
-                    "所有失败、排除和未完成运行均保留计数",
+                    "跑失败的、被排除的、没跑完的，都照样计数，没有藏起来",
                     selected=len(cells),
                     planned=len(all_cells),
                     issues=issues,
@@ -237,7 +237,7 @@ def compare(batch: dict[str, Any], selected: list[str] | None = None) -> dict[st
         "groups": groups,
         "contrasts": contrasts,
         "issues": issues,
-        "note": "以运行效应为单位；区间仅用于至少两个不同种子的完整重复。固定种子仅描述输出波动。缺失运行不补值。95% 区间未作多重比较校正。",
+        "note": "以每次运行为单位来算；可能范围只有跑满两个以上不同随机起点时才有意义。固定随机起点只能看出输出会有多大波动。跑失败的运行不会被补值。95% 可能范围没有做多重比较校正。",
     }
 
 
@@ -334,7 +334,7 @@ def markdown(batch: dict[str, Any], comparison: dict[str, Any]) -> str:
             "",
             *[f"- {cell(i['cell_id'])}: {cell(i['reason'])}" for i in comparison["issues"]],
             "",
-            "这些是指定模型与仿真配置下的结果，不能直接作为现实世界效力证据。",
+            "这些结果只说明「在指定的模型和这套设定下会怎样」，不能直接当成现实世界里的效果。",
         ]
     )
     lines.append(rc.markdown(comparison.get("result_checks")))

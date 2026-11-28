@@ -11,6 +11,11 @@ The economy is always re-derived from the *base* economy config — the one the
 run started with — rather than from whatever the previous government left, so
 switching welfare → minimal → welfare lands exactly where the first welfare
 term did.
+
+:data:`LEVERS` is the one catalogue of those levers: their names, the shape
+and range of their values, and the value that means "no change". The
+dashboard builds its decree form from it, so the browser and the simulator
+cannot disagree about what a policy is.
 """
 
 from __future__ import annotations
@@ -30,6 +35,90 @@ TRANSFERS: dict[str, tuple[str, str]] = {
     "unemployment_benefit_daily": ("unemployed", "失业救济"),
     "pension_daily": ("retired", "养老金"),
     "basic_income_daily": ("everyone", "基本收入"),
+}
+
+#: Every lever a government can pull, with the shape of its value and the
+#: value that means "no change". The dashboard renders its decree form from
+#: this table, so a lever added here shows up in the panel without a second
+#: edit in the browser.
+#:
+#: ``kind`` is one of:
+#:
+#: - ``number`` — a single number, clamped into ``[min, max]``;
+#: - ``scale`` — a multiplier on the economy's own rates (1.0 = unchanged);
+#: - ``pair`` — ``[lower, upper]``, the range a random draw is taken from.
+#:
+#: ``neutral`` is what a decree resets the lever to; ``None`` means "inherit
+#: the economy's own setting", which is why ``min_hourly_wage`` and
+#: ``medical_reimbursement`` have no neutral *number*.
+LEVERS: dict[str, dict[str, Any]] = {
+    "income_tax_exemption": {
+        "label": "个税起征点",
+        "unit": "元/月",
+        "kind": "number",
+        "min": 0.0,
+        "max": 100000.0,
+        "neutral": None,
+    },
+    "income_tax_rate_scale": {
+        "label": "个税税负",
+        "unit": "倍",
+        "kind": "scale",
+        "min": 0.0,
+        "max": MAX_RATE_SCALE,
+        "neutral": 1.0,
+    },
+    "social_insurance_rate_scale": {
+        "label": "社保缴费",
+        "unit": "倍",
+        "kind": "scale",
+        "min": 0.0,
+        "max": MAX_RATE_SCALE,
+        "neutral": 1.0,
+    },
+    "medical_reimbursement": {
+        "label": "医保报销",
+        "unit": "",
+        "kind": "pair",
+        "min": 0.0,
+        "max": 1.0,
+        "neutral": None,
+    },
+    "min_hourly_wage": {
+        "label": "最低时薪",
+        "unit": "元",
+        "kind": "number",
+        "min": 0.0,
+        "max": 500.0,
+        "neutral": None,
+    },
+    "unemployment_benefit_daily": {
+        "label": "失业救济",
+        "unit": "元/天",
+        "kind": "number",
+        "min": 0.0,
+        "max": 10000.0,
+        "neutral": 0.0,
+        "transfer": True,
+    },
+    "pension_daily": {
+        "label": "养老金",
+        "unit": "元/天",
+        "kind": "number",
+        "min": 0.0,
+        "max": 10000.0,
+        "neutral": 0.0,
+        "transfer": True,
+    },
+    "basic_income_daily": {
+        "label": "基本收入",
+        "unit": "元/天",
+        "kind": "number",
+        "min": 0.0,
+        "max": 10000.0,
+        "neutral": 0.0,
+        "transfer": True,
+    },
 }
 
 
@@ -120,6 +209,90 @@ def transfer_amounts(policies: dict[str, Any]) -> dict[str, float]:
     return {key: max(0.0, _num(policies.get(key), 0.0) or 0.0) for key in TRANSFERS}
 
 
+# ---------------------------------------------------------------------------
+# Levers: what a government can promulgate, and what that does to the run
+# ---------------------------------------------------------------------------
+
+
+def levers() -> list[dict[str, Any]]:
+    """The lever catalogue, for the panel to build a decree form from."""
+    return [{"key": key, **spec} for key, spec in LEVERS.items()]
+
+
+def lever_label(key: str) -> str:
+    """A lever's name in the words the panel shows."""
+    spec = LEVERS.get(str(key))
+    return str(spec["label"]) if spec else str(key)
+
+
+def normalize_lever_value(key: str, value: Any) -> Any:
+    """The value a decree sets on ``key``, checked against the lever's shape.
+
+    ``None`` (or an empty string) means "back to neutral": the lever's own
+    neutral value, which for a null-default lever is "inherit whatever the
+    economy says". A number is clamped into the lever's range — the same
+    treatment :func:`derive_economy` gives the configured policies, so a
+    decree cannot smuggle in a value the config path would have refused.
+    """
+    spec = LEVERS.get(str(key))
+    if spec is None:
+        raise ValueError(f"没有这项政策：{key}")
+    if value is None or value == "":
+        return spec["neutral"]
+    if spec["kind"] == "pair":
+        if not isinstance(value, (list, tuple)) or len(value) != 2:
+            raise ValueError(f"{spec['label']}要两个数：[下限, 上限]")
+        low, high = (_num(item) for item in value)
+        if low is None or high is None:
+            raise ValueError(f"{spec['label']}要两个数：[下限, 上限]")
+        low, high = sorted((_clip(low, spec["min"], spec["max"]), _clip(high, spec["min"], spec["max"])))
+        return [low, high]
+    number = _num(value)
+    if number is None:
+        raise ValueError(f"{spec['label']}要一个数字")
+    return _clip(number, spec["min"], spec["max"])
+
+
+def describe_lever(key: str, value: Any) -> str:
+    """A lever's value in the words a resident would read it in."""
+    spec = LEVERS.get(str(key))
+    if spec is None:
+        return str(value)
+    label = str(spec["label"])
+    if value is None:
+        return f"{label}沿用原来的规定"
+    if spec["kind"] == "pair":
+        if not isinstance(value, (list, tuple)) or len(value) != 2:
+            return f"{label}（未设置）"
+        low, high = sorted((_num(value[0], 0.0) or 0.0, _num(value[1], 0.0) or 0.0))
+        return f"{label} {_pct(low)}–{_pct(high)}"
+    if spec["kind"] == "scale":
+        return f"{label}为基准的 {_pct(value)}"
+    unit = str(spec["unit"])
+    return f"{label} {value:g} {unit}".strip()
+
+
+def economy_diff(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
+    """The economy settings a decree actually moved.
+
+    Only the leaves that changed are listed, with the path that names them:
+    this is the "what did the policy do to the running environment" answer,
+    read from the two configs rather than predicted from the policy.
+    """
+    changed: list[dict[str, Any]] = []
+
+    def visit(old: Any, new: Any, path: str) -> None:
+        if isinstance(old, dict) and isinstance(new, dict):
+            for key in sorted(set(old) | set(new)):
+                visit(old.get(key), new.get(key), f"{path}.{key}" if path else str(key))
+            return
+        if old != new:
+            changed.append({"path": path, "from": old, "to": new})
+
+    visit(before or {}, after or {}, "")
+    return changed
+
+
 def _pct(value: float) -> str:
     return f"{value * 100:.0f}%"
 
@@ -187,10 +360,16 @@ def validate_config(config: dict[str, Any]) -> None:
 
 
 __all__ = [
+    "LEVERS",
     "TRANSFERS",
     "brief",
     "derive_economy",
+    "describe_lever",
+    "economy_diff",
     "governments",
+    "lever_label",
+    "levers",
+    "normalize_lever_value",
     "policies_of",
     "policy_lines",
     "resolve",

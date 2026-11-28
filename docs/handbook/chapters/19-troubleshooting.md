@@ -1,5 +1,6 @@
 # 第 19 章　排错手册
 
+
 仿真系统出问题时，最费时间的往往不是修，而是判断「到底哪儿错了」。这一章给一条固定路径：先分诊，再按症状查表，最后学会怎么问出一个能被回答的问题。
 
 ## 19.1 先分诊：没跑起来 / 跑不动 / 跑完了但结果不对
@@ -142,7 +143,7 @@ rm dashboard_config.json
 | 成员看不到某座城 | 城市是私有的，只有创建者和管理员能看 | `python -m gaworld.accounts city-permission --nickname <昵称> --allow` |
 | 成员调用某接口被拒 | 该接口不在 `gaworld/accounts/policy.py` 允许的范围内 | 查 policy；管理员令牌不受限 |
 | 某个用户的模型调用被拒 | 触发每日软配额 | 查 `gaworld/accounts/usage`；换世界或等配额恢复 |
-| 产物串到别人的世界去了 | 直接读了 `output/` 的模块常量 | 新代码必须走 `gaworld/apps/world_paths.py` |
+| 产物串到别人的世界去了 | 直接读了 `output/` 的模块常量 | 新代码必须走 `gaworld/worlds/paths.py` |
 
 ## 19.8 怎么问出一个能被回答的问题
 

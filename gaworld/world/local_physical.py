@@ -4,7 +4,7 @@ The city map already carries per-node physical state — occupancy vs.
 capacity (``occupancy_ratio``) and opening hours (``is_open``) — but
 nothing in the simulation loop ever populated occupancy or read these
 back, so they were effectively dead code (see
-``docs/physical_env_perception_analysis.md`` §3.1).
+``docs/design/physical_env_perception_analysis.md`` §3.1).
 
 This module closes that gap with three pure, LLM-free helpers:
 

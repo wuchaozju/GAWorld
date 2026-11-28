@@ -219,7 +219,7 @@ class TestGenerateDailyRoutinePromptComposition(unittest.TestCase):
         ]
         captured = {}
 
-        def fake_llm(prompt, task=None, agent_id=None):
+        def fake_llm(prompt, task=None, agent_id=None, **kwargs):
             # setdefault, not assignment: ``generate_daily_routine`` makes a
             # *second* call to the weekend rewriter when the simulated Day 3
             # happens to fall on a Saturday or Sunday, and overwriting here

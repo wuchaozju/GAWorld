@@ -1,5 +1,6 @@
 # Agent Collaboration Dashboard Implementation Plan
 
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let Dashboard users create reciprocal friendships, run observable multi-agent discussions, and assemble teams that plan, execute, review, and deliver collaborative tasks.

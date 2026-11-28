@@ -1,5 +1,6 @@
 # Serious Games Validity Implementation Plan
 
+
 > 执行方式：本会话按任务内联实施；用户已确认完整设计，不另行请求执行选择。采用测试先行，完成后依 requesting-code-review 技能做独立审阅。不自动提交混有并行修改的工作区。
 
 **Goal:** 完整实现已确认的六项反馈，兼容已有游戏与对局。

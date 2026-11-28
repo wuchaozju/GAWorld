@@ -67,13 +67,13 @@
     } else {
       field("notes", "研究备注与限制", original.notes);
       field("conditions", "实验条件与事件（JSON）", original.conditions || [], true);
-      field("hypotheses", "运行假设（JSON：比较条件、方向、最小效应）", original.hypotheses || [], true);
+      field("hypotheses", "运行假设（JSON：比哪两个条件、预测方向、最小差值）", original.hypotheses || [], true);
       field("measures", "观测指标（JSON：可改指标；来源与证据等级由系统核对）", original.measures || [], true);
       field("survey", "后置问卷（JSON）", original.survey || {}, true);
     }
     var hint = document.createElement("p");
     hint.className = "rw-hint";
-    hint.textContent = kind === "plan" ? "保存后保留上一版本。已编译研究保留当时的实施方案。" : "保存后重新检查并撤销批准。天数、居民、种子、模型和并发数可在运行参数区调整。";
+    hint.textContent = kind === "plan" ? "保存后保留上一版本。已编译研究保留当时的实施方案。" : "保存后重新检查并撤销批准。天数、居民、随机起点、模型和并发数可在运行参数区调整。";
     form.appendChild(hint);
     var error = document.createElement("p");
     error.className = "rw-warn";

@@ -68,10 +68,10 @@ gaworld dashboard
 
 | 模块 | 功能 | 文档 |
 | --- | --- | --- |
-| **居民与记忆** | 居民画像、大五人格、情景记忆、长期目标与家庭责任 | [Agent Studio 与完整指南](docs/PROJECT_GUIDE.zh-CN.md) |
-| **城市环境** | 从地名创建城市，连接空间、通勤、天气、工作与经济系统 | [城市教程](docs/CITY_TUTORIAL.md) |
-| **人群与参与** | 创建人群、访谈居民、开展社会游戏、共享与分布式参与 | [群体访谈](docs/GROUP_INTERVIEW_TUTORIAL.md) · [游戏场](docs/PLAYGROUND_TUTORIAL.md) |
-| **对照实验** | 平行世界、政策与事件干预、配对结果和不确定性分析 | [研究工作台](docs/RESEARCH_WORKBENCH_TUTORIAL.md) · [平行世界](docs/PARALLEL_WORLDS_TUTORIAL.md) |
+| **居民与记忆** | 居民画像、大五人格、情景记忆、长期目标与家庭责任 | [Agent Studio 与完整指南](docs/guides/PROJECT_GUIDE.zh-CN.md) |
+| **城市环境** | 从地名创建城市，连接空间、通勤、天气、工作与经济系统 | [城市教程](docs/guides/CITY_TUTORIAL.md) |
+| **人群与参与** | 创建人群、访谈居民、开展社会游戏、共享与分布式参与 | [群体访谈](docs/guides/GROUP_INTERVIEW_TUTORIAL.md) · [游戏场](docs/guides/PLAYGROUND_TUTORIAL.md) |
+| **对照实验** | 平行世界、政策与事件干预、配对结果和不确定性分析 | [研究工作台](docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md) · [平行世界](docs/guides/PARALLEL_WORLDS_TUTORIAL.md) |
 
 ## GAWorld Bench · 功能效度与人类效度
 
@@ -89,12 +89,16 @@ python -m pip install -e ".[dev]"
 python -m pytest --suite core
 ```
 
-新子系统通过微内核插件接入。[插件开发](docs/PLUGIN_AUTHORING.md) · [团队协作](CONTRIBUTING.md) · [部署指南](docs/SERVER_DEPLOYMENT.md)
+新子系统通过微内核插件接入。[插件开发](docs/dev/PLUGIN_AUTHORING.md) · [团队协作](CONTRIBUTING.md) · [部署指南](docs/ops/SERVER_DEPLOYMENT.md)
 
 ## 文档与使用边界
 
-[中文完整使用指南](docs/PROJECT_GUIDE.zh-CN.md) · [English guide](docs/PROJECT_GUIDE.en.md) · [完整能力目录](docs/FEATURES.md)
+**[文档索引](docs/README.md)**（[English](docs/README.en.md)）— 全部文档的唯一入口，按「你要做什么」找教程、设计、参考与历史归档。
 
-专题教程：[经典实验](docs/CLASSIC_EXPERIMENTS.md) · [群体仿真](docs/GROUP_SIMULATION_TUTORIAL.md) · [家庭系统](docs/FAMILY_DESIGN.md) · [持久组织](docs/ORGANIZATIONS_TUTORIAL.md) · [组织智能](docs/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) · [外部系统接入](docs/EXTERNAL_SYSTEMS_TUTORIAL.md)
+[中文完整使用指南](docs/guides/PROJECT_GUIDE.zh-CN.md) · [English guide](docs/guides/PROJECT_GUIDE.en.md) · [完整能力目录](docs/FEATURES.md)
+
+专题教程：[经典实验](docs/guides/CLASSIC_EXPERIMENTS.md) · [群体仿真](docs/guides/GROUP_SIMULATION_TUTORIAL.md) · [家庭系统](docs/design/FAMILY_DESIGN.md) · [持久组织](docs/guides/ORGANIZATIONS_TUTORIAL.md) · [组织智能](docs/guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) · [外部系统接入](docs/guides/EXTERNAL_SYSTEMS_TUTORIAL.md) · [健康设计](docs/proposals/2026-11-22-agent-health-model.md) · [道德取向设计](docs/proposals/2026-11-22-agent-dark-side.md)
+
+English editions of the core tutorials: [Tutorial](docs/guides/TUTORIAL.en.md) · [Cities](docs/guides/CITY_TUTORIAL.en.md) · [Parallel Worlds](docs/guides/PARALLEL_WORLDS_TUTORIAL.en.md) · [Research Workbench](docs/guides/RESEARCH_WORKBENCH_TUTORIAL.en.md) · [Playground](docs/guides/PLAYGROUND_TUTORIAL.en.md) · [Group Simulation](docs/guides/GROUP_SIMULATION_TUTORIAL.en.md) · [Group Interview](docs/guides/GROUP_INTERVIEW_TUTORIAL.en.md) · [External Systems](docs/guides/EXTERNAL_SYSTEMS_TUTORIAL.en.md) · [API Reference](docs/reference/API_REFERENCE.en.md) · [Plugin Authoring](docs/dev/PLUGIN_AUTHORING.en.md)
 
 原有命令、配置项、模型接入和实验说明保留在完整指南中。仿真输出是模型与配置共同产生的研究材料，不应直接当作真实人群的预测。仓库现有包元数据标为 `Proprietary`；本次未更改授权条款。

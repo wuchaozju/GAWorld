@@ -99,7 +99,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from gaworld.accounts import ownership
+from gaworld.llm.parsing import first_json_object
 from gaworld.logging_setup import get_logger
+from gaworld.persona.card import PERSONA_CHARS, load_persona, persona_block  # noqa: F401 — re-exported
 
 _LOG = get_logger("gaworld.dashboard.games_api")
 
@@ -108,11 +110,6 @@ DEFAULT_MAX_TURNS = 5
 #: Hard ceiling. A session is one prompt per turn plus two at settlement, so
 #: an unbounded ``max_turns`` is an unbounded bill.
 MAX_TURNS_LIMIT = 20
-#: How much of the profile Markdown goes into the persona block. Long enough
-#: for personality + values (the parts that decide whether somebody budges),
-#: short enough that the transcript still fits alongside it.
-PERSONA_CHARS = 1500
-
 _MAX_SESSIONS = 50
 
 
@@ -142,52 +139,6 @@ def _default_judge_llm(prompt: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def first_json_object(text: Any) -> dict[str, Any]:
-    """The first complete JSON object in a model reply, or ``{}``.
-
-    A depth scan rather than a regex, because the two ways a reply goes wrong
-    are both fatal to a ``{...}`` match: a stray closing brace (``{"a": 1}}``) and
-    a sentence after the object. Greedy matching swallows the junk and fails;
-    non-greedy stops at the first ``}`` and fails on any nested object. This
-    walks the braces, honours strings, and returns the first balanced object
-    that actually parses — a fenced ```json block included, since the fence
-    contains no braces of its own.
-
-    Shared by every playground game that asks for structured output.
-    """
-    if not isinstance(text, str):
-        return {}
-    start = text.find("{")
-    while start >= 0:
-        depth = 0
-        in_string = False
-        escaped = False
-        for index in range(start, len(text)):
-            char = text[index]
-            if in_string:
-                if escaped:
-                    escaped = False
-                elif char == "\\":
-                    escaped = True
-                elif char == '"':
-                    in_string = False
-                continue
-            if char == '"':
-                in_string = True
-            elif char == "{":
-                depth += 1
-            elif char == "}":
-                depth -= 1
-                if depth == 0:
-                    try:
-                        payload = json.loads(text[start : index + 1])
-                    except ValueError:
-                        break
-                    return payload if isinstance(payload, dict) else {}
-        start = text.find("{", start + 1)
-    return {}
-
-
 # ---------------------------------------------------------------------------
 # Persona
 # ---------------------------------------------------------------------------
@@ -214,44 +165,6 @@ def list_agents(city: str) -> list[dict[str, Any]]:
         }
         for person in recruitment_population(city)
     ]
-
-
-def load_persona(city: str, agent_id: int) -> dict[str, Any]:
-    """Persona card for one resident: the CSV row plus their profile block."""
-    from gaworld.interview.roster import recruitment_population, recruitment_profile
-
-    people = {int(person["id"]): person for person in recruitment_population(city)}
-    person = people.get(int(agent_id))
-    if person is None:
-        raise ValueError(f"城市 {city or '默认世界'} 里没有 #{agent_id} 这个人")
-    return {
-        "agent_id": int(agent_id),
-        "name": person["name"],
-        "age": person["age"],
-        "gender": person["gender"],
-        "job": person["job"],
-        "profile_md": recruitment_profile(city, int(agent_id)),
-    }
-
-
-def persona_block(persona: dict[str, Any]) -> str:
-    """Render the persona card as the system-style preamble of every prompt.
-
-    Public because every game in the playground needs the same preamble —
-    :mod:`gaworld.apps.disaster_api` and :mod:`gaworld.apps.rumor_api` build
-    their prompts on top of it.
-    """
-    head = (
-        f"你是{persona.get('name') or '这位居民'}，"
-        f"{persona.get('age') or ''}岁，{persona.get('gender') or ''}。"
-    )
-    job = str(persona.get("job") or "").strip()
-    if job:
-        head += f"职业：{job}。"
-    profile = str(persona.get("profile_md") or "").strip()
-    if not profile:
-        return head
-    return head + "\n\n你的详细档案：\n" + profile[:PERSONA_CHARS]
 
 
 # ---------------------------------------------------------------------------

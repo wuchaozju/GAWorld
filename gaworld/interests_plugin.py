@@ -35,12 +35,12 @@ class InterestsPlugin(Plugin):
     def setup(self, ctx):
         # Domain imports stay out of kernel assembly; resolved once here.
         from gaworld import interests as impl
+        from gaworld.core.sim_calendar import parse_step_minutes
         from gaworld.memory.store import append_agent_log
-        from gaworld.sim._utils import _parse_step_minutes
 
         self._impl = impl
         self._append_agent_log = append_agent_log
-        self._parse_step_minutes = _parse_step_minutes
+        self._parse_step_minutes = parse_step_minutes
         cfg = ctx.config.get("interests", {}) or {}
         self._cfg = cfg
         self._enabled = bool(cfg.get("enabled", True))

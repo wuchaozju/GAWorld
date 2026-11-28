@@ -478,11 +478,36 @@ def _live_run() -> dict[str, Any]:
 
     data = remote.read(kernel_api._queue_path())
     running = remote.is_running(data)
+    registered = data.get("registered", [])
     return {
         "running": running,
         # Only a run started with the public sector on registers the switch.
-        "can_switch": running and SWITCH_INTERVENTION in data.get("registered", []),
+        "can_switch": running and SWITCH_INTERVENTION in registered,
+        "can_decree": running and DECREE_INTERVENTION in registered,
+        "can_broadcast": running and BROADCAST_INTERVENTION in registered,
     }
+
+
+def _latest_run_rows(tables: list[list[dict[str, Any]]]) -> str | None:
+    """The run id the panel should show: the newest one any of the tables saw."""
+    for rows in tables:
+        if rows:
+            return rows[-1].get("run")
+    return None
+
+
+def _merged_broadcasts(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One row per announcement, keeping the newest delivery count.
+
+    The table is append-only and an announcement is written once when it is
+    sent and again whenever more residents have read it, so the rows for one
+    announcement are collapsed to the last one.
+    """
+    merged: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        seq = int(row.get("seq") or 0)
+        merged[seq] = row
+    return [merged[seq] for seq in sorted(merged)]
 
 
 def public_runtime(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -492,37 +517,65 @@ def public_runtime(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     cfg = cfg if cfg is not None else _effective_config()
     section = cfg.get("public_sector") if isinstance(cfg.get("public_sector"), dict) else {}
     defaults = _default_governments()
-    governments = [
-        {
-            "id": gid,
-            "name": str(gov.get("name") or gid),
-            "description": str(gov.get("description") or ""),
-            "policies": policy.policies_of(gov),
-            "summary": policy.policy_lines(policy.policies_of(gov)),
-            "brief": policy.brief(gov),
-            "builtin": gid in defaults,
-        }
-        for gid, gov in policy.governments(cfg).items()
-    ]
     # Both tables are appended across runs; keep the latest run's rows.
     daily = _read_records("public_sector.daily")
     changes = _read_records("public_sector.change")
-    latest = (changes or daily or [{}])[-1].get("run")
+    decrees = _read_records("public_sector.decree")
+    broadcasts = _read_records("public_sector.broadcast")
+    latest = _latest_run_rows([changes, decrees, broadcasts, daily])
     if latest is not None:
         daily = [row for row in daily if row.get("run") == latest]
         changes = [row for row in changes if row.get("run") == latest]
+        decrees = [row for row in decrees if row.get("run") == latest]
+        broadcasts = [row for row in broadcasts if row.get("run") == latest]
     daily = daily[-_PUBLIC_DAYS:]
     totals: dict[str, float] = {}
     for row in daily:
         for key, value in (row.get("transfers") or {}).items():
             totals[key] = round(totals.get(key, 0.0) + _num(value), 2)
+
+    # The government in office is the one the *running* simulation answers to,
+    # which a mid-run change of government can differ from the configured one.
+    running_gid = str((changes[-1] if changes else {}).get("government") or "")
+    if not running_gid:
+        running_gid = str(section.get("government") or "baseline")
+    # A decree rewrites the running government's policy, not the config file:
+    # overlay it so the panel shows what the city is actually living under.
+    overlay: dict[str, Any] = {}
+    for row in decrees:
+        if str(row.get("government") or "") == running_gid:
+            overlay[str(row.get("lever") or "")] = row.get("to")
+
+    governments = []
+    for gid, gov in policy.governments(cfg).items():
+        policies = dict(policy.policies_of(gov))
+        decreed = gid == running_gid and bool(overlay)
+        if decreed:
+            policies.update(overlay)
+        governments.append(
+            {
+                "id": gid,
+                "name": str(gov.get("name") or gid),
+                "description": str(gov.get("description") or ""),
+                "policies": policies,
+                "summary": policy.policy_lines(policies),
+                "brief": policy.brief({**gov, "policies": policies}),
+                "builtin": gid in defaults,
+                "running": gid == running_gid,
+                "decreed": decreed,
+            }
+        )
     return {
         "enabled": bool(section.get("enabled", False)),
-        "government": str(section.get("government") or "baseline"),
+        "government": running_gid,
+        "next_government": str(section.get("government") or "baseline"),
         "schedule": section.get("schedule") or [],
         "governments": governments,
+        "levers": policy.levers(),
         "daily": daily,
         "changes": changes,
+        "decrees": decrees,
+        "broadcasts": _merged_broadcasts(broadcasts),
         "transfer_totals": totals,
         "latest_balance": daily[-1].get("government_balance") if daily else None,
         "live": _live_run(),
@@ -760,6 +813,8 @@ def _check_public_patch(patch: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 
 SWITCH_INTERVENTION = "public_sector.set_government"
+DECREE_INTERVENTION = "public_sector.decree"
+BROADCAST_INTERVENTION = "public_sector.broadcast"
 _GOVERNMENT_ID = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
 
 
@@ -814,21 +869,79 @@ def delete_government(payload: dict[str, Any]) -> dict[str, Any]:
 
 def switch_government(payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
     """Change the government of the running simulation at its next tick."""
-    from gaworld.apps import kernel_api
-    from gaworld.kernel import remote
     from gaworld.public_sector import policy
 
     gid = str(payload.get("government") or "")
     if gid not in policy.governments(_effective_config()):
         return {"error": f"没有这个政府：{gid}"}, 400
     kwargs = {"government": gid, "note": str(payload.get("note") or "")[:200]}
+    return _enqueue_public(
+        SWITCH_INTERVENTION,
+        kwargs,
+        off="正在运行的仿真没有打开公共部门，无法换届；打开后重新开始一轮",
+        no_run="现在没有正在运行的仿真；要改下一次运行的政府，用「设为执政政府」",
+    )
+
+
+def _enqueue_public(name: str, kwargs: dict[str, Any], *, off: str, no_run: str) -> tuple[dict[str, Any], int]:
+    """Queue a public-sector action for the running simulation.
+
+    Two failures, told apart: the run has no public sector (the plugin never
+    registered the intervention), or there is no run at all. Both are the
+    caller's doing — the panel disables the button — so they are reported as
+    409 rather than as a server error.
+    """
+    from gaworld.apps import kernel_api
+    from gaworld.kernel import remote
+
     try:
-        item = remote.enqueue(kernel_api._queue_path(), SWITCH_INTERVENTION, kwargs)
+        item = remote.enqueue(kernel_api._queue_path(), name, kwargs)
     except KeyError:
-        return {"error": "正在运行的仿真没有打开公共部门，无法换届；打开后重新开始一轮"}, 409
+        return {"error": off}, 409
     except LookupError:
-        return {"error": "现在没有正在运行的仿真；要改下一次运行的政府，用「设为执政政府」"}, 409
+        return {"error": no_run}, 409
     return {"queued": item}, 202
+
+
+def promulgate_policy(payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    """Promulgate one policy into the running simulation.
+
+    The value is checked here, before it reaches the queue: a decree that
+    named no lever, or one that named a lever with a value of the wrong
+    shape, would otherwise be applied by the simulator and only fail there.
+    """
+    from gaworld.public_sector import policy
+
+    lever = str(payload.get("lever") or "").strip()
+    if lever not in policy.LEVERS:
+        raise ValueError(f"没有这项政策：{lever or '（空）'}")
+    value = policy.normalize_lever_value(lever, payload.get("value"))
+    kwargs = {
+        "lever": lever,
+        "value": value,
+        "note": str(payload.get("note") or "")[:200],
+        "broadcast": bool(payload.get("broadcast")),
+    }
+    return _enqueue_public(
+        DECREE_INTERVENTION,
+        kwargs,
+        off="正在运行的仿真没有打开公共部门，无法颁布政策；打开后重新开始一轮",
+        no_run="现在没有正在运行的仿真，无法颁布政策",
+    )
+
+
+def broadcast_to_residents(payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    """Send a government announcement to every resident of the running city."""
+    message = str(payload.get("message") or "").strip()
+    if not message:
+        raise ValueError("公告内容不能为空")
+    kwargs = {"message": message[:400], "note": str(payload.get("note") or "")[:200]}
+    return _enqueue_public(
+        BROADCAST_INTERVENTION,
+        kwargs,
+        off="正在运行的仿真没有打开公共部门，无法广播；打开后重新开始一轮",
+        no_run="现在没有正在运行的仿真，无法广播",
+    )
 
 
 def _panel_configs() -> dict[str, Any]:
@@ -975,13 +1088,23 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
         if path == "/api/external-systems/public/switch":
             body, status = switch_government(payload)
             return _wire_safe(body), status
+        if path == "/api/external-systems/public/decree":
+            body, status = promulgate_policy(payload)
+            return _wire_safe(body), status
+        if path == "/api/external-systems/public/broadcast":
+            body, status = broadcast_to_residents(payload)
+            return _wire_safe(body), status
     except ValueError as exc:
         return {"error": str(exc)}, 400
     return {"error": "Unknown endpoint"}, 404
 
 
 __all__ = [
+    "BROADCAST_INTERVENTION",
     "CONFIG_SECTIONS",
+    "DECREE_INTERVENTION",
+    "SWITCH_INTERVENTION",
+    "broadcast_to_residents",
     "cancel_intervention",
     "create_government",
     "currency_runtime",
@@ -991,6 +1114,7 @@ __all__ = [
     "handle_post",
     "interventions",
     "overview",
+    "promulgate_policy",
     "public_runtime",
     "queue_intervention",
     "sanitize_config_patch",

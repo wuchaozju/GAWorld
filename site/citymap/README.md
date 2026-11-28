@@ -56,7 +56,7 @@ python3 site/citymap/build.py          # inlines phaser + index.html + app.src.j
 ```
 
 The viewer renders whichever map you load — the procedural virtual map or the
-real Hangzhou map (`map_mode="real"`). See [docs/MAP_MODES.md](../../docs/MAP_MODES.md).
+real Hangzhou map (`map_mode="real"`). See [docs/MAP_MODES.md](../../docs/design/MAP_MODES.md).
 
 Edit `index.html` (markup/CSS) or `app.src.js` (Phaser scenes), then re-run
 `build.py`. `viewer.html` is the generated artifact — don't hand-edit it.

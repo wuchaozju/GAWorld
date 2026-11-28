@@ -53,7 +53,7 @@ def method(**overrides):
 def record_prompts(answer="A"):
     seen = []
 
-    def llm(prompt, agent_id=None):
+    def llm(prompt, agent_id=None, **kwargs):
         seen.append(json.loads(prompt))
         return json.dumps({"answer": answer, "message": "说明"})
 

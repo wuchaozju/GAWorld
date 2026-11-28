@@ -25,13 +25,14 @@ import os
 import re
 from html import unescape
 from typing import Any
-from urllib.parse import parse_qs, quote_plus, urlparse
+from urllib.parse import parse_qs, quote_plus, unquote, urlparse
 
 import requests
 
 from gaworld.env_loader import load_env_file
 from gaworld.io.http_guard import GuardedSession, get_default_session
 from gaworld.io.web_scrape import normalize_text, strip_html
+from gaworld.io.x_mcp import x_mcp_search
 from gaworld.logging_setup import get_logger
 
 _LOG = get_logger("gaworld.infosources.search")
@@ -193,6 +194,130 @@ def api_search(engine: str, query: str, *, config: dict[str, Any] | None = None)
     return []
 
 
+# ---------------------------------------------------------------------------
+# Multi-engine web search (HTML fallback)
+# ---------------------------------------------------------------------------
+# Moved out of gaworld.sim._news on 2026-11: searching the open web is not a
+# news-pipeline concern, and city building, persona research and the info diet
+# all need it. The API-engine path lives above; these extractors handle the
+# engines that only answer with a scrapable HTML page.
+
+
+def _extract_google_results(html_text: str, max_results: int = 5) -> list[dict[str, str]]:
+    results = []
+    blocks = re.findall(r'(?is)<a[^>]+href="(/url\?q=[^"]+)"[^>]*>(.*?)</a>', html_text)
+    for href, anchor in blocks:
+        qs = parse_qs(urlparse(href).query)
+        raw_url = (qs.get("q") or [""])[0]
+        raw_url = unquote(raw_url).strip()
+        if not raw_url.startswith("http"):
+            continue
+        title = normalize_text(strip_html(anchor))
+        if len(title) < 6:
+            continue
+        results.append({"url": raw_url, "title": title, "snippet": ""})
+        if len(results) >= max_results:
+            break
+    return results
+
+
+def _extract_baidu_results(html_text: str, max_results: int = 5) -> list[dict[str, str]]:
+    results = []
+    blocks = re.findall(r'(?is)<h3[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>\s*</h3>', html_text)
+    for href, anchor in blocks:
+        url = unquote(href).strip()
+        if not url.startswith("http"):
+            continue
+        title = normalize_text(strip_html(anchor))
+        if len(title) < 4:
+            continue
+        results.append({"url": url, "title": title, "snippet": ""})
+        if len(results) >= max_results:
+            break
+    return results
+
+
+def _extract_bing_results(html_text: str, max_results: int = 5) -> list[dict[str, str]]:
+    results = []
+    blocks = re.findall(r'(?is)<li[^>]*class="[^"]*b_algo[^"]*"[^>]*>.*?</li>', html_text)
+    for block in blocks:
+        link = re.search(r'(?is)<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>\s*</h2>', block)
+        if not link:
+            continue
+        url = unquote(link.group(1)).strip()
+        if not url.startswith("http"):
+            continue
+        title = normalize_text(strip_html(link.group(2)))
+        snippet_match = re.search(r"(?is)<p[^>]*>(.*?)</p>", block)
+        snippet = normalize_text(strip_html(snippet_match.group(1))) if snippet_match else ""
+        if len(title) < 4:
+            continue
+        results.append({"url": url, "title": title, "snippet": snippet})
+        if len(results) >= max_results:
+            break
+    return results
+
+
+def _extract_generic_results(html_text: str, max_results: int = 5) -> list[dict[str, str]]:
+    results = []
+    links = re.findall(r'(?is)<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', html_text)
+    for href, anchor in links:
+        title = normalize_text(strip_html(anchor))
+        if len(title) < 10:
+            continue
+        results.append({"url": unquote(href).strip(), "title": title, "snippet": ""})
+        if len(results) >= max_results:
+            break
+    return results
+
+
+def web_search(query: str, config: dict[str, Any] | None = None) -> tuple[str, list[dict[str, str]]]:
+    config = config or {}
+    engines = config.get("engines", ["google", "baidu", "bing"])
+    timeout = int(config.get("timeout", 8))
+    max_results = int(config.get("max_results", 4))
+    user_agent = str(config.get("user_agent", "GAWorld/1.0"))
+    search_urls = {
+        "google": f"https://www.google.com/search?q={quote_plus(query)}&hl=zh-CN",
+        "baidu": f"https://www.baidu.com/s?wd={quote_plus(query)}",
+        "bing": f"https://www.bing.com/search?q={quote_plus(query)}",
+    }
+    extractors = {
+        "google": _extract_google_results,
+        "baidu": _extract_baidu_results,
+        "bing": _extract_bing_results,
+    }
+    headers = {"User-Agent": user_agent}
+    for engine in engines:
+        engine_name = str(engine).lower()
+        if engine_name in ("x", "x_mcp", "twitter"):
+            x_results = x_mcp_search(query, config=config)
+            if x_results:
+                return "x", x_results
+            continue
+        if engine_name in API_ENGINES:
+            api_results = api_search(engine_name, query, config=config)
+            if api_results:
+                return engine_name, api_results
+            continue
+        search_url = search_urls.get(engine_name)
+        if not search_url:
+            continue
+        try:
+            resp = requests.get(search_url, headers=headers, timeout=timeout)
+            resp.raise_for_status()
+            html_text = resp.text or ""
+        except requests.RequestException:
+            continue
+        extractor = extractors.get(str(engine).lower(), _extract_generic_results)
+        results = extractor(html_text, max_results=max_results)
+        if not results:
+            results = _extract_generic_results(html_text, max_results=max_results)
+        if results:
+            return engine, results
+    return "", []
+
+
 __all__ = [
     "API_ENGINES",
     "BRAVE_URL",
@@ -203,4 +328,5 @@ __all__ = [
     "ddg_search",
     "parse_ddg_results",
     "tavily_search",
+    "web_search",
 ]

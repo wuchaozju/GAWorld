@@ -135,13 +135,13 @@ def _survey_quality(protocol: Protocol, runs: list[dict[str, Any]]) -> list[dict
         block = run.get("survey")
         if not isinstance(block, dict) or block.get("error"):
             issues.append({"seed": run.get("seed"), "condition": None, "issue": "问卷没有跑成",
-                           "detail": str((block or {}).get("error") or "没有问卷结果")})
+                           "detail": str((block or {}).get("error") or "没有拿到问卷结果")})
             continue
         for cond in protocol.conditions:
             world = block.get(cond["id"])
             if not isinstance(world, dict) or world.get("error"):
-                issues.append({"seed": run.get("seed"), "condition": cond["id"], "issue": "这个世界的问卷没有结果",
-                               "detail": str((world or {}).get("error") or "missing")})
+                issues.append({"seed": run.get("seed"), "condition": cond["id"], "issue": "这个世界没有问卷结果",
+                               "detail": str((world or {}).get("error") or "没有结果")})
                 continue
             for metric, score in (world.get("scores") or {}).items():
                 asked = int(score.get("asked") or 0)
@@ -149,7 +149,7 @@ def _survey_quality(protocol: Protocol, runs: list[dict[str, Any]]) -> list[dict
                 if asked and unparsed / asked > 0.2:
                     issues.append({"seed": run.get("seed"), "condition": cond["id"],
                                    "issue": f"{metric}：{unparsed}/{asked} 个回答无法计分",
-                                   "detail": "回答没能对上选项或是/否，已排除在得分之外"})
+                                   "detail": "回答没对上选项或是/否，已经不计入得分"})
     return issues
 
 
@@ -161,33 +161,33 @@ def _judge(
     has_placebo: bool,
 ) -> tuple[str, list[str]]:
     if not effects:
-        return "unmeasured", ["没有任何种子同时拿到处理与对照两个条件的值"]
+        return "unmeasured", ["没有哪次重复同时拿到处理组和对照组的数值，这条假设暂时没法检验"]
     sign = 1.0 if direction == "increase" else -1.0
     mean = _mean(effects)
     aligned = sum(1 for effect in effects if effect * sign > 0)
     opposite = sum(1 for effect in effects if effect * sign < 0)
     reasons = [
-        f"{aligned}/{len(effects)} 个种子的方向与预测一致",
-        f"均值效应 {mean:+.4f}，最小效应要求 {min_effect:.4f}",
+        f"{aligned}/{len(effects)} 次重复（随机起点）朝预测的方向走",
+        f"平均差值 {mean:+.4f}，事先要求至少差 {min_effect:.4f}",
     ]
     if noise is None:
-        reasons.append("没有安慰剂世界，无噪声底线")
+        reasons.append("没有设置对照事件（安慰剂世界），没法把真实影响和仿真自身的抖动分开")
     else:
-        reasons.append(f"安慰剂噪声底线 {noise:.4f}")
+        reasons.append(f"对照事件（安慰剂世界）的抖动幅度是 {noise:.4f}，差值要比它大才算数")
     if len(effects) < 2 and not has_placebo:
-        reasons.append("只有一个种子且无安慰剂，无法排除运行噪声")
+        reasons.append("只跑了一次，也没有对照事件，说不准是政策起了作用还是碰巧")
         return "inconclusive", reasons
 
     clears = abs(mean) >= min_effect and (noise is None or abs(mean) > noise)
     if aligned == len(effects) and clears:
         return "supported", reasons
     if opposite == len(effects) and clears:
-        reasons.append("所有种子都朝预测的反方向移动")
+        reasons.append("每次重复都朝预测的反方向移动")
         return "contradicted", reasons
     if not clears:
-        reasons.append("效应没有同时超过最小效应与噪声底线")
+        reasons.append(f"差值既没达到事先要求的 {min_effect:.4f}，也没超过对照事件的抖动幅度")
     if 0 < aligned < len(effects):
-        reasons.append("种子之间方向不一致")
+        reasons.append("几次重复的结果方向不一致")
     return "inconclusive", reasons
 
 
@@ -258,7 +258,10 @@ def _paired_gate(verdict: str, direction: str, rows: list[dict[str, Any]]) -> tu
     if not paired:
         return verdict, []
     if len(paired) < len(evidence):
-        return verdict, [f"仅 {len(paired)}/{len(evidence)} 个种子有居民配对检验，未作为判定条件"]
+        return verdict, [
+            f"只有 {len(paired)}/{len(evidence)} 次重复做了居民配对检验（同批居民自己跟自己比），"
+            "这次没把它算进判定条件"
+        ]
     if verdict not in ("supported", "contradicted"):
         return verdict, []
     sign = 1.0 if direction == "increase" else -1.0
@@ -271,13 +274,16 @@ def _paired_gate(verdict: str, direction: str, rows: list[dict[str, Any]]) -> tu
         clears = low is not None and high is not None and (low > 0 if sign > 0 else high < 0)
         if not (clears and q is not None and q < ALPHA):
             failing.append(
-                f"种子 {row['seed']}（ATE {test['ate']:+.4f}，95% CI "
+                f"随机起点 {row['seed']}（平均差值 {test['ate']:+.4f}，95% 可能范围 "
                 f"{'—' if low is None else f'{low:+.4f}'} ~ {'—' if high is None else f'{high:+.4f}'}，"
-                f"q={'—' if q is None else f'{q:.3g}'}）"
+                f"q 值={'—' if q is None else f'{q:.3g}'}）"
             )
     if failing:
-        return "inconclusive", ["居民配对检验（事件后均值）在以下种子不显著，降为 inconclusive：" + "；".join(failing)]
-    return verdict, [f"所有 {len(paired)} 个种子的居民配对检验都在同一方向显著（q<{ALPHA}）"]
+        return "inconclusive", [
+            "下面这些重复的居民配对检验（同批居民自己跟自己比，只看事情发生之后的平均）不显著，"
+            "结论只能降为说不清（inconclusive）：" + "；".join(failing)
+        ]
+    return verdict, [f"所有 {len(paired)} 次重复的居民配对检验都在同一方向显著（q<{ALPHA}）"]
 
 
 def _quality(protocol: Protocol, runs: list[dict[str, Any]], table: dict[str, dict[str, dict[int, float]]]) -> dict[str, Any]:
@@ -291,8 +297,8 @@ def _quality(protocol: Protocol, runs: list[dict[str, Any]], table: dict[str, di
                 issues.append({
                     "seed": run.get("seed"),
                     "condition": cond["id"],
-                    "issue": "没有状态数据（未完成或运行失败）",
-                    "detail": str((world or {}).get("error") or (world or {}).get("status") or "missing"),
+                    "issue": "没有状态数据（没跑完或跑失败了）",
+                    "detail": str((world or {}).get("error") or (world or {}).get("status") or "没有数据"),
                 })
     for measure in protocol.measures:
         values = [value for by_seed in table.get(measure["id"], {}).values() for value in by_seed.values()]
@@ -300,15 +306,15 @@ def _quality(protocol: Protocol, runs: list[dict[str, Any]], table: dict[str, di
             issues.append({
                 "seed": None,
                 "condition": None,
-                "issue": f"指标 {measure['label']}（{measure['id']}）没有任何数据",
-                "detail": "记录它的插件可能没有开启",
+                "issue": f"指标 {measure['label']}（{measure['id']}）一个数都没有",
+                "detail": "负责记录它的插件可能没有打开",
             })
         elif values and len({round(value, 6) for value in values}) <= 1:
             issues.append({
                 "seed": None,
                 "condition": None,
-                "issue": f"指标 {measure['label']}（{measure['id']}）在所有世界、所有种子里都没有变化",
-                "detail": f"恒为 {values[0]:.4f}",
+                "issue": f"指标 {measure['label']}（{measure['id']}）在所有世界、所有随机起点里都没有变化",
+                "detail": f"一直等于 {values[0]:.4f}",
             })
     issues += _survey_quality(protocol, runs)
     return {"ok": not issues, "issues": issues}
@@ -361,8 +367,8 @@ def evaluate(protocol: Protocol, runs: list[dict[str, Any]]) -> dict[str, Any]:
     }
     mixed_runtime = len(identities) > 1
     epoch_reason = (
-        "各种子来自不同的可比性版本（"
-        + "；".join(f"种子 {seed}：{describe_epoch(epoch)}" for seed, epoch in sorted(epochs.items()))
+        "各次重复来自不同的可比性版本（"
+        + "；".join(f"随机起点 {seed}：{describe_epoch(epoch)}" for seed, epoch in sorted(epochs.items()))
         + "），按规定不合并判定"
     )
 
@@ -424,22 +430,22 @@ def evaluate(protocol: Protocol, runs: list[dict[str, Any]]) -> dict[str, Any]:
             gate_reasons.append(epoch_reason)
         if mixed_runtime and verdict in ("supported", "contradicted"):
             verdict = "inconclusive"
-            gate_reasons.append("种子的运行模式或实际模型不同，不合并作正式判定。")
+            gate_reasons.append("各次重复的运行模式或实际用的模型不同，不合并着作正式判定。")
         if (protocol.purpose == "exploratory" or protocol.mode == "daily_brief") and verdict in (
             "supported",
             "contradicted",
         ):
             verdict = "inconclusive"
-            gate_reasons.append("近似探索版本只检查流程和方向，不作正式假设验证。")
+            gate_reasons.append("近似探索版只检查流程通不通、方向对不对，不作正式的假设验证。")
         seed_ci = t_interval(effects)
         if seed_ci is not None:
-            reasons.append(f"种子层面 95% t 区间 {seed_ci[0]:+.4f} ~ {seed_ci[1]:+.4f}")
+            reasons.append(f"各次重复之间的 95% 可能范围（t 区间）{seed_ci[0]:+.4f} ~ {seed_ci[1]:+.4f}")
         reasons += gate_reasons
         source = provenance.get(metric) or {}
         grade = source.get("grade") or "?"
         sized = not direction_only(grade)
         if not sized and effects:
-            reasons.append(f"指标来源 ({grade}) 级：只读方向，效应大小不作数")
+            reasons.append(f"这个指标是 ({grade}) 级来源：只能看方向，差值大小不作数")
         hypotheses.append(
             {
                 **hypothesis,
