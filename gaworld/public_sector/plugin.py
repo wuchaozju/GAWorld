@@ -85,15 +85,14 @@ class PublicSectorPlugin(Plugin):
     def _apply(self, ctx, government_id: str | None, *, day: Any, note: str, source: str) -> dict[str, Any]:
         state = self._state(ctx)
         gid, government = self._policy.resolve(ctx.config, government_id)
-        economy = self._policy.derive_economy(
-            state["base_economy"],
-            self._policy.policies_with(government, (state.get("overrides") or {}).get(gid)),
-        )
-        live = ctx.config.setdefault("economy", {})
-        live.clear()
-        live.update(economy)
         previous = state.get("government")
         state.update(government=gid, since_day=day, announce_seq=state.get("announce_seq", 0) + 1)
+        state["government_profile"] = dict(government)
+        state["government_name"] = str(government.get("name") or gid)
+        state["term_days"] = int(government.get("term_days") or 365)
+        # The announced target moves; the effective value starts climbing.
+        self._sync_targets(ctx, day, reset=True)
+        self._rederive(ctx)
         row = {
             "run": state["run"],
             "day": day,
@@ -108,6 +107,95 @@ class PublicSectorPlugin(Plugin):
         if ctx.recorder is not None:
             ctx.recorder.record("public_sector.change", row)
         return row
+
+    def _government(self, ctx, gid) -> dict[str, Any]:
+        """The profile of a government, read out of the config."""
+        section = ctx.config.get("public_sector") or {}
+        table = section.get("governments") if isinstance(section, dict) else None
+        government = (table or {}).get(str(gid))
+        return government if isinstance(government, dict) else {}
+
+    def _sync_targets(self, ctx, day, *, reset: bool, immediate=None) -> dict[str, Any]:
+        """Reset the execution curve wherever the announced target moved.
+
+        Returns the effective policies — the values the residents actually
+        bear, which are not the ones the government announced.
+
+        ``reset`` is for a change of government: the new programme starts
+        from whatever the economy itself says and climbs. ``immediate`` is
+        for a decree: an explicit order to a ministry is obeyed at once.
+        """
+        from gaworld.public_sector import offices
+
+        state = self._state(ctx)
+        gid = str(state.get("government") or "")
+        government = self._government(ctx, gid)
+        target = self._policy.policies_with(
+            government, (state.get("overrides") or {}).get(gid)
+        )
+        previous = state.get("target_policies") or {}
+        effective = state.setdefault("effective_policies", {})
+        since = state.setdefault("policy_since", {})
+        base = state.get("base_economy") or {}
+        for lever in self._policy.LEVERS:
+            want = target.get(lever)
+            if lever in self._policy.TRANSFERS:
+                # Transfers are paid in full; the welfare office's capacity
+                # decides who is on the roll, not the amount.
+                effective[lever] = want
+                continue
+            if previous.get(lever) != want:
+                if want is None:
+                    effective[lever] = None
+                elif lever in (immediate or ()):
+                    effective[lever] = want
+                elif reset or effective.get(lever) is None:
+                    effective[lever] = offices.base_value(lever, base)
+                since[lever] = day
+        state["target_policies"] = dict(target)
+        return effective
+
+    def _advance(self, ctx, day) -> None:
+        """Move every rule lever one day toward its target, then re-derive."""
+        from gaworld.public_sector import offices
+
+        state = self._state(ctx)
+        effective = state.get("effective_policies") or {}
+        target = state.get("target_policies") or {}
+        since = state.get("policy_since") or {}
+        delay = offices.delay_for(ctx)
+        government = self._government(ctx, str(state.get("government") or ""))
+        moved = False
+        for lever in self._policy.LEVERS:
+            if lever in self._policy.TRANSFERS:
+                continue
+            want = target.get(lever)
+            if want is None:
+                continue
+            try:
+                waited = int(day) - int(since.get(lever))
+            except (TypeError, ValueError):
+                waited = 0
+            if waited < delay:
+                continue
+            step = offices.step_for(ctx, government, lever)
+            new = offices.advance(effective.get(lever), want, step)
+            if new != effective.get(lever):
+                effective[lever] = new
+                moved = True
+        if moved:
+            self._rederive(ctx)
+
+    def _rederive(self, ctx) -> None:
+        """Write the effective policies into the live economy."""
+        state = self._state(ctx)
+        effective = dict(state.get("effective_policies") or {})
+        for lever, spec in self._policy.LEVERS.items():
+            effective.setdefault(lever, spec["neutral"])
+        economy = self._policy.derive_economy(state.get("base_economy") or {}, effective)
+        live = ctx.config.setdefault("economy", {})
+        live.clear()
+        live.update(economy)
 
     def set_government(self, ctx, government: str = "", note: str = "") -> dict[str, Any]:
         if not government:
@@ -148,13 +236,11 @@ class PublicSectorPlugin(Plugin):
         old_value = overrides.get(str(lever), self._policy.policies_of(government).get(str(lever)))
         before = deepcopy(ctx.config.get("economy") or {})
         overrides[str(lever)] = new_value
-        base = state.get("base_economy") or before
-        economy = self._policy.derive_economy(
-            base, self._policy.policies_with(government, overrides)
-        )
-        live = ctx.config.setdefault("economy", {})
-        live.clear()
-        live.update(economy)
+        # A decree is an explicit order to a ministry: it is obeyed at once.
+        # The rest of the programme keeps climbing toward its own target.
+        self._sync_targets(ctx, ctx.clock.day, reset=False, immediate={str(lever)})
+        self._rederive(ctx)
+        economy = deepcopy(ctx.config.get("economy") or {})
         row = {
             "run": state.get("run"),
             "day": ctx.clock.day,
@@ -239,6 +325,9 @@ class PublicSectorPlugin(Plugin):
                 self._apply(
                     ctx, entry.get("government"), day=today, note=entry.get("note", ""), source="schedule"
                 )
+        # The machinery keeps turning: every rule lever moves one day closer
+        # to what the government announced.
+        self._advance(ctx, today)
 
     def _recipients(self, agent: dict[str, Any], econ: dict[str, Any]) -> set[str]:
         from gaworld.economy import finance

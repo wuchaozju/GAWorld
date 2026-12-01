@@ -25,7 +25,7 @@ from copy import deepcopy
 from gaworld.economy import finance
 from gaworld.economy.plugin import EconomyPlugin
 from gaworld.kernel import build_kernel
-from gaworld.public_sector import policy
+from gaworld.public_sector import offices, policy
 from gaworld.public_sector.plugin import PublicSectorPlugin
 from gaworld.settings.public_sector import public_sector_settings
 
@@ -143,6 +143,38 @@ class ValidateConfigTests(unittest.TestCase):
             validate_runtime_config(self._config(government="nope"))
 
 
+class OfficeExecutionTests(unittest.TestCase):
+    """处室与执行度：政策不是瞬间生效的。"""
+
+    def setUp(self):
+        self.base = deepcopy(finance.DEFAULT_ECONOMY_CONFIG)
+
+    def test_a_rule_lever_climbs_toward_its_target(self):
+        start = offices.base_value("min_hourly_wage", self.base)
+        self.assertEqual(8.0, start)
+        value = start
+        for _ in range(40):
+            value = offices.advance(value, 12.0, 0.25)
+        self.assertAlmostEqual(12.0, value, places=2)
+
+    def test_a_pair_lever_moves_both_ends(self):
+        start = offices.base_value("medical_reimbursement", self.base)
+        self.assertEqual([0.5, 0.85], start)
+        value = offices.advance(start, [0.7, 0.95], 0.5)
+        self.assertEqual([0.6, 0.9], value)
+
+    def test_an_inherited_lever_stays_inherited(self):
+        self.assertIsNone(offices.advance(None, None, 0.25))
+
+    def test_the_welfare_office_capacity_is_the_registration_rate(self):
+        government = {"offices": {"welfare": 0.6}}
+        self.assertAlmostEqual(0.6, offices.registration_rate(government))
+        self.assertAlmostEqual(1.0, offices.registration_rate({}))
+
+    def test_a_missing_office_capacity_is_full(self):
+        self.assertAlmostEqual(1.0, offices.capacity_for({}, "min_hourly_wage"))
+
+
 class PluginRunTests(unittest.TestCase):
     """The plugin against the real economy, driven through the kernel bus."""
 
@@ -150,7 +182,7 @@ class PluginRunTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
-    def _world(self, government="welfare", schedule=None, enabled=True, announce=True):
+    def _world(self, government="welfare", schedule=None, enabled=True, announce=True, options=None):
         root = self.tmp.name
         config = {
             "stateful": False,
@@ -168,6 +200,7 @@ class PluginRunTests(unittest.TestCase):
                 "government": government,
                 "announce": announce,
                 "schedule": schedule or [],
+                "options": options or {},
                 "governments": _governments(),
             },
         }
@@ -202,12 +235,31 @@ class PluginRunTests(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             return [json.loads(line) for line in f if line.strip()]
 
+    def test_a_policy_phases_in_over_several_days(self):
+        ctx, _agents = self._world(
+            "welfare", options={"execution_rate": 0.25, "execution_delay_days": 1}
+        )
+        self.assertEqual(8.0, ctx.config["economy"]["min_hourly_income"])
+        ctx.clock.day = 1
+        ctx.bus.emit(
+            "on_day_start", config=ctx.config, day=1, agents=[], extension_state=self.ext
+        )
+        self.assertAlmostEqual(9.0, ctx.config["economy"]["min_hourly_income"], places=3)
+
     def test_the_government_rewrites_the_live_economy(self):
         ctx, _ = self._world("welfare")
-        self.assertEqual(6000.0, ctx.config["economy"]["tax"]["monthly_exemption"])
-        self.assertEqual(12.0, ctx.config["economy"]["min_hourly_income"])
+        # The government announced these; the economy keeps running the old
+        # rules until the ministries have carried the programme out.
+        target = ctx.plugin_state("public_sector")["target_policies"]
+        self.assertEqual(6000.0, target["income_tax_exemption"])
+        self.assertEqual(12.0, target["min_hourly_wage"])
+        self.assertEqual([0.7, 0.95], target["medical_reimbursement"])
+        # What the residents bear on the first day is what the economy already
+        # said — the announced value is still on its way.
+        self.assertEqual(5000.0, ctx.config["economy"]["tax"]["monthly_exemption"])
+        self.assertEqual(8.0, ctx.config["economy"]["min_hourly_income"])
         self.assertEqual(
-            [0.7, 0.95], ctx.config["economy"]["social_insurance"]["medical_reimbursement_range"]
+            [0.5, 0.85], ctx.config["economy"]["social_insurance"]["medical_reimbursement_range"]
         )
 
     def test_transfers_reach_the_right_people_and_conserve_money(self):
@@ -269,14 +321,36 @@ class PluginRunTests(unittest.TestCase):
         ctx, agents = self._world(
             "welfare", schedule=[{"day": 2, "government": "minimal"}, {"day": 3, "government": "welfare"}]
         )
-        welfare_economy = deepcopy(ctx.config["economy"])
         self._day(ctx, agents, 1)
         self._day(ctx, agents, 2)
-        self.assertEqual(5.0, ctx.config["economy"]["min_hourly_income"])
+        # Minimal announces 5; the economy still runs what it ran before.
+        target = ctx.plugin_state("public_sector")["target_policies"]
+        self.assertEqual(5.0, target["min_hourly_wage"])
         self._day(ctx, agents, 3)
-        self.assertEqual(welfare_economy, ctx.config["economy"])
+        # The announced target is back where it was ...
+        target = ctx.plugin_state("public_sector")["target_policies"]
+        self.assertEqual(12.0, target["min_hourly_wage"])
+        # ... and the live value climbs back toward it rather than snapping.
+        self.assertGreater(ctx.config["economy"]["min_hourly_income"], 5.0)
+        self.assertLess(ctx.config["economy"]["min_hourly_income"], 12.0)
         sources = [row["source"] for row in self._records("public_sector.change")]
         self.assertEqual(["config", "schedule", "schedule"], sources)
+
+    def test_the_effective_value_climbs_back_toward_the_target(self):
+        ctx, agents = self._world(
+            "welfare",
+            schedule=[{"day": 2, "government": "minimal"}, {"day": 3, "government": "welfare"}],
+            options={"execution_rate": 0.25, "execution_delay_days": 1},
+        )
+        self._day(ctx, agents, 1)
+        climbed = ctx.config["economy"]["min_hourly_income"]
+        self.assertGreater(climbed, 8.0)
+        self.assertLess(climbed, 12.0)
+        self._day(ctx, agents, 2)
+        self._day(ctx, agents, 3)
+        back = ctx.config["economy"]["min_hourly_income"]
+        self.assertGreater(back, 5.0)
+        self.assertLess(back, 12.0)
 
     def test_the_dashboard_switch_is_a_registered_intervention(self):
         ctx, _agents = self._world("welfare")
@@ -285,7 +359,11 @@ class PluginRunTests(unittest.TestCase):
             "public_sector.set_government", ctx, government="austerity", note="选举"
         )
         self.assertEqual("austerity", result["government"])
-        self.assertEqual(4000.0, ctx.config["economy"]["tax"]["monthly_exemption"])
+        # The new programme is announced; the economy still runs the old
+        # rules until the ministries carry it out.
+        target = ctx.plugin_state("public_sector")["target_policies"]
+        self.assertEqual(4000.0, target["income_tax_exemption"])
+        self.assertEqual(5000.0, ctx.config["economy"]["tax"]["monthly_exemption"])
         with self.assertRaises(ValueError):
             ctx.controller.intervene("public_sector.set_government", ctx, government="nope")
 
@@ -325,7 +403,9 @@ class PluginRunTests(unittest.TestCase):
         self.assertEqual(18.0, ctx.config["economy"]["min_hourly_income"])
         self.assertEqual("min_hourly_wage", result["lever"])
         self.assertEqual(12.0, result["from"])  # what the welfare government set
-        self.assertEqual([{"path": "min_hourly_income", "from": 12.0, "to": 18.0}], result["effect"])
+        # The residents' wage went from what they actually had to the new
+        # figure — the announced 12 was never in force.
+        self.assertEqual([{"path": "min_hourly_income", "from": 8.0, "to": 18.0}], result["effect"])
 
     def test_a_decree_lands_on_the_government_in_office(self):
         ctx, agents = self._world("welfare")
