@@ -90,6 +90,10 @@ class PublicSectorPlugin(Plugin):
         state["government_profile"] = dict(government)
         state["government_name"] = str(government.get("name") or gid)
         state["term_days"] = int(government.get("term_days") or 365)
+        # A new government re-registers the beneficiaries: the roll is redrawn.
+        for agent in ctx.agents or []:
+            if isinstance(agent, dict):
+                ctx.agent_ext(agent, self.id).pop("registered", None)
         # The announced target moves; the effective value starts climbing.
         self._sync_targets(ctx, day, reset=True)
         self._rederive(ctx)
@@ -107,6 +111,23 @@ class PublicSectorPlugin(Plugin):
         if ctx.recorder is not None:
             ctx.recorder.record("public_sector.change", row)
         return row
+
+    def _registered(self, ctx, agent, key) -> bool:
+        """Whether this resident is on the roll for a transfer program.
+
+        Registration is drawn once per tenure and then sticks: a resident
+        who is never registered never gets the benefit, and that exclusion
+        is what turns the welfare office's capacity into an inequality.
+        """
+        from gaworld.public_sector import offices
+
+        state = self._state(ctx)
+        ext = ctx.agent_ext(agent, self.id)
+        roll = ext.setdefault("registered", {})
+        if key not in roll:
+            rate = offices.registration_rate(state.get("government_profile") or {})
+            roll[key] = bool(ctx.rng.random() < rate)
+        return bool(roll[key])
 
     def _government(self, ctx, gid) -> dict[str, Any]:
         """The profile of a government, read out of the config."""
@@ -388,8 +409,11 @@ class PublicSectorPlugin(Plugin):
             groups = self._recipients(agent, econ)
             paid: dict[str, float] = {}
             for key, amount in amounts.items():
-                if amount > 0 and self._policy.TRANSFERS[key][0] in groups:
-                    paid[key] = round(amount * days, 2)
+                if amount <= 0 or self._policy.TRANSFERS[key][0] not in groups:
+                    continue
+                if not self._registered(ctx, agent, key):
+                    continue
+                paid[key] = round(amount * days, 2)
             if not paid:
                 continue
             total = round(sum(paid.values()), 2)

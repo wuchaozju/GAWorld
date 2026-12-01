@@ -312,6 +312,18 @@ class PluginRunTests(unittest.TestCase):
         )
         self.assertTrue(any("市政府公告" in str(s) for s in sections))
 
+    def test_a_resident_left_off_the_roll_gets_nothing(self):
+        ctx, agents = self._world("welfare")
+        ctx.config["public_sector"]["governments"]["welfare"]["offices"] = {"welfare": 0.0}
+        ctx.controller.intervene("public_sector.set_government", ctx, government="welfare")
+        before = {a["id"]: a["economy"]["lifetime_income"] for a in agents}
+        self._day(ctx, agents, 1)
+        gained = {a["id"]: round(a["economy"]["lifetime_income"] - before[a["id"]], 2) for a in agents}
+        self.assertEqual(0.0, gained[2])
+        self.assertEqual(0.0, gained[3])
+        roll = agents[2].get("ext", {}).get("public_sector", {}).get("registered", {})
+        self.assertFalse(roll.get("unemployment_benefit_daily"))
+
     def test_basic_income_goes_to_everyone(self):
         ctx, agents = self._world("basic_income")
         self._day(ctx, agents, 1)
