@@ -459,6 +459,16 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       tags: ["design", "moral", "dark side", "道德", "设计"],
     },
     {
+      id: "public-sector-v2-design",
+      path: "/docs/proposals/2026-12-01-public-sector-v2.md",
+      title: "政府模块 v2 设计",
+      en: "Government Module v2 Design",
+      group: "设计文档",
+      summary: "把公共部门从「改写经济规则的旋钮」升级成「有预算、有机构、能被居民问责的治理主体」：处室执行度带来的政策打折、承诺继承与违约、预算账本与赤字策略、居民支持度与信任的双轨产生、内生选举，以及复用地图 POI 的公共服务实体。",
+      en_summary: "Turning the public sector from a knob that rewrites economic rules into a governing actor with a budget, institutions and accountability: ministry capacity discounting policies, inherited commitments and breaches, a fiscal ledger with deficit policy, residents' support and trust produced two ways, endogenous elections, and public-service entities that reuse the map's POIs.",
+      tags: ["design", "government", "public sector", "fiscal", "election", "政府", "设计"],
+    },
+    {
       id: "api-reference",
       path: "/docs/reference/API_REFERENCE.md",
       title: "API 参考",
