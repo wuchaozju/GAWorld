@@ -226,7 +226,7 @@ class HttpTest(unittest.TestCase):
         for target in (
             mock.patch.object(policy_sim_api, "_LLM_OVERRIDE", llm),
             mock.patch("gaworld.interview.roster.load_population", return_value=PEOPLE),
-            mock.patch("gaworld.apps.games_api.load_persona", side_effect=persona),
+            mock.patch("gaworld.persona.card.load_persona", side_effect=persona),
         ):
             target.start()
             self.addCleanup(target.stop)

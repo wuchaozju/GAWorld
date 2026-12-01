@@ -135,9 +135,33 @@ class EffectsTests(unittest.TestCase):
         replication is the seed — the pooled interval is a t-interval over
         the seeds."""
         rows = [
-            {"metric": "stress", "seed": "s1", "n": 6, "mean": 0.30, "pre_gap": 0.0, "did": 0.30, "balanced": True},
-            {"metric": "stress", "seed": "s2", "n": 6, "mean": 0.32, "pre_gap": 0.0, "did": 0.32, "balanced": True},
-            {"metric": "stress", "seed": "s3", "n": 6, "mean": 0.34, "pre_gap": 0.0, "did": 0.34, "balanced": True},
+            {
+                "metric": "stress",
+                "seed": "s1",
+                "n": 6,
+                "mean": 0.30,
+                "pre_gap": 0.0,
+                "did": 0.30,
+                "balanced": True,
+            },
+            {
+                "metric": "stress",
+                "seed": "s2",
+                "n": 6,
+                "mean": 0.32,
+                "pre_gap": 0.0,
+                "did": 0.32,
+                "balanced": True,
+            },
+            {
+                "metric": "stress",
+                "seed": "s3",
+                "n": 6,
+                "mean": 0.34,
+                "pre_gap": 0.0,
+                "did": 0.34,
+                "balanced": True,
+            },
         ]
         pooled = ffx.pool_effects(rows)
         self.assertEqual(len(pooled), 1)
@@ -151,8 +175,24 @@ class EffectsTests(unittest.TestCase):
 
     def test_pooling_keeps_one_unbalanced_seed_unbalanced(self):
         rows = [
-            {"metric": "stress", "seed": "s1", "n": 6, "mean": 0.10, "pre_gap": 0.0, "did": 0.10, "balanced": True},
-            {"metric": "stress", "seed": "s2", "n": 6, "mean": 0.20, "pre_gap": 0.5, "did": -0.3, "balanced": False},
+            {
+                "metric": "stress",
+                "seed": "s1",
+                "n": 6,
+                "mean": 0.10,
+                "pre_gap": 0.0,
+                "did": 0.10,
+                "balanced": True,
+            },
+            {
+                "metric": "stress",
+                "seed": "s2",
+                "n": 6,
+                "mean": 0.20,
+                "pre_gap": 0.5,
+                "did": -0.3,
+                "balanced": False,
+            },
         ]
         row = ffx.pool_effects(rows)[0]
         self.assertFalse(row["balanced"])
