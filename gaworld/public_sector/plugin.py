@@ -259,6 +259,26 @@ class PublicSectorPlugin(Plugin):
         if not economy.get("enabled"):
             return
         sectors = economy.get("sectors")
+        pool = round(float((sectors or {}).get("government", 0.0) or 0.0), 2)
+        if pool < 0:
+            # Already in the hole: no more payouts. A treasury at exactly
+            # zero still pays — the economy collects today's tax at the end
+            # of the day — but a government that has overspent stops
+            # spending. The old code paid either way, and the two-sided
+            # booking made the conservation audit pass while the money was
+            # made up.
+            if ctx.recorder is not None:
+                ctx.recorder.record(
+                    "public_sector.deficit",
+                    {
+                        "run": state.get("run"),
+                        "day": hook_ctx.get("day"),
+                        "government": state.get("government"),
+                        "pool": pool,
+                        "reason": "pool_empty",
+                    },
+                )
+            return
         try:
             days = max(1, int(hook_ctx.get("period_days") or 1))
         except (TypeError, ValueError):

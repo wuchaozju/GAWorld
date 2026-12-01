@@ -228,6 +228,19 @@ class PluginRunTests(unittest.TestCase):
             {"unemployment_benefit_daily": 1, "pension_daily": 1, "basic_income_daily": 0}, row["recipients"]
         )
 
+    def test_an_empty_pool_stops_the_payout_and_says_so(self):
+        ctx, agents = self._world("welfare")
+        self.ext["economy_module"]["sectors"]["government"] = -100.0
+        before = {a["id"]: a["economy"]["lifetime_income"] for a in agents}
+        self._day(ctx, agents, 1)
+        gained = {a["id"]: round(a["economy"]["lifetime_income"] - before[a["id"]], 2) for a in agents}
+        self.assertEqual(0.0, gained[2])
+        self.assertEqual(0.0, gained[3])
+        deficits = self._records("public_sector.deficit")
+        self.assertTrue(deficits)
+        self.assertEqual(-100.0, deficits[-1]["pool"])
+        self.assertEqual("pool_empty", deficits[-1]["reason"])
+
     def test_basic_income_goes_to_everyone(self):
         ctx, agents = self._world("basic_income")
         self._day(ctx, agents, 1)
