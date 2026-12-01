@@ -175,6 +175,92 @@ class OfficeExecutionTests(unittest.TestCase):
         self.assertAlmostEqual(1.0, offices.capacity_for({}, "min_hourly_wage"))
 
 
+class GovernmentStateTests(unittest.TestCase):
+    """跨插件的合法出口：其它插件读政府状态只能走这里。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = self.tmp.name
+        config = {
+            "stateful": False,
+            "random_seed": 3,
+            "memory_dir": os.path.join(root, "memory"),
+            "log_dir": os.path.join(root, "logs"),
+            "records": {"output_dir": os.path.join(root, "records")},
+            "economy": {
+                "enabled": True,
+                "output_dir": os.path.join(root, "economy"),
+                "shocks": {"enabled": False},
+            },
+            "public_sector": {
+                "enabled": True,
+                "government": "welfare",
+                "announce": True,
+                "schedule": [],
+                "options": {"execution_rate": 0.25},
+                "governments": _governments(),
+            },
+        }
+        self.ctx = build_kernel(config, load_entry_points=False)
+        EconomyPlugin().setup(self.ctx)
+        PublicSectorPlugin().setup(self.ctx)
+        self.agents = [
+            _agent(1, "软件工程师"),
+            _agent(2, "待业中", employment="unemployed"),
+            _agent(3, "退休教师", age=68, employment="retired"),
+        ]
+        self.ctx.set_agents(self.agents)
+        self.ext = {}
+        self.ctx.bus.emit(
+            "on_simulation_start",
+            config=self.ctx.config, agents=self.agents, extension_state=self.ext,
+        )
+
+    def _day(self, day):
+        self.ctx.clock.day = day
+        common = {
+            "config": self.ctx.config,
+            "day": day,
+            "agents": self.agents,
+            "daily_logs": {a["id"]: "" for a in self.agents},
+            "extension_state": self.ext,
+        }
+        self.ctx.bus.emit("on_day_start", **common)
+        self.ctx.bus.emit("on_day_end", **common)
+
+    def test_the_state_interface_exposes_the_government_in_office(self):
+        from gaworld.public_sector import state
+
+        current = state.current(self.ctx)
+        self.assertEqual("welfare", current["id"])
+        self.assertEqual("福利型政府", current["name"])
+        self.assertEqual(0, current["since_day"])
+        self.assertTrue(state.target_policies(self.ctx))
+        self.assertTrue(state.effective_policies(self.ctx))
+        self.assertEqual([], state.commitments(self.ctx))
+        self.assertIn("today", state.ledger(self.ctx))
+
+    def test_the_announced_and_the_effective_value_are_different_things(self):
+        from gaworld.public_sector import state
+
+        target = state.target_policies(self.ctx)
+        effective = state.effective_policies(self.ctx)
+        self.assertEqual(12.0, target["min_hourly_wage"])
+        self.assertEqual(8.0, effective["min_hourly_wage"])
+
+    def test_the_dossier_says_what_the_resident_was_owed(self):
+        from gaworld.public_sector import state
+
+        self._day(1)
+        # agents[1] is the unemployed one, agents[2] the retiree.
+        unemployed = state.resident_dossier(self.ctx, self.agents[1])
+        self.assertEqual(80.0, unemployed["paid"].get("unemployment_benefit_daily"))
+        self.assertTrue(unemployed["registered"].get("unemployment_benefit_daily"))
+        retired = state.resident_dossier(self.ctx, self.agents[2])
+        self.assertEqual(120.0, retired["paid"].get("pension_daily"))
+
+
 class PluginRunTests(unittest.TestCase):
     """The plugin against the real economy, driven through the kernel bus."""
 
