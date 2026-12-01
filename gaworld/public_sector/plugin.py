@@ -71,10 +71,18 @@ class PublicSectorPlugin(Plugin):
     def _state(self, ctx) -> dict[str, Any]:
         return ctx.plugin_state(self.id)
 
+    def _current_policies(self, ctx, gid, government) -> dict[str, Any]:
+        """The government's policies with the decrees in force layered on top."""
+        overrides = (self._state(ctx).get("overrides") or {}).get(str(gid))
+        return self._policy.policies_with(government, overrides)
+
     def _apply(self, ctx, government_id: str | None, *, day: Any, note: str, source: str) -> dict[str, Any]:
         state = self._state(ctx)
         gid, government = self._policy.resolve(ctx.config, government_id)
-        economy = self._policy.derive_economy(state["base_economy"], self._policy.policies_of(government))
+        economy = self._policy.derive_economy(
+            state["base_economy"],
+            self._policy.policies_with(government, (state.get("overrides") or {}).get(gid)),
+        )
         live = ctx.config.setdefault("economy", {})
         live.clear()
         live.update(economy)
@@ -130,12 +138,14 @@ class PublicSectorPlugin(Plugin):
         if not isinstance(government, dict):
             raise ValueError(f"unknown government `{gid}`")
         new_value = self._policy.normalize_lever_value(lever, value)
-        policies = government.setdefault("policies", {})
-        old_value = policies.get(lever)
+        overrides = state.setdefault("overrides", {}).setdefault(gid, {})
+        old_value = overrides.get(str(lever), self._policy.policies_of(government).get(str(lever)))
         before = deepcopy(ctx.config.get("economy") or {})
-        policies[lever] = new_value
+        overrides[str(lever)] = new_value
         base = state.get("base_economy") or before
-        economy = self._policy.derive_economy(base, self._policy.policies_of(government))
+        economy = self._policy.derive_economy(
+            base, self._policy.policies_with(government, overrides)
+        )
         live = ctx.config.setdefault("economy", {})
         live.clear()
         live.update(economy)
@@ -239,7 +249,7 @@ class PublicSectorPlugin(Plugin):
         ctx = hook_ctx["sim"]
         state = self._state(ctx)
         _gid, government = self._policy.resolve(ctx.config, state.get("government"))
-        amounts = self._policy.transfer_amounts(self._policy.policies_of(government))
+        amounts = self._policy.transfer_amounts(self._current_policies(ctx, _gid, government))
         totals = dict.fromkeys(amounts, 0.0)
         counts = dict.fromkeys(amounts, 0)
         state["today"] = {"totals": totals, "recipients": counts}
@@ -320,7 +330,11 @@ class PublicSectorPlugin(Plugin):
         ext["seen_seq"] = seq
         ext["brief_day"] = day
         _gid, government = self._policy.resolve(ctx.config, state.get("government"))
-        lines.append(self._policy.brief(government))
+        lines.append(
+            self._policy.brief(
+                {**government, "policies": self._current_policies(ctx, _gid, government)}
+            )
+        )
         last_paid = ext.pop("last_paid", None)
         if last_paid:
             items = "、".join(
@@ -372,7 +386,9 @@ class PublicSectorPlugin(Plugin):
 
     def _restore(self, hook_ctx):
         ctx = hook_ctx["sim"]
-        base = self._state(ctx).get("base_economy")
+        state = self._state(ctx)
+        state.pop("overrides", None)
+        base = state.get("base_economy")
         if base is None:
             return
         live = ctx.config.setdefault("economy", {})

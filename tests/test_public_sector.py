@@ -272,6 +272,18 @@ class PluginRunTests(unittest.TestCase):
 
     # -- decrees: a policy promulgated while the city is running --------------
 
+    def test_a_decree_does_not_mutate_the_config_it_reads(self):
+        ctx, _agents = self._world("welfare")
+        before = deepcopy(ctx.config["public_sector"]["governments"]["welfare"]["policies"])
+        ctx.clock.day = 2
+        ctx.controller.intervene(
+            "public_sector.decree", ctx, lever="min_hourly_wage", value=18, note="上调"
+        )
+        after = ctx.config["public_sector"]["governments"]["welfare"]["policies"]
+        self.assertEqual(before, after)
+        row = self._records("public_sector.decree")[-1]
+        self.assertEqual(18.0, row["to"])
+
     def test_a_decree_changes_the_running_economy(self):
         ctx, _agents = self._world("welfare")
         ctx.clock.day = 5
@@ -286,8 +298,11 @@ class PluginRunTests(unittest.TestCase):
     def test_a_decree_lands_on_the_government_in_office(self):
         ctx, agents = self._world("welfare")
         ctx.controller.intervene("public_sector.decree", ctx, lever="pension_daily", value=200)
+        # The decree sits beside the government, not inside its archive.
         government = ctx.config["public_sector"]["governments"]["welfare"]
-        self.assertEqual(200.0, government["policies"]["pension_daily"])
+        self.assertEqual(120.0, government["policies"]["pension_daily"])
+        overrides = ctx.plugin_state("public_sector")["overrides"]["welfare"]
+        self.assertEqual(200.0, overrides["pension_daily"])
         # And the transfer it pays out follows.
         self._day(ctx, agents, 1)
         self.assertEqual(200.0, self._records("public_sector.daily")[-1]["transfers"]["pension_daily"])

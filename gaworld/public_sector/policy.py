@@ -160,6 +160,18 @@ def policies_of(government: dict[str, Any]) -> dict[str, Any]:
     return policies if isinstance(policies, dict) else {}
 
 
+def policies_with(government: dict[str, Any], overrides: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The government's own policies with the live decrees layered on top.
+
+    A decree is law, not a setting: it is kept beside the government rather
+    than written into it, so a run never mutates the config it read.
+    """
+    policies = dict(policies_of(government))
+    for key, value in (overrides or {}).items():
+        policies[str(key)] = value
+    return policies
+
+
 def _scaled_brackets(brackets: list[Any], scale: float) -> list[list[float]]:
     # tax = taxable * rate - quick_deduction within each bracket, so scaling
     # rate and quick deduction together scales the tax owed by exactly `scale`.
