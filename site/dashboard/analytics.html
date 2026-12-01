@@ -21,7 +21,7 @@
           <h1 data-i18n="results.title">回放与分析</h1>
           <p class="results-sub" data-i18n="results.subtitle">沿着时间，观察居民与城市的变化。</p>
         </div>
-        <div class="results-header-actions">
+        <div class="results-header-actions" id="legacyHeaderActions">
           <button id="anRefreshBtn" type="button" data-i18n="analytics.refresh">刷新数据</button>
           <details class="an-export" id="anExport">
           <summary class="button small" data-i18n="analytics.export">导出结果</summary>
@@ -38,16 +38,17 @@
       <nav class="results-tabs" role="tablist" data-i18n-aria="results.views" aria-label="结果视图">
         <button id="replayTab" role="tab" aria-selected="true" aria-controls="resultsReplay" data-results-view="replay" data-i18n="results.replay">联动回放</button>
         <button id="analysisTab" role="tab" aria-selected="false" aria-controls="resultsAnalysis" data-results-view="analysis" tabindex="-1" data-i18n="results.analysis">专题分析</button>
+        <button id="hbeTab" role="tab" aria-selected="false" aria-controls="resultsHbe" data-results-view="hbe" tabindex="-1" data-i18n="hbe.tab">行为引擎</button>
         <button id="systemTab" role="tab" aria-selected="false" aria-controls="resultsSystem" data-results-view="system" tabindex="-1" data-i18n="results.system" hidden>系统概览</button>
       </nav>
     </header>
-    <section class="results-runbar" data-i18n-aria="results.run_controls" aria-label="运行选择">
+    <section id="legacyRunbar" class="results-runbar" data-i18n-aria="results.run_controls" aria-label="运行选择">
       <label class="results-search"><span data-i18n="results.search">查找运行</span><input id="runSearch" type="search" data-i18n-placeholder="results.search_placeholder" placeholder="城市、场景或日期" /></label>
       <label><span data-i18n="results.source">来源</span><select id="runKind"><option value="" data-i18n="results.all_runs">全部运行</option><option value="live" data-i18n="results.current_source">当前数据源</option><option value="archive" data-i18n="results.archives">历史存档</option><option value="scenario" data-i18n="results.scenarios">场景运行</option></select></label>
       <label class="results-run-select"><span id="runCount" data-i18n="analytics.run">运行</span><select id="anRunSelect"></select></label>
       <div id="runHealth" class="results-health" role="status"></div>
     </section>
-    <p id="resultsMessage" class="results-message" role="status" hidden></p>
+    <div id="legacyMessage"><p id="resultsMessage" class="results-message" role="status" hidden></p></div>
     <section id="resultsReplay" role="tabpanel" aria-labelledby="replayTab" data-results-pane="replay">
       <div class="results-summary" id="runSummary"></div>
       <div class="results-stage" data-scene-workspace>
@@ -79,6 +80,20 @@
     <section id="resultsAnalysis" role="tabpanel" aria-labelledby="analysisTab" data-results-pane="analysis" hidden>
       <div class="results-analysis-note"><p data-i18n="results.analysis_note">以下为所选运行的全程统计或最后保存的快照，不随回放游标变化。</p><span id="anStatus" class="an-status" role="status" data-i18n="results.analysis_pending">专题数据待加载</span></div>
     <p id="anRunNote" class="an-run-note" hidden></p>
+
+    <section class="panel" aria-labelledby="cityIndicatorsTitle">
+      <div class="section-head">
+        <h2 id="cityIndicatorsTitle" data-i18n="cityobs.title">城市指标</h2>
+        <label><span data-i18n="cityobs.period">观测日</span> <select id="cityObservationDay"></select></label>
+      </div>
+      <div id="cityObservations" class="an-kpis"></div>
+      <details class="results-context"><summary data-i18n="cityobs.trend">经济发展每周趋势</summary><div id="cityTrend"></div></details>
+      <details class="results-context"><summary data-i18n="cityobs.scenarios">公共服务与灾后恢复</summary>
+        <div id="cityServices"></div>
+        <label><span data-i18n="cityobs.shock">情景中的灾害发生日</span> <select id="cityShockDay"></select></label>
+        <p id="cityRecovery"></p>
+      </details>
+    </section>
 
     <section class="panel">
       <div class="section-head">
@@ -235,6 +250,41 @@
       </div>
     </section>
     </section>
+    <section id="resultsHbe" aria-labelledby="hbeTab" role="tabpanel" data-results-pane="hbe" hidden>
+      <div class="results-runbar hbe-runbar">
+        <label class="results-run-select"><span data-i18n="hbe.attempt">当前世界的行为运行</span><select id="hbeRunSelect" disabled></select></label>
+        <button id="hbeRefresh" type="button" data-i18n="hbe.refresh">刷新</button>
+        <button id="hbeStart" type="button" disabled data-i18n="hbe.start">运行离线示例（6 人 × 2 天）</button>
+      </div>
+      <p id="hbeMessage" class="results-message" role="status" hidden></p>
+      <div id="hbeDetail" hidden>
+        <div class="hbe-runhead">
+          <div><h2 id="hbeStatus"></h2><p id="hbeProgress"></p></div>
+          <div><button id="hbeStop" type="button" hidden data-i18n="hbe.stop">停止运行</button>
+            <button id="hbeResume" type="button" hidden data-i18n="hbe.resume">从已保存状态继续</button></div>
+        </div>
+        <div id="hbeEvidence" class="hbe-notes"></div>
+        <div class="results-runbar hbe-resident">
+          <label><span data-i18n="hbe.resident">观察居民</span><select id="hbeResident"></select></label>
+        </div>
+        <div class="hbe-columns">
+          <section class="hbe-card"><header><h3 data-i18n="hbe.actual">实际主活动</h3></header>
+            <div id="hbeActual" class="hbe-log"></div>
+          </section>
+          <section class="hbe-card"><header><h3 data-i18n="hbe.intent">决策意图与执行结果</h3></header>
+            <div id="hbeIntents" class="hbe-log"></div>
+          </section>
+        </div>
+        <div id="hbePaging" class="hbe-pagination"></div>
+        <div class="hbe-columns">
+          <section class="hbe-card"><header><h3 data-i18n="hbe.needs">最近记录的需求</h3></header><div id="hbeNeeds"></div></section>
+          <section class="hbe-card"><header><h3 data-i18n="hbe.routing">决策路由与回退</h3></header><div id="hbeRouting"></div></section>
+          <section class="hbe-card"><header><h3 data-i18n="hbe.resources">资源使用</h3></header><div id="hbeResources"></div></section>
+          <section class="hbe-card"><header><h3 data-i18n="hbe.validation">运行验证</h3></header><div id="hbeValidation"></div></section>
+        </div>
+        <section class="hbe-card"><header><h3 data-i18n="hbe.download">下载运行记录</h3></header><div id="hbeDownloads"></div></section>
+      </div>
+    </section>
     <section id="resultsSystem" role="tabpanel" aria-labelledby="systemTab" data-results-pane="system" hidden>
     <section class="panel" id="anSystemPanel" hidden>
       <div class="section-head">
@@ -273,7 +323,9 @@
   <script src="/site/simviz/phaser-app.js" data-indoor-only></script>
   <script src="/site/dashboard/indoor-view.js"></script>
   <script src="/site/dashboard/results-core.js"></script>
+  <script src="/site/dashboard/city-indicators.js"></script>
   <script src="/site/dashboard/analytics.js"></script>
+  <script src="/site/dashboard/results-hbe.js"></script>
   <script src="/site/dashboard/results-workbench.js"></script>
 </body>
 </html>

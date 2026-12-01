@@ -26,20 +26,20 @@
 - 用途:GAWorld "从地名生成城市"的第一步
 - 许可:同 OSM
 
-**高德地图、百度地图(中国境内)**
+高德地图、百度地图(中国境内)
 - 描述:中国境内的商业地图数据,精度更高
 - 用途:GAWorld 中国城市仿真的辅助数据
 - 许可:商业许可,需付费
 
 ### D.1.2 人口与经济数据
 
-**国家统计局**
+国家统计局
 - 网址:http://www.stats.gov.cn/
 - 描述:中国官方统计数据(人口、收入、就业、消费等)
 - 用途:GAWorld 人口合成的参数来源
 - 许可:开放
 
-**中国统计年鉴**
+中国统计年鉴
 - 描述:年度统计数据合集
 - 用途:年度人口、经济、就业数据
 - 许可:开放
@@ -75,50 +75,50 @@
 - 用途:舆论传播仿真
 - 许可:商业许可
 
-**微博开放平台**
+微博开放平台
 - 网址:https://open.weibo.com/
 - 描述:微博数据接口
 - 用途:中国社交媒体研究
 - 许可:学术使用
 
-**移动设备定位数据(高德、滴滴)**
+移动设备定位数据(高德、滴滴)
 - 描述:出行轨迹的聚合数据
 - 用途:出行行为研究
 - 许可:商业许可
 
-**信用卡消费数据(银联、支付宝)**
+信用卡消费数据(银联、支付宝)
 - 描述:消费行为的聚合数据
 - 用途:消费模式研究
 - 许可:商业许可
 
 ### D.1.4 健康与流行病数据
 
-**WHO COVID-19 数据**
+WHO COVID-19 数据
 - 网址:https://covid19.who.int/
 - 描述:全球疫情数据
 - 用途:流行病仿真校准
 - 许可:CC BY-NC-SA 3.0
 
-**中国卫健委公开数据**
+中国卫健委公开数据
 - 描述:中国卫生健康数据
 - 用途:中国流行病仿真
 - 许可:开放
 
 ### D.1.5 灾害数据
 
-**USGS 地震数据**
+USGS 地震数据
 - 网址:https://earthquake.usgs.gov/
 - 描述:全球地震数据
 - 用途:地震仿真校准
 - 许可:公开
 
-**NOAA 飓风数据**
+NOAA 飓风数据
 - 网址:https://www.nhc.noaa.gov/
 - 描述:大西洋飓风数据
 - 用途:飓风仿真校准
 - 许可:公开
 
-**EM-DAT 国际灾害数据库**
+EM-DAT 国际灾害数据库
 - 网址:https://www.emdat.be/
 - 描述:全球灾害事件数据库
 - 用途:灾害模式研究
@@ -189,14 +189,14 @@
 
 ### D.2.3 数据分析
 
-**Python 生态**
-- pandas、numpy、scipy:基础数据分析
-- matplotlib、seaborn、plotly:可视化
-- scikit-learn:机器学习
-- networkx:网络分析
-- statsmodels:统计建模
+Python 生态
+- **pandas**、numpy、scipy:基础数据分析
+- **matplotlib**、seaborn、plotly:可视化
+- **scikit-learn**:机器学习
+- **networkx**:网络分析
+- **statsmodels**:统计建模
 
-**R 生态**
+R 生态
 - ggplot2:优雅可视化
 - dplyr:数据处理
 - lme4:混合模型
@@ -339,13 +339,13 @@
 
 ### D.4.1 学术期刊
 
-**仿真方法论**
-- *Journal of Artificial Societies and Social Simulation* (JASSS) —— 旗舰期刊
+仿真方法论
+- *Journal of Artificial Societies and Social Simulation* (JASSS)：旗舰期刊
 - *Computational and Mathematical Organization Theory*
 - *Social Science Computer Review*
 - *Simulation: Transactions of the Society for Modeling and Simulation International*
 
-**社会科学交叉**
+社会科学交叉
 - *Nature Human Behaviour*
 - *Science Advances*
 - *PNAS*
@@ -353,12 +353,12 @@
 - *American Journal of Sociology*
 - *Sociological Methods & Research*
 
-**LLM 与 AI**
+LLM 与 AI
 - *Nature Machine Intelligence*
 - *Journal of Machine Learning Research*
 - *ACM Transactions on Human-Computer Interaction*
 
-**中文期刊**
+中文期刊
 - 《社会学研究》
 - 《社会》
 - 《中国社会科学》
@@ -366,12 +366,12 @@
 
 ### D.4.2 学术会议
 
-- **SCCS** —— Computational Social Science Society 年会
-- **ICCSS** —— International Conference on Computational Social Science
+- **SCCS**，Computational Social Science Society 年会
+- **ICCSS**，International Conference on Computational Social Science
 - **NetLogo Conference**
 - **JASSS Conference**
-- **ACL/EMNLP/NeurIPS** —— 涉及 LLM 仿真的工作
-- **AAAI/ICML** —— AI 与社会仿真交叉
+- **ACL/EMNLP/NeurIPS**：涉及 LLM 仿真的工作
+- **AAAI/ICML**：AI 与社会仿真交叉
 
 ### D.4.3 在线社区
 
@@ -385,7 +385,7 @@
 
 ## D.5　数据集格式与隐私
 
-**推荐数据集格式**
+推荐数据集格式
 
 ```
 data/
@@ -401,7 +401,7 @@ data/
 ```
 ```
 
-**隐私保护**
+隐私保护
 
 - 仿真数据默认是合成的,不需要隐私保护
 - 如果用真人数据(Persona Distillation),需要明确授权
@@ -414,21 +414,21 @@ data/
 
 ### 入门路径(0–6 个月)
 
-1. **读 1–3 章**:理解社会仿真的方法论
-2. **读 4–8 章**:掌握技术组件
-3. **跑第 13 章案例**:建城流程
+1. 读 1–3 章:理解社会仿真的方法论
+2. 读 4–8 章:掌握技术组件
+3. 跑第 13 章案例:建城流程
 4. **用 NetLogo 跑经典模型**:Schelling 隔离
 
 ### 进阶路径(6–18 个月)
 
-5. **读 9–12 章**:掌握方法层
-6. **跑第 14–16 章案例**:采访、平行世界、灾害
+5. 读 9–12 章:掌握方法层
+6. 跑第 14–16 章案例:采访、平行世界、灾害
 7. **做自己的小研究**:100 人 × 30 天的小仿真
 8. **用 GAWorld 跑 benchmark**:基尼系数、限行效应等
 
 ### 研究路径(18 个月以上)
 
-9. **读 17–18 章**:掌握写作与局限
+9. 读 17–18 章:掌握写作与局限
 10. **设计自己的预注册**:3–5 条假设
 11. **跑大规模实验**:1000 人 × 180 天
 12. **写论文**:5000–8000 字 IMRaD 格式
@@ -476,17 +476,17 @@ Mavis. (2026). Multi-Agent Social Simulation: Principles, Technology, and Cases.
 
 > **本附录教学注释**
 >
-> 这个附录是全书最实用的部分之一——读者做研究时,可以随时回来查。
+> 这个附录是全书最实用的部分之一，读者做研究时,可以随时回来查。
 >
 > D.1 节"开放数据集"是社会仿真校准的核心。建议读者第一次做研究时,从这里找数据。
 >
-> D.2 节"工具与软件"覆盖了仿真所需的全套工具链。读者可以根据预算选择——NetLogo 免费,GAWorld 免费,AnyLogic 商业。
+> D.2 节"工具与软件"覆盖了仿真所需的全套工具链。读者可以根据预算选择，NetLogo 免费,GAWorld 免费,AnyLogic 商业。
 >
 > D.3 节"经典文献"是必读清单。读者读完这本教材后,建议从 Schelling 1971 开始,顺着历史脉络读完核心论文。
 >
 > D.6 节"推荐学习路径"是给不同阶段的读者准备的。读者可以根据自己的时间精力选择路径。
 >
-> 至此,本书附录四件套(术语、CLI、配置、文献)全部完成。接下来进入"最后阶段:每章补字数"——把全书字数补充到 20 万字目标。
+> 至此,本书附录四件套(术语、CLI、配置、文献)全部完成。接下来进入"最后阶段:每章补字数"，把全书字数补充到 20 万字目标。
 ---
 
 ## D.8　扩展:经典论文清单(深度阅读路径)
@@ -730,34 +730,34 @@ data/
 
 ### D.13.1　资源使用的"五步法"
 
-**步骤一:找资源**
+步骤一:找资源
 
 - 查附录 D
 - 找 GitHub、官网
 - 找学术数据库
 
-**步骤二:评估**
+步骤二:评估
 
 - 看下载量、引用数
 - 看维护状态
 - 看 license
 
-**步骤三:试用**
+步骤三:试用
 
 - 小项目试用
 - 看是否符合需求
 
-**步骤四:集成**
+步骤四:集成
 
 - 集成到自己的项目
 - 写集成代码
 
-**步骤五:引用**
+步骤五:引用
 
 - 论文里引用资源
 - 给作者致谢
 
-**资源避坑**:
+资源避坑:
 
 - 太老的资源(> 5 年)
 - 没维护的资源
@@ -886,9 +886,7 @@ References
 
 ### D.17.2　中英文转换
 
-中英文转换时需要注意:
-
-- 主动/被动语态
+中英文转换时注意：- 主动/被动语态
 - 长句拆短
 - 修辞的简化
 - 引用的规范
@@ -978,7 +976,7 @@ References
 - JASSS(仿真领域期刊)
 - 各领域顶刊
 
-最后,祝读者学有所成,研有所得!
+最后,祝读者学有所成,研有所得。
 
 
 ---

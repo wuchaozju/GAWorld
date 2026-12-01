@@ -398,3 +398,14 @@ dd {
 .profile-text h3 {
   margin-top: 18px;
 }
+
+.compute-page {
+  max-width: 650px;
+  margin: 0 auto;
+  padding: 20px 18px max(36px, env(safe-area-inset-bottom));
+}
+.compute-page label { display: grid; gap: 6px; margin: 14px 0; }
+.compute-page details { margin-top: 18px; }
+.compute-page output { display: block; overflow-wrap: anywhere; user-select: all; }
+.compute-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.compute-page .stats div { flex-wrap: wrap; }

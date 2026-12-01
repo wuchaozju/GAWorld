@@ -308,3 +308,13 @@ test("activity-only manual reports never display a fictitious place", () => {
   assert.equal(core.locationLabel(report), "未记录位置");
   assert.equal(core.outOfMapNotice(report), "");
 });
+
+test("daily CSV accepts zero and missing values and rejects an ambiguous day", () => {
+  assert.deepEqual(core.parseDailyCsv('\uFEFF日期,步数,睡眠小时\r\n2026-11-28,0,7.5\r\n2026-11-29,,8'), [
+    {key: "2026-11-28", value: {steps: 0, sleep: 7.5}}, {key: "2026-11-29", value: {sleep: 8}},
+  ]);
+  for (const csv of ["date,steps\n2026-02-30,10", "date,sleep\n2026-11-28,-1",
+    "date,steps\n2026-11-28,1\n2026-11-28,2", "date,steps\n2026-11-28,1e4"]) {
+    assert.throws(() => core.parseDailyCsv(csv));
+  }
+});

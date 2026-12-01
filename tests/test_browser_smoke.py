@@ -64,6 +64,29 @@ class BrowserSmokeTest(unittest.TestCase):
         self.addCleanup(page.close)
         return page, errors
 
+    def test_economic_policy_compares_the_same_roster(self):
+        page, errors = self._page()
+        roster = [{"id": 1, "employment": "unemployed", "monthly_income": 0}]
+        with (
+            mock.patch("gaworld.research.economic_policy.economic_population", return_value=roster),
+            mock.patch("gaworld.research.economic_policy.base_config", return_value={}),
+        ):
+            page.goto(self.base + "/site/dashboard/research.html?tab=policy")
+            page.select_option("#epLever", "unemployment_benefit_daily")
+            page.fill("#epValue", "20")
+            page.fill("#epBudget", "600")
+            page.click("#epRun")
+            page.wait_for_selector("#epReport:visible")
+            self.assertIn("预算达标", page.inner_text("#epReport"))
+            page.fill("#epBudget", "599")
+            self.assertFalse(page.is_visible("#epReport"))
+            page.click("#epRun")
+            page.wait_for_selector("#epReport:visible")
+            self.assertIn("超出预算", page.inner_text("#epReport"))
+            page.evaluate("window.setLocale('en')")
+            self.assertIn("Over budget", page.inner_text("#epReport"))
+            self.assertEqual(errors, [])
+
     def test_population_studio_walks_to_the_structure_step_and_rechecks(self):
         page, errors = self._page()
         page.goto(self.base + "/site/dashboard/population.html")

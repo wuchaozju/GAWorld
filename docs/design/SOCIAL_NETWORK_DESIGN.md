@@ -112,7 +112,7 @@
 ### 1.5 Layer 5 — 社交桥 + 信息不对称
 
 - `shared_ghosts(a, b)`：找出两个智能体之间的 ghost 桥，按 `tie_origin` / `city` / `name` 三种匹配返回桥列表。可在对话生成时注入"听说你也是 X 大的"这种 homophily 信号。
-- `disclose_ghost(observer, source_id, ghost_record, ghost_key)`：把某条 ghost 的快照拷贝到 `observer["known_others"][source_id]`。在对话/反思中提到才会触发，未提到的对方永远看不到——天然实现信息不对称。
+- `disclose_ghost(observer, source_id, ghost_record, ghost_key)`：把某条 ghost 的快照拷贝到 `observer["known_others"][source_id]`。在对话/反思中提到才会触发，未提到的对方永远看不到：天然实现信息不对称。
 - `known_ghosts_of(observer, source_id)`：取该 observer 知道的、关于 source 的 ghost 列表。默认是空 dict。
 
 ---
@@ -191,7 +191,7 @@
 > 带 `visit` 渠道的角色（父母、祖父母、挚友、导师…）现在是**真的能被探望的**：
 > 打开 `CONFIG["travel"]["enabled"]` 后，`obligation` 越过阈值会把居民拉出这座城市，
 > 去 ghost 档案 `city` 字段写的那座城市住几天，回来时 `last_contact_day` 重置、
-> obligation 回落。在此之前 `obligation` 只能单调上涨——它没有任何出口。
+> obligation 回落。在此之前 `obligation` 只能单调上涨：它没有任何出口。
 > 见 [`proposals/2026-09-19-agents-leaving-the-city.md`](../proposals/2026-09-19-agents-leaving-the-city.md)。
 
 | role | category | decay_rate | obligation_base | protected | channels |

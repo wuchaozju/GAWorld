@@ -175,6 +175,51 @@ class OfficeExecutionTests(unittest.TestCase):
         self.assertAlmostEqual(1.0, offices.capacity_for({}, "min_hourly_wage"))
 
 
+class LedgerTests(unittest.TestCase):
+    """政府的账本：进多少、出多少、欠多少。"""
+
+    def test_the_annualized_revenue_scales_a_short_window(self):
+        from gaworld.public_sector import ledger
+
+        flows = [{"revenue": 100.0} for _ in range(10)]
+        # 100 a day for ten days is 100 a day for a year.
+        self.assertAlmostEqual(36500.0, ledger.annualized_revenue(flows), places=2)
+
+    def test_an_empty_window_has_no_revenue(self):
+        from gaworld.public_sector import ledger
+
+        self.assertEqual(0.0, ledger.annualized_revenue([]))
+
+    def test_the_deficit_ratio_is_the_debt_over_the_annualized_revenue(self):
+        from gaworld.public_sector import ledger
+
+        self.assertAlmostEqual(0.5, ledger.deficit_ratio(1000.0, 2000.0), places=4)
+        self.assertEqual(0.0, ledger.deficit_ratio(0.0, 2000.0))
+
+    def test_the_austerity_brace_solves_for_the_spend_that_survives(self):
+        from gaworld.public_sector import ledger
+
+        # Debt 1000, revenue 2000, limit 0.30 -> the shortfall is 1000 - 600.
+        self.assertAlmostEqual(0.5, ledger.austerity_factor(1000.0, 2000.0, 0.30, 800.0), places=4)
+        # Under the limit nothing is cut.
+        self.assertEqual(1.0, ledger.austerity_factor(100.0, 2000.0, 0.30, 800.0))
+        # A hole too big to close cuts as much as it is allowed to.
+        self.assertEqual(0.5, ledger.austerity_factor(9000.0, 2000.0, 0.30, 800.0))
+
+    def test_the_deficit_policy_decides_today(self):
+        from gaworld.public_sector import ledger
+
+        self.assertEqual("", ledger.policy_response("debt", debt=9000.0, annualized=2000.0, limit=0.3))
+        self.assertEqual("austerity", ledger.policy_response("austerity", debt=9000.0, annualized=2000.0, limit=0.3))
+        self.assertEqual("freeze", ledger.policy_response("freeze", debt=9000.0, annualized=2000.0, limit=0.3))
+        self.assertEqual("", ledger.policy_response("austerity", debt=100.0, annualized=2000.0, limit=0.3))
+
+    def test_the_gini_of_equal_incomes_is_zero(self):
+        from gaworld.public_sector import ledger
+
+        self.assertEqual(0.0, ledger.gini_of([100.0, 100.0, 100.0]))
+
+
 class GovernmentStateTests(unittest.TestCase):
     """跨插件的合法出口：其它插件读政府状态只能走这里。"""
 
@@ -248,6 +293,33 @@ class GovernmentStateTests(unittest.TestCase):
         effective = state.effective_policies(self.ctx)
         self.assertEqual(12.0, target["min_hourly_wage"])
         self.assertEqual(8.0, effective["min_hourly_wage"])
+
+    def test_the_metrics_are_computed_from_the_residents(self):
+        from gaworld.public_sector import ledger
+
+        for agent in self.agents:
+            agent.setdefault("economy", {}).setdefault("accounts", {})["checking"] = 100.0
+        row = ledger.metrics(self.agents)
+        self.assertIn("unemployment_rate", row)
+        self.assertIn("gini", row)
+        self.assertIn("median_income", row)
+        self.assertGreaterEqual(row["gini"], 0.0)
+        self.assertLessEqual(row["gini"], 1.0)
+        self.assertEqual(3, row["residents"])
+
+    def test_the_fiscal_row_reports_what_came_in_and_what_went_out(self):
+        self._day(1)
+        rows = self._records("public_sector.fiscal")
+        self.assertTrue(rows)
+        row = rows[-1]
+        # 200 of benefits, plus what running them costs.
+        self.assertEqual(200.0, row["outlay"] - row["admin_cost"])
+        self.assertEqual(4.0, row["admin_cost"])
+        self.assertEqual(0.0, row["revenue"])
+        self.assertEqual(1, row["day"])
+        metrics = self._records("public_sector.metrics")
+        self.assertTrue(metrics)
+        self.assertIn("gini", metrics[-1])
 
     def test_the_dossier_says_what_the_resident_was_owed(self):
         from gaworld.public_sector import state

@@ -13,9 +13,9 @@
 
 研究工作台目前能读论文、出方案、编协议、跑平行世界、判假设、出报告，但研究产出**出不了门**：
 
-- 导出的实验包**跑不动**。`batch_export.py:34` 打的 ZIP 里 `run_experiment.py` 是 `batch_runner.py:18` 的副本，而它只是个 HTTP 客户端——对方必须先在本机起 `dashboard_server`，仿真仍然发生在 GAWorld 服务里。README 写得很清楚：「**仿真计算在本机服务执行**」。
+- 导出的实验包**跑不动**。`batch_export.py:34` 打的 ZIP 里 `run_experiment.py` 是 `batch_runner.py:18` 的副本，而它只是个 HTTP 客户端，对方必须先在本机起 `dashboard_server`，仿真仍然发生在 GAWorld 服务里。README 写得很清楚：「**仿真计算在本机服务执行**」。
 - **没有论文**。只有 `interpret.py` 的 findings / limitations / next_studies，加一份 Markdown 报告。
-- **没有质疑**。`interpret` 会写「局限」，`result_checks` 有一张检查卡，但没有任何东西替审稿人挑刺——没有替代解释、没有证伪条件、没有拟人化风险、没有「换个模型结论还成立吗」。
+- **没有质疑**。`interpret` 会写「局限」，`result_checks` 有一张检查卡，但没有任何东西替审稿人挑刺，没有替代解释、没有证伪条件、没有拟人化风险、没有「换个模型结论还成立吗」。
 
 ### 1.1 差距分析（逐条核实过代码）
 
@@ -42,14 +42,14 @@
 | D4 | 包内**删掉** `gaworld_client.py`，**不再需要任何 HTTP** | 保留作回退 | 同 D3；保留会让「能不能脱离服务跑」这个问题永远答不清楚 |
 | D5 | 执行缝抽成 `gaworld/research/execution.py`，HTTP 委托与独立运行**共用** | 独立运行另写一套 | `batch_execution.py:194` 现在回调 `research_api._launch_run`（HTTP 模块）。不抽缝就得复制一遍审批指纹与跑前检查逻辑，两处必然分叉 |
 | D6 | 工作区解析复用 `launcher.py` 的现有逻辑，抽成 `launcher.resolve_workspace()` | 独立运行自己写一套 | `launcher.main` (`launcher.py:64`) 已经实现了完整解析：`GAWORLD_WORKSPACE` → cwd 标记 → 源码检出 → 自动解包 `runtime.zip` |
-| D7 | `world_paths.effective_config()` 加**可选** `root` 参数（向后兼容） | 新写一个 config 解析器 | `world_paths.py:170` 是唯一的服务器耦合点——它硬锚在模块常量 `REPO_ROOT` 上，其余层（默认值 / dashboard_config / env override / city bundle）本来就是可重建的 |
+| D7 | `world_paths.effective_config()` 加**可选** `root` 参数（向后兼容） | 新写一个 config 解析器 | `world_paths.py:170` 是唯一的服务器耦合点，它硬锚在模块常量 `REPO_ROOT` 上，其余层（默认值 / dashboard_config / env override / city bundle）本来就是可重建的 |
 | D8 | 包格式 `schema` 1 → **2**，旧包明确拒绝；**不升 Epoch** | 升 Epoch | 仿真默认行为不变 → 历史 run 的可比性不受影响 → 按 AGENTS.md 不需要新 Epoch。包格式是另一个独立轴，用 `schema` 表达；错误信息要区分「包格式过旧」与「代码可比性版本不符」 |
 | D9 | 质疑 = **两层**：代码确定性检查（给严重度） + 模型批注（只能在检查条目上写） | 纯模型 / 纯代码 | 沿用仓库既有哲学（`interpret.py` 开篇「代码判定、模型解释」）；纯模型会产出「样本量不足」这类无依据的批评，纯代码抓不到设计层面的缺陷 |
 | D10 | **质疑本身要被审计**：锚点解析不了 → 不计入判定；与代码事实矛盾 → 剔除；模型报得比代码更严重 → 按代码封顶降级 | 模型说了算 | 「质疑」也会幻觉。仓库已有同类机制（`interpret.check_claims` 标 `grounded` / `cites_size`） |
 | D11 | **发表判定由代码算**（fatal≥1 → 不建议发表；major≥1 → 需大修；minor≥1 → 可发表有次要问题） | 模型自己评 | 模型不能给自己发通行证。全假设 inconclusive 时判定不得高于「需大修」 |
 | D12 | 审稿人模型**单独配置**（`research_workbench.audit_provider`），默认回落该研究的 provider；用了哪个模型必须写进论文方法节与 `model_provenance` | 固定跟主分析同一个模型 | 同模型自我批评独立性弱；且论文说不清是谁质疑了它，方法节就缺一块 |
 | D13 | 论文：**数字只进代码生成的表格**，模型只写散文；散文里的数字只能用显式 token `{{H1.mean}}`，由代码解析校验 | 模型写全文事后校对 / 全代码模板 | 数字不可能漂；沿用 `check_claims` 的既有思路 |
-| D14 | 导出闸门：`verdict = not_publishable` 时**不允许导出投稿稿**，但论文本身照常生成、界面可见 | 直接不生成论文 | 藏起来比摊开更糟——研究者需要看见「这篇被自己的评审毙了」 |
+| D14 | 导出闸门：`verdict = not_publishable` 时**不允许导出投稿稿**，但论文本身照常生成、界面可见 | 直接不生成论文 | 藏起来比摊开更糟，研究者需要看见「这篇被自己的评审毙了」 |
 | D15 | 审稿人模型调用失败 → **降级**为纯代码检查，标 `audit_degraded: true`，论文照出 | 审计失败则论文不出 | 与 `interpret` 失败只少一节的做法一致（`research_api.py:1377`） |
 | D16 | 每次运行产出**三件套**：`report.md`（事实）/ `audit.md`（质疑）/ `manuscript.md`（论文） | 只有报告 | 三件套是本设计的统一产物；独立运行体与网页面板产出同一套 |
 | D17 | 新代码全在 `gaworld/` 内；研究工具走 `gaworld/research/` **模块**模式，不走插件 | 写成 `gaworld.kernel.Plugin` | 插件规则针对**仿真生命周期**子系统（hook on_day_start 等）。研究工具不 hook 仿真生命周期，`workbench.py` / `evaluate.py` / `interpret.py` 全是普通模块 |
@@ -91,7 +91,7 @@
 
 - `parallel/runner.py:564` 是 `subprocess([python, repo_root/generative_city_sim.py, "run"], cwd=repo_root)`。**脚本必须在 `repo_root` 下**，因此独立运行的 `repo_root` 必须是一个完整 GAWorld 工作区。
 - pip 安装的 gaworld 里脚本在 `launcher.initialize_workspace()` (`launcher.py:24`) 从 `gaworld/_assets/runtime.zip` 解出的工作区中（含 `generative_city_sim.py` / `data/` / `site/` / `scripts/`）。
-- `batch_inputs.materialize()` (`batch_inputs.py:308`) **产出的 config 已经是引擎可用的**——今天就经 `research_batches_api.py:56` → `batch_execution.py:194` 喂给引擎。
+- `batch_inputs.materialize()` (`batch_inputs.py:308`) **产出的 config 已经是引擎可用的**，今天就经 `research_batches_api.py:56` → `batch_execution.py:194` 喂给引擎。
 - `batch_inputs.materialize` 要求 `nonportable_hash(base_config) == entry["nonportable_hash"]`：本机的插件 / 服务配置必须与来源一致。**HTTP 流程有完全相同的约束**，不是新限制。
 - HTTP 层在单用户模式下可退化：`USER` 默认 `None` → `ownership.visible` 恒真；无账号库 → 配额 no-op；`gaworld/apps/runs.py` 的准入闸门不在研究路径上。
 
@@ -118,7 +118,7 @@ README.md            # 改写：不再要求起服务
 ```
 
 - **`experiment.json` 新增**：`audit_provider`（审稿人 provider 名）、`audit_model`（公开生成参数）、`audit_model_fingerprint`（同 `model_fingerprints` 的算法）。
-- **`schema: 1` 的包**：明确拒绝，报「实验包格式已升级到 schema 2，请重新导出」——**不静默接受**，因为执行路径变了。
+- **`schema: 1` 的包**：明确拒绝，报「实验包格式已升级到 schema 2，请重新导出」，**不静默接受**，因为执行路径变了。
 - 完整性校验沿用 `batches.digest(manifest)` + 每个资产的 sha256（`batch_export.py:69`）。
 - **无凭据**：manifest 只带公开生成参数（`batch_inputs.public_model`），密钥只在本机环境。
 
@@ -161,7 +161,7 @@ results/<batch-id>/
 
 - 不承诺外部新闻 / 真实工作数据可复现（`research_batches_api.py:81` 今天就在警告）。
 - 固定种子不保证外部模型完全确定；重复运行只能描述输出波动，不构成跨种子稳健性证据。
-- 完整性哈希**不是来源认证**——只运行自己认可的协议。
+- 完整性哈希**不是来源认证**，只运行自己认可的协议。
 - 独立运行产出的是**仿真稳健性**证据，不能直接当作现实效力证据。
 
 ---
@@ -195,7 +195,7 @@ results/<batch-id>/
 
 - A01 / A04 / A06 在**研究级**（单个 study）与**批次级**都跑，判据分别取假设行与 `batch_compare` 的组。
 - A05 / A07 / A08 / A09 / A12 只在**批次级**有对象；研究级标 `not_applicable`。
-- A02 / A03 依赖解读。解读缺失（模型调用失败）时标 `not_applicable`，**不标 detected**——没有解读不等于解读有问题。
+- A02 / A03 依赖解读。解读缺失（模型调用失败）时标 `not_applicable`，**不标 detected**，没有解读不等于解读有问题。
 - A13 / A14 走规则与关键词，**不新增模型调用**。
 
 **第二层 · 模型批注**。审稿人模型收到：协议摘要（设计 / 假设 / 条件）、判定表、第一层检查卡、批次比较、已有解读。输出契约：
@@ -213,7 +213,7 @@ results/<batch-id>/
 
 - 每条 objection **必须**带锚点：锚到某个 check id，或锚到某个具体数字（如 `H1.mean`）。
 - `improvement` 必须是可执行的动作（「改用 X 指标重跑」），不是「需要更谨慎」。
-- `not_checked` 是**必填**的诚实性字段：模型必须自陈盲区。规则能兜住「有依据的批评」，兜不住「模型没想到的缺陷」——只能靠模型自己把盲区说出来。缺 `not_checked` 的回答按 `not_checked: ["（模型未说明盲区）"]` 处理，并在审计卡上标注。
+- `not_checked` 是**必填**的诚实性字段：模型必须自陈盲区。规则能兜住「有依据的批评」，兜不住「模型没想到的缺陷」，只能靠模型自己把盲区说出来。缺 `not_checked` 的回答按 `not_checked: ["（模型未说明盲区）"]` 处理，并在审计卡上标注。
 
 ### 5.2 代码审计质疑（D10）
 
@@ -280,19 +280,19 @@ batch.groups[provider][hypothesis].ci95, batch.groups[provider][hypothesis].dire
 batch.contrasts[..].difference, batch.contrasts[..].ci95, …
 ```
 
-槽位名直接取 `evaluate` 与 `batch_compare` 的字段名（`seed_ci` / `seeds_with_data` / `direction_only` / `direction_rate`），不另造一套口径——槽位表就是这两份结构的扁平视图。
+槽位名直接取 `evaluate` 与 `batch_compare` 的字段名（`seed_ci` / `seeds_with_data` / `direction_only` / `direction_rate`），不另造一套口径，槽位表就是这两份结构的扁平视图。
 
 模型散文里写 `{{H1.mean}}` 这样的**显式 token**。代码解析后：
 
 - token 解析不到 → 该句回落到代码模板；摘要整体回落到代码模板。
 - 散文中出现**未经 token 的裸数字** → 标 `unbound_number`，写入 `manuscript.json` 的 `warnings`，并在局限节列出。
 
-**Results / Method / Limitations / Conclusion 四节完全由代码生成**，模型不碰——这四节是数字与判定所在，交给模型就是交给幻觉。
+**Results / Method / Limitations / Conclusion 四节完全由代码生成**，模型不碰，这四节是数字与判定所在，交给模型就是交给幻觉。
 
 ### 6.3 导出闸门（D14）
 
 - `verdict = not_publishable` → **不允许导出投稿稿**（下载接口返回明确说明）。
-- 论文本身照常生成、界面可见、附录 B 完整——研究者需要看见自己的研究被自己的评审毙掉。
+- 论文本身照常生成、界面可见、附录 B 完整，研究者需要看见自己的研究被自己的评审毙掉。
 - `major_revision` → 允许导出，但在文首加一条醒目的评审提示。
 
 ### 6.4 落盘
@@ -334,8 +334,8 @@ batch.contrasts[..].difference, batch.contrasts[..].ci95, …
 ## 9. 硬约束
 
 - **新代码只进 `gaworld/`**（AGENTS.md）。不新增根目录模块。`generative_city_sim.py` 与 `run_simulation` 的行数预算不碰。
-- **研究工具走模块模式，不走插件**（D17）——不 hook 仿真生命周期。
-- **不升 Epoch**（D8）——仿真默认行为不变。包格式用 `schema` 表达。
+- **研究工具走模块模式，不走插件**（D17），不 hook 仿真生命周期。
+- **不升 Epoch**（D8），仿真默认行为不变。包格式用 `schema` 表达。
 - **一切有出处**：每个数字、每条批评、每条严重度都能回指到代码算出的结构。
 - **模型调用要计数**：`gaworld.accounts.usage` 的软配额在审计与论文两次调用上同样生效。
 - **成本预估要出现在跑前检查里**：审计 ≈ 1 次调用，论文 ≈ 1 次调用，量级远小于仿真本身，但要走 `gaworld/research/budget.py`。
@@ -349,7 +349,7 @@ batch.contrasts[..].difference, batch.contrasts[..].ci95, …
 |---|---|---|
 | 独立运行与网页运行结果不一致 | 两条路径共用 `execution.py` / `batch_plan.py`；同一份包分别用两条路径跑同一 cell，比对 `evaluation` 摘要的**测试** | 引擎本身的子进程差异（路径、env）仍可能影响结果，靠 epoch + 指纹暴露 |
 | 审计模型与仿真模型同源导致盲区 | D12 允许指定独立审稿人模型；`audit_model_fingerprint` 记入方法节 | 用户不指定时仍同源；方法节会写明这一点 |
-| 质疑被当成权威 | 判定由代码算（D11）；模型严重度被封顶（D10）；意见全部带锚点 | 仍然依赖模型发现「代码没想到的缺陷」——这一类无法用规则兜底，只能靠 `not_checked` 字段显式列出模型的盲区 |
+| 质疑被当成权威 | 判定由代码算（D11）；模型严重度被封顶（D10）；意见全部带锚点 | 仍然依赖模型发现「代码没想到的缺陷」，这一类无法用规则兜底，只能靠 `not_checked` 字段显式列出模型的盲区 |
 | 论文被当成真人研究 | 方法节固定声明这是代理人仿真；结果节固定带 `rc.SCOPE` 适用范围；A13 检查拦截「说成真人行为」 | 无法根除，只能靠限定语与检查双重兜底 |
 | 包格式升级打断旧包 | schema 明确拒绝 + 可读错误信息 | 旧包需重新导出 |
 

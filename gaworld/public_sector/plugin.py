@@ -60,7 +60,8 @@ class PublicSectorPlugin(Plugin):
         ctx.bus.on("on_simulation_start", self._start, priority=50)
         ctx.bus.on("on_day_start", self._day_start, priority=50)
         ctx.bus.on("on_day_end", self._pay_transfers, priority=5)
-        ctx.bus.on("on_day_end", self._record_day, priority=-50)
+        ctx.bus.on("on_day_end", self._settle_fiscal, priority=-50)
+        ctx.bus.on("on_day_end", self._record_day, priority=-49)
         ctx.bus.on("on_day_end", self._record_broadcasts, priority=-48)
         ctx.bus.on("perception.compose", self._brief, priority=5)
         ctx.bus.on("perception.compose", self._announcement, priority=4)
@@ -371,6 +372,8 @@ class PublicSectorPlugin(Plugin):
         state["today"] = {"totals": totals, "recipients": counts}
         if not any(amounts.values()):
             return
+        # The deficit brake, decided by yesterday's books.
+        factor = float(state.get("austerity_factor") or 1.0)
         economy = (hook_ctx.get("extension_state") or {}).get("economy_module") or {}
         if not economy.get("enabled"):
             return
@@ -413,7 +416,7 @@ class PublicSectorPlugin(Plugin):
                     continue
                 if not self._registered(ctx, agent, key):
                     continue
-                paid[key] = round(amount * days, 2)
+                paid[key] = round(amount * days * factor, 2)
             if not paid:
                 continue
             total = round(sum(paid.values()), 2)
@@ -432,6 +435,100 @@ class PublicSectorPlugin(Plugin):
                 totals[key] = round(totals[key] + value, 2)
                 counts[key] += 1
             ctx.agent_ext(agent, self.id)["last_paid"] = {"day": day, "items": paid}
+
+    def _settle_fiscal(self, hook_ctx):
+        """Close the day's books: revenue, outlay, debt, and the deficit rule."""
+        from gaworld.economy import finance
+        from gaworld.public_sector import ledger
+
+        ctx = hook_ctx["sim"]
+        state = self._state(ctx)
+        runtime = (hook_ctx.get("extension_state") or {}).get("economy_module") or {}
+        flows = runtime.get("gov_flow") or {}
+        flow = flows.get(str(hook_ctx.get("day"))) or {}
+        sectors = runtime.get("sectors") if isinstance(runtime.get("sectors"), dict) else {}
+        day = hook_ctx.get("day")
+        revenue = round(float(flow.get("in") or 0.0), 2)
+        program_out = round(float(flow.get("out") or 0.0), 2)
+        options = (ctx.config.get("public_sector") or {}).get("options") or {}
+        try:
+            admin_rate = float(options.get("admin_cost_rate", 0.02))
+        except (TypeError, ValueError):
+            admin_rate = 0.02
+        # Running the programs costs what running them costs. The money goes
+        # to the firms pool — the government buys services from the city —
+        # so the system's total is unchanged.
+        admin_cost = round(program_out * admin_rate, 2)
+        if admin_cost:
+            finance.move_government_pool(runtime, -admin_cost, "admin", day=day, sectors=sectors)
+            finance.move_sector_pool(runtime, "firms", admin_cost, sectors=sectors)
+            program_out = round(program_out + admin_cost, 2)
+        pool = round(float(sectors.get("government", 0.0) or 0.0), 2)
+        debt = max(0.0, -pool)
+        interest = round(debt * ledger.DAILY_INTEREST, 2)
+        if interest:
+            # The interest is paid to the bank the government borrows from.
+            finance.move_government_pool(runtime, -interest, "interest", day=day, sectors=sectors)
+            finance.move_sector_pool(runtime, "bank", interest, sectors=sectors)
+            program_out = round(program_out + interest, 2)
+            pool = round(float(sectors.get("government", 0.0) or 0.0), 2)
+        rows = state.setdefault("ledger_rows", [])
+        rows.append({
+            "day": day,
+            "revenue": revenue,
+            "outlay": program_out,
+            "net": round(revenue - program_out, 2),
+            "pool": pool,
+            "debt": round(debt, 2),
+            "interest": interest,
+            "admin_cost": admin_cost,
+            "by_reason": flow.get("by_reason") or {},
+        })
+        annualized = ledger.annualized_revenue(rows)
+        try:
+            limit = float(options.get("deficit_limit", 0.30))
+        except (TypeError, ValueError):
+            limit = 0.30
+        response = ledger.policy_response(
+            str(options.get("deficit_policy") or "debt"),
+            debt=debt, annualized=annualized, limit=limit,
+        )
+        transfers = state.get("today", {}).get("totals", {}) or {}
+        adjustable = sum(float(value or 0.0) for value in transfers.values())
+        state["deficit_response"] = response
+        state["austerity_factor"] = (
+            ledger.austerity_factor(debt, annualized, limit, adjustable)
+            if response == "austerity" else 1.0
+        )
+        if ctx.recorder is not None:
+            ctx.recorder.record(
+                "public_sector.fiscal",
+                {
+                    "run": state.get("run"),
+                    "day": day,
+                    "government": state.get("government"),
+                    "revenue": revenue,
+                    "outlay": program_out,
+                    "net": round(revenue - program_out, 2),
+                    "pool": pool,
+                    "debt": round(debt, 2),
+                    "deficit_ratio": ledger.deficit_ratio(debt, annualized),
+                    "annualized_revenue": annualized,
+                    "response": response,
+                    "by_reason": flow.get("by_reason") or {},
+                },
+            )
+            ctx.recorder.record(
+                "public_sector.metrics",
+                dict(
+                    {
+                        "run": state.get("run"),
+                        "day": day,
+                        "government": state.get("government"),
+                    },
+                    **ledger.metrics(hook_ctx.get("agents") or []),
+                ),
+            )
 
     def _record_day(self, hook_ctx):
         ctx = hook_ctx["sim"]

@@ -34,9 +34,14 @@
   "sim_days": 1,
   "seconds_per_day": 10,
   "agent_ids": [
-    8,
-    9,
-    10
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
   ],
   "simulate_realtime": true,
   "time_step_minutes": null,
@@ -47,5 +52,6 @@
   },
   "routine_change": {
     "randomness": 1.0
-  }
+  },
+  "city": ""
 }

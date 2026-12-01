@@ -25,19 +25,19 @@
 
 `tests/architecture_baseline.json` 现在只剩两条，都是有意留下的：
 
-- **`forecast/residents.py` → `gaworld.apps`**：要搬 1,687 行（`apps/resident_dossier.py` + `apps/residents.py`），收益/风险比在 P3 里最低，按 §3.5 的建议留在队尾——它一直排在最后，说明它其实不痛。
+- **`forecast/residents.py` → `gaworld.apps`**：要搬 1,687 行（`apps/resident_dossier.py` + `apps/residents.py`），收益/风险比在 P3 里最低，按 §3.5 的建议留在队尾，它一直排在最后，说明它其实不痛。
 - **`human_behavior/service.py` → `gaworld.apps`**：`gaworld/human_behavior/` 整个目录还没落盘，`apps/runs.py` 也有未提交改动；两边改动搅在一起 review 就分不清是谁的。等 HBE 落盘再做 §3.4.2 那一步（给 `runs` 抽窄接口，不是搬文件）。
 
 ### 与计划的三处偏离
 
 1. **P3-1.2 不是「整模块搬走」，是「拆成领域内核 + HTTP 外壳」。**
-   计划假设 `research_batches_api` 只 import 领域模块——实际它 `_research()` 指向 `apps.research_api`。直接搬文件只是把 `research → apps` 这条边换个位置，门禁会绿、耦合一点没少。所以 `apps/research_api.py`（1,934 行）先拆成 `gaworld/research/runtime.py`（领域内核，无 HTTP）+ HTTP 外壳（只做路径解析与转发），`apps/research_batches_api.py` 同理拆成 `gaworld/research/batches_api.py` + 外壳。这正是 §2 规则 2 说的「只有一小块被需要 → 抽公开 API」在更大尺度上的应用。
+   计划假设 `research_batches_api` 只 import 领域模块：实际它 `_research()` 指向 `apps.research_api`。直接搬文件只是把 `research → apps` 这条边换个位置，门禁会绿、耦合一点没少。所以 `apps/research_api.py`（1,934 行）先拆成 `gaworld/research/runtime.py`（领域内核，无 HTTP）+ HTTP 外壳（只做路径解析与转发），`apps/research_batches_api.py` 同理拆成 `gaworld/research/batches_api.py` + 外壳。这正是 §2 规则 2 说的「只有一小块被需要 → 抽公开 API」在更大尺度上的应用。
 
 2. **P3-3 的「缺一个公开概念」是真的，但缺口比计划写的大。**
-   `_bootstrap_agent_external_rag`（121 行）的工人在 `gaworld/sim/_rag.py` / `_news.py` 里，而那两个是 sim 私有模块——只有 sim 内能用。于是它连同它的四个 CLI 本地依赖一起搬进了 `gaworld/sim/rag_bootstrap.py` 与 `gaworld/sim/external_info.py`；`build_agent` / `load_profile_from_md` / `init_agent_locations` 搬进 `gaworld/sim/agent_setup.py`；`gaworld/worldrun/resident.py::reconstruct` 是它们之上的公开 API。`gaworld/sim/_utils.py::_stable_json_marker` 随之发布到 `gaworld/core/text.py`。
+   `_bootstrap_agent_external_rag`（121 行）的工人在 `gaworld/sim/_rag.py` / `_news.py` 里，而那两个是 sim 私有模块：只有 sim 内能用。于是它连同它的四个 CLI 本地依赖一起搬进了 `gaworld/sim/rag_bootstrap.py` 与 `gaworld/sim/external_info.py`；`build_agent` / `load_profile_from_md` / `init_agent_locations` 搬进 `gaworld/sim/agent_setup.py`；`gaworld/worldrun/resident.py::reconstruct` 是它们之上的公开 API。`gaworld/sim/_utils.py::_stable_json_marker` 随之发布到 `gaworld/core/text.py`。
 
 3. **测试的打桩目标跟着模块搬。**
-   §7 的「垫片让旧路径永久存活」风险是真的：`tests/test_bootstrap_external_rag.py` 原来 `patch.object(sim, "_llm_bootstrap_external_items", ...)`，搬走之后这个 patch 不再生效（裸名查找在 `rag_bootstrap` 的全局里解析）。该测试改为 patch 新模块。同理，14 个研究测试的 patch 目标从 `research_api` 改到 `gaworld.research.runtime`——状态跟着代码走，不跟着旧路径走。
+   §7 的「垫片让旧路径永久存活」风险是真的：`tests/test_bootstrap_external_rag.py` 原来 `patch.object(sim, "_llm_bootstrap_external_items", ...)`，搬走之后这个 patch 不再生效（裸名查找在 `rag_bootstrap` 的全局里解析）。该测试改为 patch 新模块。同理，14 个研究测试的 patch 目标从 `research_api` 改到 `gaworld.research.runtime`，状态跟着代码走，不跟着旧路径走。
 
 ### 验收
 
@@ -96,12 +96,12 @@ python scripts/lint_ratchet.py                                            # ✓ 
    `apps/game_reactions.py` 里没有一个函数跟 HTTP 有关，它的每一个字节都属于 `gaworld/llm/`。这种情况用 `sys.modules[__name__] = _real` 垫片，调用方一行不用改，`mock.patch.object` 的语义也保持不变。
 
 2. **只有一小块被需要 → 抽公开 API，不是搬模块。**
-   `community/sources.py` 只要"按 id 取一个我有权看的 study"，不需要 `research_api` 里的其它 1900 行。这时候正确动作是把这个判定提成领域函数，两处共用一个实现——**不是**把整个 `research_api` 搬出 `apps`。
+   `community/sources.py` 只要"按 id 取一个我有权看的 study"，不需要 `research_api` 里的其它 1900 行。这时候正确动作是把这个判定提成领域函数，两处共用一个实现：**不是**把整个 `research_api` 搬出 `apps`。
 
 3. **两个模块互相需要 → 先定层，再搬。**
    `human_behavior/service.py` 直接读写 `runs` 的 `_RUNS_LOCK` / `RUN_QUEUE`。这不是 import 方向问题，是"两个服务共用一份全局状态"。搬文件只会把锁带到新位置，要抽的是窄接口。
 
-> **反例警告**：把 `interview/local.py` 改成 `from gaworld.sim import resident`，然后 `resident` 内部 `import generative_city_sim`——门禁是绿的，耦合一点没少。门禁测的是 import 边，不是语义。每条修完都要问一句：**这条边为什么存在，现在还在吗？**
+> **反例警告**：把 `interview/local.py` 改成 `from gaworld.sim import resident`，然后 `resident` 内部 `import generative_city_sim`，门禁是绿的，耦合一点没少。门禁测的是 import 边，不是语义。每条修完都要问一句：**这条边为什么存在，现在还在吗？**
 
 ---
 
@@ -113,16 +113,16 @@ python scripts/lint_ratchet.py                                            # ✓ 
 
 #### 3.1.1 `apps/game_reactions.py` → `gaworld/llm/reply.py`（消 2 条）
 
-- **现状**：103 行，`reply_object` / `scale_integer` / `boolean_answer`。职责是"从模型回复里取出第一个完整对象，做受限的字面量修复，再把数值钳到区间"——没有一个字符与 HTTP 有关。
+- **现状**：103 行，`reply_object` / `scale_integer` / `boolean_answer`。职责是"从模型回复里取出第一个完整对象，做受限的字面量修复，再把数值钳到区间"，没有一个字符与 HTTP 有关。
 - **做法**：`git mv` 到 `gaworld/llm/reply.py`；`apps/game_reactions.py` 留垫片；`apps/` 内 4 个调用点（`disaster_api` / `rumor_api` / `disaster_context` / `game_measurements`）改为直接 import 新路径（`apps → llm` 方向合法，不必走旧名）。
-- **为什么是 `llm/`**：它和 `llm/parsing.py` 是同一族的两个层级——`parsing` 修 JSON 语法错误（`repair_inner_quotes` / `loads_tolerant` / `first_json_object`），`reply` 修模型写的"类 Python 字面量"并做区间钳制。放一起，下次有人要解析模型输出时只找一个包。
+- **为什么是 `llm/`**：它和 `llm/parsing.py` 是同一族的两个层级，`parsing` 修 JSON 语法错误（`repair_inner_quotes` / `loads_tolerant` / `first_json_object`），`reply` 修模型写的"类 Python 字面量"并做区间钳制。放一起，下次有人要解析模型输出时只找一个包。
 - **验收**：`pytest tests/test_disaster_api.py tests/test_rumor_api.py tests/test_forecast_sim.py tests/test_forecast_residents.py`。
 
 #### 3.1.2 `apps/research_batches_api.py` → `gaworld/research/batches_api.py`（消 2 条）
 
 - **现状**：375 行，只 import 领域模块（`research.*` / `city.*` / `core.comparability`），无框架依赖。被 `apps/routes.py` 按**模块名字符串**派发（`Route("research_batches_api", "/api/research/batches", bare=True)`）。
-- **做法**：`git mv` + `apps/` 下留垫片——路由按名字 `import gaworld.apps.research_batches_api` 仍会拿到同一个模块对象，所以 `routes.py` 不用改。`research/batch_execution.py:16`、`research/batch_export.py:100` 两处**函数内 import** 提到模块顶部。
-- **顺带清注释**：这两处的懒加载 import 是为了绕开循环，循环没了，注释要一起删——否则下一个人会照着过时的注释继续加懒加载。
+- **做法**：`git mv` + `apps/` 下留垫片：路由按名字 `import gaworld.apps.research_batches_api` 仍会拿到同一个模块对象，所以 `routes.py` 不用改。`research/batch_execution.py:16`、`research/batch_export.py:100` 两处**函数内 import** 提到模块顶部。
+- **顺带清注释**：这两处的懒加载 import 是为了绕开循环，循环没了，注释要一起删，否则下一个人会照着过时的注释继续加懒加载。
 - **验收**：`pytest tests/test_research_batch_api.py tests/test_research_batch_execution.py tests/test_research_audit_api.py`，另跑一次 `/api/research/batches` 的路由发现断言（`test_research_batch_api.py:109` 已经在测这个）。
 
 #### 3.1.3 `apps/visualizer.build_agent_step_payload` → `gaworld/sim/step_record.py`（消 1 条）
@@ -144,7 +144,7 @@ python scripts/lint_ratchet.py                                            # ✓ 
 - **注意**：`ownership.visible` 读 `accounts.context.USER` 这个 contextvar，必须在调用时读，不能把结果缓存到模块级；`_base_config` 返回的是可变 dict，`org_intel` 已经在 `deepcopy` 后才改，这个习惯要保留。
 - **验收**：`pytest tests/test_community_api.py tests/test_research_study.py tests/test_organization_comparison_api.py`。
 
-**P3-1 收尾**：`tests/architecture_baseline.json` 的 `domain_importing_http_layer` 从 11 条删到 4 条（剩 `enterprise/pack`、`cluster/hub`、`human_behavior/service`、`forecast/residents→dossier`）。架构测试的"基线只能缩短"规则会强制你这么删——修好了不删反而失败。
+**P3-1 收尾**：`tests/architecture_baseline.json` 的 `domain_importing_http_layer` 从 11 条删到 4 条（剩 `enterprise/pack`、`cluster/hub`、`human_behavior/service`、`forecast/residents→dossier`）。架构测试的"基线只能缩短"规则会强制你这么删：修好了不删反而失败。
 
 ---
 
@@ -159,10 +159,10 @@ from gaworld.apps.import_api import (
 )
 ```
 
-一个领域包（企业包生成）伸手进 HTTP 模块的**私有**函数和假数据池——这是 11 条里唯一一条同时越过"层"和"私有性"两道线的。
+一个领域包（企业包生成）伸手进 HTTP 模块的**私有**函数和假数据池，这是 11 条里唯一一条同时越过"层"和"私有性"两道线的。
 
 - **做法**：把「上传文件 → 解析成行 → 归一化 → 建议列映射」这一段提到 `gaworld/population/import_pipeline.py`（含 4 个私有辅助与两个假数据池）。`apps/import_api.py` 变成纯端点：解析请求、调管线、包响应；`enterprise/pack.py` 改 import 管线。
-- **边界**：只搬纯函数。`import_api` 里与路由注册、请求对象、线程锁交织的部分留在原地——它们确实是 HTTP 的事。
+- **边界**：只搬纯函数。`import_api` 里与路由注册、请求对象、线程锁交织的部分留在原地，它们确实是 HTTP 的事。
 - **验收**：`pytest tests/test_import_api.py tests/test_enterprise_pack.py tests/test_population_permissions.py`，再跑一次批量导入的端到端（`tests/test_import_api.py` 里有上传 → 映射 → 落盘的全链路用例）。
 - **风险**：`import_api` 的归一化逻辑有隐式约定（列名大小写、身份证/手机号脱敏顺序在 `pack.py` 的 `DROPPED_FIELDS` 里也有一份）。搬的时候把这两处的字段清单对照一遍，别让"哪些字段会被丢掉"出现第二个真相。
 
@@ -178,7 +178,7 @@ build_agent  load_agent_memory  seed_vector_db_from_memory  load_agent_goals
 _bootstrap_agent_external_rag  _goals_hint
 ```
 
-一半是 CLI 的模块级常量，所以这不是搬模块能解决的：**缺的是一个公开概念**——"按 id 把一个居民从落盘产物里重建出来"。
+一半是 CLI 的模块级常量，所以这不是搬模块能解决的：**缺的是一个公开概念**，"按 id 把一个居民从落盘产物里重建出来"。
 
 - **目标 API**：
   ```python
@@ -190,12 +190,12 @@ _bootstrap_agent_external_rag  _goals_hint
 - **拆法**：
   1. `build_agent`（`generative_city_sim.py:872`，47 行）搬进 `gaworld/worldrun/resident.py`；它依赖的 `parse_profile`、`load_profile_from_md`、`init_agent_locations` 都已在可 import 的位置，只需搬本体。
   2. `_bootstrap_agent_external_rag`（CLI:1440）同样搬，改名 `bootstrap_external_rag`。
-  3. `_goals_hint`（CLI:1602）归 `gaworld/goals.py` 的 `format_hint(agent)`——它跟 `load_agent_goals` 是同一件事的两头。
+  3. `_goals_hint`（CLI:1602）归 `gaworld/goals.py` 的 `format_hint(agent)`：它跟 `load_agent_goals` 是同一件事的两头。
   4. `interview/local.py` 的 `_sim()` 整个方法消失，改成 `from gaworld.worldrun.resident import reconstruct`。
 - **为什么放 `worldrun/`**：那个包已经是"启动、跟踪、重建 run 相关状态"的家（`run.py::launch_subprocess`、`manifest.py`、`history.py`）。居民重建属于同一层。
 - **验收**：
   - `pytest tests/test_interview_local_persona.py tests/test_interview_end_to_end.py tests/test_interview_api.py`
-  - **门禁自检**：`python -c "import gaworld.worldrun.resident, sys; assert 'generative_city_sim' not in sys.modules"`——只 import 新模块不得拉起 CLI。
+  - **门禁自检**：`python -c "import gaworld.worldrun.resident, sys; assert 'generative_city_sim' not in sys.modules"`，只 import 新模块不得拉起 CLI。
   - `tests/line_budget.json` 的 `generative_city_sim.py` 上限同步下调（`build_agent` 47 行 + `bootstrap` 121 行 + `_goals_hint` 5 行，合计约 175 行；低于上限 50 行以上测试就会要求你改）。
 
 ---
@@ -207,7 +207,7 @@ _bootstrap_agent_external_rag  _goals_hint
 #### 3.4.1 `cluster/hub.py` ← `apps/distributed_comm_server.DistributedRelayBackend`（消 1 条）
 
 - **事实**：945 行的 `distributed_comm_server.py` 里，`DistributedRelayBackend`（115–756 行）是纯内存 + 落盘的消息/目录状态机，**不含任何 HTTP**；从 757 行的 `DistributedRelayRequestHandler(BaseHTTPRequestHandler)` 开始才是网络层。hub 只需要前者，却只能 import 整个文件。
-- **做法**：按类边界切文件——`gaworld/cluster/relay.py` 收 backend 与它的序列化辅助；`apps/distributed_comm_server.py` 只留 server/handler，反过来 import `cluster.relay`。
+- **做法**：按类边界切文件，`gaworld/cluster/relay.py` 收 backend 与它的序列化辅助；`apps/distributed_comm_server.py` 只留 server/handler，反过来 import `cluster.relay`。
 - **验收**：`pytest tests/test_cluster.py tests/test_distributed_comm.py tests/test_relay_persistence.py`。切完 `apps ↔ cluster` 这对循环应消失（可用 §5 的脚本复查）。
 
 #### 3.4.2 `human_behavior/service.py` ← `gaworld.apps.runs`（消 1 条）
@@ -222,7 +222,7 @@ _bootstrap_agent_external_rag  _goals_hint
 
 - **现状**：`forecast/residents.py:248` → `apps/resident_dossier.py`（296 行）→ `apps/residents.agent_detail` / `agent_big5`（1,391 行）。`agent_detail` 是聚合器（state + profile + memory + home 拼一起），抽不出单个函数，所以"只搬需要的那两个函数"这条路不存在。
 - **选项**：
-  - **A（推荐，可延后）**：新包 `gaworld/residents/`，`residents.py` → `store.py`、`resident_dossier.py` → `dossier.py`，`apps/` 下留两个垫片。**28 个 import 方（多数在 `apps/` 内）一行不用改**——这正是 P2 里 `world_paths` 用过的办法（102 个调用点零改动）。
+  - **A（推荐，可延后）**：新包 `gaworld/residents/`，`residents.py` → `store.py`、`resident_dossier.py` → `dossier.py`，`apps/` 下留两个垫片。**28 个 import 方（多数在 `apps/` 内）一行不用改**：这正是 P2 里 `world_paths` 用过的办法（102 个调用点零改动）。
   - **B**：不做，基线里留这 1 条，但要在基线注释里写清"为什么留着"。
 - **建议**：先做 P3-1 ~ P3-4，把这 1 条留到最后单独评估。1,687 行搬家在 P3 里收益/风险比最低；如果它一直排在队尾，就说明它其实不痛。
 
@@ -242,7 +242,7 @@ P3-1（7 条，零语义变更）
 
 1. **P3-1 先做**，因为它不改变任何行为，一次 PR 就能把债务从 11 降到 4，后面每批都在更小的噪声上做。
 2. **P3-2 紧跟**，因为它最脏、最容易被人当成"反正有基线"继续加东西。
-3. **P3-3 排第三**，因为它会动 `generative_city_sim.py` 的行预算——先让它落定，避免和别批的预算调整互相冲突。
+3. **P3-3 排第三**，因为它会动 `generative_city_sim.py` 的行预算，先让它落定，避免和别批的预算调整互相冲突。
 4. **P3-4 必须等**，理由见 3.4.2 的先决条件。
 5. **P3-5 最后**，因为它的收益最低，且不影响别的批次。
 

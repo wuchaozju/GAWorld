@@ -253,3 +253,38 @@ def test_worker_receives_trusted_owner_and_world(service, monkeypatch):
     assert status == 202
     assert wait(service, body["id"])["status"] == "completed"
     assert observed == [("alice", "waaaaaaaa")]
+
+
+def test_mobile_interruption_and_server_only_recovery_keep_source_evidence(service):
+    from gaworld.human_behavior import service as jobs
+
+    def start_job():
+        return service.handle_post(
+            "/api/hbe/start",
+            {
+                "config": {"simulation": {"agents": 12, "days": 2}},
+                "mobile": {"mode": "trusted", "agents": ["a0000"]},
+            },
+        )
+
+    job, code = start_job()
+    assert code == 202
+    path = jobs.location(job["id"])
+    deadline = time.monotonic() + 10
+    while not (path / "result/state.sqlite").exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert service.handle_post("/api/hbe/stop", {"id": job["id"]})[1] == 200
+    assert wait(service, job["id"])["status"] == "interrupted"
+    report = json.loads((path / "result/mobile_compute.json").read_text())
+    assert report["mode"] == "trusted" and isinstance(report["counts"], dict)
+    # A killed worker can leave exactly the admission marker and no final report.
+    (path / "result/mobile_compute.json").unlink()
+    manifest_file = path / "result/manifest.json"
+    manifest = json.loads(manifest_file.read_text())
+    manifest["mobile_compute"]["counts"] = None
+    manifest_file.write_text(json.dumps(manifest))
+    recovered, code = service.handle_post("/api/hbe/resume", {"id": job["id"]})
+    assert code == 202 and wait(service, recovered["id"])["status"] == "completed"
+    published = json.loads((jobs.location(recovered["id"]) / "result/manifest.json").read_text())
+    assert "mobile_compute" not in published
+    assert published["source_mobile_compute"]["counts"] == report["counts"]

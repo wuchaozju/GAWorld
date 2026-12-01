@@ -222,7 +222,7 @@
       <div class="rw-panel">
         <div class="rw-card" id="sgForm">
           <h3 data-i18n="research.sg_form_title">1 · 描述一个严肃游戏</h3>
-          <p class="rw-hint" data-i18n="research.sg_form_hint">写下你想推演的情景：谁在场、各自想要什么、要决定什么。模型会把它设计成一个回合制的角色扮演游戏——每个角色可以由城市里的居民智能体扮演，也可以由真人来玩。</p>
+          <p class="rw-hint" data-i18n="research.sg_form_hint">写下你想推演的情景：谁在场、各自想要什么、要决定什么。模型会把它设计成一个回合制的角色扮演游戏，每个角色可以由城市里的居民智能体扮演，也可以由真人来玩。</p>
           <label class="rw-field">
             <span data-i18n="research.sg_desc_label">游戏描述</span>
             <textarea id="sgDesc" rows="8" data-i18n-placeholder="research.sg_desc_ph" placeholder="例如：一个老旧小区要不要加装电梯。一楼住户、高层老人、物业、街道干部四方协商，谁出钱、怎么分摊、噪音和采光怎么补偿。玩 4 轮，看大家能不能达成一个方案。"></textarea>
@@ -266,6 +266,30 @@
     </section>
     <section class="studio-main rw-main" id="rwPanePolicy" role="tabpanel" aria-labelledby="rwTabPolicy" hidden>
       <div class="rw-panel">
+        <form class="rw-card" id="epForm">
+          <h3 data-i18n="econtest.title">经济政策检验</h3>
+          <p class="rw-hint" data-i18n="econtest.how">用同一份居民名册比较现行政策与候选政策在 30 天内的直接影响。工资和就业状态固定，符合条件的居民全额领取补贴。</p>
+          <div class="rw-row">
+            <label class="rw-field"><span data-i18n="econtest.city">居民名册</span><select id="epCity"></select></label>
+            <label class="rw-field"><span data-i18n="econtest.lever">调整哪项政策</span>
+              <select id="epLever">
+                <option value="basic_income_daily" data-i18n="econtest.basic_income_daily">基本收入（元/人/天）</option>
+                <option value="unemployment_benefit_daily" data-i18n="econtest.unemployment_benefit_daily">失业救济（元/失业居民/天）</option>
+                <option value="pension_daily" data-i18n="econtest.pension_daily">养老金补贴（元/退休居民/天）</option>
+                <option value="income_tax_exemption" data-i18n="econtest.income_tax_exemption">个税起征点（元/月）</option>
+                <option value="income_tax_rate_scale" data-i18n="econtest.income_tax_rate_scale">个税税率倍数</option>
+              </select>
+            </label>
+          </div>
+          <div class="rw-row">
+            <label class="rw-field"><span data-i18n="econtest.value">候选值</span><input id="epValue" type="number" min="0" step="0.01" value="10" required></label>
+            <label class="rw-field"><span data-i18n="econtest.budget">样本新增净支出上限（元 / 30 天）</span><input id="epBudget" type="number" min="0" step="0.01" value="10000" required></label>
+          </div>
+          <p class="rw-hint" data-i18n="econtest.method">工资收入按工作台当前配置扣除个税、社保和公积金，非就业收入按档案金额计入。财政净支出为补贴减个税，仅统计纳入样本的直接收支。缺少收入或就业资料的居民从两组一并剔除。</p>
+          <button class="btn" type="submit" id="epRun" data-i18n="econtest.run">运行对照实验</button>
+          <p class="rw-progress" id="epProgress" aria-live="polite"></p>
+          <div id="epReport" hidden></div>
+        </form>
         <div class="rw-card" id="psForm">
           <h3 data-i18n="research.ps_form_title">1 · 选城市，写政策</h3>
           <p class="rw-hint" data-i18n="research.ps_form_hint">从城市里抽一批居民，让每个人按自己的档案对政策作出反应（支持度、生活、钱包、会不会照做、担心什么、想怎么改），由代码汇总成指标；模型据此评估效果并给出修改建议，修订版会在同一批居民上再仿真一次，用分数说话。</p>
@@ -368,7 +392,7 @@
 
         <div class="rw-card" id="rpSpecCard" hidden>
           <h3 data-i18n="research.rp_spec_title">2 · 核对研究设计与真人结果</h3>
-          <p class="rw-hint" data-i18n="research.rp_spec_hint">请对照原文核对，特别是真人结果的数字——比较的基准就是它们。空着的单元格表示文献没报告，不参与比较。增删题目或条件请用下面的 JSON 编辑。</p>
+          <p class="rw-hint" data-i18n="research.rp_spec_hint">请对照原文核对，特别是真人结果的数字：比较的基准就是它们。空着的单元格表示文献没报告，不参与比较。增删题目或条件请用下面的 JSON 编辑。</p>
           <div id="rpSpec"></div>
           <details class="rw-material">
             <summary data-i18n="research.rp_json">高级：直接编辑 JSON（增删题目、条件）</summary>
@@ -650,7 +674,7 @@
           <dt data-i18n="forecast.col_pre">事件前差</dt>
           <dd data-i18n="forecast.col_pre_d">两个世界在事情发生之前就已经差了多少。</dd>
           <dt data-i18n="forecast.col_did">DiD</dt>
-          <dd><span data-i18n="forecast.col_did_d">把事件前那层差距扣掉之后的差——</span><strong class="fc-lead-body" data-i18n="forecast.col_did_em">这一列才更可信</strong>。</dd>
+          <dd><span data-i18n="forecast.col_did_d">把事件前那层差距扣掉之后的差，</span><strong class="fc-lead-body" data-i18n="forecast.col_did_em">这一列才更可信</strong>。</dd>
           <dt data-i18n="forecast.col_groups">组数</dt>
           <dd data-i18n="forecast.col_groups_d">跑完几组种子。一组种子就是一次完整仿真。</dd>
           <dt data-i18n="forecast.col_repl">复现</dt>
@@ -658,14 +682,14 @@
           <dt data-i18n="forecast.col_n">人数</dt>
           <dd data-i18n="forecast.col_n_d">每个世界里有多少位居民。</dd>
         </dl>
-        <p class="fc-note fc-note-dim" data-i18n="forecast.cols_note">区间是各组种子之间的 t 区间——种子才是重复单位，不是居民。</p>
+        <p class="fc-note fc-note-dim" data-i18n="forecast.cols_note">区间是各组种子之间的 t 区间，种子才是重复单位，不是居民。</p>
       </details>
       <h3 data-i18n="forecast.resident_track">居民轨 · 他们自己怎么说</h3>
       <div id="fcResidentTrack"></div>
       <article class="rw-card fc-remind">
         <h3 data-i18n="forecast.remind_title">读结果时记住这三句</h3>
         <ul class="fc-reminds">
-          <li data-i18n="forecast.remind1">无效回答多不是分歧，是没读懂——居民答了，但答案没被读进来。</li>
+          <li data-i18n="forecast.remind1">无效回答多不是分歧，是没读懂，居民答了，但答案没被读进来。</li>
           <li data-i18n="forecast.remind2">频率高有时只是季节：冬天几乎必然有寒潮，说明的是季节，不是这条机制多强。</li>
           <li data-i18n="forecast.remind3">两条轨说的不是同一件事，都读才不偏；只有一条时，别拿它当定论。</li>
         </ul>
@@ -707,7 +731,7 @@
       <aside class="rw-side">
         <div class="rw-side-card">
           <h3 data-i18n="research.how_title">它是怎么工作的</h3>
-          <p class="rw-hint" data-i18n="research.manuscript_how_body">评审分两层：第一层是 14 条确定性检查，代码读这份研究已经产出的东西，说出哪里不成立；第二层是一个独立的审稿人模型，只能针对这些检查写批注，每条批注必须挂到一个检查或一个具体数字，与代码算出的值矛盾的批注会被剔除，锚点解析不了的批注保留但不计入判定。论文里，摘要与讨论由模型写，方法、结果、局限与结论由代码写——数字与判定所在的地方不交给模型。评审判定为「不建议发表」时不导出投稿稿。</p>
+          <p class="rw-hint" data-i18n="research.manuscript_how_body">评审分两层：第一层是 14 条确定性检查，代码读这份研究已经产出的东西，说出哪里不成立；第二层是一个独立的审稿人模型，只能针对这些检查写批注，每条批注必须挂到一个检查或一个具体数字，与代码算出的值矛盾的批注会被剔除，锚点解析不了的批注保留但不计入判定。论文里，摘要与讨论由模型写，方法、结果、局限与结论由代码写，数字与判定所在的地方不交给模型。评审判定为「不建议发表」时不导出投稿稿。</p>
         </div>
       </aside>
     </section>

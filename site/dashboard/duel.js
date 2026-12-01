@@ -408,7 +408,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       ${summaryHtml}
       <p class="duel-blind">${esc(t("duel.blind", "评审看到的是「方案一 / 方案二」，不知道谁是谁。这一场的顺序："))}
         ${esc((verdict.order || []).map((k) => (k === "A" ? teamA.name : teamB.name)).join(" → "))}
-        ${disagreed ? `<b class="duel-flag">${esc(t("duel.disagreed", "评审自己说的赢家是 ") + saidLabel + t("duel.disagreed_tail", "，和分数对不上——两份方案很接近。"))}</b>` : ""}
+        ${disagreed ? `<b class="duel-flag">${esc(t("duel.disagreed", "评审自己说的赢家是 ") + saidLabel + t("duel.disagreed_tail", "，和分数对不上，两份方案很接近。"))}</b>` : ""}
       </p>`);
   }
 

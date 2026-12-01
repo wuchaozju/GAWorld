@@ -4,7 +4,7 @@ Deliberately a SEPARATE process from ``dashboard_server``. The dashboard
 accepts unauthenticated POSTs to ``/api/config`` (writes global config) and
 ``/api/run/start`` (spawns simulation subprocesses); exposing that process
 publicly would hand config-write and process-spawn capability to anyone who
-scans the port. This server exposes five authenticated endpoints and the
+scans the port. This server exposes the twin endpoints and the
 mobile static bundle, and nothing else.
 
 Routing and authentication only — all behaviour lives in
@@ -29,7 +29,7 @@ from gaworld.twin.backend import TwinBackend
 REPO_ROOT = str(Path(__file__).resolve().parents[2])
 MAX_BODY_BYTES = 1_000_000
 MOBILE_ASSETS = frozenset({
-    "mobile.css", "icons.svg", "icon-192.png", "icon-512.png", "city.webp",
+    "personal.js", "mobile.css", "icons.svg", "icon-192.png", "icon-512.png", "city.webp",
     "index.html", "styles.css", "app.js", "core.js", "sw.js", "manifest.webmanifest",
 })
 
@@ -46,6 +46,7 @@ def make_handler(backend):
         def _json(self, payload, status=200):
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
+            self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -106,6 +107,10 @@ def make_handler(backend):
             path = unquote(parsed.path)
             query = parse_qs(parsed.query)
 
+            if path == "/api/twin/personal":
+                return self._reply(backend.personal(self._token(), query.get("since", [0])[0]))
+            if path == "/api/twin/devices":
+                return self._reply(backend.devices(self._token()))
             if path == "/api/twin/snapshot":
                 return self._reply(backend.snapshot(self._token()))
             if path == "/api/twin/profile":
@@ -149,6 +154,13 @@ def make_handler(backend):
             except (ValueError, json.JSONDecodeError) as exc:
                 return self._json({"ok": False, "error": str(exc)}, status=400)
 
+            if path == "/api/twin/personal":
+                return self._reply(backend.save_personal(self._token(), body))
+            if path == "/api/twin/devices/disconnect":
+                device = body.get("id") if isinstance(body, dict) else None
+                return self._reply(backend.disconnect(self._token(), device))
+            if path == "/api/twin/pair":
+                return self._reply(backend.pair_device(self._token()))
             if path == "/api/twin/auth":
                 code = (body or {}).get("code", "") if isinstance(body, dict) else ""
                 return self._reply(backend.authenticate(code))

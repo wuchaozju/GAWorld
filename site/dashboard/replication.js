@@ -83,7 +83,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   /* ----------------------------------------------------------------- 模型参数
      温度与 max tokens 是实验协议的一部分。这里读出界面上填的三个阶段的参数，
-     并在越界时说清楚，而不是把它悄悄改掉——一个没到模型的温度比一个被拒绝的
+     并在越界时说清楚，而不是把它悄悄改掉，一个没到模型的温度比一个被拒绝的
      温度更糟。 */
 
   var GEN_FIELDS = {
@@ -483,7 +483,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   }
 
   /* 论文没有可逐题比较的真人结果时，先说清是哪一种情况，再给出路。
-     抽取这一步把模型读到的内容写进 notes，这里原样呈现——它是研究者判断
+     抽取这一步把模型读到的内容写进 notes，这里原样呈现，它是研究者判断
      「文献到底报告了什么、真人数据在哪里」的唯一线索。 */
   function missingReferencePanel(spec) {
     var steps = [
@@ -896,7 +896,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   function scoreNote(s) {
     if (!s || (s.score_version || 1) < 2) {
-      return t("rp_score_note_old", "拟合度分 = 100 ×（有处理效应时：50% 平均值对不对 + 50% 方向对不对；只有调查时：平均值对不对）。这条记录按旧公式计分，没有算离散度——居民是不是比真人更一致，这个分数看不出来。"
+      return t("rp_score_note_old", "拟合度分 = 100 ×（有处理效应时：50% 平均值对不对 + 50% 方向对不对；只有调查时：平均值对不对）。这条记录按旧公式计分，没有算离散度，居民是不是比真人更一致，这个分数看不出来。"
       );
     }
     var weights = s.score_weights || {};
@@ -931,7 +931,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       return (
         '<p class="rw-hint">' +
         esc(
-          t("rp_seed_scope_seeded", "随机起点固定了抽哪些居民、怎么分组，也给每次模型调用派了一个格子随机数。这次模型的接口接受 seed，我们据此请求了同一次抽样——但托管端点不承诺逐字复现，同一个随机起点重复跑，拟合度分仍可能有小幅差异。"
+          t("rp_seed_scope_seeded", "随机起点固定了抽哪些居民、怎么分组，也给每次模型调用派了一个格子随机数。这次模型的接口接受 seed，我们据此请求了同一次抽样，但托管端点不承诺逐字复现，同一个随机起点重复跑，拟合度分仍可能有小幅差异。"
           )
         ) +
         "</p>"
@@ -940,7 +940,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return (
       '<p class="rw-hint">' +
       esc(
-        t("rp_seed_scope_unseeded", "随机起点固定了抽哪些居民、怎么分组，也给每次模型调用派了一个格子随机数。但这次模型的接口不接受 seed，作答本身没法复现——同一个随机起点重复跑，拟合度分可能不同。"
+        t("rp_seed_scope_unseeded", "随机起点固定了抽哪些居民、怎么分组，也给每次模型调用派了一个格子随机数。但这次模型的接口不接受 seed，作答本身没法复现，同一个随机起点重复跑，拟合度分可能不同。"
         )
       ) +
       "</p>"
@@ -1114,7 +1114,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     var lines = warnings.slice();
     leaks.forEach(function (leak) {
       lines.push(
-        tf("rp_leak_line", "材料里带着真人答案：{item}/{condition} 的真人{kind} {value} 出现在{where}里（{excerpt}）——居民等于看到了答案，这一格不计入分数",
+        tf("rp_leak_line", "材料里带着真人答案：{item}/{condition} 的真人{kind} {value} 出现在{where}里（{excerpt}），居民等于看到了答案，这一格不计入分数",
           {
             item: leak.item,
             condition: leak.condition,
@@ -1246,7 +1246,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       (run.comparison[key] || []).forEach(function(row){html += window.GAWorldResultChecks.render(row.result_checks);});
     });
     html += answersBlock(run);
-    html += '<p class="rw-hint">' + esc(t("rp_disclaimer", "居民的回答是大模型照着每个人的档案扮演出来的。拟合度衡量这批居民和文献里真人的接近程度——文献中的人群和城市居民不一样（国家、年龄、职业都不同），差异有一部分本来就来自人群本身。")) + "</p>";
+    html += '<p class="rw-hint">' + esc(t("rp_disclaimer", "居民的回答是大模型照着每个人的档案扮演出来的。拟合度衡量这批居民和文献里真人的接近程度，文献中的人群和城市居民不一样（国家、年龄、职业都不同），差异有一部分本来就来自人群本身。")) + "</p>";
     host.innerHTML = gwHTML(html);
 
     $("rpReuse").addEventListener("click", function () {

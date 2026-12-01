@@ -182,7 +182,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     $("#gFile").innerHTML = gwHTML(`
       <h4>#${agent.agent_id} ${esc(agent.name)}</h4>
       <p class="meta">${esc(meta)}</p>
-      <div class="file-body md-body">${agent.file ? renderMarkdown(agent.file) : `<p class="muted-line">${esc(t("guess.no_file", "（这个人没有档案，只有一行身份信息——猜起来全靠运气）"))}</p>`}</div>
+      <div class="file-body md-body">${agent.file ? renderMarkdown(agent.file) : `<p class="muted-line">${esc(t("guess.no_file", "（这个人没有档案，只有一行身份信息，猜起来全靠运气）"))}</p>`}</div>
     `);
 
     $("#gDilemma").textContent = round.dilemma.text;

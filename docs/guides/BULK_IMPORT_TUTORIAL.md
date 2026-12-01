@@ -33,8 +33,8 @@
 
 **不适用**：
 
-* 你只有 1–3 个真实用户想蒸馏 —— 用 Agent Studio 顶栏「＋ 从真人蒸馏」更合适；
-* 你想完全虚构一座城 —— 用 `python -m gaworld.city create "地名"` 或 Dashboard 的「人口与群体」向导。
+* 你只有 1–3 个真实用户想蒸馏，用 Agent Studio 顶栏「＋ 从真人蒸馏」更合适；
+* 你想完全虚构一座城：用 `python -m gaworld.city create "地名"` 或 Dashboard 的「人口与群体」向导。
 
 ---
 
@@ -44,7 +44,7 @@
 2. 在左侧「选择城市」里挑好目标城市。
 3. 顶栏点「＋ 批量导入」。
 4. 把一份 CSV 拖到上传框（也可以是 .xlsx 或 .jsonl）。
-5. 第二步检查「列映射」—— 系统已按表头含义给出推荐；调一下错的列。
+5. 第二步检查「列映射」，系统已按表头含义给出推荐；调一下错的列。
 6. 第三步勾选「匿名化（推荐）」，填「扩容到」人数（≥上传库人数），点「开始导入」。
 7. 等进度条到 100%，会出现「直接导入 / 抽样新增 / 城市人口」三栏摘要。点「完成」关掉 Modal，居民已落到当前城市。
 
@@ -67,7 +67,7 @@
 
 ### 2.2 列名识别
 
-按 canonical field 同义词识别。**中文 / 英文都能识别**，识别失败留空（可在第二步改）。
+按 canonical field 同义词识别。中文 / 英文都能识别，识别失败留空（可在第二步改）。
 
 | Canonical | 常见同义词 |
 | --- | --- |
@@ -105,7 +105,7 @@
 
 ### 3.1 匿名化（默认开启）
 
-**强烈建议保持默认开启**。它的动作：
+强烈建议保持默认开启。它的动作：
 
 | 字段类别 | 处理方式 |
 | --- | --- |
@@ -127,7 +127,7 @@
 2. 把上传库的年龄 / 性别 / 行业 / 月薪等边际分布聚合成一个 `PopulationSpec`；
 3. 调用现有的 IPF 采样器生成剩余 N − N_直接 人，append 到同城市。
 
-合成的虚拟居民与上传库**同分布但不同身份**——不会复刻某个真实用户，但性别比、年龄金字塔、行业占比、月薪中位数都来自你上传的库。`seed` 由前端随机生成，可重复点「再导一批」会换 seed。
+合成的虚拟居民与上传库同分布但不同身份，不会复刻某个真实用户，但性别比、年龄金字塔、行业占比、月薪中位数都来自你上传的库。`seed` 由前端随机生成，可重复点「再导一批」会换 seed。
 
 ---
 
@@ -190,7 +190,7 @@ curl -s http://localhost:<port>/api/import/schema | jq
 
 ### 5.3 `POST /api/import/run`
 
-请求体同上，但**会真正写入**目标城市。
+请求体同上，但会真正写入目标城市。
 
 ```bash
 curl -s -X POST http://localhost:<port>/api/import/run \
@@ -241,4 +241,4 @@ curl -s http://localhost:<port>/api/import/jobs/import-3a8e7c2d | jq
 * **`population_api`**：批量导入的「扩容」部分复用了 `add_population` 的 IPF 管线；同 IPF / 同 `PopulationSpec`，行为一致。
 * **`persona_api`**：「批量导入」生成的是「按分布合成的居民」，不带心智模型；要做真人画像蒸馏用顶栏「＋ 从真人蒸馏」按钮，背后是 `persona_api`。
 * **`city_api`**：切换 / 列出 / 删除城市的 API 与本功能正交；批量导入要求「目标城市在 `data/cities/<slug>/` 已存在」。
-* **`moltbook / memory / family / work`**：导入完成后，这些插件会在下一次 `python generative_city_sim.py run` 启动时按 id 1..N 自然 attach 到新居民上，不需要额外触发。
+* `moltbook / memory / family / work`：导入完成后，这些插件会在下一次 `python generative_city_sim.py run` 启动时按 id 1..N 自然 attach 到新居民上，不需要额外触发。

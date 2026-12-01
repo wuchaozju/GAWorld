@@ -36,7 +36,7 @@ The most valuable kind of question in social simulation is **counterfactual**:
 
 > If that event had not happened, how would these people have turned out?
 
-GAWorld has always been able to answer its simplest form—`compare-event` forks into two branches (event / no event), runs them, and compares the **final row**. But this only answers "Was there an impact?" and leaves two equally important questions unanswered:
+GAWorld has always been able to answer its simplest form—`compare-event` forks into two branches (event / no event), runs them, and compares the final row. But this only answers "Was there an impact?" and leaves two equally important questions unanswered:
 
 | Question | Final Values Only | Parallel Worlds |
 |---|---|---|
@@ -46,7 +46,7 @@ GAWorld has always been able to answer its simplest form—`compare-event` forks
 | Which of two intensity levels had the stronger effect? | ❌ Requires two separate runs and manual comparison | ✅ N worlds in a single experiment |
 | Event vs. policy | ❌ Events only | ✅ Worlds can also carry `config` patches |
 
-Parallel Worlds generalizes this branching: **up to 8 worlds in one experiment**, each with its own event schedule, while sharing the same residents, random seed, number of days, and model. Apart from "what happened," every other condition is identical—so differences in the final state can be attributed to the event.
+Parallel Worlds generalizes this branching: up to 8 worlds in one experiment, each with its own event schedule, while sharing the same residents, random seed, number of days, and model. Apart from "what happened," every other condition is identical—so differences in the final state can be attributed to the event.
 
 ### When to Use It
 
@@ -72,9 +72,9 @@ python generative_city_sim.py dashboard --port 8766
 
 The shortest path:
 
-1. Click a template (**Layoff Shock** / **Traffic Restriction Intensity** / **Placebo Control** / **Rigorous Control**), and 2–3 worlds will be populated on the left. "Rigorous Control" = baseline + treatment + placebo, replicated across 3 seeds—start with it when drawing conclusions.
-2. Set "simulation days" to `2` and check "**Fast Mode**" to run through the workflow with the least expensive configuration.
-3. Click "**Run Parallel Worlds**" in the lower-right corner. Progress will appear at the bottom for each world (`排队中 → 运行中 D1 → 完成`).
+1. Click a template (Layoff Shock / Traffic Restriction Intensity / Placebo Control / Rigorous Control), and 2–3 worlds will be populated on the left. "Rigorous Control" = baseline + treatment + placebo, replicated across 3 seeds—start with it when drawing conclusions.
+2. Set "simulation days" to `2` and check "Fast Mode" to run through the workflow with the least expensive configuration.
+3. Click "Run Parallel Worlds" in the lower-right corner. Progress will appear at the bottom for each world (`排队中 → 运行中 D1 → 完成`).
 4. When the run finishes, the report will load automatically, populating the four charts on the right.
 
 If you do not want to wait for the run to finish, you can first select any previous experiment with data from the history dropdown to familiarize yourself with how to read the charts. Existing `compare-event` results in the repository will automatically appear in this list (see [§9](#9-relationship-with-compare-event)).
@@ -97,7 +97,7 @@ The page is **designed on the left and observed on the right**: define "what dif
 | **Parameter sweep** | Select a numerical configuration option, enter several values, and automatically generate a “baseline + one world per value (+ placebo),” replacing the current world list; see [§4 Parameter sweep](#parameter-sweep-one-configuration-item-several-sets-of-values) |
 | **Event** | Day / time / event name / description. The description is the text that residents “see” that day; the more specific it is, the better grounded their responses |
 
-The **baseline world** is the reference point for all differences. If none is specified manually, the first world **without events** is used by default; if every world has events (for example, to compare three intensity levels), the first one is used.
+The baseline world is the reference point for all differences. If none is specified manually, the first world without events is used by default; if every world has events (for example, to compare three intensity levels), the first one is used.
 
 ### Right: observations
 
@@ -114,7 +114,7 @@ The **baseline world** is the reference point for all differences. If none is sp
 
 Every world in the legend can be clicked away—all four charts will hide it simultaneously, allowing you to focus on just two worlds among many.
 
-There is also a **frame-by-frame replay** link at the bottom: each world is a complete simulation, and its trajectory can be viewed frame by frame in the “Simulation replay” tab to see where residents went and what they thought that day.
+There is also a frame-by-frame replay link at the bottom: each world is a complete simulation, and its trajectory can be viewed frame by frame in the “Simulation replay” tab to see where residents went and what they thought that day.
 
 ---
 
@@ -122,7 +122,7 @@ There is also a **frame-by-frame replay** link at the bottom: each world is a co
 
 ### 3.1 Divergence chart
 
-A dashed main trunk with one line per world. **The distance of a line from the trunk = the degree of deviation from the baseline**; the vertical direction only separates the worlds visually and does not mean “better” or “worse.”
+A dashed main trunk with one line per world. The distance of a line from the trunk = the degree of deviation from the baseline; the vertical direction only separates the worlds visually and does not mean “better” or “worse.”
 
 - Open circle = **divergence point**: the step at which that history first stably departs from the baseline.
 - Small filled dot = the location of an event, with the event name beside it.
@@ -132,23 +132,23 @@ Three things are immediately visible: who diverges early, who diverges far, and 
 
 ### 3.2 Trajectory comparison
 
-Select a metric to see how its **population mean** evolves over time across worlds. The vertical dashed line marks where an event occurs, and the color corresponds to the world that triggered it. Hover over it to read the specific values for each world at that step.
+Select a metric to see how its population mean evolves over time across worlds. The vertical dashed line marks where an event occurs, and the color corresponds to the world that triggered it. Hover over it to read the specific values for each world at that step.
 
-Check “**Show only the difference from baseline**” and each line will subtract the baseline world’s value at the same step—removing the absolute level and leaving only the difference itself. When the metric naturally changes little, this view magnifies the differences enough to make them visible.
+Check “Show only the difference from baseline” and each line will subtract the baseline world’s value at the same step—removing the absolute level and leaving only the difference itself. When the metric naturally changes little, this view magnifies the differences enough to make them visible.
 
 > A broken curve = no resident reported data at that step (for example, someone exited early), so the chart leaves a gap rather than dropping to 0.
 
 ### 3.3 Distance from baseline
 
-At each step, the **mean absolute difference** between all metrics in that world and the corresponding values in the baseline world, with one line per world. The horizontal red dashed line is the **divergence threshold** (default `0.02`).
+At each step, the mean absolute difference between all metrics in that world and the corresponding values in the baseline world, with one line per world. The horizontal red dashed line is the **divergence threshold** (default `0.02`).
 
-The rule for identifying a divergence point is “**cross and remain crossed**”: a step counts as a divergence only if it crosses the threshold and remains above it for several consecutive steps. A single crossing followed by a return below the threshold reflects LLM randomness, not genuine divergence between the two histories.
+The rule for identifying a divergence point is “cross and remain crossed”: a step counts as a divergence only if it crosses the threshold and remains above it for several consecutive steps. A single crossing followed by a return below the threshold reflects LLM randomness, not genuine divergence between the two histories.
 
 ---
 
 ## 4. What else can differ between worlds: config patches
 
-Events answer “**what happened**.” But some experiments ask “**what happens if the rules change**”—such as the personal income tax threshold, commuting costs, or the frequency of environmental event generation. These are not events; they are configuration options.
+Events answer “what happened.” But some experiments ask “what happens if the rules change”—such as the personal income tax threshold, commuting costs, or the frequency of environmental event generation. These are not events; they are configuration options.
 
 Therefore, in addition to `events`, a world can carry a `config` patch:
 
@@ -162,7 +162,7 @@ Therefore, in addition to `events`, a world can carry a `config` patch:
 }
 ```
 
-A patch **affects only this world** and is **deep-merged**: the snippet above changes only the personal income tax threshold from 5000 to 3000, while the tax brackets and special deductions under `economy.tax` remain unchanged. Therefore, you only need to specify the leaf values you want to change.
+A patch affects only this world and is **deep-merged**: the snippet above changes only the personal income tax threshold from 5000 to 3000, while the tax brackets and special deductions under `economy.tax` remain unchanged. Therefore, you only need to specify the leaf values you want to change.
 
 The names of configuration options and the effects of changing them are explained individually in Chinese in the console’s “Configuration” tab (`/site/dashboard/settings.html`), and you can also consult `gaworld/settings/config_docs.py` directly.
 
@@ -188,7 +188,7 @@ If you want to know “what value is appropriate for this parameter, and how sen
 
 After the run, view how each metric changes with the parameter in the “Dose-Response” card ([§13.7](#137-dose-response)): slope, R², and whether it is monotonic.
 
-**Panel**: Expand “Parameter Sweep” in the “Parallel Worlds” card. The parameter field provides dropdown suggestions (all numerical configuration items and their current values). Enter the values separated by commas, then click “Generate Sweep Worlds.” The generated worlds will **replace** the current list, and each world card displays its own configuration patch. **Events already present in the baseline world will be copied into every world**—to examine “the impact of layoffs during an economic downturn,” first add a downturn event to the baseline world, then generate the sweep. After checking them, click “Run” as usual.
+**Panel**: Expand “Parameter Sweep” in the “Parallel Worlds” card. The parameter field provides dropdown suggestions (all numerical configuration items and their current values). Enter the values separated by commas, then click “Generate Sweep Worlds.” The generated worlds will replace the current list, and each world card displays its own configuration patch. Events already present in the baseline world will be copied into every world—to examine “the impact of layoffs during an economic downturn,” first add a downturn event to the baseline world, then generate the sweep. After checking them, click “Run” as usual.
 
 **Command line**:
 
@@ -257,25 +257,25 @@ python generative_city_sim.py parallel-worlds --spec worlds.json
 
 Ask four questions in order:
 
-1. **Did they diverge?** Check whether the deviation curves consistently cross the threshold. If the divergence point in both worlds occurs shortly after the event, this shows that the event did drive the system.
-2. **Is the dose monotonic?** Compare `divergence_final` in the two worlds. If the severe value is significantly greater than the mild value, the response is monotonic; if they are close, saturation is present, and increasing the controls has not produced further change.
-3. **Which dimension changed?** The “Final Differences” table is sorted by absolute difference, and its first row is the metric that was most affected. Is the first-row metric the same for the mild and severe conditions? If not, the change in intensity altered the **mechanism of action**, not merely its magnitude.
-4. **Who was affected?** Select the severe world under “Who Was Changed” and see which residents rank highest—usually those with the longest commutes or jobs that are least amenable to remote work. Open their profiles to verify this explanation.
+1. Did they diverge? Check whether the deviation curves consistently cross the threshold. If the divergence point in both worlds occurs shortly after the event, this shows that the event did drive the system.
+2. Is the dose monotonic? Compare `divergence_final` in the two worlds. If the severe value is significantly greater than the mild value, the response is monotonic; if they are close, saturation is present, and increasing the controls has not produced further change.
+3. Which dimension changed? The “Final Differences” table is sorted by absolute difference, and its first row is the metric that was most affected. Is the first-row metric the same for the mild and severe conditions? If not, the change in intensity altered the mechanism of action, not merely its magnitude.
+4. Who was affected? Select the severe world under “Who Was Changed” and see which residents rank highest—usually those with the longest commutes or jobs that are least amenable to remote work. Open their profiles to verify this explanation.
 
 ### 5.3 Interpretations that warrant caution
 
-- **Do not look only at the final value.** A sharp jump on the day of the event followed by a return to baseline on the third day may have the same final value as a continuous decline, but the conclusions are entirely different. This is precisely why deviation curves exist.
-- **Do not skip step 0.** If the two worlds already show clear divergence **before** the event occurs, the differences you observe include noise. Run [§6](#6-run-a-placebo-first-quantify-the-noise-floor) first.
+- Do not look only at the final value. A sharp jump on the day of the event followed by a return to baseline on the third day may have the same final value as a continuous decline, but the conclusions are entirely different. This is precisely why deviation curves exist.
+- Do not skip step 0. If the two worlds already show clear divergence before the event occurs, the differences you observe include noise. Run [§6](#6-run-a-placebo-first-quantify-the-noise-floor) first.
 
 ---
 
 ## 6. Run a placebo first: quantify the noise floor
 
-This is the **most important methodological caveat** in this toolkit.
+This is the most important methodological caveat in this toolkit.
 
-GAWorld's cognition is LLM-driven. Unless deterministic cognition is enabled, **even two worlds with exactly the same configuration will not produce exactly the same history**. In other words, deviation naturally contains a component of noise unrelated to the event. If you do not quantify it first, you will mistake noise for an effect.
+GAWorld's cognition is LLM-driven. Unless deterministic cognition is enabled, even two worlds with exactly the same configuration will not produce exactly the same history. In other words, deviation naturally contains a component of noise unrelated to the event. If you do not quantify it first, you will mistake noise for an effect.
 
-How: add a **placebo world**—an event that genuinely occurs but has no substantive impact on residents' lives.
+How: add a placebo world—an event that genuinely occurs but has no substantive impact on residents' lives.
 
 ```json
 {"label": "安慰剂世界", "events": [
@@ -283,11 +283,11 @@ How: add a **placebo world**—an event that genuinely occurs but has no substan
    "description": "市政部门发布一则例行通告，不涉及任何居民的实际生活。"}]}
 ```
 
-The panel uses the **placebo control** template. Set this world’s **role to “placebo”**, and the panel will automatically use it as the noise floor: replace the divergence threshold with the placebo’s peak deviation, and judge an effect “robust” only when it exceeds the upper bound of the placebo interval (see [§13](#13-counterfactual-inference-effects-intervals-heterogeneity-and-replication)). The divergence it reports is the **noise floor**:
+The panel uses the placebo control template. Set this world’s role to “placebo”, and the panel will automatically use it as the noise floor: replace the divergence threshold with the placebo’s peak deviation, and judge an effect “robust” only when it exceeds the upper bound of the placebo interval (see [§13](#13-counterfactual-inference-effects-intervals-heterogeneity-and-replication)). The divergence it reports is the **noise floor**:
 
 > The divergence of a real intervention must be clearly higher than that of the placebo for the conclusion to hold.
 
-A real example: when the old `compare-event` result in the repository is opened in the panel, some runs already show a deviation of 0.045 at **Step 0**—the event has not even occurred yet, but the two branches have already diverged. That 0.045 is the noise floor for this run, and any “effect” below it cannot be treated as a conclusion.
+A real example: when the old `compare-event` result in the repository is opened in the panel, some runs already show a deviation of 0.045 at Step 0—the event has not even occurred yet, but the two branches have already diverged. That 0.045 is the noise floor for this run, and any “effect” below it cannot be treated as a conclusion.
 
 There are two ways to reduce the noise floor:
 
@@ -317,7 +317,7 @@ output/parallel_worlds/<时间戳>_<实验名>/
     └── <world_id>/ ...
 ```
 
-Each world is **a complete simulation artifact tree**—its structure is exactly the same as that of a normal `run` run, so any analysis tool designed for a single run can be applied to it directly.
+Each world is a complete simulation artifact tree—its structure is exactly the same as that of a normal `run` run, so any analysis tool designed for a single run can be applied to it directly.
 
 `divergence_summary.md` looks like this:
 
@@ -349,7 +349,7 @@ python generative_city_sim.py parallel-worlds --sweep economy.shocks.layoff_base
 | `--fast` | Fast mode: deterministic cognition + skip daily summaries/journals + 3-person cohort |
 | `--output-root DIR` | Output root directory, default `output/parallel_worlds` |
 
-Command-line parameters **override** fields with the same names in the spec file, so the same spec can first be run as-is with `--fast --sim-days 2`, then run with the production configuration unchanged.
+Command-line parameters override fields with the same names in the spec file, so the same spec can first be run as-is with `--fast --sim-days 2`, then run with the production configuration unchanged.
 
 The panel and CLI use the same engine and the same spec format: an experiment designed in the panel can be copied into JSON for the CLI, and an experiment run through the CLI will also appear in the panel’s history list.
 
@@ -357,7 +357,7 @@ The panel and CLI use the same engine and the same spec format: an experiment de
 
 ## 9. Relationship with compare-event
 
-`compare-event` **has not been replaced or modified**—its output layout is depended upon by the benchmark and remains unchanged.
+`compare-event` has not been replaced or modified—its output layout is depended upon by the benchmark and remains unchanged.
 
 | | `compare-event` | `parallel-worlds` |
 |---|---|---|
@@ -369,7 +369,7 @@ The panel and CLI use the same engine and the same spec format: an experiment de
 | Interface | CLI only | Panel + CLI |
 | Output directory | `output/comparisons/` | `output/parallel_worlds/` |
 
-**Old results do not need to be migrated.** The panel will **adapt each `output/comparisons/<时间戳_事件名>/{without_event,with_event}` directory on the spot** into a two-world experiment and open it with the new charts, without changing anything on disk. Those with the “(old)” marker in the history dropdown are such directories.
+Old results do not need to be migrated. The panel will adapt each `output/comparisons/<时间戳_事件名>/{without_event,with_event}` directory on the spot into a two-world experiment and open it with the new charts, without changing anything on disk. Those with the “(old)” marker in the history dropdown are such directories.
 
 Old directories that crashed halfway through and did not leave state data will be listed as “(no data)” rather than hidden— there are quite a few empty shells of this kind in `output/`, so opening the latest one by default may show a blank page; this does not mean the page is broken.
 
@@ -393,7 +393,7 @@ These are all the interfaces used by the panel. All `NaN` / `Infinity` in respon
 | POST | `/api/parallel-worlds/start` | Creates the directory, forks worlds, and returns `job_id`; with `seeds: [42, 43, 44]`, runs one experiment per seed (the same `group`) sequentially |
 | POST | `/api/parallel-worlds/stop` | Stops the current experiment |
 
-**Only one experiment may run at a time.** A second `start` receives `409` rather than overloading the machine. An invalid spec returns `400`, and the error message identifies the world and the specific item. 
+Only one experiment may run at a time. A second `start` receives `409` rather than overloading the machine. An invalid spec returns `400`, and the error message identifies the world and the specific item. 
 
 Main fields of `report.json` / `GET experiment`:
 
@@ -438,31 +438,31 @@ Main fields of `report.json` / `GET experiment`:
 
 ## 12. Frequently Asked Questions
 
-**Q: How long does one run take, and how much does it cost?** N worlds means **N full simulations**, with no sharing or discounts. 5 residents × 4 days × 3 worlds ≈ 3 ordinary runs of 5 residents over 4 days. First use `--fast --sim-days 2` to verify the workflow, then switch to the production configuration. `max_parallel` only affects wall-clock time, not the total number of calls.
+Q: How long does one run take, and how much does it cost? N worlds means N full simulations, with no sharing or discounts. 5 residents × 4 days × 3 worlds ≈ 3 ordinary runs of 5 residents over 4 days. First use `--fast --sim-days 2` to verify the workflow, then switch to the production configuration. `max_parallel` only affects wall-clock time, not the total number of calls.
 
-**Q: If one world fails, will the other worlds fail as well?** No. Each world is an independent process, so one failure does not prevent the others from completing. The report is generated as usual, and the failed world is marked as having “no state data.” The reason for the failure (such as LLM quota 429 or Ollama not running) is displayed verbatim on the panel, while the complete logs are in `worlds/<world_id>/run.log`.
+Q: If one world fails, will the other worlds fail as well? No. Each world is an independent process, so one failure does not prevent the others from completing. The report is generated as usual, and the failed world is marked as having “no state data.” The reason for the failure (such as LLM quota 429 or Ollama not running) is displayed verbatim on the panel, while the complete logs are in `worlds/<world_id>/run.log`.
 
-**Q: Why have the two worlds already diverged before the event occurs?** This is due to LLM randomness. This is normal and is precisely why placebo worlds are needed—see [§6](#6-run-a-placebo-first-quantify-the-noise-floor).
+Q: Why have the two worlds already diverged before the event occurs? This is due to LLM randomness. This is normal and is precisely why placebo worlds are needed—see [§6](#6-run-a-placebo-first-quantify-the-noise-floor).
 
-**Q: What is a “step” on the x-axis, and how does it translate into days?** A step is the simulator’s **intraday time-advancement unit** (each agent records its state once per tick). The `steps_per_day` in the report is the conversion ratio, and the `D1 / D2 / D3` gridlines on the panel are drawn accordingly.
+Q: What is a “step” on the x-axis, and how does it translate into days? A step is the simulator’s **intraday time-advancement unit** (each agent records its state once per tick). The `steps_per_day` in the report is the conversion ratio, and the `D1 / D2 / D3` gridlines on the panel are drawn accordingly.
 
-**Q: Can I stop midway, and can I still view a stopped experiment?** Yes. “Stop” terminates all running world processes; worlds that have already finished are still analyzed and included in the report. Therefore, a half-finished experiment remains readable, with unfinished worlds marked as “stopped.”
+Q: Can I stop midway, and can I still view a stopped experiment? Yes. “Stop” terminates all running world processes; worlds that have already finished are still analyzed and included in the report. Therefore, a half-finished experiment remains readable, with unfinished worlds marked as “stopped.”
 
-**Q: Will `reset` clear the memory of the main simulation I am running?** No. Each world’s memories, logs, state, diary, and catalog of life events are redirected to its own directory and are fully isolated from the `output/` main tree.
+Q: Will `reset` clear the memory of the main simulation I am running? No. Each world’s memories, logs, state, diary, and catalog of life events are redirected to its own directory and are fully isolated from the `output/` main tree.
 
-**Q: Can I run two experiments simultaneously?** No; the second attempt will return `409`. One world is one full simulation, and running two experiments simultaneously only causes contention for both machine resources and model quota.
+Q: Can I run two experiments simultaneously? No; the second attempt will return `409`. One world is one full simulation, and running two experiments simultaneously only causes contention for both machine resources and model quota.
 
-**Q: How do I change the fork threshold?** `build_report(..., split_threshold=…)` supports parameters; the panel currently uses the default `0.02`. The most reliable basis for judging whether a threshold is appropriate is still the deviation in the placebo worlds.
+Q: How do I change the fork threshold? `build_report(..., split_threshold=…)` supports parameters; the panel currently uses the default `0.02`. The most reliable basis for judging whether a threshold is appropriate is still the deviation in the placebo worlds.
 
-**Q: Can one world contain multiple events?** Yes, with no limit. Events are automatically ordered according to `(day, time)`. This enables “continuous shock” experiments—for example, layoffs on day 2 and subsidies on day 5—to test whether the second event can reverse the effect of the first.
+Q: Can one world contain multiple events? Yes, with no limit. Events are automatically ordered according to `(day, time)`. This enables “continuous shock” experiments—for example, layoffs on day 2 and subsidies on day 5—to test whether the second event can reverse the effect of the first.
 
 ---
 
 ## 13. Counterfactual Inference: Effects, Intervals, Heterogeneity, and Replication
 
-The fork plot answers “how far apart are they,” while this section addresses what the research is really asking: **what did this cause, how certain is the effect, and who bears it**.
+The fork plot answers “how far apart are they,” while this section addresses what the research is really asking: what did this cause, how certain is the effect, and who bears it.
 
-Parallel worlds are especially clean by design: each world contains the **same residents** and uses the same seed, so each person has **a separate history** in the treatment world and the control world—the individual effect is obtained by subtraction rather than inference. All calculations are performed in `gaworld/parallel/causal.py` with a fixed random seed, so the same artifacts always yield the same intervals.
+Parallel worlds are especially clean by design: each world contains the same residents and uses the same seed, so each person has a separate history in the treatment world and the control world—the individual effect is obtained by subtraction rather than inference. All calculations are performed in `gaworld/parallel/causal.py` with a fixed random seed, so the same artifacts always yield the same intervals.
 
 ### 13.1 What Was Estimated
 
@@ -490,15 +490,15 @@ A placebo world’s own row does not participate in the noise decision; if the p
 
 ### 13.3 Changing the Control World
 
-The “control world” in the upper-right corner of the card can be changed to any world, for example, comparing “severe restrictions” with “mild restrictions” to obtain the effect of **increasing the dose** directly. No rerun is needed: this merely uses the same batch of outputs with a different subtrahend. The noise floor is still measured against the **baseline world in the design** (placebo − mild restrictions is a real comparison, not noise).
+The “control world” in the upper-right corner of the card can be changed to any world, for example, comparing “severe restrictions” with “mild restrictions” to obtain the effect of increasing the dose directly. No rerun is needed: this merely uses the same batch of outputs with a different subtrahend. The noise floor is still measured against the **baseline world in the design** (placebo − mild restrictions is a real comparison, not noise).
 
 ### 13.4 Mechanism Clues: Who Moves First
 
-For each treatment world, calculate the paired effect curve step by step, recording the onset (the first stable crossing of the threshold, calibrated against the placebo when available), peak, persistence (final value ÷ peak), and half-life, then sort them by onset. Economic security moves first, stress follows, and emotion comes last—this is a **clue** to the causal chain, not proof. When “difference from baseline only” is enabled, the trend comparison chart will plot stepwise 95% bands for each world.
+For each treatment world, calculate the paired effect curve step by step, recording the onset (the first stable crossing of the threshold, calibrated against the placebo when available), peak, persistence (final value ÷ peak), and half-life, then sort them by onset. Economic security moves first, stress follows, and emotion comes last—this is a clue to the causal chain, not proof. When “difference from baseline only” is enabled, the trend comparison chart will plot stepwise 95% bands for each world.
 
 ### 13.5 Heterogeneity: Who Bears the Effect
 
-Select a world and metric, then estimate conditional average effects by grouping residents by attribute: sex, age group, and household registration status from the seed table (as well as any text column with 2–8 distinct values), plus “pre-event level” (split into two groups at the pre-event median for that metric—ceiling effects and regression to the mean most often emerge here). Each attribute receives a permutation-test p value to answer “does this attribute actually matter?” Attributes are read from the seed table for the **current city**, so they must be viewed in the city where the experiment was run.
+Select a world and metric, then estimate conditional average effects by grouping residents by attribute: sex, age group, and household registration status from the seed table (as well as any text column with 2–8 distinct values), plus “pre-event level” (split into two groups at the pre-event median for that metric—ceiling effects and regression to the mean most often emerge here). Each attribute receives a permutation-test p value to answer “does this attribute actually matter?” Attributes are read from the seed table for the current city, so they must be viewed in the city where the experiment was run.
 
 ### 13.6 Repetition Across Seeds
 
@@ -518,7 +518,7 @@ Enter doses for two or more treatment worlds (e.g., mild = 1, severe = 2), and r
 
 ### 13.8 Model Interpretation
 
-The “model interpretation” card gives a model the estimate table (the first 40 rows sorted by verdict), onset ordering, cross-seed repetition, dose-response results, and warnings, and asks it to write an overall conclusion, findings, limitations, and next experiments—using **one model call**, without recalculating any numbers. The constraints are implemented in code rather than only in the prompt (`gaworld/parallel/interpret.py`):
+The “model interpretation” card gives a model the estimate table (the first 40 rows sorted by verdict), onset ordering, cross-seed repetition, dose-response results, and warnings, and asks it to write an overall conclusion, findings, limitations, and next experiments—using one model call, without recalculating any numbers. The constraints are implemented in code rather than only in the prompt (`gaworld/parallel/interpret.py`):
 
 - Each finding must specify the “world × metric”; the code maps it back to the estimate table (the mapping also works when the model answers with Chinese labels), and includes the verdict for that row;
 - If a finding points to a row that is not “robust,” the interface warns that it “must not be treated as a definitive effect”;

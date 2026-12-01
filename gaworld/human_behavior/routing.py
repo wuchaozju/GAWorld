@@ -172,6 +172,10 @@ class RoutingPolicy:
     def __call__(self, observation: Mapping, seed: int) -> ActionIntent:
         self._evidence = {}
         self.state_changes = {}
+        if self.config["routine"]["model"] == "needs_first" and not observation.get("needs", {}).get(
+            "urgent"
+        ):
+            return propose(observation, seed)
         try:
             habit = propose(observation, seed)
         except HBEError as exc:

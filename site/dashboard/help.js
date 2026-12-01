@@ -32,17 +32,24 @@
   var CSS = [
     ".help-tip{position:relative;display:inline-flex;align-items:center;justify-content:center;",
     "width:16px;height:16px;margin-left:5px;border-radius:50%;",
-    "border:1px solid #9aa8a0;color:#7c8a82;background:#fff;",
+    /* The dot used to paint itself white, which is invisible-by-design on a
+       light page and a glaring white hole on a dark one. The house tokens
+       flip with the theme, so naming the surface here is what keeps the dot
+       readable in both. */
+    "border:1px solid var(--line-strong,#9aa8a0);color:var(--muted,#7c8a82);",
+    "background:var(--card,#fff);",
     "font-size:11px;font-weight:800;line-height:1;cursor:help;opacity:.85;",
     "vertical-align:middle;user-select:none;flex:0 0 auto;",
     "transition:border-color .15s ease,color .15s ease,opacity .15s ease;}",
     /* 16px dot, 24x24 target: the pseudo-element is out of flow, so nothing moves. */
     ".help-tip::after{content:'';position:absolute;inset:-4px;border-radius:50%;}",
-    ".help-tip:hover{opacity:1;border-color:#0e7a58;color:#0e7a58;}",
-    ".help-tip[aria-expanded='true']{opacity:1;border-color:#0e7a58;color:#0e7a58;}",
-    ".help-tip:focus-visible{outline:2px solid #0e7a58;outline-offset:2px;opacity:1;}",
+    ".help-tip:hover{opacity:1;border-color:var(--green,#0e7a58);color:var(--green,#0e7a58);}",
+    ".help-tip[aria-expanded='true']{opacity:1;border-color:var(--green,#0e7a58);color:var(--green,#0e7a58);}",
+    ".help-tip:focus-visible{outline:2px solid var(--green,#0e7a58);outline-offset:2px;opacity:1;}",
     ".help-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;",
     "clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;}",
+    /* The popover stays dark in both themes: it floats over the page, and a
+       dark card on a dark page is still legible as a separate layer. */
     ".help-pop{position:fixed;z-index:2000;max-width:288px;padding:9px 12px;",
     "border-radius:10px;background:#17251f;color:#eaf7f0;font-size:12.5px;",
     "line-height:1.6;font-weight:500;box-shadow:0 12px 34px rgba(10,30,22,.32);",

@@ -12,7 +12,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
  * - 图表全部手写 SVG。site/dashboard 没有构建步骤也没有 vendored 图表库，为几个坐标轴引入
  *   CDN 依赖会让 dashboard 失去离线可用性。
  * - 每个主操作都有**面板内的按钮**，不依赖页脚按钮改 label。靠 label 变化承载主操作
- *   是很差的可发现性——用户找不到就会以为功能坏了。
+ *   是很差的可发现性，用户找不到就会以为功能坏了。
  */
 (function () {
   "use strict";
@@ -210,7 +210,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   /* -------------------------------------------------------------- 文案定义 */
 
   /** 「中文 English」双语标注。标签来自后端 schema 的 `labels`，
-   *  不在这里再抄一份——面板之前就是因为一半中文一半英文标识符才显得混乱。
+   *  不在这里再抄一份，面板之前就是因为一半中文一半英文标识符才显得混乱。
    *  `zhOnly` 用于图表这类空间紧张的地方，英文放在悬停里。 */
   function label(key, mode) {
     var l = (state.schema && state.schema.labels && state.schema.labels[key]) || null;
@@ -835,7 +835,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return LAYER_IDS.indexOf(id) >= 0 ? __("pop.q_" + id.toLowerCase()) : "";
   }
 
-  /** 差在哪一边——「传不动」和「传得太猛」是两种完全不同的毛病，
+  /** 差在哪一边，「传不动」和「传得太猛」是两种完全不同的毛病，
    *  但都只表现为一个 z 值，所以这里从每个指标的实测 Moran's I 反推方向。 */
   function moranDirection(d) {
     var keys = (d.failures && d.failures.length ? d.failures : d.discriminating_keys) || [];

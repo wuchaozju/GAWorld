@@ -2513,10 +2513,10 @@ def run_simulation():
         a["id"]: take_initial_snapshot(a, schedule=schedules.get(a["id"]))
         for a in agents
     }
-    # K3h: the real-work runtime (capabilities + queue + market + workers)
-    # is created and started by RealWorkPlugin on `on_simulation_start`.
+    # Plugins may publish day-end observations into the selected run’s replay.
     hook_bus.emit(
         "on_simulation_start",
+        visualizer=visualizer,
         config=CONFIG,
         agents=agents,
         agents_by_id=agents_by_id,

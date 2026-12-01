@@ -56,7 +56,7 @@
    不把人推向非正规就业。经济模块里 `min_hourly_income` 本来就在跑，所以政策是**覆盖**
    而非**刺激**。
 5. **换届是配置翻页。** 没有选举、没有候选人、没有连任失败的可能、没有政治承诺的继承
-  福利型政府一换小政府，退休金当天蒸发（因为每次都从 base 重算）。
+   福利型政府一换小政府，退休金当天蒸发（因为每次都从 base 重算）。
 6. **杠杆只覆盖经济。** 住房、教育、医疗、环境、劳动法、产业、灾害响应全空 ——
    而 `work`/`family`/`world`/`env`/`health` 这些模块正好是现成的着力点。
 
@@ -66,7 +66,7 @@
   （`gaworld/public_sector/plugin.py:133`），而 `on_simulation_end` 只把 `economy` 还原
   （`gaworld/public_sector/plugin.py:373`）。`ctx.config` 就是全局 `CONFIG` 本体
   （`generative_city_sim.py:2219`），所以一次 decree 之后进程内 CONFIG 的政策就永久变了
- 经济和政策一存一亡，不对称。
+  经济和政策一存一亡，不对称。
 * **负池无约束。** 池子为负仍照发钱（见 1.2 第 1 条）。
 * **快进模式下居民根本看不到政府。** `perception.compose` 只在 tick 管线发
   （`gaworld/sim/_stages.py:319`）；快进/长周期管线走的是 `fast_forward.perception.sections`

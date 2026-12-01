@@ -258,7 +258,42 @@
     return "异地";
   }
 
+  // This interchange format contains only ISO dates and numeric cells.
+  function parseDailyCsv(text) {
+    const lines = text.trim().split(/\r?\n/);
+    if (lines.length < 2 || lines.length > 367) throw new Error("请选择包含 1 到 366 行每日记录的 CSV。");
+    const cells = line => line.split(",").map(cell => cell.trim().replace(/^"([^"]*)"$/, "$1"));
+    const aliases = new Map([["日期", "date"], ["步数", "steps"], ["睡眠小时", "sleep"]]);
+    const header = cells(lines.shift()).map(field => aliases.get(field) || field);
+    if (!header.includes("date") || header.length < 2 || new Set(header).size !== header.length ||
+        header.some(field => !["date", "steps", "sleep"].includes(field))) {
+      throw new Error("表头需含 date 和 steps、sleep 中的至少一列。");
+    }
+    const seen = new Set();
+    return lines.map((line, index) => {
+      const row = cells(line);
+      const key = row[header.indexOf("date")];
+      const date = new Date(key + "T00:00:00Z");
+      const fail = () => { throw new Error("请检查第 " + (index + 2) + " 行的日期、数值或重复日期。"); };
+      if (row.length !== header.length || !/^\d{4}-\d{2}-\d{2}$/.test(key) || key.startsWith("0000") ||
+          !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== key || seen.has(key)) fail();
+      seen.add(key);
+      const value = {};
+      for (const field of ["steps", "sleep"]) {
+        const raw = row[header.indexOf(field)];
+        if (!raw) continue;
+        const valid = field === "steps" ? /^\d+$/.test(raw) && Number(raw) <= 200000 :
+          /^\d+(\.\d+)?$/.test(raw) && Number(raw) <= 24;
+        if (!valid) fail();
+        value[field] = Number(raw);
+      }
+      if (!Object.keys(value).length) fail();
+      return {key, value};
+    });
+  }
+
   return {
+    parseDailyCsv: parseDailyCsv,
     ACTION_TAGS: ACTION_TAGS,
     TAG_LABELS: TAG_LABELS,
     buildReport: buildReport,

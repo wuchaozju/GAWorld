@@ -6,12 +6,13 @@ import json
 import os
 import platform
 import resource
+import sqlite3
 import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from gaworld.kernel import SimContext, build_kernel
 from gaworld.kernel.filelock import file_lock
@@ -24,7 +25,7 @@ from .contracts import HBEError, digest, integer
 from .envelope import EVENT_SCHEMA_VERSION
 from .evaluation import evaluate
 from .execution import WorldExecutor
-from .exports import write_exports, write_text
+from .exports import run_report, write_exports, write_text
 from .fixture import build_fixture, paired_base
 from .inputs import load_fixture
 from .quality_gate import frozen_gate
@@ -35,6 +36,10 @@ from .storage import Store, atomic_json, replay
 
 EPOCH = "2026-11-16T00:00:00+08:00"
 TIMEZONE = "Asia/Shanghai"
+
+
+if TYPE_CHECKING:
+    from .mobile_compute import Desk
 
 
 @contextmanager
@@ -94,6 +99,7 @@ def drive(
     fault_after: int = 0,
     stop_requested: Callable[[], bool] | None = None,
     recorded: dict | None = None,
+    mobile_desk: Desk | None = None,
 ) -> dict:
     started = time.monotonic()
     ctx, executor = assemble(store, directory)
@@ -119,6 +125,15 @@ def drive(
         diagnostic_path=directory / "scheduler_failure.json",
         horizon=horizon,
     )
+    mobile = None
+    if mobile_desk is not None and policy is propose:
+        from .mobile_policy import MobilePolicy
+
+        mobile = MobilePolicy(mobile_desk, executor, simulation["seed"], horizon)
+        try:
+            mobile.initialize()
+        except sqlite3.Error:
+            mobile.available = False
     interval = schedule["checkpoint_every_events"]
     last_checkpoint = store.commit_index()
     try:
@@ -131,7 +146,15 @@ def drive(
             if store.commit_index() >= schedule["max_events"]:
                 raise HBEError("BUDGET_EXHAUSTED", "event cap")
             with store.read_snapshot():
-                scheduler.step(policy, item=item)
+                active_policy = (
+                    mobile if mobile and mobile.available and event["kind"] == "decision" else policy
+                )
+                scheduler.step(active_policy, item=item)
+            if mobile and mobile.available:
+                try:
+                    mobile.after(event)
+                except sqlite3.Error:
+                    mobile.available = False
             processed += 1
             current_index = store.commit_index()
             day_changed = (
@@ -181,6 +204,8 @@ def publish(
         trajectory=resolved["output"]["write_15min_projection"],
         observe_event=routing.observe if routing is not None else None,
     )
+    routing_report = None
+    community_report = None
     if routing is not None:
         manifest["artifacts"].update(
             export(
@@ -191,22 +216,26 @@ def publish(
                 routing=routing,
             )
         )
-        if not json.loads((directory / "p2.json").read_text())["valid"]:
+        routing_report = json.loads((directory / "p2.json").read_text())
+        if not routing_report["valid"]:
             raise HBEError("INVARIANT_VIOLATION", "P2 budget or gate audit failed")
     if store.contains("meta:p3"):
         from . import p3
 
-        p3.export(store, directory)
+        community_report = p3.export(store, directory)
         manifest["artifacts"]["p3"] = "p3.json"
+    manifest["validation_summary"] = {
+        "valid": result["valid"],
+        "quality_passed": result["quality_passed"],
+        "violation_count": len(result["violations"]),
+        "quality_failure_count": len(result["quality_failures"]),
+    }
     manifest["status"] = "completed" if result["valid"] and result["quality_passed"] else "failed"
     manifest["empirical_status"] = "pending"
     manifest["model_requests"] = store.get("meta:model")["requests"] if store.contains("meta:model") else 0
-    provider = preflight(config)["llm"]["provider"]
     write_text(
         directory / "report.md",
-        f"# HBE 机制运行\n\n状态：{manifest['status']}；模型提供方：{provider}，请求 {manifest['model_requests']} 次；尚未验证真实行为。\n\n"
-        f"{result['metrics']['agents']} 人 × {result['metrics']['days']} 天；"
-        f"硬违规 {len(result['violations'])}，质量失败 {len(result['quality_failures'])}。\n",
+        run_report(result, manifest, resolved["llm"]["provider"], routing_report, community_report),
     )
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     atomic_json(
@@ -241,6 +270,7 @@ def run(
     identity: dict | None = None,
     stop_requested: Callable[[], bool] | None = None,
     recorded: dict | None = None,
+    mobile_desk: Desk | None = None,
 ) -> dict:
     config = preflight(config)
     for key, value in (("agents", agents), ("days", days), ("seed", seed)):
@@ -336,6 +366,14 @@ def run(
         manifest.update(
             {key: identity[key] for key in ("run_id", "world_id", "owner_id", "execution_context")}
         )
+    if identity and identity.get("mobile_mode"):
+        from .mobile_compute import VERSION
+
+        manifest["mobile_compute"] = {
+            "mode": identity["mobile_mode"],
+            "rule_version": VERSION,
+            "counts": None,
+        }
     atomic_json(directory / "manifest.json", manifest)
     atomic_json(
         directory / "config.resolved.json",
@@ -355,7 +393,12 @@ def run(
     atomic_json(directory / "synthetic_quality_gate.json", state["meta:quality_gate"]["definition"])
     with (
         run_lock(manifest["lock_path"]),
-        Store.create(directory / "state.sqlite", state, run_id=manifest["run_id"]) as store,
+        Store.create(
+            directory / "state.sqlite",
+            state,
+            run_id=manifest["run_id"],
+            dashboard_indexes=manifest["execution_context"] == "dashboard",
+        ) as store,
     ):
         try:
             result = drive(
@@ -364,6 +407,7 @@ def run(
                 manifest,
                 config=config,
                 fault_after=fault_after,
+                mobile_desk=mobile_desk,
                 stop_requested=stop_requested,
                 recorded=(recorded["requests"] | recorded.get("timeouts", {}))
                 if recorded is not None
@@ -455,6 +499,8 @@ def resume(
             "source": str(source),
             "status": "running",
         }
+        if "mobile_compute" in manifest:
+            manifest["source_mobile_compute"] = manifest.pop("mobile_compute")
         manifest.pop("failure_code", None)
         if recorded is not None:
             atomic_json(destination / "recorded_inputs.json", recorded)

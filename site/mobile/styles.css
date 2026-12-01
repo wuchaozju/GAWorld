@@ -181,3 +181,50 @@ canvas {
     transform: scale(1.03);
   }
 }
+
+.twin-sync .section-title {
+  margin: 0;
+}
+.daily-numbers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.daily-numbers label {
+  min-width: 0;
+}
+#app textarea {
+  width: 100%;
+  display: block;
+  font: inherit;
+  padding: 10px 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  resize: vertical;
+  margin: 5px 0 12px;
+}
+.day-links {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-bottom: 10px;
+}
+.day-links button {
+  white-space: nowrap;
+}
+#pairResult {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+#personalConflicts p {
+  white-space: pre-wrap;
+}
+#personalConflicts button {
+  margin: 4px;
+}
+details form {
+  margin-top: 12px;
+}

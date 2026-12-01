@@ -590,7 +590,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
     const headings = stages.map((stage) => {
       const lines = (stage.reactions || []).map((r) => {
-        return `- **#${r.agent_id} ${one(r.name || "")}** ——「${one(r.line || "—")}」\n  _内心独白：${one(r.inner || "—")}_\n  时代契合 ${r.scores.era_fit} · 稳定度 ${r.scores.stability} · 内在冲突 ${r.scores.inner_conflict}`;
+        return `- **#${r.agent_id} ${one(r.name || "")}**，「${one(r.line || "—")}」\n  _内心独白：${one(r.inner || "—")}_\n  时代契合 ${r.scores.era_fit} · 稳定度 ${r.scores.stability} · 内在冲突 ${r.scores.inner_conflict}`;
       }).join("\n");
       return `## 第${stage.index + 1}幕　${one(stage.stage_mood || "")}\n\n${one(stage.text || "")}\n\n${lines}`;
     }).join("\n\n");

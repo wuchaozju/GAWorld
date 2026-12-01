@@ -38,6 +38,7 @@ def builtin_plugins(*, engine_mode="legacy"):
     if engine_mode != "legacy":
         raise ValueError(f"Unknown engine mode: {engine_mode}")
     from gaworld.behavior.plugin import DynamicBehaviorPlugin
+    from gaworld.city.indicators_plugin import CityIndicatorsPlugin
     from gaworld.cluster.plugin import ClusterSyncPlugin
     from gaworld.collaboration.plugin import CollaborationPlugin
     from gaworld.crowdsourcing.plugin import CrowdsourcingPlugin
@@ -51,6 +52,7 @@ def builtin_plugins(*, engine_mode="legacy"):
     from gaworld.holiday.plugin import HolidayPlugin
     from gaworld.infosources.plugin import InfoSourcesPlugin
     from gaworld.interests_plugin import InterestsPlugin
+    from gaworld.media.plugin import MediaPlugin
     from gaworld.moltbook.plugin import MoltbookPlugin
     from gaworld.moral.plugin import MoralPlugin
     from gaworld.multiplayer.plugin import MultiplayerPlugin
@@ -83,9 +85,14 @@ def builtin_plugins(*, engine_mode="legacy"):
         HealthPlugin(),
         # Timing observes work without changing resident decisions.
         PerformancePlugin(),
+        CityIndicatorsPlugin(),
         # Media diets read Big Five openness, so they are built after traits
         # are seeded and before the simulator's own news bootstrap runs.
         InfoSourcesPlugin(),
+        # The city's own press: the daily broadcast, and what it does to the
+        # residents it reaches. Sits next to the media diets because both
+        # answer the same question — what does this person read.
+        MediaPlugin(),
         InterventionPlugin(),
         SkillsPlugin(),
         InterestsPlugin(),

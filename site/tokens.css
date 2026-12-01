@@ -49,6 +49,17 @@
   --fs-xl: 24px;
   --fs-xxl: 30px;
 
+  /* reading rhythm
+     Chinese needs more leading than latin at the same size: the glyphs are
+     square and carry no ascender/descender slack, so 1.5 leaves the lines
+     crowded. These are the values the console, the dashboard and the reading
+     panels share. */
+  --leading-body: 1.62;
+  --leading-tight: 1.32;
+  /* A line of Chinese text reads best at 35–45 characters. 46em is close
+     enough for the mixed latin/中文 lines the panels carry. */
+  --measure: 46em;
+
   /* shape & depth */
   --radius: 4px;
   --radius-sm: 3px;

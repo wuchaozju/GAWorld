@@ -1228,6 +1228,7 @@ def _analytics_payload(section, paths=None):
             paths["visualization_dir"],
             paths["diary_dir"],
             names,
+            include_city=True,
         )
     if section == "state-history":
         return analytics.state_history(paths["output_dir"], names)
@@ -2111,7 +2112,15 @@ class DashboardHandler(SubpathMixin, PublicMediaMixin, SimpleHTTPRequestHandler)
                 *accounts_api.handle_post(store, self.user, path, payload, morsel.value if morsel else "")
             )
         if store is not None:
-            if path != "/api/play/claim":  # lease renewals every 30 s; play_api audits the first claim
+            # Device grants/revocations are audited. Individual compute batches and
+            # lease renewals already have their own scoped receipts.
+            if path not in {
+                "/api/play/claim",
+                "/api/hbe/mobile/claim",
+                "/api/hbe/mobile/results",
+                "/api/hbe/mobile/resume",
+                "/api/hbe/mobile/release",
+            }:
                 token_id = (self.user or {}).get("api_token_id", "")
                 store.audit(self.user, "POST", path + (f" token_id={token_id}" if token_id else ""))
             refusal = self._quota_refusal(path)

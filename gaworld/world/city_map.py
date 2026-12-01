@@ -1440,6 +1440,7 @@ def travel_plan(agent, city_map, origin, target, activity=None,
     distance_km = network_km if network_km > 0 else straight_km
     road_factor = _route_road_factor(city_map, route)
     minutes = estimate_travel_minutes(mode, distance_km, road_factor=road_factor)
+    free_flow_minutes = minutes
     is_rush = is_rush_hour(time_str) if time_str else False
     if is_rush:
         minutes = max(1, int(round(minutes * rush_hour_time_mult(city_map))))
@@ -1457,6 +1458,7 @@ def travel_plan(agent, city_map, origin, target, activity=None,
         "mode": mode,
         "mode_reason": mode_reason,
         "travel_minutes": minutes,
+        "free_flow_minutes": free_flow_minutes,
         "travel_cost": round(cost, 2),
         "rush_hour": is_rush,
         "congestion": round(congestion, 3),

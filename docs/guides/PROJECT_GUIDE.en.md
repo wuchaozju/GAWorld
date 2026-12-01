@@ -58,9 +58,9 @@ Across days, the simulator accumulates:
 - PolicySim-inspired recommendation / exposure intervention metrics
 - Closed-loop economy simulation with money conservation: sector pools (firms/government/bank), real tax & social-insurance withholding, cash-constrained consumption with credit, common-market-factor investment, agent-to-agent payment routing and friend loans, macro cycles
 - Big Five (OCEAN) personality: every resident carries a set of O/C/E/A/N z scores that modulate behaviour through three independently switchable channels — `rules` (deterministic and zero-token: an additive style-fit component in action choice, bounded multipliers on interrupt threshold, spontaneity, social encounter probability, decision noise, impulse bypass and wealth drive, plus a personal emotion set point), `prompt` (anchor sentences injected into the daily-routine, activity-adjustment, goals and news prompts) and `voice` (anchor sentences in the diary only). Keeping the channels separate is what lets an experiment tell "the decisions changed" apart from "the prose changed". Traits are seeded once per run — authored offline into `data/agents_big5.csv` by sampling the five scores first and *then* rewriting each resident's profile prose from them (rather than scoring OCEAN out of prose that was written alongside the person-level state variables), or sampled from a correlated population prior when that file is absent — and never drift, since adult OCEAN change is ~0.1-0.2 SD per decade. An agent with no traits, or a channel switched off, behaves bit-identically to the pre-personality build
-- Households and family life: marital status sampled by age band x gender (never married / married / divorced / widowed); residents who match are married *inside the simulation* and **share one home node**, and everyone else gets off-screen family. Children, co-resident elders and flatmates follow. Household type (living alone / flatshare / with parents / cohabiting / couple / nuclear / single-parent / multigenerational) is a **read-out** of the assignment rather than a quota chosen up front. The household then drives the schedule (school runs, homework, elder care, being home for dinner), the ledger (childcare and elder support split by income, partners covering each other's cash shortfalls — all money-conserving), shared family events (one child's fever lands on both parents in the same tick) and in-household emotional contagion. Adjust the population-level distribution from the config panel, or pin one resident's family in Agent Studio so it survives across runs
+- Households and family life: marital status sampled by age band x gender (never married / married / divorced / widowed); residents who match are married *inside the simulation* and share one home node, and everyone else gets off-screen family. Children, co-resident elders and flatmates follow. Household type (living alone / flatshare / with parents / cohabiting / couple / nuclear / single-parent / multigenerational) is a read-out of the assignment rather than a quota chosen up front. The household then drives the schedule (school runs, homework, elder care, being home for dinner), the ledger (childcare and elder support split by income, partners covering each other's cash shortfalls — all money-conserving), shared family events (one child's fever lands on both parents in the same tick) and in-household emotional contagion. Adjust the population-level distribution from the config panel, or pin one resident's family in Agent Studio so it survives across runs
 - Realistic location system with category-based spatial matching, transport cost calculation, rush-hour and weather effects, and commute memory
-- Leaving the city (business trips, family visits, holidays; **off by default**): the city stops being a closed box — residents go away for a few days and come back. Each of the three purposes is driven by a quantity the simulation already maintains: a **business trip** by occupation (sales, trade and consulting travel far more than a librarian) on working days, with work activity and therefore income continuing; a **family visit** by relationship obligation and days since last contact — the first outlet for a pressure the social layer raises daily and that previously had nowhere to go, so going resets the contact day and lets obligation fall again; a **holiday** by weekend plus liquid savings plus openness plus accumulated stress. Destinations are **real distances** (the digital twin's province-centre table and haversine against the map's own centre node), with rail or air legs by distance. While away a resident holds no place in the city, meets nobody here and adds nothing to the roads, and the household duty says so out loud instead of silently vanishing. Working days taken by a family visit or holiday are paid annual leave (5 days a year, unpaid after that). The travel decisions are entirely rule-based, seeded and reproducible — no LLM call; a day away costs one day-digest call by default
+- Leaving the city (business trips, family visits, holidays; off by default): the city stops being a closed box — residents go away for a few days and come back. Each of the three purposes is driven by a quantity the simulation already maintains: a business trip by occupation (sales, trade and consulting travel far more than a librarian) on working days, with work activity and therefore income continuing; a family visit by relationship obligation and days since last contact — the first outlet for a pressure the social layer raises daily and that previously had nowhere to go, so going resets the contact day and lets obligation fall again; a holiday by weekend plus liquid savings plus openness plus accumulated stress. Destinations are **real distances** (the digital twin's province-centre table and haversine against the map's own centre node), with rail or air legs by distance. While away a resident holds no place in the city, meets nobody here and adds nothing to the roads, and the household duty says so out loud instead of silently vanishing. Working days taken by a family visit or holiday are paid annual leave (5 days a year, unpaid after that). The travel decisions are entirely rule-based, seeded and reproducible — no LLM call; a day away costs one day-digest call by default
 - Dynamic behavior system: mood-driven spontaneous urges, social encounter chains, need-based interrupts, environment event cascades, and commitment-aware schedule interruption
 - Physical environment perception and reactive replanning: per-node crowding / opening-hours awareness, anomaly detection, same-day interval replanning, and learned location-avoidance preferences
 - Interest and skill-growth system: per-agent hobbies, planned skills, practice time, growth progress, and schedule/work-choice influence — with power-law learning gains, streak momentum, milestone events, day-end forgetting decay, four-phase interest development, and social interest contagion
@@ -71,16 +71,16 @@ Across days, the simulator accumulates:
 - City map generation and route playback
 - Visualization trace export
 - Agent interview CLI
-- Group interview: ask one question set to many respondents at once — individual residents *and* cohort group agents, **across cities** in one session. Questions are typed (open / multiple-choice / yes-no) so choice and yes-no answers are parsed back into option labels and tallied rather than left as prose, and each question may carry an **image** (real vision content blocks for OpenAI / Anthropic / Ollama, degraded to a caption with an explicit note when the routed model cannot see) or a **URL** (fetched once in the parent, so every respondent reads the same extract). Respondents answer question by question with their own prior answers replayed into each prompt, and a session can be extended with follow-up rounds — continuity that lives in the session transcript and never writes into agent memory, so surveying the population does not change it. Results come with per-option counts reported both per respondent and per person represented (a cohort of 8 counts as 8), cross-tabs by city / age band / gender / hukou / district that are only drawn for axes which actually split the sample, and a downloadable self-contained Markdown document carrying every answer verbatim plus what did *not* work. Runs as a background job, one child process per city. See [`docs/GROUP_INTERVIEW_TUTORIAL.md`](GROUP_INTERVIEW_TUTORIAL.md)
+- Group interview: ask one question set to many respondents at once — individual residents *and* cohort group agents, across cities in one session. Questions are typed (open / multiple-choice / yes-no) so choice and yes-no answers are parsed back into option labels and tallied rather than left as prose, and each question may carry an **image** (real vision content blocks for OpenAI / Anthropic / Ollama, degraded to a caption with an explicit note when the routed model cannot see) or a **URL** (fetched once in the parent, so every respondent reads the same extract). Respondents answer question by question with their own prior answers replayed into each prompt, and a session can be extended with follow-up rounds — continuity that lives in the session transcript and never writes into agent memory, so surveying the population does not change it. Results come with per-option counts reported both per respondent and per person represented (a cohort of 8 counts as 8), cross-tabs by city / age band / gender / hukou / district that are only drawn for axes which actually split the sample, and a downloadable self-contained Markdown document carrying every answer verbatim plus what did *not* work. Runs as a background job, one child process per city. See [`docs/GROUP_INTERVIEW_TUTORIAL.md`](GROUP_INTERVIEW_TUTORIAL.md)
 - Local dashboard for config editing, profile editing, run control, memory inspection, and interview
 - Agent Studio: a 7-step visual builder/inspector for a single agent — identity, the nine [0,1] state variables (editable radar), skills, tiered memory, Dunbar social circles, behavior dials, and review/deploy; writes back to the state CSV and profile Markdown and can create new agents
 - Parameterised population synthesis: turn panel-level knobs (size, age pyramid, employment, income Gini, household structure, social-graph shape) into a full town — IPF-fitted joint attributes with structural zeros, exact marginals via largest-remainder integerisation, a rank-transform so the requested income median and Gini hold while income still correlates with education and industry, child-first household formation, and power-law workplaces. Outputs the state CSV + profile Markdown formats the simulator already reads, so `build_agent` needs no changes
-- Group (cohort) simulation for large populations: partitions residents into cohorts that carry both mean **and** dispersion, spends one LLM call per cohort per day, materialises a budgeted set of individuals at full fidelity (focal / event / tail / audit), and keeps a mean-zero social-graph coupling term so network-mediated co-movement survives aggregation. ~25× cheaper than per-agent simulation at a 20-person daily materialisation budget. Runs inside a normal fast-forward run with `simulation_mode: "group"` — cohorts carry most of the town, the materialised few run the ordinary fast-forward brief, and an audit sample whose change departs from its cohort's prediction raises that cohort's audit share the next day; outputs are an ordinary run's (every resident's state history) plus `group.*` records. Not for network-diffusion questions
+- Group (cohort) simulation for large populations: partitions residents into cohorts that carry both mean and dispersion, spends one LLM call per cohort per day, materialises a budgeted set of individuals at full fidelity (focal / event / tail / audit), and keeps a mean-zero social-graph coupling term so network-mediated co-movement survives aggregation. ~25× cheaper than per-agent simulation at a 20-person daily materialisation budget. Runs inside a normal fast-forward run with `simulation_mode: "group"` — cohorts carry most of the town, the materialised few run the ordinary fast-forward brief, and an audit sample whose change departs from its cohort's prediction raises that cohort's audit share the next day; outputs are an ordinary run's (every resident's state history) plus `group.*` records. Not for network-diffusion questions
 - Group-mode validation gate (L1–L4): a paired experiment that measures what the cohort approximation costs — distributional distance, network co-movement, tail retention, and causal response to a policy shock — with thresholds set relative to the reference tier's own cross-seed noise rather than arbitrary constants. Exits non-zero when a dividing-line layer fails, so it can gate CI
 - Population Studio: a 5-step dashboard panel for generating a population, running group mode over it, and reading the validation verdict, with live feasibility prechecks that name the conflicting knob
-- External Systems panel: observe and edit the world itself — the money system (macro cycle, sector pools, the daily money-conservation audit, wealth distribution and Gini), the external-environment generator, and the outward service connections. Config forms are generated from the config's own JSON shape (~150 knobs, and adding a knob needs no panel code), and a monetary intervention can be queued against a **running** simulation for it to consume at the next day boundary; injecting into a sector pool moves the conservation baseline with it, so the audit records a deliberate injection as an injection rather than as a leak
+- External Systems panel: observe and edit the world itself — the money system (macro cycle, sector pools, the daily money-conservation audit, wealth distribution and Gini), the external-environment generator, and the outward service connections. Config forms are generated from the config's own JSON shape (~150 knobs, and adding a knob needs no panel code), and a monetary intervention can be queued against a running simulation for it to consume at the next day boundary; injecting into a sector pool moves the conservation baseline with it, so the audit records a deliberate injection as an injection rather than as a leak
 - Parallel Worlds: fork one city into N histories that share the cohort, the seed, the horizon and the model, and differ only in what happens — each world carries its own event list (and optionally its own config patch, for a policy rather than an incident) and runs in a fully isolated memory / state / log tree. The report measures each world's distance from the baseline at every step, so it answers *when* two histories split rather than only how far apart they ended, and names the individual residents an intervention actually landed on. Designed and read interactively in the console's 平行世界 tab; every world's trace stays replayable frame by frame, and existing `compare-event` runs are adapted into the same view without being rewritten on disk
-- Playground: play a round against real residents. **Agent Arena** — put a group of residents through the same benchmark (a built-in bank or questions authored on the spot by an LLM), rank them by accuracy + median latency, keep the top K, flag the rest as eliminated, and refill from another city. **Persuasion** — pick one resident, ask a question with a position to take, note their answer, then chat within a turn limit and try to move them; at the end the same question is asked again and a judge model compares the first answer with the last one, counting only a **real change of conclusion** as a win (rewording, or conceding a point while holding the conclusion, does not count). Their job, personality and values go straight into the prompt, so the same argument lands differently on different people. Games live in memory and never write back to the city bundle
+- Playground: play a round against real residents. Agent Arena — put a group of residents through the same benchmark (a built-in bank or questions authored on the spot by an LLM), rank them by accuracy + median latency, keep the top K, flag the rest as eliminated, and refill from another city. Persuasion — pick one resident, ask a question with a position to take, note their answer, then chat within a turn limit and try to move them; at the end the same question is asked again and a judge model compares the first answer with the last one, counting only a real change of conclusion as a win (rewording, or conceding a point while holding the conclusion, does not count). Their job, personality and values go straight into the prompt, so the same argument lands differently on different people. Games live in memory and never write back to the city bundle
 - Distributed multi-machine mode with relay-based communication
 
 ## Architecture: Microkernel + Plugins
@@ -147,7 +147,7 @@ code.
 - `gaworld/interests.py`: per-agent interest and skill-growth profile derivation, persistence, matching, progress updates
 - `gaworld/work/`: real-work task system (runtime, worker pool, queue, market, router, adapters)
 - `gaworld/population/`: parameterised population synthesis — `schema` (knob contract + feasibility precheck), `synth` (IPF + conditional sampling + income rank-transform), `network` (households, workplaces, homophily social graph), `report` (validation gate + review charts), `writer` (state CSV + profile Markdown + manifest)
-- `gaworld/group/`: cohort (group) simulation — `cohort` (partition, centroid **and** dispersion, mean-zero network coupling), `cohort_day` (one LLM call per cohort per day), `materialize` (focal / event / tail / audit selection, audit residual), `driver` (day loop + cost accounting), `metrics` + `validate` (the L1–L4 gate), `plugin` (group mode inside a normal fast-forward run — `simulation_mode: "group"` — with an adaptive shadow audit; or cohort telemetry for an individual run)
+- `gaworld/group/`: cohort (group) simulation — `cohort` (partition, centroid and dispersion, mean-zero network coupling), `cohort_day` (one LLM call per cohort per day), `materialize` (focal / event / tail / audit selection, audit residual), `driver` (day loop + cost accounting), `metrics` + `validate` (the L1–L4 gate), `plugin` (group mode inside a normal fast-forward run — `simulation_mode: "group"` — with an adaptive shadow audit; or cohort telemetry for an individual run)
 - `gaworld/city/`: create a whole city from a place name — `geocode` (Nominatim → coordinates, bbox, scale), `osm` (Overpass fetch with mirror pinning and a wall-clock deadline), `procedural` (name-seeded fallback map), `environment` (climate- and scale-derived events + background), `bundle` (on-disk layout, manifest, registry), `agents` (bulk synthesis, single append, migration), `config` (point the simulator at a bundle), `knowledge` (researched industry/labour profile with grounded fallbacks), `news` (local-news cache gated on real time, served on sim time), `context` (the four channels through which city knowledge reaches agents)
 - `gaworld/apps/`: local servers (dashboard, external-environment, distributed-comm) and the delegated panel backends `population_api` (Population Studio), `city_api` (Cities), `interview_api` (Group Interview), `external_systems_api` (External Systems), `arena_api`, `games_api` and one module per bigger game — `disaster_api`, `rumor_api`, `duel_api`, `referendum_api`, `guess_api`, `whois_api` (Playground)
 - `gaworld/io/`: HTTP guard with retry/backoff and HTML extraction
@@ -185,7 +185,7 @@ Run a **long-horizon fast-forward** (compress each day into one per-agent daily 
 python generative_city_sim.py run --sim-days 600 --fast-forward
 ```
 
-Go **multi-year** by making one step a whole month or year — one "period brief" per agent per month/year, with a list of milestones folded into memory. This is what makes decade-scale runs affordable: 10 years x 50 residents is ~500 LLM calls at `--time-unit year` versus ~182,500 at day granularity. The sim calendar still advances day by day underneath (real month lengths and leap years), and the day-boundary hooks — economy settlement, interest decay, household spending — are replayed in <=30-day chunks, so a simulated year books a year of rent and twelve monthly settlements rather than one day's worth:
+Go multi-year by making one step a whole month or year — one "period brief" per agent per month/year, with a list of milestones folded into memory. This is what makes decade-scale runs affordable: 10 years x 50 residents is ~500 LLM calls at `--time-unit year` versus ~182,500 at day granularity. The sim calendar still advances day by day underneath (real month lengths and leap years), and the day-boundary hooks — economy settlement, interest decay, household spending — are replayed in <=30-day chunks, so a simulated year books a year of rent and twelve monthly settlements rather than one day's worth:
 
 ```bash
 python generative_city_sim.py run --sim-years 10              # one step per year
@@ -333,14 +333,14 @@ distance from the baseline at *every* step, so it reports when the histories spl
 far apart they ended, plus which individual residents the event actually landed on. A world may
 also carry a `config` patch instead of (or alongside) events, which is how you model a policy
 rather than an incident. The same experiments are designed and read interactively in the console's
-**平行世界 / Parallel Worlds** tab. Full walkthrough: [Parallel Worlds Tutorial](PARALLEL_WORLDS_TUTORIAL.en.md).
+平行世界 / Parallel Worlds tab. Full walkthrough: [Parallel Worlds Tutorial](PARALLEL_WORLDS_TUTORIAL.en.md).
 
 ### Cities
 
 Build a whole simulable city from a place name: the name is geocoded, the real OpenStreetMap road
 network and landmarks are pulled for its bounding box, and a map, an environment and a background
 prompt are derived from them. When OSM has nothing usable — a hamlet, a fictional name, no network —
-the city is generated procedurally and **deterministically from the name**, so the same name always
+the city is generated procedurally and deterministically from the name, so the same name always
 gives the same city. Each city is a self-contained bundle under `data/cities/<slug>/`, so they never
 overwrite one another. Full walkthrough: [City Tutorial](CITY_TUTORIAL.en.md).
 
@@ -360,18 +360,18 @@ python -m gaworld.city migrate    绍兴柯桥 --agent-id 31
 python -m gaworld.city use 绍兴柯桥
 ```
 
-The run toolbar on the main console carries a **City** dropdown, so a run can be pointed at a city
+The run toolbar on the main console carries a City dropdown, so a run can be pointed at a city
 without leaving the page. Selecting a city repoints `map_path` / `csv_path` / `md_path` / `map_mode`,
 the environment event pools and the `background` prompt at that bundle — without the last one, agents in a new city keep
 reasoning as though they were still in Hangzhou. The same operations are available in the console's
-**城市 / Cities** tab.
+城市 / Cities tab.
 
-**Residents of any city are readable without switching to it**, straight from the bundle:
+Residents of any city are readable without switching to it, straight from the bundle:
 `GET /api/city/catalogue` (the pickable cities, including the default world, with head counts),
 `GET /api/city/agents?city=<slug>&q=&limit=&offset=` (a searchable, paged resident list — omit
 `city` for the default world) and `GET /api/city/agent?city=<slug>&id=<n>` (one resident: identity,
 the nine state seeds, and the profile text). The Cities panel lists them and Agent Studio's city
-picker browses them, but **only the currently selected city's residents are editable** — agent ids
+picker browses them, but only the currently selected city's residents are editable — agent ids
 restart at 1 in every city while memory, Big Five traits, social ties and finances are one flat
 per-id namespace belonging to the running city, so a cross-city edit would write onto somebody
 else. These reads reuse the population parser in `gaworld/interview/roster.py` rather than adding a
@@ -431,17 +431,17 @@ Those values override `config.py` at runtime.
 ### Agent Studio
 
 Agent Studio is a focused, single-agent builder and inspector reachable from the
-console toolbar (**Agent Studio ↗**) or directly at
+console toolbar (Agent Studio ↗) or directly at
 `http://127.0.0.1:8766/site/dashboard/studio.html`. It presents one agent across
 seven steps, all bound to GAWorld's real seed model:
 
-1. **Identity** — name, gender, age, hukou, residence, and the narrative profile
-2. **State & Personality** — the nine normalized `[0,1]` state variables (`emotion`, `stress`, `econ_security`, `city_identity`, `policy_sensitivity`, `platform_dependence`, `risk_preference`, `voice_propensity`, `mobility_intent`) as live sliders + an editable radar
-3. **Abilities & Skills** — the global Skill library
-4. **Memory** — episodic / habit / intention / schedule counts and a memory graph
-5. **Social & Relationships** — real Dunbar tiers (`inner`/`close`/`acquaintance`/`weak`) and a closeness-ranked relationship list once a run has produced them
-6. **Behavior & Goals** — the behavior-driving state dials
-7. **Review & Deploy** — a full summary, an optional LLM interview, save, and "run simulation with this agent"
+1. Identity — name, gender, age, hukou, residence, and the narrative profile
+2. State & Personality — the nine normalized `[0,1]` state variables (`emotion`, `stress`, `econ_security`, `city_identity`, `policy_sensitivity`, `platform_dependence`, `risk_preference`, `voice_propensity`, `mobility_intent`) as live sliders + an editable radar
+3. Abilities & Skills — the global Skill library
+4. Memory — episodic / habit / intention / schedule counts and a memory graph
+5. Social & Relationships — real Dunbar tiers (`inner`/`close`/`acquaintance`/`weak`) and a closeness-ranked relationship list once a run has produced them
+6. Behavior & Goals — the behavior-driving state dials
+7. Review & Deploy — a full summary, an optional LLM interview, save, and "run simulation with this agent"
 
 Edits are written back to the real seed files: state variables and identity go to
 the state CSV (`data/hangzhou_agents_state_init.csv`) and are mirrored into the
@@ -464,14 +464,14 @@ Backend API (added to `dashboard_server.py`):
 
 Population Studio is the group-mode counterpart to Agent Studio: where Agent Studio builds one
 resident, Population Studio builds a whole town and simulates it as cohorts. Reachable from the
-console tab (**人口与群体 / Population**) or directly at
+console tab (人口与群体 / Population) or directly at
 `http://127.0.0.1:8766/site/dashboard/population.html`. Five steps:
 
-1. **选模板** — preset, size, seed; the chosen preset is described in plain language rather than left as a bare identifier
-2. **人口结构** — age / household / work / income knobs, a target-vs-achieved table, and age pyramid, Lorenz curve and degree-distribution charts
-3. **心理状态** — the nine state variables, with a group-mean radar and a P25–P75 envelope (a cohort is a distribution, so a bare mean polygon would misreport it)
-4. **跑模拟** — days, materialisation budget, audit fraction, network coupling, and which LLM provider to use; daily cohort briefs and measured LLM cost
-5. **检查结果** — the L1–L4 verdict in plain language, plus the written population files as clickable links
+1. 选模板 — preset, size, seed; the chosen preset is described in plain language rather than left as a bare identifier
+2. 人口结构 — age / household / work / income knobs, a target-vs-achieved table, and age pyramid, Lorenz curve and degree-distribution charts
+3. 心理状态 — the nine state variables, with a group-mean radar and a P25–P75 envelope (a cohort is a distribution, so a bare mean polygon would misreport it)
+4. 跑模拟 — days, materialisation budget, audit fraction, network coupling, and which LLM provider to use; daily cohort briefs and measured LLM cost
+5. 检查结果 — the L1–L4 verdict in plain language, plus the written population files as clickable links
 
 Every metric is labelled bilingually (`压力 stress`), with the labels served from the schema
 endpoint so the panel never keeps a second copy of the names.
@@ -503,18 +503,18 @@ Generation and simulation are asynchronous jobs, so a 500-person town does not b
 ### Group Interview
 
 Where the single-agent interview answers "what does resident #31 think?", this panel answers the
-survey question: *what does this **population** think, and does the answer split by city, age or
-hukou?* Console tab (**群体采访 / Group Interview**) or directly at
+survey question: *what does this population think, and does the answer split by city, age or
+hukou?* Console tab (群体采访 / Group Interview) or directly at
 `http://127.0.0.1:8766/site/dashboard/survey.html`. Three steps:
 
-1. **Pick respondents** — individual residents *and* cohort group agents, **across cities** in one
+1. Pick respondents — individual residents *and* cohort group agents, across cities in one
    session. The roster is read straight from the city bundles, so cross-city picking is possible at
    all; cohorts are partitioned along axes that actually survive on disk (age band, hukou, gender,
-   district). The side rail shows respondents, people represented, and **model calls** before you
+   district). The side rail shows respondents, people represented, and model calls before you
    spend any.
-2. **Write questions** — each one typed `open` / `choice` / `boolean`, with options and optional
+2. Write questions — each one typed `open` / `choice` / `boolean`, with options and optional
    multi-select, and each one may carry an image or a URL.
-3. **Read results** — per-question summary, option tallies, cross-tabs, every answer verbatim,
+3. Read results — per-question summary, option tallies, cross-tabs, every answer verbatim,
    "ask a follow-up", and "download full Markdown".
 
 | Method | Endpoint | Purpose |
@@ -535,30 +535,30 @@ child process per city; sessions live in `output/interviews/<session_id>/`. Tuto
 
 ### External Systems
 
-The first two panels face the agents; this one faces **the world itself**. Console tab
-(**外部系统 / External**) or directly at `http://127.0.0.1:8766/site/dashboard/external.html`.
+The first two panels face the agents; this one faces the world itself. Console tab
+(外部系统 / External) or directly at `http://127.0.0.1:8766/site/dashboard/external.html`.
 Three sub-panels, each pairing observation on the left with editing on the right:
 
-- **Money system** — cycle phase, inflation, unemployment, the cumulative price index, the
+- Money system — cycle phase, inflation, unemployment, the cumulative price index, the
   firms / government / bank sector pools, the money-conservation curve and its drift, wealth
   distribution and Gini, and aggregate daily income vs expense. Edits the whole
-  `CONFIG["economy"]` tree, and can also queue an intervention against a **running** simulation
-- **External environment** — the recent days of generated natural / economic / political /
+  `CONFIG["economy"]` tree, and can also queue an intervention against a running simulation
+- External environment — the recent days of generated natural / economic / political /
   technology events from `timeline.jsonl`, with severity bars and impact tags. Edits the
   generator's parameters, the weather pool, and the `policy_events` shock schedule
-- **Outward services** — an on-demand health probe of the external-environment service and the
+- Outward services — an on-demand health probe of the external-environment service and the
   distributed relay, plus LLM routing and the news cache. The provider list is read-only
   (credentials are never exposed); the routing table is editable
 
-**The config forms are grown from the config itself.** The `economy` subtree alone has ~120
+The config forms are grown from the config itself. The `economy` subtree alone has ~120
 leaves; the panel renders controls from the JSON shape and the backend coerces an incoming patch
 against the type already in the effective config (`"0.09"` → `0.09`), dropping unknown keys and
 reporting them. ~150 knobs are editable, and adding a knob needs no panel code.
 
-**Two kinds of "edit", and the difference matters.** Config is written to
-`dashboard_config.json` and takes effect on the **next** run — that is the one to use for
+Two kinds of "edit", and the difference matters. Config is written to
+`dashboard_config.json` and takes effect on the next run — that is the one to use for
 controlled experiments. An intervention is written to `output/economy/interventions.json` and the
-running simulation consumes it at the **next day boundary**. Interventions deliberately do *not*
+running simulation consumes it at the next day boundary. Interventions deliberately do *not*
 write `macro_state.json`: that file is an *output*, rebuilt from config at
 `on_simulation_start` and never read back, so editing it would look like it worked and change
 nothing. Injecting into a sector pool moves the conservation baseline by the same amount, so the
@@ -576,9 +576,9 @@ Full walkthrough: [External Systems Tutorial](EXTERNAL_SYSTEMS_TUTORIAL.en.md).
 ### Parallel Worlds
 
 Where the other panels look at one world, this one looks at several at once. Console tab
-(**平行世界 / Parallel Worlds**) or directly at
-`http://127.0.0.1:8766/site/dashboard/worlds.html`. The page is **design on the left, read on the
-right**.
+(平行世界 / Parallel Worlds) or directly at
+`http://127.0.0.1:8766/site/dashboard/worlds.html`. The page is design on the left, read on the
+right.
 
 The left column defines what the worlds differ by: shared settings (days, seed, cohort, model,
 concurrency — deliberately *not* per-world, because holding them fixed is what makes the
@@ -589,12 +589,12 @@ also carry a `config` patch, which is how you model a policy rather than an inci
 
 The right column reads one experiment back:
 
-- **Branch diagram** — each world's distance from the trunk *is* its divergence; a hollow node
+- Branch diagram — each world's distance from the trunk *is* its divergence; a hollow node
   marks the step its history split, a solid dot marks an event
-- **Trajectory comparison** — one metric's population mean per world, with the event days marked
+- Trajectory comparison — one metric's population mean per world, with the event days marked
   and a hover readout; "只看与基准的差" subtracts the baseline so a small effect is still legible
-- **Divergence from baseline** — the per-step distance curves and the split threshold
-- **End-state deltas** and **who was changed** — the per-metric table, and the per-resident table
+- Divergence from baseline — the per-step distance curves and the split threshold
+- End-state deltas and who was changed — the per-metric table, and the per-resident table
   that a population mean would have averaged away
 
 Legend chips toggle a world out of all four charts at once. Every world is a full simulation, so
@@ -613,7 +613,7 @@ One experiment runs at a time — a second start is a `409` rather than an overs
 and a world that fails does not take the others down: the report is still written, and the reason
 (quota, unreachable model) is shown verbatim with its log path.
 
-⚠️ Run a **placebo world** before drawing conclusions. Cognition is LLM-driven, so two identically
+⚠️ Run a placebo world before drawing conclusions. Cognition is LLM-driven, so two identically
 configured worlds do not produce identical histories; the placebo's divergence is your noise
 floor, and a real effect has to clear it.
 
@@ -622,7 +622,7 @@ Full walkthrough: [Parallel Worlds Tutorial](PARALLEL_WORLDS_TUTORIAL.en.md).
 ### Playground
 
 Every other panel *observes* these residents; this one lets you play against them. Console tab
-(**游戏场 / Playground**) or directly at `http://127.0.0.1:8766/site/dashboard/games.html`.
+(游戏场 / Playground) or directly at `http://127.0.0.1:8766/site/dashboard/games.html`.
 Seven games live in the hub today:
 
 **Agent Arena** (`arena.html`): pick a group of residents and a set of tasks (10 built-in ones
@@ -646,7 +646,7 @@ public affairs" needs a completely different pitch from someone who weighs the p
 **Rumor Spread** (`rumor.html`): write a rumor, hand it to two residents, and watch it move
 through the people they know.
 
-One thing to be clear about: **a city bundle stores no ties between residents.** Those only grow
+One thing to be clear about: a city bundle stores no ties between residents. Those only grow
 during a simulation run, what lands in `output/memory/` is mostly off-screen ghosts, and none of it
 records which city it belongs to (agent #13 is a different person in every city). So this game
 *derives* the network from the roster instead: same block = neighbours (0.55), same block and
@@ -656,23 +656,23 @@ colleagues — otherwise a quarter of a typical bundle shares one office. The gr
 drawn as you tick people, with no model call.
 
 Each resident answers with one small JSON object: a belief level (0-100), one of four moves
-(forward / ask around / debunk / sit on it), and a line they would say. **The model picks the verb;
-the graph picks the recipients** — a forward reaches up to four contacts who have not heard it,
+(forward / ask around / debunk / sit on it), and a line they would say. The model picks the verb;
+the graph picks the recipients — a forward reaches up to four contacts who have not heard it,
 asking around reaches the closest one (which is itself a way the rumor spreads), a debunk reaches
 everyone. Letting the model name recipients only invites hallucinated names. Everyone speaks once,
 except a believer who is then told to their face that it is false — without that exception,
 debunking would be a move with no consequences.
 
-The prompt carries the same kind of clause the persuasion game needed: **not everyone verifies.**
+The prompt carries the same kind of clause the persuasion game needed: not everyone verifies.
 Asked neutrally, all seven residents answer "let me check with my friend at the bank"; with that
 line, the same cast produces both "believed it at 72% and forwarded it" and "ignored it, the group
 chat is full of this stuff".
 
-**Referendum** (`referendum.html`): put a motion **somebody loses by** to up to 14 residents —
+**Referendum** (`referendum.html`): put a motion somebody loses by to up to 14 residents —
 the waste transfer station, the 30% service-charge rise, the old-town driving ban, the school
 catchment, the market redevelopment, or one you write. They take a private position first, then
 vote in public with the tally, the most strident quote or two from each side, and an optional
-**campaign line** of yours in between — all of it assembled from data already in hand, so the
+campaign line of yours in between — all of it assembled from data already in hand, so the
 social pressure costs no extra call.
 
 A ballot is `{for/against/abstain, conviction 0-100, one line}`, so the tally, the margin, the
@@ -735,7 +735,7 @@ people do not verify". **Both teams answer the same snapshot**: the rival plan i
 start of each round, or the team that runs second answers a fresh plan while the first only ever saw
 a stale one, and turn order decides the match. **The judge does not know whose plan is whose**: the
 two are relabelled Plan one / Plan two in a shuffled order and scored 0–10 on four criteria (goal,
-feasibility, cost, side effects). **The winner comes from the summed scores**, with the winner the
+feasibility, cost, side effects). The winner comes from the summed scores, with the winner the
 model *named* kept beside it — when the two disagree the page flags it, which usually means the
 plans are genuinely close.
 
@@ -789,7 +789,7 @@ python3 -m gaworld.apps.twin_server --issue-code 1 --label "me"   # prints an in
 python3 -m gaworld.apps.twin_server --port 8767                    # serves the client at /
 ```
 
-Open `http://127.0.0.1:8767/` and enter the code. To reach it **from an actual phone** you need
+Open `http://127.0.0.1:8767/` and enter the code. To reach it from an actual phone you need
 HTTPS — the browser Geolocation API refuses to run on a non-HTTPS, non-localhost origin:
 
 ```bash
@@ -816,7 +816,7 @@ CONFIG["pipeline"]["agent_step"] = [
 | POST | `/api/twin/amend` | correct or delete an earlier report |
 | GET | `/api/twin/snapshot` · `/trail` · `/life` · `/reports` · `/places` | current state, today's path, the agent's diary/mood/goals, history, map nodes |
 
-⚠️ **This runs as its own process on its own port, and that is not optional.** `dashboard_server`
+⚠️ This runs as its own process on its own port, and that is not optional. `dashboard_server`
 accepts unauthenticated POSTs to `/api/config` and `/api/run/start`; exposing it publicly would hand
 config-write and process-spawn to anyone who scans the port. Tunnel only 8767, never 8766.
 
@@ -841,7 +841,7 @@ Important fields:
 - `sim_days`: number of simulated days
 - `seconds_per_day`: wall-clock seconds per simulated day
 - `time_step_minutes`: optional fixed timeline step
-- `time_grid_snap`: align every agent's schedule onto that grid (default `False`). Setting `time_step_minutes` alone does **not** bound the tick count — the master timeline is the *union* of the grid and every agent's LLM-authored `HH:MM` times, so ticks (and therefore LLM cost) grow super-linearly with the agent count. Snapping pins them at `1440 / step` regardless of population size. Off by default because it changes intra-day timing
+- `time_grid_snap`: align every agent's schedule onto that grid (default `False`). Setting `time_step_minutes` alone does not bound the tick count — the master timeline is the *union* of the grid and every agent's LLM-authored `HH:MM` times, so ticks (and therefore LLM cost) grow super-linearly with the agent count. Snapping pins them at `1440 / step` regardless of population size. Off by default because it changes intra-day timing
 - `llm.providers`: provider registry
 - `llm.routing.default`: default provider
 - `llm.routing.tasks`: task-specific provider overrides
@@ -850,7 +850,7 @@ Important fields:
 - `economy`: personal finance settings (tax brackets, social insurance rates, Engel curve, investment incl. `market_correlation`, macro cycle, shocks, sector pools `sectors`, credit line `credit`, payment routing `routing`, friend loans `friend_loans`)
 - `interests`: per-agent hobby and skill-growth settings (enable switch, item cap, insert tendency, progress persistence, day-end forgetting `decay`, interest-set `evolution`)
 - `dynamic_behavior`: dynamic behavior system settings (enabled flag)
-- `travel`: leaving the city (**default off**) — per-purpose triggers and trip lengths (`business` / `family` / `leisure`), `max_away_share`, `fare_per_km`, `daily_surcharge`, `seed`
+- `travel`: leaving the city (default off) — per-purpose triggers and trip lengths (`business` / `family` / `leisure`), `max_away_share`, `fare_per_km`, `daily_surcharge`, `seed`
 - `environment.local_physical` / `environment.anomaly` / `environment.replan` / `environment.spatial_preferences`: physical-perception and reactive-replanning switches and thresholds
 - `skills`: reusable Skill library settings (global dir, cognition/work-brief injection, per-prompt cap)
 - `memory.skill_consolidation`: experience-to-Skill distillation settings (enabled, cadence, lookback, min episodes)
@@ -906,14 +906,14 @@ This feature does not perform SFT/DPO model training and does not call external 
 Before this feature every resident was, in effect, single: the profiles barely
 mention marriage or children, `build_agent()` had no family fields, and the
 `spouse` / `child` roles in the social module existed only inside each agent's
-own LLM-generated off-screen roster — whose deterministic fallback **never
-produced a spouse or a child**, and where A's spouse had no relationship to B.
+own LLM-generated off-screen roster — whose deterministic fallback never
+produced a spouse or a child, and where A's spouse had no relationship to B.
 
 Households are now a first-class entity, assigned *status first, structure
 second*: marital status is sampled by age band x gender, whoever matches is
 paired in-sim (everyone else gets an off-screen spouse), and only then are
-children and co-resident elders derived. **Household type is a read-out, never
-a quota** — planning household counts from type shares and then filling them is
+children and co-resident elders derived. Household type is a read-out, never
+a quota — planning household counts from type shares and then filling them is
 the failure mode where the type knobs and the age pyramid disagree and one of
 them silently loses.
 
@@ -975,8 +975,8 @@ configurable buffer threshold.
 
 **Money Conservation & Sector Pools**
 
-Every agent money flow has a counterparty in one of three aggregate sector pools — **firms**,
-**government**, and **bank** — so total money in the system is conserved to the cent after
+Every agent money flow has a counterparty in one of three aggregate sector pools — firms,
+government, and bank — so total money in the system is conserved to the cent after
 initialization. Wages are paid out of the firms pool; consumption flows back to firms; taxes
 and social insurance are withheld monthly on *realized* gross wages and routed to government;
 investment gains/losses settle against the bank pool; medical reimbursements are paid by
@@ -1208,8 +1208,8 @@ Parallel to the interest/skill-growth system, `gaworld/skills/` gives agents reu
 *skills* — an idea close to Claude Code's Skills. Each skill is a Markdown file with YAML
 frontmatter (`name` / `description` / `triggers` / body), from one of two sources:
 
-- **Global library** `data/skills/*.md` — hand-authored, attachable to any agent;
-- **Private library** `output/memory/agent_<id>_skills/*.md` — auto-distilled by an agent from its
+- Global library `data/skills/*.md` — hand-authored, attachable to any agent;
+- Private library `output/memory/agent_<id>_skills/*.md` — auto-distilled by an agent from its
   own recent episodes. Off by default; enable with
   `CONFIG["memory"]["skill_consolidation"]["enabled"] = True`, triggered every `every_days`
   simulation days inside `run_daily_memory_lifecycle`.

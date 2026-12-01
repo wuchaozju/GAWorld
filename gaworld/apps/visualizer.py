@@ -338,6 +338,10 @@ class SimulationVisualizer:
         if due_by_count or due_by_time:
             self._write_trace()
 
+    def record_city_period(self, observation):
+        self.trace.setdefault("city_periods", {})[str(observation["day"])] = observation
+        self._write_trace()
+
     def finalize(self):
         self.trace["meta"]["finished"] = True
         self._write_trace()

@@ -79,6 +79,7 @@ the Chinese original.
 | Families and households | [Family Design](design/FAMILY_DESIGN.md) | Design |
 | Social network | [Social Network Tutorial](guides/SOCIAL_NETWORK_TUTORIAL.md) · [Design](design/SOCIAL_NETWORK_DESIGN.md) | Tutorial / design |
 | Skills | [Skill System](design/SKILL_SYSTEM.md) | Design + usage |
+| Public media (TV / newspaper / radio) | [Public Media Design](design/PUBLIC_MEDIA_DESIGN.md) (in Chinese) | Design |
 | Real work tasks | [Usage](guides/REAL_WORK_USAGE.md) · [Design](design/REAL_WORK_DESIGN.md) | Tutorial / design |
 | Persistent organizations and organization intelligence | [Organizations](guides/ORGANIZATIONS_TUTORIAL.md) · [Organization Intelligence](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | Tutorial |
 | External systems (money / environment / outward services) | [External Systems](guides/EXTERNAL_SYSTEMS_TUTORIAL.en.md) | Tutorial |
@@ -103,9 +104,12 @@ the Chinese original.
 | See how the code is organised | [Project Structure](reference/PROJECT_STRUCTURE.md) |
 | Write tests / know what to test | [Test Cases](dev/TEST_CASES.md) |
 | Work on the mobile digital twin | [Mobile Digital Twin](dev/TWIN_MOBILE.md) |
+| Let a phone compute resident decisions | [Mobile Agent Compute Design](design/MOBILE_AGENT_COMPUTE.md) (in Chinese) |
 | Run and verify offline HBE experiments | [HBE P1 Guide](dev/HBE_OFFLINE_FOUNDATION.md) ✅ · [Acceptance Record](archive/2026-11-24-hbe-p1-acceptance.md) 🗄 (in Chinese) |
 | Use HBE needs dynamics and bounded model choices | [HBE P2 Guide and Evidence](dev/HBE_P2.md) ✅ · [Implementation Plan](dev/2026-11-26-hbe-p2-implementation.md) (in Chinese) |
 | Run paired HBE household and community experiments | [P3 guide and evidence](dev/HBE_P3.md) ✅ (in Chinese) |
+| Run the HBE diary calibration and benchmark | [P4 guide and evidence](dev/HBE_P4.md) ✅ (in Chinese) |
+| Inspect resident decisions and actual activities in the console | [HBE results guide](guides/HBE_RESULTS.en.md) ✅ |
 | Close the physical-environment perception gap | [Gap Analysis](design/physical_env_perception_analysis.md) · [Changelog](dev/physical_env_perception_changelog.md) |
 | Refactor the main loop (diagnosis + phased plan) | [Refactor Plan](dev/REFACTOR_PLAN.md) 📋 |
 | Split up `run_simulation` | [Extraction Plan](dev/RUN_SIMULATION_EXTRACTION_PLAN.md) 📋 |
@@ -135,7 +139,7 @@ the Chinese original.
 | Directory | Holds | Count |
 | --- | --- | --- |
 | [`guides/`](guides) | Usage tutorials: read these when you are about to do something | 24 |
-| [`design/`](design) | Subsystem design and architecture: read these to learn *why* it works this way | 7 |
+| [`design/`](design) | Subsystem design and architecture: read these to learn *why* it works this way | 9 |
 | [`reference/`](reference) | Reference manual: interfaces, configuration, code structure | 4 |
 | [`research/`](research) | Research methods and experimental design | 1 |
 | [`dev/`](dev) | Development, testing and implementation plans | 7 |
@@ -177,8 +181,8 @@ These stay at the root of `docs/` because code and scripts read them by a fixed 
 | [PROJECT_GUIDE.zh-CN.md](guides/PROJECT_GUIDE.zh-CN.md) | The complete guide, in Chinese | ✅ | 2026-10-13 |
 | [CITY_TUTORIAL.md](guides/CITY_TUTORIAL.md) | Build a runnable city from a place name | ✅ | 2026-11-11 |
 | [CITY_TUTORIAL.en.md](guides/CITY_TUTORIAL.en.md) | Cities (English edition) | ✅ | 2026-11-11 |
-| [RESEARCH_WORKBENCH_TUTORIAL.md](guides/RESEARCH_WORKBENCH_TUTORIAL.md) | Paper → pre-registered protocol → parallel worlds → code-scored results | ✅ | 2026-11-22 |
-| [RESEARCH_WORKBENCH_TUTORIAL.en.md](guides/RESEARCH_WORKBENCH_TUTORIAL.en.md) | Research Workbench (English edition) | ✅ | 2026-11-22 |
+| [RESEARCH_WORKBENCH_TUTORIAL.md](guides/RESEARCH_WORKBENCH_TUTORIAL.md) | Paper → pre-registered protocol → parallel worlds → code-scored results, plus paired economic policy experiments | ✅ | 2026-12-02 |
+| [RESEARCH_WORKBENCH_TUTORIAL.en.md](guides/RESEARCH_WORKBENCH_TUTORIAL.en.md) | Research Workbench (English edition) | ✅ | 2026-12-02 |
 | [PARALLEL_WORLDS_TUTORIAL.md](guides/PARALLEL_WORLDS_TUTORIAL.md) | Counterfactual inference: ATE, bootstrap CI, placebo controls | ✅ | 2026-10-05 |
 | [PARALLEL_WORLDS_TUTORIAL.en.md](guides/PARALLEL_WORLDS_TUTORIAL.en.md) | Parallel Worlds (English edition) | ✅ | 2026-10-05 |
 | [PLAYGROUND_TUTORIAL.md](guides/PLAYGROUND_TUTORIAL.md) | The Playground: how each of the 14 games runs, how it is scored, its API | ✅ | 2026-11-11 |
@@ -208,6 +212,8 @@ These stay at the root of `docs/` because code and scripts read them by a fixed 
 
 | Document | In one line | Status | Updated |
 | --- | --- | --- | --- |
+| [PUBLIC_MEDIA_DESIGN.md](design/PUBLIC_MEDIA_DESIGN.md) | The public-media layer: television, newspaper, radio and city-wide messages (in Chinese) | ✅ | 2026-12-02 |
+| [MOBILE_AGENT_COMPUTE.md](design/MOBILE_AGENT_COMPUTE.md) | Mobile resident computation, server handoff and synchronization (in Chinese) | ✅ | 2026-11-28 |
 | [FAMILY_DESIGN.md](design/FAMILY_DESIGN.md) | The family and household subsystem: household shapes, ties, duties, finances | ✅ | 2026-10-05 |
 | [GROUP_AGENT_DESIGN.md](design/GROUP_AGENT_DESIGN.md) | Group simulation: the zero-mean coupling between the cohort layer and the social graph | ✅ | 2026-10-05 |
 | [SOCIAL_NETWORK_DESIGN.md](design/SOCIAL_NETWORK_DESIGN.md) | The implementation plan for the social network extension | ✅ | 2026-09-26 |
@@ -238,6 +244,8 @@ These stay at the root of `docs/` because code and scripts read them by a fixed 
 | [dev/HBE_OFFLINE_FOUNDATION.md](dev/HBE_OFFLINE_FOUNDATION.md) | HBE P1 offline execution, recovery and acceptance | ✅ | 2026-11-26 |
 | [dev/HBE_P2.md](dev/HBE_P2.md) | P2 dynamics, routing, model budgets and evidence boundaries | ✅ | 2026-11-26 |
 | [dev/HBE_P3.md](dev/HBE_P3.md) | Multi-party consent, council notices and household grant experiments | ✅ | 2026-11-28 |
+| [dev/HBE_P4.md](dev/HBE_P4.md) | Time-diary preparation, held-out calibration and a five-seed benchmark | ✅ | 2026-11-30 |
+| [guides/HBE_RESULTS.en.md](guides/HBE_RESULTS.en.md) | HBE console results and offline reproduction | ✅ | 2026-11-30 |
 | [dev/2026-11-26-hbe-p2-implementation.md](dev/2026-11-26-hbe-p2-implementation.md) | P2 implementation and acceptance progress | 🚧 | 2026-11-26 |
 | [dev/physical_env_perception_changelog.md](dev/physical_env_perception_changelog.md) | What changed in physical environment perception, P0–P4 plus persistence | ✅ | 2026-06-04 |
 | [dev/REFACTOR_PLAN.md](dev/REFACTOR_PLAN.md) | Diagnosis and phased plan for refactoring the main loop | 📋 | 2026-10-10 |

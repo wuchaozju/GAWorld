@@ -1,16 +1,16 @@
 # 未来预测（前瞻推演）
 
 
-用户已于 2026-11-20 确认方案：新增「未来预测」模块——选一个城市、一个未来的时间、一个事件，**用智能体模拟**（不是智能体讨论）预测该事件在这座城市是否会发生、以及发生的具体情况。
+用户已于 2026-11-20 确认方案：新增「未来预测」模块。选一个城市、一个未来的时间、一个事件，用智能体模拟（不是智能体讨论）预测该事件在这座城市是否会发生，以及发生的具体情况。
 
 ## 0. 一句话
 
-给「城市 + 目标时刻 + 事件」，回答两件事：**这件事在这座城市会不会自己发生**；**如果发生了，具体是什么样**。
+给「城市 + 目标时刻 + 事件」，回答两件事：这件事在这座城市会不会自己发生；如果发生了，具体是什么样。
 
 ## 1. 硬约束（本设计的前提）
 
 - **不是讨论**。没有智能体互相说话、没有评审、没有投票结论。每个结论由代码从仿真产物里算出来；模型只提供两样东西：城市自己产生的环境事件、每个居民对自己处境的结构化反应。
-- **诚实性高于好看**。结果页顶部必须写明：这是"在这 K 个种子、这套模型、这组设定下的经验频率"，**不是校准过的概率**。所有 (c) 级指标只读方向、不作数大小（沿用 `gaworld/research/measures.py` 的 `GRADES` / `DIRECTION_ONLY`）。
+- **诚实性高于好看**。结果页顶部必须写明：这是"在这 K 个种子、这套模型、这组设定下的经验频率"，不是校准过的概率。所有 (c) 级指标只读方向、不作数大小（沿用 `gaworld/research/measures.py` 的 `GRADES` / `DIRECTION_ONLY`）。
 - **事件库是封闭的**。不在库里 = 城市机制里长不出来 → 只能做冲击推演，页面上必须明说。
 
 ## 2. 三条证据轨
@@ -21,13 +21,13 @@
 | **冲击轨** | 同种子、同居民、同跨度，另开一个世界，在目标日**注入**事件，再往后跑一段 | 每居民状态 Δ、应对记录、经济账 | ❌ 只答"具体怎么发生" |
 | **居民轨** | 抽 N 位居民，各自**独立**（互不可见对方答案）推演到目标时刻 | 发生率、形式分布、脆弱群体 | ⚠️ 佐证 |
 
-- 机制轨与冲击轨**成对**跑（同 seed、同居民、同跨度）；两者之差就是事件本身的影响。复用 `gaworld/parallel/causal.py`（逐人 ATE、bootstrap 区间、符号翻转 p、DiD、安慰剂噪声底线）。
-- 三条轨的读数**并排呈现，不混算**。
+- 机制轨与冲击轨成对跑（同 seed、同居民、同跨度）；两者之差就是事件本身的影响。复用 `gaworld/parallel/causal.py`（逐人 ATE、bootstrap 区间、符号翻转 p、DiD、安慰剂噪声底线）。
+- 三条轨的读数并排呈现，不混算。
 
 ## 3. 已核实的关键机制
 
 - **城市自己会长出事件**：`EnvironmentSystem.start_day`（`gaworld/env/system.py:602`）每天一次 LLM 生成当日环境事件（天气／极端天气／宏观／政策／科技），事件字典带 `id/type/topic/name/description/severity/scope/start_time/end_time/impact_tags/anomaly/anomaly_score`，写入 `output/environment/timeline.jsonl`（`scope: day|tick|life_event`）。→ 机制轨的"会不会"= 在这份事件流上做签名匹配。
-- **注入通道必须是人生事件，不是 policy_events**：月／年粒度（`LONG_RUN_ENABLED`）下 tick 循环被 `continue` 跳过（`generative_city_sim.py:3178`），`policy_events` 通道**不生效**。但人生事件通道在粗粒度下是活的：`gaworld/events/plugin.py:257 _apply_step` 的注释原话是"月/年粒度下人生事件就是事件空间"；`life_events_for_agent`（`gaworld/events/life.py:1062`）中 `agent_ids` 为空 = 全体居民都收到。
+- **注入通道必须是人生事件，不是 policy_events**：月／年粒度（`LONG_RUN_ENABLED`）下 tick 循环被 `continue` 跳过（`generative_city_sim.py:3178`），`policy_events` 通道不生效。但人生事件通道在粗粒度下是活的：`gaworld/events/plugin.py:257 _apply_step` 的注释原话是"月/年粒度下人生事件就是事件空间"；`life_events_for_agent`（`gaworld/events/life.py:1062`）中 `agent_ids` 为空 = 全体居民都收到。
 - **每居民反应有结构化记录**：`gaworld/events/impact_plugin.py` 对每个居民 × 每个事件做一次 LLM 评估（感知严重度、主要关切、应对方式、韧性、持续天数），写 `output/event_responses/*.csv`（列见 `impact_plugin.py:59 _CSV_FIELDS`）。
 - **可测量的后果**：九维状态（`emotion/stress/econ_security/city_identity/policy_sensitivity/platform_dependence/risk_preference/voice_propensity/mobility_intent`）+ 生理需求（`energy/hunger/fatigue_debt/self_control/social_need/time_pressure`）+ 干预 5 项；经济账 `output/economy/daily_ledger.csv`、`output/economy/wealth_snapshot.csv`（含 `employment_status`、`econ_security`、`engel_coefficient`）、`output/economy/macro_state.json`（含 `unemployment_rate`、`phase`、`industry_conditions`）。
 - **仓库里没有的东西（不得虚构）**：没有 `health` 状态变量（健康 = `impact_tags:["health"]` + `fatigue_debt`/`self_control`/`stress` + `medical_emergency` 冲击）；没有公司/雇主实体（`gaworld/work/` 是自由职业市场，不是雇佣）。
@@ -39,26 +39,26 @@
 **外生**（长不出来 → 只能做冲击推演）：地震、疫情、战争、工厂事故、大规模裁员。
 
 > 「大规模裁员」虽是外生触发，但 `gaworld/economy/finance.py:961 _active_event_layoff` 命中"裁员"关键词后会真的扣收入 → 有确定性后果，值得单列。
-> 事件库到"行业景气回落"这一级为止，**不写**"某厂倒闭"（没有公司实体）。
+> 事件库到"行业景气回落"这一级为止，不写"某厂倒闭"（没有公司实体）。
 
 每个事件带四样东西：
 
-1. **可观测签名** `signature`：`{type, topic, keywords[], min_severity}`——用于在事件流上匹配。
+1. **可观测签名** `signature`：`{type, topic, keywords[], min_severity}`，用于在事件流上匹配。
 2. **冲击描述** `shock_text`：注入人生事件时写进 `description` 的一段话。
 3. **受控形式词表** `forms`：居民推演时可选的具体形式（如"本地行业停摆""物价上涨""学校停课""医院挤兑""工地停工"）。
 4. **机制地位说明** `honest_note`：一句话讲清这个事件在 GAWorld 机制里能到什么程度（可自发产生／需注入／无确定性后果）。
 
-**自定义事件**：用户写名称 + 描述 + 选内生/外生 + 可选签名关键词。默认按**外生**处理（保守）。内生自定义事件必须给出签名词，否则按外生降级并提示。
+**自定义事件**：用户写名称 + 描述 + 选内生/外生 + 可选签名关键词。默认按外生处理（保守）。内生自定义事件必须给出签名词，否则按外生降级并提示。
 
 ### 4.1 签名怎么匹配
 
 在事件流的 `scope: day` 条目（`output/environment/timeline.jsonl`）上逐条判定：
 
-- **命中**：事件 `severity >= signature.min_severity`，**且**（`type`/`topic` 等于签名指定的域/主题，**或** `name`/`description` 含有签名的任一关键词）。
-- **疑似**：`severity >= min_severity` 但只满足模糊条件（描述与关键词语义相近但无字面命中）→ 由一次模型调用判断，判"是"记疑似，**不计入命中数**，但在报告里单列。
+- **命中**：事件 `severity >= signature.min_severity`，且（`type`/`topic` 等于签名指定的域/主题，或 `name`/`description` 含有签名的任一关键词）。
+- **疑似**：`severity >= min_severity` 但只满足模糊条件（描述与关键词语义相近但无字面命中）→ 由一次模型调用判断，判"是"记疑似，不计入命中数，但在报告里单列。
 - **未命中**：其余。
 
-`scope: tick` 的条目**不参与**判定（日内小波动不是一座城市级事件的发生）。命中时记录：事件名、类型、主题、严重度、发生的仿真天。
+`scope: tick` 的条目不参与判定（日内小波动不是一座城市级事件的发生）。命中时记录：事件名、类型、主题、严重度、发生的仿真天。
 
 同一世界里命中多条 → 取最早的一条作为"发生时刻"，全部命中列表也留在报告里。
 
@@ -85,7 +85,7 @@
 
 三个读数并排：
 
-1. **机制频率** = 命中目标事件的种子数 / K → **主结论**
+1. **机制频率** = 命中目标事件的种子数 / K，是主结论
 2. **居民预期** P̂_居民 = 居民自报"会发生"的比例（公式见下） → 佐证
 3. **冲击后果** = 事件注入后各指标的 Δ 中位数与分组 → 具体情况
 
@@ -107,9 +107,9 @@ P̂_居民 = (自报"会发生"的人数 + 0.5 × 自报"部分发生"的人数)
 
 有效回答 = `occurs` 字段解析成功的人；解析失败的人不进分母，分母写明。平均置信度单独报告，不并入上式。
 
-**机制频率只数基线世界**：冲击世界里目标事件是被人为注入的，命中是必然的，不参与频率计算。频率 = 在**基线世界**的前 `span_steps` 步里检测到目标事件的种子数 / K。
+**机制频率只数基线世界**：冲击世界里目标事件是被人为注入的，命中是必然的，不参与频率计算。频率 = 在基线世界的前 `span_steps` 步里检测到目标事件的种子数 / K。
 
-**一致性标记**：机制频率与 P̂_居民 同在 0.5 的**同侧** →「两轨一致」；分处两侧 →「两轨分歧」（机制说不会 / 居民说会）——显式标出，不藏。
+**一致性标记**：机制频率与 P̂_居民 同在 0.5 的同侧 →「两轨一致」；分处两侧 →「两轨分歧」（机制说不会 / 居民说会），显式标出，不藏。
 
 **疑似命中**：判定规则见 §4.1。疑似不计入命中数，但在报告里单列，页面上显示"另有 N 条疑似"。
 
@@ -119,11 +119,11 @@ P̂_居民 = (自报"会发生"的人数 + 0.5 × 自报"部分发生"的人数)
 
 设两个参数：
 
-- `span_steps` = 从今天到**目标时刻**的步数（**检测窗口**）
+- `span_steps` = 从今天到目标时刻的步数（检测窗口）
 - `after_steps` = 目标之后的观察步数（默认 2），用于看后果
 
 **基线世界与冲击世界都跑 `span_steps + after_steps` 步**（同一步数才谈得上配对比较）。
-机制轨的检测**只看基线世界的前 `span_steps` 步**；冲击轨的 Δ 在全部步上算，并单独给出目标之后的窗口。
+机制轨的检测只看基线世界的前 `span_steps` 步；冲击轨的 Δ 在全部步上算，并单独给出目标之后的窗口。
 
 ### 6.1 目标时间预设与粒度
 
@@ -136,11 +136,11 @@ P̂_居民 = (自报"会发生"的人数 + 0.5 × 自报"部分发生"的人数)
 | 12 个月 | 365 天 | 月 | 12 | 2 |
 | 自定义 | ≤ 365 天 | ≤ 14 天用日，否则用月 | 同跨度 | 2 |
 
-**粒度规则：跨度 ≤ 14 天用日粒度，否则用月粒度。** 理由有二：粗粒度下人生事件通道是活的（`policy_events` 不是）；而且日粒度在长跨度上会炸调用量（30 天 × 12 人 × 2 世界 × 3 种子 ≈ 2160 次）。
+粒度规则：跨度 ≤ 14 天用日粒度，否则用月粒度。理由有二：粗粒度下人生事件通道是活的（`policy_events` 不是）；而且日粒度在长跨度上会炸调用量（30 天 × 12 人 × 2 世界 × 3 种子 ≈ 2160 次）。
 
 ### 6.2 世界与注入
 
-- **世界隔离**：复用 `gaworld/parallel/spec.py::world_overrides`（`run_root_overrides` 把 memory/log/state/vector db/visualization/life_events 全部重定向到世界目录）。基线世界与冲击世界除注入事件外**逐项相同**（同 seed、同 agent_ids、同总步数、同 execution_mode）。
+- **世界隔离**：复用 `gaworld/parallel/spec.py::world_overrides`（`run_root_overrides` 把 memory/log/state/vector db/visualization/life_events 全部重定向到世界目录）。基线世界与冲击世界除注入事件外逐项相同（同 seed、同 agent_ids、同总步数、同 execution_mode）。
 - **注入**：跑之前把冲击事件写进冲击世界自己的 `life_events/events.json`（`life_events.event_dir` 在 `RUN_PATHS` 内，由 `run_root_overrides` 重定向）。事件字段：`agent_ids: []`（全体）、`day: 目标日`、`time: "23:59"`、`schedule_mode: "scheduled"`、`severity`、`impact_tags`、`scope: "city"`、`title/description`。
   - `day` 用**世界内的仿真天**（世界从 Day 1 起算），目标日 = `span_steps` 对应的那一天。
   - `time: "23:59"` 让事件在目标日结束时空降，快进模式下 `_apply_step` 正是按 `drain_due_life_events(day, "23:59")` 取的。
@@ -149,12 +149,12 @@ P̂_居民 = (自报"会发生"的人数 + 0.5 × 自报"部分发生"的人数)
 
 ### 6.3 需要的一处小改动（既有代码的小修）
 
-`gaworld/events/life.py::normalize_life_event` 把 `"scope": "agent"` 硬编码。全城冲击需要 `scope: "city"`（`impact_plugin.py:441` 读 `event.get("scope")` 决定条件是共享还是个人）。改动：让 payload 可以带 `scope`，取值限 `{"agent","city"}`，默认仍为 `"agent"`。**不改变任何既有调用方的行为。**
+`gaworld/events/life.py::normalize_life_event` 把 `"scope": "agent"` 硬编码。全城冲击需要 `scope: "city"`（`impact_plugin.py:441` 读 `event.get("scope")` 决定条件是共享还是个人）。改动：让 payload 可以带 `scope`，取值限 `{"agent","city"}`，默认仍为 `"agent"`。不改变任何既有调用方的行为。
 
 ### 6.4 对齐规则
 
 - 粗粒度下 `state/agent_state_history.csv` 的 `step` 是**步序号**不是仿真天 → 全部分析按步序号对齐，报告中标注"月粒度，每步 = 1 个月"。
-- 基线与冲击的配对单位是 **agent_id**（同一居民在两个世界里同一 seed）。
+- 基线与冲击的配对单位是 agent_id（同一居民在两个世界里同一 seed）。
 - 任何产物缺失（世界崩了、CSV 没写出来）→ 该项标"数据缺失"，不按 0 计入。
 
 ## 7. 居民轨（独立推演）
@@ -162,7 +162,7 @@ P̂_居民 = (自报"会发生"的人数 + 0.5 × 自报"部分发生"的人数)
 - 从同一城市抽 N 位居民（默认 12；按 `gaworld/research/policy_sim.py::sample_residents` 的做法：成人优先、种子固定、按 id 排序）。人口来源 `gaworld.interview.roster.load_population(city)`。
 - **档案来源与完整度**（跨城市可用，报告里必须标）：
   - 基础层（任何城市都有）：`gaworld.apps.games_api.py::load_persona(city, id)` + `persona_block(card)`（身份、年龄、性别、户籍、职业、档案正文）。
-  - 完整层（**仅当所选城市就是当前运行世界**）：额外并入 `gaworld/apps/resident_dossier.py::gather` + `format` 的大五、九维状态、财务、关系、目标、记忆、人生事件。
+  - 完整层（仅当所选城市就是当前运行世界）：额外并入 `gaworld/apps/resident_dossier.py::gather` + `format` 的大五、九维状态、财务、关系、目标、记忆、人生事件。
   - 报告写明本次是"完整档案"还是"基础档案"，不让读者以为每条回答背后都有同样的信息量。
 - 每位居民另加：城市地域/文化资料（`gaworld/apps/disaster_context.py::load_context`）+ 事件描述 + 目标时刻 + 跨度（还剩多久）。
 - **互不可见**：任何居民的提示词里不含其他居民的回答，也不含仿真轨的结果。
@@ -183,12 +183,12 @@ P̂_居民 = (自报"会发生"的人数 + 0.5 × 自报"部分发生"的人数)
 }
 ```
 
-- **不写回记忆**（沿用 `gaworld/apps/life_prediction_api.py` 的原则：预测是假设，居民读成事实就会被演出来）。
+- 不写回记忆（沿用 `gaworld/apps/life_prediction_api.py` 的原则：预测是假设，居民读成事实就会被演出来）。
 - 解析失败不丢整轮：缺失字段保持缺失，不填中性值（沿用 `gaworld/apps/game_reactions.py` 的 `reply_object` / `scale_integer` / `boolean_answer`）。
 
 ## 8. 预算与限额
 
-- 跑之前算：**预估调用量** = K × 2 世界 × (span_steps + after_steps) × 居民数 + K × 2 × (span_steps + after_steps) 次环境生成调用 + N（居民轨）+ 冲击世界每居民每事件一次评估（K × 居民数）。
+- 跑之前算：预估调用量 = K × 2 世界 × (span_steps + after_steps) × 居民数 + K × 2 × (span_steps + after_steps) 次环境生成调用 + N（居民轨）+ 冲击世界每居民每事件一次评估（K × 居民数）。
 - 页面先显示预估量与预估耗时；超上限就明说并让用户改参数（沿用 `site/dashboard/research-admission.js` 的 `estimated_calls` 做法）。
 - **硬上限**（写进代码，超了直接 400）：
 
@@ -199,8 +199,8 @@ P̂_居民 = (自报"会发生"的人数 + 0.5 × 自报"部分发生"的人数)
 | 跨度 | ≤ 365 天 | 3 个月 |
 | 单次运行世界进程数 | ≤ 16（K × 2） | 6 |
 
-- **K 默认 3，页面可调**（用户已确认）。K=3 时频率只能取 0 / ⅓ / ⅔ / 1，判定带文案写成"3 个种子里有 2 个长出了这个事件"这种形式，不写"66%"。
-- 目标时刻必须在**未来**（相对仿真起点），过去 → 400。
+- K 默认 3，页面可调（用户已确认）。K=3 时频率只能取 0 / ⅓ / ⅔ / 1，判定带文案写成"3 个种子里有 2 个长出了这个事件"这种形式，不写"66%"。
+- 目标时刻必须在未来（相对仿真起点），过去 → 400。
 
 ## 9. 落盘
 
@@ -212,7 +212,7 @@ P̂_居民 = (自报"会发生"的人数 + 0.5 × 自报"部分发生"的人数)
 - `worlds/<seed>-baseline/`、`worlds/<seed>-shock/` — 各自完整仿真产物
 - `estimate.json` — 平行世界因果估计（ATE、CI、p、q、DiD、安慰剂底线）
 
-**不写回任何城市包**（与 `gaworld/research/policy_sim.py` 同规矩）。
+不写回任何城市包（与 `gaworld/research/policy_sim.py` 同规矩）。
 
 ## 10. 接口
 

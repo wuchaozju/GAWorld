@@ -120,7 +120,7 @@ Resident-related reads and writes are at `gaworld/apps/residents.py`; everything
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/api/run/start` | Start a simulation subprocess in the current world (or queue it when capacity is full): `{config?, reset?}`——`config` are configuration patches (`sim_span`, `time_step_minutes`, `agent_ids`…), written before startup; `reset` clears the artifacts first. Already running or queued → **409** |
+| POST | `/api/run/start` | Start a simulation subprocess in the current world (or queue it when capacity is full): `{config?, reset?}`，`config` are configuration patches (`sim_span`, `time_step_minutes`, `agent_ids`…), written before startup; `reset` clears the artifacts first. Already running or queued → **409** |
 | POST | `/api/run/stop` | Stop the simulation in the current world |
 | POST | `/api/run/schedule` | Scheduled startup: `{at, config?, reset?}`, `at` are ISO times or `HH:MM` |
 | POST | `/api/run/schedule/cancel` | Cancel a scheduled simulation |

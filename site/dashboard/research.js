@@ -1321,7 +1321,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   /* ------------------------------------------------------------ 论文与评审 */
   /* 评审与论文都由后台任务产出：这个面板负责发起任务、看着任务跑，再把落盘的
-   * 结果读回来。还没有结果不是错误，是「还没跑」——下一步就是按那个按钮。 */
+   * 结果读回来。还没有结果不是错误，是「还没跑」，下一步就是按那个按钮。 */
 
   function manuscriptStorage() {
     try { return window.localStorage; } catch (_) { return null; }

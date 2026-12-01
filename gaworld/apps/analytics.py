@@ -18,6 +18,8 @@ from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from typing import Any
 
+from gaworld.city.indicators import city_history
+
 # Per-series point cap. A 50-agent x 21-metric run over hundreds of ticks
 # serializes to megabytes otherwise, and no chart can show that many points.
 MAX_SERIES_POINTS = 400
@@ -543,6 +545,8 @@ def overview(
     visualization_dir: str,
     diary_dir: str,
     names: dict[int, str] | None = None,
+    *,
+    include_city: bool = False,
 ) -> dict[str, Any]:
     """Headline numbers for the KPI strip, cheap enough to poll."""
     history = state_history(output_dir, names)
@@ -579,6 +583,7 @@ def overview(
     top_movers = sorted(movement.items(), key=lambda kv: abs(kv[1]), reverse=True)[:6]
 
     return {
+        **({"city_indicators": city_history(trace)} if include_city else {}),
         "agent_count": len(history["agents"]),
         "metric_count": len(history["metrics"]),
         "step_count": history["steps"],

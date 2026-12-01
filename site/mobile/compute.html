@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#193c31" />
+    <title>参与世界计算 · GAWorld</title>
+    <link rel="stylesheet" href="mobile.css" />
+    <script src="../url.js"></script>
+  </head>
+  <body>
+    <main class="compute-page">
+      <a class="back" href="world.html#me">← 我的工作台</a>
+      <h1>参与世界计算</h1>
+      <p class="muted">手机在前台计算居民的日常行动。离开页面后，服务器接手。</p>
+      <section id="computeSetup" class="box">
+        <p id="currentWorld" class="muted"></p>
+        <h2 id="startTitle">新建合成居民实验</h2>
+        <form id="startForm">
+          <label
+            >居民总数<input id="computePopulation" type="number" min="1" max="128" required value="16"
+          /></label>
+          <label>模拟天数<input id="computeDays" type="number" min="1" max="365" required value="1" /></label>
+          <label
+            >本机负责的居民编号<input id="computeScope" required value="1-16" placeholder="例如 1-4,8"
+          /></label>
+          <label
+            >计算方式<select id="computeMode">
+              <option value="shadow">双算对照 · 与服务器逐项核对</option>
+              <option value="trusted">受信设备 · 采纳本机结果</option>
+            </select></label
+          >
+          <p class="muted">实验使用当前世界的运行名额。仅对自己信任的手机开启采纳。</p>
+          <button class="cta" id="computeStart">开始参与</button>
+        </form>
+        <a id="chooseWorld" class="back" href="/console#workspace">切换工作世界 ↗</a>
+        <div id="ownedRun" hidden>
+          <h2>正在运行的手机实验</h2>
+          <p id="ownedRunInfo"></p>
+          <label>本机参与的编号<input id="rejoinScope" /></label>
+          <button id="computeRejoin">重新加入并管理设备</button>
+        </div>
+        <details>
+          <summary>用邀请码加入已有实验</summary>
+          <form id="joinForm">
+            <label
+              >设备邀请码<input id="computeCode" required autocomplete="off" autocapitalize="none"
+            /></label>
+            <button>加入实验</button>
+          </form>
+        </details>
+      </section>
+      <section id="computeLive" class="box" hidden>
+        <small id="computeWorld"></small>
+        <h2>本机计算记录</h2>
+        <p id="computeResidents"></p>
+        <div class="stats">
+          <div><strong id="computeAccepted">0</strong><span>已采纳</span></div>
+          <div><strong id="computeFallback">0</strong><span>范围内由服务器接手</span></div>
+        </div>
+        <p id="computeReceipt" class="muted"></p>
+        <p id="computeCompared" class="muted"></p>
+        <p id="computeSync" class="muted"></p>
+        <a class="back" id="computeReport" download="mobile_compute.json" hidden>下载本次计算记录</a>
+        <div class="compute-actions">
+          <button id="computeToggle">暂停领取</button><button id="computeLeave">退出本机参与</button>
+        </div>
+        <details id="deviceManage" hidden>
+          <summary>管理参与设备</summary>
+          <label>邀请设备负责的居民编号<input id="inviteScope" placeholder="例如 1-4" /></label>
+          <button id="computeInvite">生成一次性邀请码</button>
+          <output id="invitation"></output>
+          <div id="deviceList"></div>
+        </details>
+      </section>
+      <p id="computeStatus" role="status" aria-live="polite"></p>
+    </main>
+    <script src="compute.js"></script>
+  </body>
+</html>

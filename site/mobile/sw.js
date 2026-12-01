@@ -2,10 +2,10 @@
 const workspace = new URL(self.location.href).searchParams.get("app") === "world";
 const scopePath = new URL(self.registration.scope).pathname;
 const cachePrefix = "gaworld-mobile:" + scopePath + ":";
-const cacheName = cachePrefix + (workspace ? "world-v1" : "twin-v6");
+const cacheName = cachePrefix + (workspace ? "world-v3" : "twin-v8");
 const common = ["mobile.css", "icons.svg", "city.webp", "icon-192.png", "icon-512.png"];
 const entry = workspace ? "world.html" : "index.html";
-const bundle = workspace ? ["world.js", "world.webmanifest"] : ["styles.css", "core.js", "app.js", "manifest.webmanifest"];
+const bundle = workspace ? ["world.js", "world.webmanifest", "compute.html", "compute.js", "compute-worker.js"] : ["styles.css", "core.js", "personal.js", "app.js", "manifest.webmanifest"];
 const assetURL = file => new URL(file, self.registration.scope).href;
 const files = [entry, ...common, ...bundle].map(assetURL);
 const directories = [assetURL("./"), assetURL("index.html")];

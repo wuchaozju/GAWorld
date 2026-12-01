@@ -1482,6 +1482,23 @@ def _runtime_of(context):
     return _economy_state(context)
 
 
+def move_sector_pool(runtime, name, delta, sectors=None):
+    """Move money in or out of a sector pool.
+
+    ``runtime`` is the economy module's runtime dict (the one that holds
+    ``sectors``). ``sectors`` may be passed explicitly when the caller holds
+    a pool the runtime does not know about — the money must move against the
+    dict the caller was given, or it is simply lost.
+    """
+    runtime = runtime if isinstance(runtime, dict) else {}
+    pool = sectors if isinstance(sectors, dict) else runtime.get("sectors")
+    if not isinstance(pool, dict):
+        return 0.0
+    amount = round(_to_float(delta, 0.0), 2)
+    pool[str(name)] = round(_to_float(pool.get(str(name)), 0.0) + amount, 2)
+    return pool[str(name)]
+
+
 def move_government_pool(runtime, delta, reason="", day=None, sectors=None):
     """Move money in or out of the government pool and book the flow.
 
@@ -1490,33 +1507,29 @@ def move_government_pool(runtime, delta, reason="", day=None, sectors=None):
     from the balance's day-to-day delta. The arithmetic is unchanged — this
     only adds a record.
 
-    ``runtime`` is the economy module's runtime dict (the one that holds
-    ``sectors``); ``day`` is the simulation day the movement belongs to.
-    ``sectors`` may be passed explicitly when the caller holds a pool the
-    runtime does not know about — the money must move against the dict the
-    caller was given, or it is simply lost.
+    ``day`` is the simulation day the movement belongs to.
     """
     runtime = runtime if isinstance(runtime, dict) else {}
-    pool = sectors if isinstance(sectors, dict) else runtime.get("sectors")
-    if not isinstance(pool, dict):
-        return 0.0
-    amount = round(_to_float(delta, 0.0), 2)
-    pool["government"] = round(_to_float(pool.get("government"), 0.0) + amount, 2)
+    balance = move_sector_pool(runtime, "government", delta, sectors=sectors)
     if not runtime:
         # No runtime to book into — the money still moves.
-        return pool["government"]
+        return balance
+    pool = sectors if isinstance(sectors, dict) else runtime.get("sectors")
+    if not isinstance(pool, dict):
+        return balance
     flows = runtime.setdefault("gov_flow", {})
     key = str(day)
     flow = flows.get(key)
     if not isinstance(flow, dict):
         flow = {"day": day, "in": 0.0, "out": 0.0, "by_reason": {}}
         flows[key] = flow
+    amount = round(_to_float(delta, 0.0), 2)
     side = "in" if amount >= 0 else "out"
     flow[side] = round(float(flow.get(side, 0.0) or 0.0) + abs(amount), 2)
     if reason:
         reasons = flow.setdefault("by_reason", {})
         reasons[str(reason)] = round(float(reasons.get(reason, 0.0) or 0.0) + amount, 2)
-    return pool["government"]
+    return balance
 
 
 def _agents_total(agents):
@@ -2088,11 +2101,12 @@ def _process_friend_loans(agent_map, agents, cfg):
     """
     fl_cfg = cfg.get("friend_loans", {})
     if not fl_cfg.get("enabled", True):
-        return
+        return None
     buffer_m = _to_float(fl_cfg.get("lender_buffer_months", 2.0), 2.0)
     cap_m = _to_float(fl_cfg.get("max_outstanding_months", 1.0), 1.0)
     willingness = _clip(_to_float(fl_cfg.get("willingness_factor", 0.5), 0.5), 0.0, 1.0)
 
+    requests = {}
     for agent in agents:
         if not isinstance(agent, dict):
             continue
@@ -2117,6 +2131,7 @@ def _process_friend_loans(agent_map, agents, cfg):
                     lender = None
             if not isinstance(lender, dict) or lender is agent:
                 continue
+            requests.setdefault(agent.get("id"), "unmet")
             l_econ = lender.get("economy", {})
             if not isinstance(l_econ, dict):
                 continue
@@ -2150,7 +2165,9 @@ def _process_friend_loans(agent_map, agents, cfg):
             credits = l_econ.setdefault("friend_credits", {})
             b_key = str(agent.get("id"))
             credits[b_key] = round(_to_float(credits.get(b_key, 0), 0) + lend, 2)
+            requests[agent.get("id")] = "paid"
             need = round(need - lend, 2)
+    return requests
 
 
 def _repay_friend_loans(agent, econ, agent_map):
@@ -2799,6 +2816,7 @@ def on_day_start(context):
     event_layoff = _active_event_layoff(context)
     sectors = runtime.get("sectors")
 
+    runtime["paid_rent_by_agent"] = {}
     for agent in context.get("agents", []):
         if agent.get("family_dependant"):
             continue
@@ -2837,6 +2855,7 @@ def on_day_start(context):
         expense_mult = _macro_expense_multiplier(macro_state, cfg)
         if housing > 0:
             paid_rent = _pay_expense(econ, "housing", housing * expense_mult, cfg, sectors)
+            runtime["paid_rent_by_agent"][agent.get("id")] = paid_rent
             # Rent (not utilities) is routable to landlord agents at day end
             runtime["rent_paid_today"] = round(
                 _to_float(runtime.get("rent_paid_today", 0.0), 0.0) + paid_rent, 2)
@@ -3035,7 +3054,12 @@ def on_day_end(context):
     # P3: route today's consumption/rent shares to merchant & landlord agents,
     # then let distressed agents borrow from friends over the social network.
     _route_payments(agent_map, runtime, cfg, sectors)
-    _process_friend_loans(agent_map, agents_list, cfg)
+    aid = _process_friend_loans(agent_map, agents_list, cfg)
+    runtime["city_settlement"] = {
+        "day": day,
+        "price": price_level if infl and macro_state.get("enabled") else 1.0,
+        "residents": {},
+    }
 
     for agent in context.get("agents", []):
         if not isinstance(agent, dict) or agent.get("family_dependant"):
@@ -3057,6 +3081,7 @@ def on_day_end(context):
             * (0.90 + 0.35 * drive)
         ), 2)
 
+        withheld = 0.0
         # --- Monthly settlement ---
         if is_month_end:
             # Withhold tax & social insurance on *realized* gross wages.
@@ -3199,6 +3224,11 @@ def on_day_end(context):
         _sync_balance(econ)
         _save_agent_economy(context, agent, cfg)
 
+        runtime["city_settlement"]["residents"][agent.get("id")] = {
+            "withheld": withheld,
+            "rent": runtime.get("paid_rent_by_agent", {}).get(agent.get("id"), 0.0),
+            "aid": aid.get(agent.get("id"), "none") if aid is not None else None,
+        }
         runtime["day_rows"].append({
             "day": day,
             "agent_id": agent.get("id"),

@@ -89,7 +89,7 @@ Handlers for the same event execute in descending `priority` order (`ctx.bus.on(
 | `perception.compose` | **collect** | `agent` `day` `time_str` `scheduled_activity` `env_context` `social_context` `env_events` `policy` `policy_desc` `news`（contributions are merged into the environment context and appear in Env log lines） |
 | `perception.sections` | **collect** | `agent` `day` `time_str` `scheduled_activity` `social_context`（contributions are rendered in a dedicated section inside the perception prompt without polluting the environment context—used by the skills block） |
 | `action.selected` | **filter**（value=action string） | `agent` `activity` `day` `time_str` `location` |
-| `memory.consolidate` | observe | `agent` `day`（emitted per agent at the end of the day, with plugins managing their own pacing gates—used by skill distillation） |
+| `memory.consolidate` | observe | `agent` `day`（emitted per agent at the day's close, with plugins managing their own pacing gates—used by skill distillation） |
 | `episode.compose` | observe（can rewrite episode） | `agent` `episode` `step_minutes` `day` `time_str`（after episode construction and before storage；the interests plugin fills in the growth key here） |
 | `env.events.compose` | **collect** | `agent` `day` `time_str` `step` `daily_logs`（event producers contribute per-agent environment events here, merged with the daily/per-tick environment stream—used by the life_events plugin） |
 | `env.events.tick` | **collect** | `day` `time_str`（contributions of tick-level environment events for tick-level consumers such as visualization frame merging） |
@@ -156,7 +156,7 @@ def plant(self, ctx, agent_id=None, text=""):
     ctx.agent_ext(ctx.agents_by_id[agent_id], self.id)["heard_rumor"] = text
 ```
 
-`deny` writes to `output/records/action.denied.jsonl`, and the reason appears in that agent's **next-tick perception** as "The previous action was blocked: …" (From K4 onward, move actions have passed the validation chain; built-in validators: `location_exists` enabled by default, `venue_open` disabled by default, configured via `CONFIG["controller"]["validators"]`). Every `intervene` invocation is automatically audited into the `controller.intervention` table.
+`deny` writes to `output/records/action.denied.jsonl`, and the reason appears in that agent's next-tick perception as "The previous action was blocked: …" (From K4 onward, move actions have passed the validation chain; built-in validators: `location_exists` enabled by default, `venue_open` disabled by default, configured via `CONFIG["controller"]["validators"]`). Every `intervene` invocation is automatically audited into the `controller.intervention` table.
 
 **Out-of-the-box standard interventions** (K5, `gaworld/kernel/interventions.py`):
 

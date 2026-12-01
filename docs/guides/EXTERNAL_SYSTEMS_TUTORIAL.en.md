@@ -1,7 +1,7 @@
 # External Systems Tutorial (External Systems)
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-11-24 | [Documentation Index](../README.en.md)
-> English | [中文](EXTERNAL_SYSTEMS_TUTORIAL.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-01 | [Documentation Index](../README.en.md)
+> English | [中文](EXTERNAL_SYSTEMS_TUTORIAL.md)
 
 > Look after the world itself, not just the people living in it: monetary systems, external environment generators, external service connections—
 > Observe them, then change them directly.
@@ -29,7 +29,7 @@
 
 ## 0. What It Is and When to Use It
 
-Most of GAWorld’s interface revolves around the **agent**: who this resident is, what they remember, and who their friends are. But in a social experiment, what you usually manipulate is not an individual resident, but **the world they live in**—how high inflation has risen, whether the government pool has money, whether it will rain today, and where external information comes from.
+Most of GAWorld’s interface revolves around the **agent**: who this resident is, what they remember, and who their friends are. But in a social experiment, what you usually manipulate is not an individual resident, but the world they live in—how high inflation has risen, whether the government pool has money, whether it will rain today, and where external information comes from.
 
 These things have always existed in GAWorld, but previously you could **only read CSV files and manually edit JSON**:
 
@@ -68,9 +68,9 @@ python generative_city_sim.py dashboard --port 8766
 # Open http://127.0.0.1:8766/console in the browser and switch to the "External Systems" tab
 ```
 
-Three tabs from left to right: **Monetary System / External Environment / External Services**. Each has “Observe” on the left and “Edit” on the right.
+Three tabs from left to right: Monetary System / External Environment / External Services. Each has “Observe” on the left and “Edit” on the right.
 
-If the observation area displays “Run a simulation before viewing this” across a large area the first time you open it, that is normal—the observation area reads the **output from the previous run** under `output/`, so there is nothing to read until you have run a simulation. Run one first:
+If the observation area displays “Run a simulation before viewing this” across a large area the first time you open it, that is normal—the observation area reads the output from the previous run under `output/`, so there is nothing to read until you have run a simulation. Run one first:
 
 ```bash
 python generative_city_sim.py run --sim-days 5
@@ -80,7 +80,7 @@ After the run finishes, return to the panel and click “Refresh Observations”
 
 ### No Need to Memorize These Terms
 
-Almost every metric and knob on the panel has a gray **?** beside it. Hover over it to see a plain-language explanation—it explains **what the number means and what happens if you change it**, rather than repeating the title. For example:
+Almost every metric and knob on the panel has a gray ? beside it. Hover over it to see a plain-language explanation—it explains what the number means and what happens if you change it, rather than repeating the title. For example:
 
 | What You See | What Appears on Hover |
 |---|---|
@@ -89,9 +89,9 @@ Almost every metric and knob on the panel has a gray **?** beside it. Hover over
 | Monthly tax threshold | “Monthly income below this amount is not taxed. China’s current threshold is 5,000 yuan. Raising it = a tax cut for everyone.” |
 | Corporate pool ± | “Enter the amount to add or subtract, not the new total. Entering 50000 means injecting 50,000 into this pool…” |
 
-Although the event severity bar, type badge, and service status column do not have **?**, hovering over them with the mouse (the cursor changes to a question mark) also brings up a description. Keyboard users can also focus these tooltips with Tab.
+Although the event severity bar, type badge, and service status column do not have ?, hovering over them with the mouse (the cursor changes to a question mark) also brings up a description. Keyboard users can also focus these tooltips with Tab.
 
-Therefore, the sections below can be used as a reference manual—**you do not need to read them in full for daily use**.
+Therefore, the sections below can be used as a reference manual—you do not need to read them in full for daily use.
 
 ---
 
@@ -112,9 +112,9 @@ The eight metrics at the top:
 | Gini coefficient | Calculated from liquid assets (checking + savings + investments) | Displays `—` when there are fewer than 2 people or the total is 0 |
 | Agents with debt | Number of people with outstanding debt / total population | — |
 
-Below are the **sector pool balances**. The three pools are counterparties to all fund flows: the corporate pool pays wages and collects consumer spending; the government pool collects taxes and pays medical insurance reimbursements; the banking pool settles investment gains and losses and issues loans. **Pools may be negative**—a negative corporate pool is the mirror image of net household saving, not an error.
+Below are the sector pool balances. The three pools are counterparties to all fund flows: the corporate pool pays wages and collects consumer spending; the government pool collects taxes and pays medical insurance reimbursements; the banking pool settles investment gains and losses and issues loans. Pools may be negative—a negative corporate pool is the mirror image of net household saving, not an error.
 
-Below that are two hand-drawn SVG curves: **Total system money** (which should be a horizontal line) and **aggregate daily inflows and outflows**.
+Below that are two hand-drawn SVG curves: **Total system money** (which should be a horizontal line) and aggregate daily inflows and outflows.
 
 Finally, there is the **intervention queue**: one list of pending interventions and another of executed interventions. The executed entry tells you which day it took effect and what it actually changed.
 
@@ -128,7 +128,7 @@ The form in the upper-right corner enqueues an intervention. Fields left blank a
 - **Effective day**: Leave blank = the next day boundary; enter N = the first day boundary on day N or later.
 - **Notes**: For your reference only; recorded in `interventions.json`.
 
-Capital injections also raise the conservation baseline (`initial_system_total`), so the daily audit **will not** mistakenly report your intentional capital injection as missing money; the cumulative injected amount is recorded separately in `intervention_injected_total` under `sectors.json`.
+Capital injections also raise the conservation baseline (`initial_system_total`), so the daily audit will not mistakenly report your intentional capital injection as missing money; the cumulative injected amount is recorded separately in `intervention_injected_total` under `sectors.json`.
 
 ### 2.3 Edit Area: Configuration
 
@@ -137,7 +137,7 @@ The lower section contains the complete `CONFIG["economy"]` tree, with roughly 1
 - Number → number input, Boolean → checkbox, string → text field;
 - **lists are degraded to JSON text fields** (tax rate brackets, Engel curves, and weather weights all fall into this category), and entries that cannot be parsed are highlighted in red and block saving;
 - Modified fields turn green and are counted, with “N unsaved configuration changes” displayed at the top;
-- After saving, the bottom section tells you what was actually written and which keys were **discarded**.
+- After saving, the bottom section tells you what was actually written and which keys were discarded.
 
 > The upper limit of the final tax rate bracket is displayed as `"Infinity"` (a quoted string). This is intentional:
 > `float("inf")` is a bare `Infinity` in JSON, and the browser will reject the entire response. When written back, it is restored to
@@ -154,7 +154,7 @@ The lower section contains the complete `CONFIG["economy"]` tree, with roughly 1
 The environment generator produces four types of events each day (natural / economic / policy / technology), which enter each agent's context for the day. The panel reads `output/environment/timeline.jsonl`:
 
 - Top: latest day, number of days generated, intraday tick count, average severity, and event counts by type;
-- Below, the most recent 8 days are listed in reverse chronological order, with a one-sentence summary and several events for each day. Each event has a **type badge**, **severity bar** (turns red at ≥0.6), and **impact tags** (`mobility` / `stress` / `employment` …).
+- Below, the most recent 8 days are listed in reverse chronological order, with a one-sentence summary and several events for each day. Each event has a type badge, **severity bar** (turns red at ≥0.6), and **impact tags** (`mobility` / `stress` / `employment` …).
 
 Severity is not decorative: it factors into `routine_change`'s schedule-change determination (weighted by `max(0, severity − severity_pivot)`), and high-severity events significantly increase the probability that an agent changes its plan for the day.
 
@@ -164,9 +164,9 @@ Three configuration trees:
 
 - **`external_environment`**: generator core. `generator.mode` selects `llm` or rules; `generator.description` is the city context fed to the LLM; daily probability of each event type (`natural.daily_weather_chance`, `economic.macro_event_chance`, `political.daily_policy_chance`, `technology.daily_tech_chance`); weather states and weights; intraday emergency probability.
 - **`environment`**: legacy environment events, retained for compatibility.
-- **`policy_events`**: **scheduled policy shocks**, a JSON array with each item in the form `{"day": 2, "time": "10:00", "name": "...", "description": "..."}`. This is how a policy event is precisely delivered to a specific day and time, with its effects inferred by the LLM from the description.
+- **`policy_events`**: scheduled policy shocks, a JSON array with each item in the form `{"day": 2, "time": "10:00", "name": "...", "description": "..."}`. This is how a policy event is precisely delivered to a specific day and time, with its effects inferred by the LLM from the description.
 
-Changes take effect on the next run. To add an event to the **current** run, use a life event (`life_events`) or `Controller.intervene("inject_life_event", ...)`.
+Changes take effect on the next run. To add an event to the current run, use a life event (`life_events`) or `Controller.intervene("inject_life_event", ...)`.
 
 ---
 
@@ -183,7 +183,7 @@ It lists the places where the simulation needs to make outbound calls. Clicking 
 | Abnormal | Connected, but the status code is incorrect |
 | Disabled | `enabled: false` in the configuration; no request was sent |
 
-Probes are **on demand** and do not poll in the background; the page displays "Not Probed" when opened.
+Probes are on demand and do not poll in the background; the page displays "Not Probed" when opened.
 
 Two targets:
 - **External Environment Service** (`external_environment_service.base_url`)—moves environment generation into a separate process; start it with `python -m gaworld.apps.external_environment_server`.
@@ -191,11 +191,11 @@ Two targets:
 
 ### 4.2 LLM Routing and External Information Sources
 
-**The model list is read-only**—the provider configuration contains keys, so the panel neither displays nor allows them to be edited. What can be edited is the **routing**: `llm.routing.default` (default model) and `llm.routing.tasks` (task-specific override, e.g., assigning `schedule` separately to an inexpensive local model).
+The model list is read-only—the provider configuration contains keys, so the panel neither displays nor allows them to be edited. What can be edited is the **routing**: `llm.routing.default` (default model) and `llm.routing.tasks` (task-specific override, e.g., assigning `schedule` separately to an inexpensive local model).
 
 The news cache shows the number of entries and whether the file exists. Other editable service configurations include `external_rag` (number of items recalled for external information injection, cold start, continuous absorption during runtime), `news` (source list, cache policy, active retrieval `info_seek`), `environment_server`, and `distributed`.
 
-> After changing the server-side configurations (`environment_server`, `distributed.server`), **the service process must be restarted separately**—
+> After changing the server-side configurations (`environment_server`, `distributed.server`), the service process must be restarted separately—
 > they are not part of the simulation and will not reload merely because the configuration was saved.
 
 ---
@@ -214,9 +214,9 @@ This is the only part of this module that truly needs to be understood.
 
 ### 5.1 Why not directly edit `macro_state.json`
 
-Because that file is an **artifact** of the run, not an input. The simulation uses `_init_macro_state(cfg)` in `on_simulation_start` to **reconstruct the macrostate from configuration** and never reads this file back—changing it will appear to take effect, but actually nothing happens.
+Because that file is an artifact of the run, not an input. The simulation uses `_init_macro_state(cfg)` in `on_simulation_start` to reconstruct the macrostate from configuration and never reads this file back—changing it will appear to take effect, but actually nothing happens.
 
-Moreover, the Dashboard launches the simulation as a **subprocess**. The runtime economic state lives in that process's `context["extension_state"]`, which the web page cannot access. Therefore, there is only one usable channel: **a file queue actively fetched by the running simulation at day boundaries**. This follows the same pattern as the existing life-event queue.
+Moreover, the Dashboard launches the simulation as a subprocess. The runtime economic state lives in that process's `context["extension_state"]`, which the web page cannot access. Therefore, there is only one usable channel: a file queue actively fetched by the running simulation at day boundaries. This follows the same pattern as the existing life-event queue.
 
 ### 5.2 Order of application
 
@@ -227,7 +227,7 @@ _advance_macro_cycle(...)      # 先按周期规则漂移
 _consume_interventions(...)    # 再把你设的值盖上去
 ```
 
-This prevents values you set from being immediately multiplied away by periodic drift, so the panel displays them as set. However, there are two caveats: the day's price accumulation has already been completed during periodic advancement, so the inflation rate you set participates in accumulation **starting the next day**; and prices enter the ledger only when `economy.macro.inflation` is open—by default, it is merely a number. Under endogenous drivers (demand / phillips), the next day's inflation rate is recalculated by residents and overrides the value you set; to directly change prices, edit `cumulative_inflation`.
+This prevents values you set from being immediately multiplied away by periodic drift, so the panel displays them as set. However, there are two caveats: the day's price accumulation has already been completed during periodic advancement, so the inflation rate you set participates in accumulation starting the next day; and prices enter the ledger only when `economy.macro.inflation` is open—by default, it is merely a number. Under endogenous drivers (demand / phillips), the next day's inflation rate is recalculated by residents and overrides the value you set; to directly change prices, edit `cumulative_inflation`.
 
 ### 5.3 How conservation remains honest
 
@@ -240,15 +240,15 @@ A deliberate injection is therefore recorded as an injection rather than disguis
 
 ### 5.4 Three pitfalls
 
-- **An intervention scheduled while the simulation is not running will not be lost**. It will wait until the next run and take effect on day 1. To clear it, use the panel's "Clear Pending Interventions".
+- An intervention scheduled while the simulation is not running will not be lost. It will wait until the next run and take effect on day 1. To clear it, use the panel's "Clear Pending Interventions".
 - **`reset` does not clear `output/economy/`** (it clears directories such as memory / logs / environment / visualization), so the queue survives a reset.
-- **Interventions are not included in controlled experiments**. For an A/B test, use configuration: run two rounds, changing initial conditions such as `economy.macro.initial_inflation_rate` in the second round, or use `compare-event` for event controls.
+- Interventions are not included in controlled experiments. For an A/B test, use configuration: run two rounds, changing initial conditions such as `economy.macro.initial_inflation_rate` in the second round, or use `compare-event` for event controls.
 
 ---
 
 ## 6. A complete experiment: fiscal stimulus
 
-Question: **Will injecting 50,000 yuan into the government pool during a contraction change the wealth distribution through the consumption feedback loop?**
+Question: Will injecting 50,000 yuan into the government pool during a contraction change the wealth distribution through the consumption feedback loop?
 
 ```bash
 # 1) Baseline: run for 20 days and record the results
@@ -294,9 +294,9 @@ PY
 
 Three things to check on the panel:
 
-1. **Conservation drift is still 0** — the injection was recorded correctly and did not become leaked money;
-2. **`intervention_injected_total` = 50000** — an additional row labeled "Of which: cumulative manual injection" appears below the sector pool table;
-3. The intervention queue's **"Executed"** section shows two entries, landing on day 5 and day 8 respectively.
+1. Conservation drift is still 0 — the injection was recorded correctly and did not become leaked money;
+2. `intervention_injected_total` = 50000 — an additional row labeled "Of which: cumulative manual injection" appears below the sector pool table;
+3. The intervention queue's "Executed" section shows two entries, landing on day 5 and day 8 respectively.
 
 > Reminder: this is not a rigorous controlled experiment—the interventions in the two rounds were triggered manually, so their timing cannot be reproduced. For a publication-quality
 > controlled experiment, encode the stimulus in the configuration (for example, increase `economy.sectors.initial_government_balance`)
@@ -406,27 +406,27 @@ dashboard_config.json               面板保存的配置覆盖
 
 ## 9. Frequently Asked Questions
 
-**What should I do if the panel shows “Unable to load”?** First, check the browser console. This happened once historically: `economy.tax.brackets`’s final tier is `float("inf")`, and `json.dumps` outputs a raw `Infinity`, which the browser’s `JSON.parse` rejects for the **entire** response—the backend is working normally, but the page is completely blank. Such values are now transmitted as the string `"Infinity"`. If you add non-finite values to the configuration, be aware of the same pitfall.
+What should I do if the panel shows “Unable to load”? First, check the browser console. This happened once historically: `economy.tax.brackets`’s final tier is `float("inf")`, and `json.dumps` outputs a raw `Infinity`, which the browser’s `JSON.parse` rejects for the entire response—the backend is working normally, but the page is completely blank. Such values are now transmitted as the string `"Infinity"`. If you add non-finite values to the configuration, be aware of the same pitfall.
 
-**The observation area remains empty.** The observation area reads the output of the run before the last, stored under `output/`. There will be nothing to display if the simulation has never run; after running it, click “Refresh observations.” In addition, no economic files will be produced if `economy.enabled` is turned off.
+The observation area remains empty. The observation area reads the output of the run before the last, stored under `output/`. There will be nothing to display if the simulation has never run; after running it, click “Refresh observations.” In addition, no economic files will be produced if `economy.enabled` is turned off.
 
-**“Discarded keys” is reported after saving.** This means those keys do not exist in the currently effective configuration. Most likely, a key was misspelled, or you are using an old field that has been renamed. The panel only allows you to modify keys that **already exist**—this is intentional and prevents dead configuration entries that will never be read.
+“Discarded keys” is reported after saving. This means those keys do not exist in the currently effective configuration. Most likely, a key was misspelled, or you are using an old field that has been renamed. The panel only allows you to modify keys that already exist—this is intentional and prevents dead configuration entries that will never be read.
 
-**Scheduled interventions never run.** There are three possible reasons: the simulation is not running (the intervention will wait until the next run); the effective date has not arrived; or `economy.enabled` is `false`—when the entire economic module is turned off, `on_day_start` returns early and does not consume the queue.
+Scheduled interventions never run. There are three possible reasons: the simulation is not running (the intervention will wait until the next run); the effective date has not arrived; or `economy.enabled` is `false`—when the entire economic module is turned off, `on_day_start` returns early and does not consume the queue.
 
-**The conservation drift is not 0.** If you have not injected funds into the sector pools, this is a genuine bug; please submit a report including `conservation_audit.csv`. If you injected funds but the baseline did not change, check whether `sectors.json` was manually edited while bypassing the panel.
+The conservation drift is not 0. If you have not injected funds into the sector pools, this is a genuine bug; please submit a report including `conservation_audit.csv`. If you injected funds but the baseline did not change, check whether `sectors.json` was manually edited while bypassing the panel.
 
-**You do not know what a certain knob does.** Hover over the **?** next to it. Its description is in the `HELP` table under `site/dashboard/external.js`; use the two-level lookup “full path → final key name”—so `economy.social_insurance.unemployment_rate` (social insurance contribution rate) and the macroeconomic unemployment rate will not be interpreted as the same thing. To add an explanation, add a row to that table.
+You do not know what a certain knob does. Hover over the ? next to it. Its description is in the `HELP` table under `site/dashboard/external.js`; use the two-level lookup “full path → final key name”—so `economy.social_insurance.unemployment_rate` (social insurance contribution rate) and the macroeconomic unemployment rate will not be interpreted as the same thing. To add an explanation, add a row to that table.
 
-**I want to change a specific resident’s money, not the entire system.** Use the financial panel in Agent Studio, or `POST /api/agents/{id}/finance`, or `sim.controller.intervene("set_agent_state", ...)`.
+I want to change a specific resident’s money, not the entire system. Use the financial panel in Agent Studio, or `POST /api/agents/{id}/finance`, or `sim.controller.intervene("set_agent_state", ...)`.
 
-**I changed the port for `environment_server`, but the service is still running on the old port.** Saving the configuration does not restart the service process. Restart `python -m gaworld.apps.external_environment_server` yourself.
+I changed the port for `environment_server`, but the service is still running on the old port. Saving the configuration does not restart the service process. Restart `python -m gaworld.apps.external_environment_server` yourself.
 
 ---
 
 ## 10. Public Sector Panel
 
-The government under “Currency System” is merely a funding pool: taxes and social insurance flow in, while medical insurance reimbursements flow out. The **public sector** gives this pool a real government behind it—one that implements a set of policies that rewrite the public environment in which residents live.
+The government under “Currency System” is merely a funding pool: taxes and social insurance flow in, while medical insurance reimbursements flow out. The public sector gives this pool a real government behind it—one that implements a set of policies that rewrite the public environment in which residents live.
 
 ### 10.1 Government and Policies
 
@@ -457,7 +457,7 @@ For residents: each person reads a governance brief on their first perception of
 | Change governments by day during a run | `public_sector.schedule` in the configuration, e.g. `[{"day": 30, "government": "welfare", "note": "换届选举"}]` | At the start of that day |
 | Immediately change governments in a running simulation | “Change Government Now” in the editor | On the next tick (via the kernel intervention queue `public_sector.set_government`) |
 
-A government change always **rederives the configuration from the economic settings at the start of the run** rather than layering it on top of the previous government: Welfare State → Small Government → Welfare State produces a final government identical to the first. Only runs **launched with the public sector enabled** can change governments midway through.
+A government change always rederives the configuration from the economic settings at the start of the run rather than layering it on top of the previous government: Welfare State → Small Government → Welfare State produces a final government identical to the first. Only runs launched with the public sector enabled can change governments midway through.
 
 If a government name is misspelled (in `government` or `schedule`), the simulation will not start—it quietly switches to a different government and completes the entire run, which is worse than an error.
 
@@ -470,15 +470,15 @@ If a government name is misspelled (in `government` or `schedule`), the simulati
 
 ### 10.4 Promulgating a Policy and Broadcasting
 
-A government can do more than change hands: while the city is **running right now** it can do two things.
+A government can do more than change hands: while the city is running right now it can do two things.
 
-**Promulgate a policy** (“Promulgate a policy” in the editor): pick a policy, give it a new value, promulgate. What changes is that policy of the **government in office**, and the economic rules are re-derived from the run's base—so the residents' environment changes at once (income-tax threshold, tax load, social-insurance contributions, medical reimbursement, minimum wage, and the three daily transfers) instead of stacking on the last policy. The panel records which settings the decree moved (`economy.min_hourly_income 12 → 18`).
+**Promulgate a policy** (“Promulgate a policy” in the editor): pick a policy, give it a new value, promulgate. What changes is that policy of the government in office, and the economic rules are re-derived from the run's base—so the residents' environment changes at once (income-tax threshold, tax load, social-insurance contributions, medical reimbursement, minimum wage, and the three daily transfers) instead of stacking on the last policy. The panel records which settings the decree moved (`economy.min_hourly_income 12 → 18`).
 
 > An empty new value puts the lever back to neutral (`null` means “inherit the economy's setting”, a multiplier of 1 means the baseline, a transfer of 0 is not paid). The value is clamped to the lever's allowed range, and a lever that does not exist is refused in the panel, before it can reach the run.
 
-**Broadcast** (“Government announcement” in the editor): one sentence to every resident. Each of them reads it **once**, at their **next perception**, as “市政府公告: …”; the panel counts the residents who have read it (“read by 42/50 residents”). Ticking “Also broadcast it to every resident” on a decree sends the decree and the announcement together. An announcement is not affected by the `announce` setting: the daily brief can be switched off, but an announcement you send explicitly always gets through.
+**Broadcast** (“Government announcement” in the editor): one sentence to every resident. Each of them reads it once, at their next perception, as “市政府公告: …”; the panel counts the residents who have read it (“read by 42/50 residents”). Ticking “Also broadcast it to every resident” on a decree sends the decree and the announcement together. An announcement is not affected by the `announce` setting: the daily brief can be switched off, but an announcement you send explicitly always gets through.
 
-Both travel through the kernel intervention queue (`public_sector.decree` / `public_sector.broadcast`) and are executed by the simulation itself at the **next tick**, so only a run **launched with the public sector enabled** can take them.
+Both travel through the kernel intervention queue (`public_sector.decree` / `public_sector.broadcast`) and are executed by the simulation itself at the next tick, so only a run launched with the public sector enabled can take them.
 
 The records land in `output/records/public_sector.decree.jsonl` and `public_sector.broadcast.jsonl`, next to the rest of that run's records.
 
@@ -515,10 +515,27 @@ curl -s -X POST $BASE/api/external-systems/public/broadcast \
 
 ---
 
+## Reading city indicators
+
+Open **Replay & Analysis → Detailed analysis → City indicators**, choose a run and select an observation day. The panel reads that run’s replay. Daily settlements capture the final resident states. Fast-forward periods have no trip observations. Older replays support a well-being estimate from the last resident frame of each day. Traffic scoring requires a free-flow baseline for every recorded departure.
+
+| Indicator | Measurement |
+| --- | --- |
+| Traffic flow | Total free-flow minutes divided by total simulated trip minutes, multiplied by 100. Each departure counts once. |
+| Resident well-being | Mean of 50 × (emotion + 1 − stress), one score per resident. The share below 40 is shown separately. |
+| Economic development | Equal weights for employment among the labour force, real disposable income per person-day and real consumption per person-day. The first observation with three positive components sets the base of 100. The simulation price index deflates amounts when it affects the ledger. |
+| Rent burden | Median household ratio of paid rent to disposable income among identified renters. Households with non-positive income are counted separately. |
+| Community aid | Share of residents requesting a friend loan who received a payment at settlement, including partial payments. |
+| Income distribution | Share of recorded disposable income received by the bottom 40% of residents with accounts. A fractional boundary resident preserves the 40% cutoff in small populations. |
+
+Economic, rent and income distribution measures accumulate within windows of up to 30 consecutive simulated days from the first settlement. Each weekly trend row shows the last available economic observation in that week. The world’s records directory also contains `city.indicators.jsonl`, with each observation tagged by run ID.
+
+The scenario panel measures 30-minute service access for residents with explicit medical, school or administrative activities. Select a known disaster onset day to measure recovery separately for commutes, employment and stress. The preceding seven consecutive days establish the maximum baseline commute and stress and the minimum employment. A measure recovers on its first day back within its threshold. Zero days means the onset-day measure was within the threshold. Missing records, no identified demand and ongoing disruption have separate displays.
+
 ## Related Documentation
 
 - [Full Tutorial](TUTORIAL.en.md) ([§5.2 Economic Simulation](TUTORIAL.en.md#52-economic-simulation) · [§12.3 External Systems Observatory](TUTORIAL.en.md#123-external-systems-observatory))
 - [Discussion Minutes on Economic/Monetary System Improvements](../proposals/2026-07-04-currency-system-panel.md)—The origins and evolution of department pools, conservation, credit, and common market factors
 - [Group Simulation Tutorial](GROUP_SIMULATION_TUTORIAL.en.md) · [Project Structure](../reference/PROJECT_STRUCTURE.md)
-- [Parallel Worlds Tutorial](PARALLEL_WORLDS_TUTORIAL.en.md) (use this when conducting **strictly reproducible** controlled experiments rather than an intervention cohort)
+- [Parallel Worlds Tutorial](PARALLEL_WORLDS_TUTORIAL.en.md) (use this when conducting strictly reproducible controlled experiments rather than an intervention cohort)
 - Tests: `tests/test_dashboard_external_systems.py`, `tests/test_public_sector.py`, `site/dashboard/external.test.js`

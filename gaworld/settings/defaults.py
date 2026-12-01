@@ -12,6 +12,7 @@ from .family import family_settings
 from .health import health_settings
 from .integrations import integration_settings
 from .llm import llm_settings
+from .media import media_settings
 from .moral import moral_settings
 from .organizations import organizations_settings
 from .personality import personality_settings
@@ -31,6 +32,7 @@ def build_default_config() -> dict[str, Any]:
         human_realism_settings(),
         economy_settings(),
         public_sector_settings(),
+        media_settings(),
         family_settings(),
         organizations_settings(),
         personality_settings(),

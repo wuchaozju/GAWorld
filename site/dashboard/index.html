@@ -19,7 +19,7 @@
       <div class="hero-copy">
         <p class="kicker gaworld-page-brand"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="30" height="30" />GAWorld Console</p>
         <h1 data-i18n="dashboard.headline">仿真控制台</h1>
-        <p class="hero-sub" data-i18n="dashboard.hero_sub">配置 · 人物 · 运行 · 采访 · 记忆 — 一站式本地仿真面板</p>
+        <p class="hero-sub" data-i18n="dashboard.hero_sub">配置 · 人物 · 运行 · 采访 · 记忆，都在本地这一块面板里</p>
       </div>
       <div class="hero-status">
         <span id="runStatusBadge" class="status-badge" data-i18n="sim.reading_status">读取状态</span>
@@ -75,12 +75,12 @@
             <input id="realtimeInput" type="checkbox" />
             <span data-i18n="sim.realtime">实时等待</span>
           </label>
-          <label class="checkline" data-i18n-title="sim.fast_forward_hint" title="长时段快进：一步压缩成一条简报（每智能体每步一次 LLM 调用），跳过日内时刻循环；状态/目标/关系仍近似推进。一步多长由旁边的「步长单位」决定——按天适合 60/600 天，按月/按年才跑得动数年到数十年。">
+          <label class="checkline" data-i18n-title="sim.fast_forward_hint" title="长时段快进：一步压缩成一条简报（每智能体每步一次 LLM 调用），跳过日内时刻循环；状态/目标/关系仍近似推进。一步多长由旁边的「步长单位」决定，按天适合 60/600 天，按月/按年才跑得动数年到数十年。">
             <input id="fastForwardInput" type="checkbox" />
             <span data-i18n="sim.fast_forward">长时段快进</span>
           </label>
           <label class="field">
-            <span class="field-label"><span data-i18n="sim.step_unit">步长单位</span><span class="help-tip" data-i18n-help="sim.step_unit_hint" data-help="快进时一步代表多长时间：按天（每人每天一条简报）、按月、按年。跑数年以上必须用月或年——否则调用量按天数线性增长。仅在长时段快进时生效。"></span></span>
+            <span class="field-label"><span data-i18n="sim.step_unit">步长单位</span><span class="help-tip" data-i18n-help="sim.step_unit_hint" data-help="快进时一步代表多长时间：按天（每人每天一条简报）、按月、按年。跑数年以上必须用月或年：否则调用量按天数线性增长。仅在长时段快进时生效。"></span></span>
             <select id="stepUnitSelect">
               <option value="day" data-i18n="sim.step_unit_day">天</option>
               <option value="month" data-i18n="sim.step_unit_month">月</option>
@@ -91,7 +91,7 @@
             <span><span data-i18n="sim.randomness">随机性</span> <output id="randomnessValue">0.3</output></span>
             <input id="randomnessInput" type="range" min="0" max="1" step="0.05" value="0.3" />
           </label>
-          <label class="toolbar-slider" data-i18n-title="sim.routine_randomness_hint" title="日程随机度：越高，智能体越不按每日routine行事——临时改变活动、偏离计划更频繁。0 = 严格按日程执行（睡眠时段不受影响）。">
+          <label class="toolbar-slider" data-i18n-title="sim.routine_randomness_hint" title="日程随机度：越高，智能体越不按每日routine行事，临时改变活动、偏离计划更频繁。0 = 严格按日程执行（睡眠时段不受影响）。">
             <span><span data-i18n="sim.routine_randomness">日程随机度</span> <output id="routineRandomnessValue">0.00</output></span>
             <input id="routineRandomnessInput" type="range" min="0" max="1" step="0.05" value="0" />
           </label>
@@ -100,7 +100,7 @@
       <div class="toolbar-bar">
         <nav class="toolbar-links">
           <a href="../../../../../..#studio" target="_top" class="button" data-i18n="btn.agent_studio">Agent Studio ↗</a>
-          <a href="/site/dashboard/games.html" target="_top" class="button" data-i18n-title="btn.games_hint" title="游戏场：和城里的智能体玩一局。斗兽场比答题，说服游戏比嘴皮子。"><span data-i18n="btn.games">游戏场</span> ↗</a>
+          <a href="/site/dashboard/games.html" target="_top" class="button" data-i18n-title="btn.games_hint" title="游戏场：和城里的智能体玩一局。斗兽场比答题，说服游戏比的是道理。"><span data-i18n="btn.games">游戏场</span> ↗</a>
           <a href="../../../../../..#settings" target="_top" class="button" data-i18n-title="btn.all_settings_hint" title="打开配置中心：本项目的全部配置项集中在那里，每一项都有说明。"><span data-i18n="btn.all_settings">全部配置</span> ↗</a>
         </nav>
         <div class="button-row toolbar-actions">
@@ -200,7 +200,7 @@
             </div>
           </div>
           <div id="familyOverview" class="family-overview"></div>
-          <div id="familyDetail" class="family-detail" data-i18n-empty="family.empty" data-empty="尚无家庭数据——完整跑过一轮仿真后，这里会显示每位居民的家庭。"></div>
+          <div id="familyDetail" class="family-detail" data-i18n-empty="family.empty" data-empty="尚无家庭数据，完整跑过一轮仿真后，这里会显示每位居民的家庭。"></div>
         </section>
 
         <section class="panel collapsible is-collapsed">

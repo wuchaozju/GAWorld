@@ -44,7 +44,7 @@ python dashboard_server.py
 - `x-gaworld-access`：开启账号后需要的级别（`public` / `member` / `city` / `world` / `admin`，取自 `gaworld/accounts/policy.py`）；`x-gaworld-quota: true` 标出会花模型调用、成员当日额度用完后被拒的请求。
 - 分布式世界节点用的 `/api/cluster/node*`、`/api/cluster/relay/*` 标 `security: node`（节点令牌）。
 
-`tests/test_openapi.py` 双向校验它不与代码脱节：文档合法；文档里的每个 GET 都逐条请求、确认已注册，每个 POST 的路径段都在代码里；反过来，服务端代码和控制台脚本里出现的每个 `/api/…` 路由都必须在文档里——**新加路由时同时在 `openapi.py` 里加一条**，否则测试失败。
+`tests/test_openapi.py` 双向校验它不与代码脱节：文档合法；文档里的每个 GET 都逐条请求、确认已注册，每个 POST 的路径段都在代码里；反过来，服务端代码和控制台脚本里出现的每个 `/api/…` 路由都必须在文档里：**新加路由时同时在 `openapi.py` 里加一条**，否则测试失败。
 
 **状态码**（错误体一律 `{"error": "..."}`）：
 
@@ -121,7 +121,7 @@ python dashboard_server.py
 
 | Method | 路径 | 用途 |
 | --- | --- | --- |
-| POST | `/api/run/start` | 在当前世界启动（或在名额满时排队）一次仿真子进程：`{config?, reset?}`——`config` 是配置补丁（`sim_span`、`time_step_minutes`、`agent_ids`…），先写入再启动；`reset` 先清空产物。已有运行或排队 → **409** |
+| POST | `/api/run/start` | 在当前世界启动（或在名额满时排队）一次仿真子进程：`{config?, reset?}`，`config` 是配置补丁（`sim_span`、`time_step_minutes`、`agent_ids`…），先写入再启动；`reset` 先清空产物。已有运行或排队 → **409** |
 | POST | `/api/run/stop` | 停止当前世界的仿真 |
 | POST | `/api/run/schedule` | 定时启动：`{at, config?, reset?}`，`at` 为 ISO 时间或 `HH:MM` |
 | POST | `/api/run/schedule/cancel` | 取消已安排的定时仿真 |
@@ -162,7 +162,7 @@ python dashboard_server.py
 | `city` | `gaworld/apps/city_api.py` | `GET /api/city/overview\|/api/city/detail?city=\|/api/city/catalogue\|/api/city/agents?city=&q=&limit=&offset=\|/api/city/agent?city=&id=\|/api/city/map?city=\|/api/city/knowledge?city=\|/api/city/news?city=`；`POST /api/city/create`、`/api/city/population`、`/api/city/agent`、`/api/city/migrate`、`/api/city/knowledge`、`/api/city/news`、`/api/city/select`、`/api/city/delete` | [CITY_TUTORIAL](../guides/CITY_TUTORIAL.md) |
 | `infosources/`（只读） | `gaworld/apps/infosources_api.py` | `GET /api/infosources/sources`（注册表 + 各源缓存条数、上次抓取时间）、`/api/infosources/feed?source_id=&limit=`（缓存中的条目）、`/api/infosources/diets[?agent_id=]`（每位居民读哪些源、权重与理由）、`/api/infosources/reads?url=&source_id=&agent_id=&limit=`（`infosources.read` 记录，最新在前）。写入走干预：`POST /api/interventions/inject_info_item` | — |
 | `bench/` | `gaworld/apps/bench_api.py` | `POST /api/bench/run`（body `kind: "bench"\|"rubric"` + 白名单选项，对应 `benchmark/gaworld_bench.py` / `rubric_bench.py` 的 CLI 参数：bench 支持 `track`（`A｜B｜C｜D`）`, all, synthetic, output_dir, games_dir, comparisons_root, run, days, seed, seeds, resume, fast, llm_provider`；rubric 支持 `output_dir, synthetic, synthetic_mode, judges, samples_per_judge, min_days, ablate, dim`；路径必须在仓库内）→ `202` + job；同一时间只跑一个（结果文件共用），否则 `409`。`GET /api/bench/jobs[/{id}]`（状态、命令、日志尾部、**该次运行的 scorecard 快照**）、`/api/bench/scorecard`（两套最新 scorecard）、`/api/bench/reports[/{name}]`（历史报告 Markdown）。Track R 人类锚点校准：`GET /api/bench/calibration`（校准集列表、各人标注数、结论）、`GET /api/bench/calibration/{set_id}?annotator=`（题目，只附该标注者自己的标注；不含哪些题被改坏）、`POST /api/bench/calibration/build`（`output_dir?, n?, seed?`，默认取当前世界的运行目录）、`POST …/{set_id}/label`（`annotator, task_id, score: 0｜1｜2｜null, note?`）、`POST …/{set_id}/analyze`；judge 打分走 `POST /api/bench/run`（`kind: "calibration", judge: true, set, judges`，会调模型） | [GAWORLD_BENCH_DESIGN](../../benchmark/GAWORLD_BENCH_DESIGN.md) |
-| `economy/`（只读） | `gaworld/apps/economy_api.py` | `GET /api/economy/overview`（宏观状态、部门资金池、货币守恒审计、财富分布、城市日账——与 External Systems 面板同一份数据）、`/api/economy/loans`（居民间借贷图：`borrower → lender, amount`，银行负债榜，以及借贷双方账目是否对得上：`consistent` / `mismatches`）、`/api/economy/ledger?agent_id=&limit=`（单个居民的逐期账本 + 当前欠/借出）。经济干预仍走 `POST /api/external-systems/interventions`（按天排期） | — |
+| `economy/`（只读） | `gaworld/apps/economy_api.py` | `GET /api/economy/overview`（宏观状态、部门资金池、货币守恒审计、财富分布、城市日账，与 External Systems 面板同一份数据）、`/api/economy/loans`（居民间借贷图：`borrower → lender, amount`，银行负债榜，以及借贷双方账目是否对得上：`consistent` / `mismatches`）、`/api/economy/ledger?agent_id=&limit=`（单个居民的逐期账本 + 当前欠/借出）。经济干预仍走 `POST /api/external-systems/interventions`（按天排期） | — |
 | `moltbook` | `gaworld/apps/moltbook_api.py` | `GET /api/moltbook/agent?id=`；`POST /api/moltbook/toggle`（`{agent_id, enabled, name?}`）、`/api/moltbook/refresh`（`{agent_id}`） | — |
 | `home` | `gaworld/apps/home_api.py` | `GET /api/home`（有户型设计的居民）、`/api/home/{agent_id}?tail=`（户型 + 最近的在家观察；还没设计 → 404） | — |
 | 单 agent 旧接口 | `dashboard_server._interview_agent` | `POST /api/interview`（body `{agent_id, questions, context?, timeout?}`，见 1.1.1） | [TUTORIAL](../guides/TUTORIAL.md) |
@@ -189,7 +189,7 @@ python dashboard_server.py
 
 仿真是 dashboard 起的**子进程**，HTTP 侧拿不到 `SimContext`，所以干预走文件队列
 `output/kernel/interventions.json`：仿真启动时写入清单（pid + 内核与各插件注册的全部干预名），
-**每个 tick 与每天开始**时经 `controller.intervene` 消费——与进程内调用一样被审计到
+**每个 tick 与每天开始**时经 `controller.intervene` 消费：与进程内调用一样被审计到
 `controller.intervention` 记录表。插件新注册的干预自动出现在这里，不需要新路由。
 
 | Method | 路径 | 用途 |
@@ -448,7 +448,7 @@ run_server(host="0.0.0.0", port=8767, backend=build_backend())
 
 ### 3.4 HTTP 客户端（`gaworld.client`）
 
-只用标准库，连一个正在运行的 Dashboard。命名方法覆盖常用流程；其余接口用 `call(operationId, …)`——操作表在第一次调用时从 `/api/openapi.json` 读取，所以服务端新增的路由不用改客户端。
+只用标准库，连一个正在运行的 Dashboard。命名方法覆盖常用流程；其余接口用 `call(operationId, …)`，操作表在第一次调用时从 `/api/openapi.json` 读取，所以服务端新增的路由不用改客户端。
 
 ```python
 from gaworld.client import GAWorldClient, ConflictError, JobFailed

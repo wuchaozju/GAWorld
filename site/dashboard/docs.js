@@ -3,7 +3,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value) { return value; };
 // 文档面板：把仓库里的 Markdown 文档直接读出来渲染。
 //
-// 文档就是 docs/ 下那些 .md 文件本身 —— dashboard_server 已经把仓库根目录当静态
+// 文档就是 docs/ 下那些 .md 文件本身，dashboard_server 已经把仓库根目录当静态
 // 目录服务了，所以这里直接 fetch 原文，不需要新的 API，也不会出现「网页上的教程
 // 和仓库里的教程各说各话」。
 //
@@ -46,7 +46,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       group: "专题教程",
       summary: "英文版：Research Workbench。把研究想法或一篇论文变成能在 GAWorld 里执行的实验方案，编译成预注册协议，按种子跑平行世界，由代码判定每条假设。",
       en_summary: "Turn a research idea or a paper into an experiment GAWorld can run, compile it into a pre-registered protocol, run parallel worlds across seeds and let code judge each hypothesis.",
-      tags: ["english", "en", "research", "研究工作台", "预注册", "论文", "hypothesis", "AI 社会科学家"],
+      tags: ["english", "en", "research", "研究工作台", "预注册", "论文", "hypothesis", "经济政策检验", "economic policy", "AI 社会科学家"],
     },
     {
       id: "city-en",
@@ -199,6 +199,16 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       tags: ["skill", "技能", "成长"],
     },
     {
+      id: "public-media",
+      path: "/docs/design/PUBLIC_MEDIA_DESIGN.md",
+      title: "公共媒体",
+      en: "Public Media",
+      group: "功能与玩法",
+      summary: "城市自己的新闻业：电视台、报纸、广播、网络媒体每天播报城市要闻，消息可以全员可见，可见性由媒体、居民与消息共同决定。",
+      en_summary: "The city's own press: television, newspaper, radio and online outlets broadcast the day's city news, a message can reach everybody, and visibility is decided by the outlet, the resident and the message together.",
+      tags: ["media", "媒体", "电视", "报纸", "广播", "新闻", "news", "outlet", "reach", "触达"],
+    },
+    {
       id: "real-work",
       path: "/docs/guides/REAL_WORK_USAGE.md",
       title: "真实工作执行",
@@ -276,7 +286,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       group: "专题教程",
       summary: "把研究想法或一篇论文变成能在 GAWorld 里执行的实验方案，编译成预注册协议，按种子跑平行世界，由代码判定每条假设。",
       en_summary: "Turn a research idea or a paper into an experiment GAWorld can run, compile it into a pre-registered protocol, run parallel worlds across seeds and let code judge each hypothesis.",
-      tags: ["research", "研究工作台", "预注册", "论文", "hypothesis", "AI 社会科学家"],
+      tags: ["research", "研究工作台", "预注册", "论文", "hypothesis", "经济政策检验", "economic policy", "AI 社会科学家"],
     },
     {
       id: "organization-intelligence",
@@ -354,7 +364,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "仓库约定",
       en: "Repository Guidelines",
       group: "开发与扩展",
-      summary: "目录组织、命名、测试和提交约定 —— 动手改代码前先看这份。",
+      summary: "目录组织、命名、测试和提交约定：动手改代码前先看这份。",
       en_summary: "Layout, naming, testing and commit conventions — read this before changing code.",
       tags: ["contributing", "约定", "测试", "commit"],
     },
@@ -367,6 +377,16 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       summary: "两套测试：全功能详细测试（逐项功能的步骤、预期与对应 pytest）和约 30 秒的核心测试，以及怎么跑、当前基线和覆盖缺口。",
       en_summary: "Two suites: a detailed full-feature suite (steps, expected results and the matching pytest for every feature) and a ~30-second core suite, plus how to run them, the current baseline and coverage gaps.",
       tags: ["test", "pytest", "测试", "用例", "core", "suite"],
+    },
+    {
+      id: "prose-quality",
+      path: "/docs/dev/PROSE_QUALITY.md",
+      title: "可读性工具",
+      en: "Prose Quality",
+      group: "开发与扩展",
+      summary: "给文档和界面文案打分、去 AI 味、防止越改越像机器写的：一套脚本加一道 CI 门禁。",
+      en_summary: "Score the docs and the interface copy, strip the machine-written habits, and keep them from coming back: three scripts and one CI gate.",
+      tags: ["文档", "可读性", "去AI味", "CI", "writing", "readability"],
     },
     {
       id: "changelog",
@@ -387,6 +407,36 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       summary: "需求动力学、规则优先选择、请求预算、恢复与响应重演；分别说明程序验收和真实模型证据。",
       en_summary: "Needs dynamics, rule-first choices, request budgets, recovery and recorded responses; separates program checks from real-model evidence.",
       tags: ["HBE", "行为", "需求", "模型", "恢复"],
+    },
+    {
+      id: "hbe-results-en",
+      path: "/docs/guides/HBE_RESULTS.en.md",
+      title: "行为引擎结果指南（英文）",
+      en: "Behavior Engine Results Guide (English)",
+      group: "专题教程",
+      summary: "从控制台或命令行运行离线示例并核对结果。",
+      en_summary: "Start an offline run in the console or CLI and inspect its evidence.",
+      tags: ["HBE", "English", "replay"],
+    },
+    {
+      id: "hbe-results",
+      path: "/docs/guides/HBE_RESULTS.md",
+      title: "在控制台查看合成居民的行动与决策",
+      en: "Inspect Synthetic Resident Actions and Decisions",
+      group: "专题教程",
+      summary: "启动离线示例，选择居民，对照意图、实际活动和执行结果。",
+      en_summary: "Run the offline example, select a resident and compare decisions with the resulting activities.",
+      tags: ["HBE", "行为", "回放", "决策", "replay"],
+    },
+    {
+      id: "hbe-p4",
+      path: "/docs/dev/HBE_P4.md",
+      title: "行为引擎的时间日记校准与基准比较",
+      en: "Behavior Engine Diary Calibration and Benchmarks",
+      group: "开发与扩展",
+      summary: "复现时间日记的家庭分组、参数校准、独立留出评估和五种子对照。",
+      en_summary: "Reproduce household splits, parameter fitting, held-out evaluation and the five-seed comparison.",
+      tags: ["HBE", "校准", "calibration", "benchmark", "时间日记"],
     },
     {
       id: "group-agent-design",
@@ -700,7 +750,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return hits;
   }
 
-  // 正文搜索需要全部原文，但开面板时没必要都拉下来 —— 第一次真正搜索时再补齐。
+  // 正文搜索需要全部原文，但开面板时没必要都拉下来：第一次真正搜索时再补齐。
   function ensureFullText() {
     if (fullTextReady || fullTextLoading) return;
     fullTextLoading = true;

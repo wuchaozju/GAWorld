@@ -209,7 +209,7 @@ http://<server>:8877/health
 ## 访问控制（对外暴露前必读）
 
 Dashboard 以仓库根目录提供静态文件。以点开头的路径（`/.env`、`/.git/…`）一律返回 404，
-无需配置——此前它们可以被直接下载，其中 `.env` 含真实 API key。
+无需配置，此前它们可以被直接下载，其中 `.env` 含真实 API key。
 
 静态文件同时是白名单：只放行 `/site/`、`/docs/`、`/video/public/`、`/output/population/`、
 任意 `output/…/visualization/` 目录（回放 trace 与头像）、文档面板列出的根目录文档（`README.zh-CN.md`、`AGENTS.md`、`CHANGELOG.md`）以及 `/`、`/console`、`/dashboard`、`/board` 等页面入口。
@@ -292,7 +292,7 @@ python -m gaworld.accounts reset --nickname 小王             # 打印一次性
 python -m gaworld.accounts city-permission --nickname 小王 --allow
 ```
 
-- **教师控制台**：管理员登录后，控制台「系统」组里出现「教师控制台」页签——生成 / 作废邀请码、看名单（在线状态、
+- **教师控制台**：管理员登录后，控制台「系统」组里出现「教师控制台」页签，生成 / 作废邀请码、看名单（在线状态、
   今日与累计模型调用）、开关建城权限、重置密码、调整班级上限、查看并代为停止所有世界、向选定世界广播一个全员
   生活事件、导出多人共玩记录、看审计。下面的命令行和 `curl` 是同样功能的脚本入口。
 - 学生打开 `http://<host>:8766/join?code=<邀请码>`，填昵称并**必须设置密码**（至少 8 位）；之后在 `/login` 用昵称 + 密码登录。
@@ -326,7 +326,7 @@ python -m gaworld.accounts city-permission --nickname 小王 --allow
        -d '{"daily_llm_calls_per_user": 2000}' http://127.0.0.1:8766/api/worlds/settings
   ```
 - 每个写请求都记入审计；管理员可读 `GET /api/auth/audit`。
-- **手机进入**：「管理世界」里给出短链 `http(s)://<host>/play/<世界编号>`，投到屏幕上（或做成二维码）即可——
+- **手机进入**：「管理世界」里给出短链 `http(s)://<host>/play/<世界编号>`，投到屏幕上（或做成二维码）即可：
   手机登录后直接进入这个世界的「多人共玩」页，不必操作桌面版的世界切换器。窄屏下先显示「我扮演的居民」和
   它此刻在做什么；手机从后台回来时立即续租。
 

@@ -156,3 +156,36 @@
   .results-analysis-note .an-status { display: block; margin-top: 6px; }
 }
 @media print { .results-masthead, .results-runbar, .results-transport { display: none; } }
+
+/* Behavior results share the workbench masthead and paper surfaces. */
+#resultsHbe { min-width: 0; }
+.hbe-runbar { margin-bottom: 15px; }
+.hbe-runbar .results-run-select { max-width: 40rem; }
+.hbe-runhead { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 14px 0; }
+.hbe-runhead h2 { margin: 0; font: 600 24px/1.4 var(--font-serif); color: var(--ink); }
+.hbe-runhead p, .hbe-notes { margin: 4px 0; color: var(--muted); font-size: 12px; }
+.hbe-notes { padding: 8px 0; }
+.hbe-resident { margin: 4px 0 12px; }
+.hbe-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 12px; }
+.hbe-card { background: var(--card); border: 1px solid var(--line); border-radius: 5px; min-width: 0; }
+.hbe-card header { padding: 11px 14px; border-bottom: 1px solid var(--line); }
+.hbe-card h3 { font-size: 14px; margin: 0; color: var(--ink); }
+.hbe-log { max-height: 26rem; overflow: auto; }
+.hbe-log ol { list-style: none; margin: 0; padding: 0; }
+.hbe-log li { display: grid; grid-template-columns: minmax(7rem,32%) 1fr; gap: 3px 12px; padding: 9px 14px; border-block-end: 1px solid var(--line); align-items: baseline; }
+.hbe-log time { color: var(--muted); font: 11px var(--font-mono); }
+.hbe-log strong, .hbe-log small, .hbe-values dd { overflow-wrap: anywhere; }
+.hbe-log strong { font-weight: 600; font-size: 13px; }
+.hbe-log small { grid-column: 2; font-size: 11px; color: var(--muted); }
+.hbe-values { display: grid; grid-template-columns: minmax(7rem,1fr) 1.5fr; gap: 7px 10px; padding: 12px 14px; margin: 0; font-size: 12px; }
+.hbe-values dt { color: var(--muted); }
+.hbe-values dd { margin: 0; }
+.hbe-pagination, #hbeDownloads { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.hbe-pagination { margin: 0 0 14px; }
+#hbeDownloads { padding: 12px 14px; font-size: 12px; }
+#hbeDownloads a { color: var(--steel-deep); text-decoration: underline; }
+@media (max-width: 760px) {
+  .results-tabs { flex-wrap: wrap; }
+  .results-tabs button { padding-inline: 10px; }
+  .hbe-columns { grid-template-columns: minmax(0,1fr); }
+}

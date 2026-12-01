@@ -10,10 +10,10 @@
 **Tech Stack:** Python 3（无新依赖）、unittest + pytest、原生 JS dashboard。
 
 **与 spec 的两处已确认偏差**（实现更正）：
-1. spec 5.2 写 "priority=15，晚于 interests 的 10" —— 总线语义是**priority 大者先跑**（interests 用 10 抢在 config 注册的 0 之前）。GoalsPlugin 用 `priority=5`：晚于 interests(10)、早于 economy(0)。
-2. spec 3.3 写周回顾"沿用 HUMAN_REALISM llm_budget"——该 per-agent budget dict 在 `on_day_end` 钩子里拿不到。改用 goals 自己的全局节流 `max_reviews_per_day`（默认 20）：当天周回顾额度用完则顺延（`last_review_day` 不更新，明天重试）；事件回顾不受此限制。
+1. spec 5.2 写 "priority=15，晚于 interests 的 10"，总线语义是**priority 大者先跑**（interests 用 10 抢在 config 注册的 0 之前）。GoalsPlugin 用 `priority=5`：晚于 interests(10)、早于 economy(0)。
+2. spec 3.3 写周回顾"沿用 HUMAN_REALISM llm_budget"，该 per-agent budget dict 在 `on_day_end` 钩子里拿不到。改用 goals 自己的全局节流 `max_reviews_per_day`（默认 20）：当天周回顾额度用完则顺延（`last_review_day` 不更新，明天重试）；事件回顾不受此限制。
 
-**主循环顺序确认**：日终 `consolidate_day` + `apply_goal_progress`（内联，`generative_city_sim.py` ~4169）先执行，`on_day_end` 钩子（周/事件回顾）后执行——先记进度、当晚再回顾，顺序正确。
+**主循环顺序确认**：日终 `consolidate_day` + `apply_goal_progress`（内联，`generative_city_sim.py` ~4169）先执行，`on_day_end` 钩子（周/事件回顾）后执行，先记进度、当晚再回顾，顺序正确。
 
 ---
 
@@ -1186,7 +1186,7 @@ git commit -m "feat(goals): weekly and event-triggered goal reviews"
 
 - [x] **Step 1: Write the failing tests**
 
-创建 `tests/test_goals_plugin.py`（`_make_ctx` 仿 `tests/test_interests_plugin.py` 顶部的同名 helper——先阅读该文件 1-45 行照抄其 kernel 构建方式，把 `"interests"` 换成 `"goals"` 配置键）：
+创建 `tests/test_goals_plugin.py`（`_make_ctx` 仿 `tests/test_interests_plugin.py` 顶部的同名 helper，先阅读该文件 1-45 行照抄其 kernel 构建方式，把 `"interests"` 换成 `"goals"` 配置键）：
 
 ```python
 """Tests for gaworld.goals_plugin.GoalsPlugin."""
@@ -1818,7 +1818,7 @@ class TestMainSimGoalsWiring(unittest.TestCase):
         self.assertIn("完成课题申报", prompts[0])
 ```
 
-注：导入 `generative_city_sim` 会触发模块级初始化，属重量级导入——项目里已有同类测试（如 `tests/test_interest_daily_routine_prompt.py`）这样做，照其导入/patch 方式对齐（若它用了额外的环境准备 fixture，先照抄）。
+注：导入 `generative_city_sim` 会触发模块级初始化，属重量级导入，项目里已有同类测试（如 `tests/test_interest_daily_routine_prompt.py`）这样做，照其导入/patch 方式对齐（若它用了额外的环境准备 fixture，先照抄）。
 
 - [x] **Step 2: Run tests to verify they fail**
 
@@ -2203,7 +2203,7 @@ GET 分发（866-899 行），`path.endswith("/memory")` 分支之后加：
             return self._json_response(_agent_goals_payload(agent_id))
 ```
 
-POST 分发（903-923 行），`path.endswith("/state")` 分支之后加（对照相邻 POST 分支拿 body 的真实写法——若它们用 `payload` 参数或 `self._read_json_body()`，照抄同一模式）：
+POST 分发（903-923 行），`path.endswith("/state")` 分支之后加（对照相邻 POST 分支拿 body 的真实写法，若它们用 `payload` 参数或 `self._read_json_body()`，照抄同一模式）：
 
 ```python
         if path.startswith("/api/agents/") and path.endswith("/goals"):
@@ -2231,7 +2231,7 @@ git commit -m "feat(goals): dashboard GET/POST goals endpoints and memory payloa
 
 ### Task 11: Dashboard 前端目标面板
 
-**⚠️ STOP（执行前必读）**：`site/dashboard/app.js` 有用户未提交的本地修改（会话开始时 git status 为 M）。开工前先 `git status site/dashboard/app.js`——若仍有未提交修改，**询问用户**是先提交/暂存他们的改动，还是直接在其上追加。不要覆盖或还原用户的修改。
+**⚠️ STOP（执行前必读）**：`site/dashboard/app.js` 有用户未提交的本地修改（会话开始时 git status 为 M）。开工前先 `git status site/dashboard/app.js`，若仍有未提交修改，**询问用户**是先提交/暂存他们的改动，还是直接在其上追加。不要覆盖或还原用户的修改。
 
 **Files:**
 - Modify: `site/dashboard/index.html`（memory-grid，约 203-208 行）
@@ -2297,7 +2297,7 @@ els 对象（约 43 行区域）加：
   goalsSaveBtn: document.getElementById("goalsSaveBtn"),
 ```
 
-新增函数（放在 loadMemory 相关函数附近；`t(...)` 为 app.js 现有的 i18n 取词函数——先确认真实函数名，i18n.js 导出什么就用什么）：
+新增函数（放在 loadMemory 相关函数附近；`t(...)` 为 app.js 现有的 i18n 取词函数，先确认真实函数名，i18n.js 导出什么就用什么）：
 
 ```javascript
 function escapeGoalsHtml(text) {
@@ -2406,7 +2406,7 @@ git commit -m "feat(goals): dashboard goals panel with JSON editing"
 - [x] **Step 1: Full test run**
 
 Run: `python -m pytest tests/ -x -q`
-Expected: 新增测试全部 PASS；既有失败（如有）须与主分支基线一致——先 `git stash && python -m pytest tests/ -q` 摸基线再对比，不引入新失败。
+Expected: 新增测试全部 PASS；既有失败（如有）须与主分支基线一致，先 `git stash && python -m pytest tests/ -q` 摸基线再对比，不引入新失败。
 
 - [x] **Step 2: Smoke run（可选但推荐）**
 

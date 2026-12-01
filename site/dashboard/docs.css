@@ -110,7 +110,14 @@
 
 /* ---- Markdown 正文 ---- */
 
-.doc-body { font-size: 14px; line-height: 1.85; color: var(--ink, #17251f); }
+/* Reading panel: 14px with 1.85 leading, and a measure so a wide monitor
+   does not stretch a sentence across the whole screen. */
+.doc-body {
+  font-size: 14px; line-height: 1.85; color: var(--ink, #17251f);
+  max-width: var(--measure, 46em);
+}
+.doc-body p, .doc-body li { text-wrap: pretty; }
+.doc-body h1, .doc-body h2, .doc-body h3, .doc-body h4 { text-wrap: balance; }
 .doc-body h1, .doc-body h2, .doc-body h3, .doc-body h4, .doc-body h5, .doc-body h6 {
   font-family: var(--font-sans); line-height: 1.4;
   margin: 26px 0 10px; scroll-margin-top: 16px;

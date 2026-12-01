@@ -14,6 +14,7 @@
   const STORE = "queue";
   const POLL_MS = 30000;
 
+  const OWNER_KEY = "gaworld.twin.personalOwner";
   const AGENT_KEY = "gaworld.twin.boundAgent";
   const AUTO_KEY = "gaworld.twin.autoSample";
   const AUTO_INTERVAL_MIN = 10;
@@ -36,16 +37,18 @@
   let selectedDay = "";
   let lastDay = "";
   let bindingVersion = 0;
+  let notebook;
 
   function navigate() {
     const target = location.hash.slice(1);
-    const page = ["record", "history", "settings"].includes(target) ? target : "today";
+    const page = ["record", "history", "settings", "personal"].includes(target) ? target : "today";
     document.querySelectorAll("[data-page]").forEach(node => { node.hidden = node.dataset.page !== page; });
     document.querySelectorAll("[data-nav]").forEach(node => {
-      if (node.dataset.nav === page) node.setAttribute("aria-current", "page");
+      if (node.dataset.nav === (page === "personal" ? "settings" : page)) node.setAttribute("aria-current", "page");
       else node.removeAttribute("aria-current");
     });
     clearInterval(replayTimer);
+    if (page !== "personal") el("pairDetails").open = false;
     window.scrollTo(0, 0);
   }
 
@@ -670,6 +673,8 @@
   }
 
   function signOut() {
+    notebook.setOwner(null);
+    localStorage.removeItem(OWNER_KEY);
     token = "";
     agentId = null;
     localStorage.removeItem(AGENT_KEY);
@@ -689,9 +694,11 @@
     api("/api/twin/auth", {method: "POST", body: {code: code}})
       .then(function (result) {
         if (result.status !== 200 || !result.data.token) {
-          el("authError").textContent = "邀请码无效或已撤销";
+          el("authError").textContent = "邀请码或配对码无效、已使用或已过期。";
           return;
         }
+        localStorage.removeItem(OWNER_KEY);
+        el("codeInput").value = "";
         token = result.data.token;
         localStorage.setItem(TOKEN_KEY, token);
         /* An unbound invite code means the user picks their own agent. */
@@ -728,6 +735,7 @@
     el("intro").hidden = el("agentGate").hidden = el("authGate").hidden = true;
     el("main").hidden = false;
     el("autoSample").checked = localStorage.getItem(AUTO_KEY) === "1";
+    notebook.setOwner(localStorage.getItem(OWNER_KEY));
     renderTagGrid();
     navigate();
 
@@ -743,6 +751,11 @@
       if (result.status !== 200) throw new Error();
       agentId = String(result.data.agent_id);
       localStorage.setItem(AGENT_KEY, agentId);
+      if (result.data.personal_owner) {
+        localStorage.setItem(OWNER_KEY, result.data.personal_owner);
+        notebook.setOwner(result.data.personal_owner);
+        notebook.sync();
+      }
       el("avatar").innerHTML = result.data.avatar_svg || "";
       el("agentLabel").textContent = result.data.label || "居民 #" + agentId;
       await flushQueue();
@@ -766,6 +779,8 @@
   }
 
   function init() {
+    notebook = window.createTwinNotebook(api, signOut);
+    window.addEventListener("storage", event => { if (event.key === TOKEN_KEY) location.reload(); });
     window.addEventListener("hashchange", navigate);
     el("historyDay").onchange = function () { selectedDay = this.value; renderActivity(); };
     el("codeForm").onsubmit = function (event) { event.preventDefault(); signIn(); };

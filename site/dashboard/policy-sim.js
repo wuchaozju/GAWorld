@@ -112,12 +112,14 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   function fillCities(selected) {
     var options = ['<option value="">' + esc(t("sg_default_world", "默认世界")) + "</option>"];
     state.cities.forEach(function (c) {
+      if (!c.slug) return;
       options.push(
         '<option value="' + esc(c.slug) + '"' + (c.slug === selected ? " selected" : "") + ">" +
         esc(c.display_name || c.name || c.slug) + "</option>"
       );
     });
     $("psCity").innerHTML = gwHTML(options.join(""));
+    $("epCity").innerHTML = gwHTML(options.join(""));
   }
 
   function cityName(slug) {
@@ -324,7 +326,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     var key = delta > 0 ? "ps_verdict_better" : "ps_verdict_worse";
     var fallback = delta > 0
       ? "修订版在同一批居民上的综合分比原政策高 {delta} 分。"
-      : "修订版没有跑赢原政策（综合分差 {delta}）——建议只作参考，或调整后再试。";
+      : "修订版没有跑赢原政策（综合分差 {delta}），建议只作参考，或调整后再试。";
     return '<p class="rw-summary ' + (delta > 0 ? "ps-good" : "rw-warn") + '">' + esc(tf(key, fallback, { delta: delta })) + "</p>";
   }
 
@@ -441,6 +443,75 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       : '<p class="rw-hint">' + esc(t("ps_no_runs", "还没有仿真记录")) + "</p>");
   }
 
+  let economicResult = null;
+
+  function renderEconomicResult() {
+    const host = $("epReport");
+    host.replaceChildren();
+    host.hidden = !economicResult;
+    if (!economicResult) return;
+    const r = economicResult;
+    const label = (key) => window.__("econtest." + key);
+    const amount = (n) => n.toLocaleString(window.getLocale() || "zh-CN", {maximumFractionDigits: 2});
+    function line(key, params) {
+      const p = document.createElement("p");
+      p.textContent = window.__f("econtest." + key, params);
+      host.append(p);
+    }
+    function table(headers, rows) {
+      const tbl = document.createElement("table");
+      tbl.className = "rw-table";
+      const tr = tbl.createTHead().insertRow();
+      headers.forEach(key => {
+        const th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = label(key);
+        tr.append(th);
+      });
+      const body = tbl.createTBody();
+      rows.forEach(values => {
+        const row = body.insertRow();
+        values.forEach(value => { row.insertCell().textContent = value; });
+      });
+      host.append(tbl);
+    }
+    line("coverage", {city: cityName(r.city) || r.city || t("sg_default_world", "默认世界"),
+      n: r.included, excluded: r.excluded});
+    line("settings", {lever: label(r.lever), control: amount(r.baseline_value), candidate: amount(r.value)});
+    line(r.within_budget ? "within" : "over", {cost: amount(r.delta.net_cost), budget: amount(r.budget)});
+    table(["metric", "control", "candidate", "delta"],
+      ["disposable", "tax", "transfers", "net_cost"].map(key =>
+        [label(key), amount(r.control[key]), amount(r.candidate[key]), amount(r.delta[key])]));
+    line("distribution", {gained: r.gained, unchanged: r.unchanged, lost: r.lost});
+    table(["group", "n", "mean"], r.groups.map(g =>
+      [window.__("econtest." + g.status, g.status), g.n, amount(g.mean_change)]));
+  }
+
+  async function runEconomicTest(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    economicResult = null;
+    renderEconomicResult();
+    const progress = $("epProgress");
+    progress.classList.remove("is-error");
+    progress.textContent = window.__("econtest.working");
+    const inputs = Array.from(form.querySelectorAll("button, input, select"));
+    inputs.forEach(el => { el.disabled = true; });
+    try {
+      economicResult = await api("POST", "/api/research/policy/economic-test", {
+        city: $("epCity").value, lever: $("epLever").value,
+        value: $("epValue").valueAsNumber, budget: $("epBudget").valueAsNumber,
+      });
+      renderEconomicResult();
+      progress.textContent = t("ps_done", "仿真完成。");
+    } catch (err) {
+      progress.classList.add("is-error");
+      progress.textContent = err.message;
+    } finally {
+      inputs.forEach(el => { el.disabled = false; });
+    }
+  }
+
   /* ------------------------------------------------------------------ init */
 
   function init() {
@@ -450,12 +521,23 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     $("psSample").innerHTML = gwHTML(SAMPLES.map(function (n) {
       return '<option value="' + n + '"' + (n === 12 ? " selected" : "") + ">" + n + "</option>";
     }).join(""));
+    $("epForm").addEventListener("submit", runEconomicTest);
+    $("epLever").addEventListener("change", () => {
+      const key = $("epLever").value;
+      $("epValue").value = ({income_tax_exemption: 6000, income_tax_rate_scale: 0.9})[key] ?? 10;
+    });
+    $("epForm").addEventListener("input", () => {
+      economicResult = null;
+      renderEconomicResult();
+      $("epProgress").textContent = "";
+    });
     $("psRun").addEventListener("click", start);
     $("psRuns").addEventListener("click", function (event) {
       var item = event.target.closest("[data-run]");
       if (item) openRun(item.getAttribute("data-run"));
     });
     document.addEventListener("locale-changed", function () {
+      renderEconomicResult();
       renderRuns();
       render();
     });

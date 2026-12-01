@@ -4,7 +4,7 @@
 
 > 让仿真 agent 根据其特点（职业/特长/兴趣）做**真实的工作**，产出可被人直接打开的文件（HTML 设计稿、Python 脚本、Markdown 文章、教案等），并保留与外部系统对接的扩展位。
 
-设计原则：与项目 `AGENTS.md` 保持一致——最小改动、可关闭、不破坏现有 tick 行为；新代码优先放在 `gaworld/` 树下并写测试。
+设计原则：与项目 `AGENTS.md` 保持一致：最小改动、可关闭、不破坏现有 tick 行为；新代码优先放在 `gaworld/` 树下并写测试。
 
 ---
 
@@ -27,7 +27,7 @@
 ```python
 outcome = f"在【{activity}】中执行了【{act}】"
 ```
-这一行就是占位字符串。新功能的注入点就在它**之前**——从 `choose_action` 返回的 `act, action_meta` 已经在手；之后还会跑 `reflection`、`update_state`、`update_needs`，不能错过。
+这一行就是占位字符串。新功能的注入点就在它**之前**：从 `choose_action` 返回的 `act, action_meta` 已经在手；之后还会跑 `reflection`、`update_state`、`update_needs`，不能错过。
 
 外层调用上下文（`generative_city_sim.py:6080-6149`）已经准备好：`agent / activity / act / action_meta / time_str / resolved_location / step_env_context`，是否触发实际工作所需的所有材料都在。
 
@@ -42,7 +42,7 @@ name, age, living, job, personality, daily_life, values, work_style
 - `scripts/openclaw_bridge.py` + `gaworld/apps/distributed_comm_server.py`：让用户的 OpenClaw agent **接进来**当虚拟市民；relay 走 HTTP 长轮询。
 - `gaworld/apps/external_environment_server.py`：让仿真**获取**外部环境（天气/新闻），是消费侧。
 
-**没有**任何路径把 agent 的"工作产出"推到外部系统——这是要新建的能力。
+**没有**任何路径把 agent 的"工作产出"推到外部系统：这是要新建的能力。
 
 ### 1.4 行为/动作系统
 - `DEFAULT_ACTIONS`（`generative_city_sim.py:4415`）：`{"工作": "继续处理手头工作", "时间": "发呆"}`，作为 fallback。
@@ -260,7 +260,7 @@ class WorkResult:
 
 `gaworld/work/router.py:maybe_dispatch(agent, activity, act, action_meta, ...) -> str | None`
 
-路由分两条路径，**先尝试 Path B（市场）再退回 Path A（自驱）**——市场任务有 reward 和明确 brief，比"自己想画点什么"更具体，体验更好。
+路由分两条路径，**先尝试 Path B（市场）再退回 Path A（自驱）**，市场任务有 reward 和明确 brief，比"自己想画点什么"更具体，体验更好。
 
 ### Path A：自驱触发（保留原逻辑）
 1. **关闭门**：`CONFIG["real_work"]["enabled"]` 为假 → 返回 `None`。
@@ -296,7 +296,7 @@ class WorkResult:
                       + 0.4 * (risk_preference - 0.5)
                       - 0.5 * (stress - 0.5) )
    ```
-   `random < accept_p` 则接单。**不接也是合法结果**——只在记忆里留一条"看了任务但没接"。
+   `random < accept_p` 则接单。**不接也是合法结果**，只在记忆里留一条"看了任务但没接"。
 5. **接单**：`JobMarket.take(job_id, agent_id, sim_time)` 把 status 改为 `taken`，把 `MarketJob.description + required_skills` 转写成 `WorkBrief`，`WorkQueue.submit(brief)`，把 `brief.task_id` 回写到 `MarketJob.linked_task_id`。
 6. **返回 outcome 文案**：`"在工作平台接单：【为本地咖啡馆做一张海报】，task=wt_3f9a..."`。
 
@@ -315,7 +315,7 @@ market.enabled & browse_p 命中? ──yes──► JobMarket.browse → 接单
 节流 + deliverable 匹配 ──► submit (Path A)
 ```
 
-注意：`router.maybe_dispatch` 与 `JobMarket` 自身**不调用 LLM**——LLM 只在 adapter 内部跑。这样 tick 不被阻塞。
+注意：`router.maybe_dispatch` 与 `JobMarket` 自身**不调用 LLM**，LLM 只在 adapter 内部跑。这样 tick 不被阻塞。
 
 ---
 
@@ -328,7 +328,7 @@ market.enabled & browse_p 命中? ──yes──► JobMarket.browse → 接单
 
 ### 6.2 工作线程
 启动一个 `ThreadPoolExecutor(max_workers=CONFIG["real_work"]["max_concurrent_tasks"])`。
-**复用** `gaworld/core/runner.py:parallel_map`？**不**——那个是 tick 内并行；这里是跨 tick 的长生命周期。新写一个 daemon `WorkerPool.start()`，但 API 风格保持一致（`label` 日志、确定性序列化）。
+**复用** `gaworld/core/runner.py:parallel_map`？**不**，那个是 tick 内并行；这里是跨 tick 的长生命周期。新写一个 daemon `WorkerPool.start()`，但 API 风格保持一致（`label` 日志、确定性序列化）。
 
 每个 worker 取一条 pending brief → 调 `adapters[brief.adapter].run(brief)` → 写产物 → 写 result.json → 更新 state.json。
 
@@ -336,7 +336,7 @@ market.enabled & browse_p 命中? ──yes──► JobMarket.browse → 接单
 adapter 调用包一层 `concurrent.futures.wait(timeout=task_timeout_seconds)`，超时标记 failed，不让 LLM 卡死阻塞队列。
 
 ### 6.4 与仿真随机种子的关系
-`gaworld/core/runner.py:46-58` 的注释指出多线程会破坏 `random.seed` 的复现性。实际工作执行**与**仿真主循环的随机决策是**解耦**的——adapter 内部如果用 random，必须用 `random.Random()` 局部实例，不要触碰全局 random。在 `worker.py` 里加注释和 lint 检查（`B311` ruff 规则）。
+`gaworld/core/runner.py:46-58` 的注释指出多线程会破坏 `random.seed` 的复现性。实际工作执行**与**仿真主循环的随机决策是**解耦**的，adapter 内部如果用 random，必须用 `random.Random()` 局部实例，不要触碰全局 random。在 `worker.py` 里加注释和 lint 检查（`B311` ruff 规则）。
 
 ---
 
@@ -415,7 +415,7 @@ mock_seed.json ──load──► market.jsonl(open)
 - `status==ok` → `MarketJob.status=done`；`agent.state.econ_security += 0.5 * reward_econ`（clip 0-1）；emotion +0.04；记忆里写"完成接单 X 获得 reward_text"。
 - `status==failed/timeout` → `MarketJob.status=failed`；emotion -0.05；记忆里写"未能交付 X，订单作废"。
 
-reward 是否进 `economy_module` 的月度收入**先不挂钩**——保持与 §13 待开放议题一致，等 economy 侧定 spec 再连。
+reward 是否进 `economy_module` 的月度收入**先不挂钩**，保持与 §13 待开放议题一致，等 economy 侧定 spec 再连。
 
 ### 6.5.5 与外部系统的关系（M4 留位）
 `market.py` 暴露三个钩子：
@@ -455,7 +455,7 @@ class WorkAdapter(Protocol):
 - `deliverable=lesson_plan`：LLM 产含教学目标/活动/作业的结构化 .md。
 - `deliverable=research_note`：LLM 产文献综述风格 .md。
 
-每个 adapter 一个 prompt 模板，模板用 `f-string` + 一份 fewshot example 即可。**不要**做复杂的 chain-of-thought，单次调用够用——这是仿真，不是产品。
+每个 adapter 一个 prompt 模板，模板用 `f-string` + 一份 fewshot example 即可。**不要**做复杂的 chain-of-thought，单次调用够用，这是仿真，不是产品。
 
 ---
 
@@ -503,7 +503,7 @@ memory_store 已有的 schema（`memory_store.py`）能直接吃 dict，无需�
 | `tests/test_real_work_queue.py` | 持久化单测 | 70 |
 | `tests/test_real_work_market.py` | 市场浏览/接单/过期/结算 | 130 |
 
-总计 ~1400 行新代码，**主仿真改动 ≤25 行**——满足"surgical changes"。
+总计 ~1400 行新代码，**主仿真改动 ≤25 行**，满足"surgical changes"。
 
 ---
 
@@ -519,7 +519,7 @@ memory_store 已有的 schema（`memory_store.py`）能直接吃 dict，无需�
 
 ### M1.5：JobMarket 上线（1-2 天）
 1. 实装 `gaworld/work/market.py` + `market_seed.json`（15 条 mock）；router 加 Path B 浏览分支。  
-   **verify**：`pytest tests/test_real_work_market.py` —— 至少覆盖：浏览 top_k 排序、接单/释放/过期、结算 econ_security、`max_taken_per_agent_per_day` 上限。
+   **verify**：`pytest tests/test_real_work_market.py`，至少覆盖：浏览 top_k 排序、接单/释放/过期、结算 econ_security、`max_taken_per_agent_per_day` 上限。
 2. `market.enabled=True` 跑 1 仿真日，预期：≥3 个 agent 接到任务、≥1 个完成结算、`market.jsonl` 末态包含 done/expired/open 三种状态。  
    **verify**：`jq` 命令统计 status 分布；TUI/dashboard 临时打印一次接单流水做人工核验。
 3. 故意把 seed 里某条 `required_job_labels` 设成 `["doctor"]`（hangzhou_profiles 里没有医生），验证它一直没人接，证明筛选生效。  

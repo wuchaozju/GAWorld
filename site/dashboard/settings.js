@@ -1,29 +1,35 @@
-
 var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (value) { return value; };
 var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value) { return value; };
-/* 配置中心 —— 项目里所有配置项的唯一入口。
+/* 配置中心，项目里所有配置项的唯一入口。
  *
  * 四个刻意的设计：
  *
- * - **表单是从配置本身长出来的**，和 external.js 同因：这棵树有 500+ 个叶子，手写
- *   表单写不完，也会在加旋钮的当天过期。这里按 JSON 形状渲染控件，后端再按现有配置
- *   的类型把补丁强制成形。
- * - **每一项都必有 hover 说明**。有人写过的说明就用人写的，没有的就退回「路径 · 类型 ·
- *   默认值 · 这个值从哪来」。后者听起来简陋，但它回答的恰恰是最常卡住人的那个问题。
- * - **来源比数值更重要**。改了一项、保存成功、却什么都没变，是这里最贵的一种困惑：
- *   data/environment_config.json 在覆盖链的最后一环，它写了的键，你在别处改都白改。
- *   所以来自它的项会被标红并明说「在这里改不生效」。
+ * - **表单是从配置本身长出来的**，和 external.js 同因：这棵树有 900+ 个叶子，
+ *   手写表单写不完，也会在加旋钮的当天过期。这里按 JSON 形状渲染控件，后端再按
+ *   现有配置的类型把补丁强制成形。
+ * - **左边是分区，右边是这一区的每一项**。以前 16 个分区排成一排 tab，
+ *   「通胀」藏在经济还是环境，得靠运气猜；现在分区按「跑起来 / 居民的世界 /
+ *   他们是谁 / 他们组成的社会 / 对外连接」折起来，找得到。
+ * - **每一项都把三件事写在明面上**：它是干什么的（标签下面那句话）、原本
+ *   的默认值是多少（只在真的改过时显示）、现在这个值是哪一层说了算。
+ *   面板最贵的困惑是「改了、保存成功、却什么都没变」，所以这件事必须不用
+ *   悬停就能看见：悬停提示只作补充。
  * - **搜索是跨分区的**。一个人想调「通胀」时，他不知道通胀属于哪个分区，也不该知道。
+ *
+ * 摆放上的决定（分组、行的模型、来源判断）都在 settings-core.js 里，
+ * 那里是纯函数，能单测；这个文件只负责把决定变成 DOM。
  */
 (function () {
   "use strict";
+
+  var Core = globalThis.SettingsCore;
 
   /* These tables hold locale *keys*, not text. They are module-level, so any
      literal in them would freeze whatever language was current when this file
      was evaluated — and the locale JSON has not even arrived by then. */
   var META_TABS = [
-    { id: "__env", titleKey: "set.tab_env", helpKey: "set.tab_env_help" },
-    { id: "__files", titleKey: "set.tab_files", helpKey: "set.tab_files_help" },
+    { id: "__env", titleKey: "set.tab_env", helpKey: "set.tab_env_help", group: "outside" },
+    { id: "__files", titleKey: "set.tab_files", helpKey: "set.tab_files_help", group: "outside" },
   ];
 
   var SOURCE_LABEL_KEYS = {
@@ -49,6 +55,20 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   function sourceShort(source) {
     var key = SOURCE_SHORT_KEYS[source];
+    return key ? __(key) : source;
+  }
+
+  /* 「来自 X」里的那个 X：说清楚这一层的**身份**，不是「它变了没有」。
+     徽标管「变了没有」（已改 / 环境文件），这里管「是谁说了算」。 */
+  var SOURCE_FACT_KEYS = {
+    dashboard: "set.fact_source_dashboard",
+    world: "set.fact_source_world",
+    env: "set.fact_source_env",
+    env_file: "set.fact_source_env_file",
+  };
+
+  function sourceFact(source) {
+    var key = SOURCE_FACT_KEYS[source];
     return key ? __(key) : source;
   }
 
@@ -83,6 +103,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     busy: false,
     probes: {},  // 后端名 -> {busy|ok|error}，测试结果就地更新，不重绘整页
     draft: { type: "ollama", name: "", endpoint: "", model: "", api_key_env: "", timeout: "" },
+    hits: 0,     // 当前搜索命中的项数，写在工具条上
   };
 
   /* ----------------------------------------------------------------- utils */
@@ -107,13 +128,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   /** 按点分路径取值。中途断链返回 undefined，而不是抛错。 */
   function at(root, path) {
-    var node = root;
-    var parts = String(path).split(".");
-    for (var i = 0; i < parts.length; i++) {
-      if (node == null || typeof node !== "object") return undefined;
-      node = node[parts[i]];
-    }
-    return node;
+    return Core.at(root, path);
   }
 
   function typeName(value) {
@@ -126,16 +141,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function preview(value) {
-    if (value === undefined) return __("set.no_default");
-    if (value === null) return "null";
-    if (typeof value === "string") return value.length > 60 ? value.slice(0, 59) + "…" : value;
-    var text;
-    try {
-      text = JSON.stringify(value);
-    } catch (err) {
-      return String(value);
-    }
-    return text.length > 60 ? text.slice(0, 59) + "…" : text;
+    return Core.previewValue(value, 60);
   }
 
   function docFor(path) {
@@ -189,11 +195,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function isReadOnly(path) {
-    var list = (state.data && state.data.read_only) || [];
-    for (var i = 0; i < list.length; i++) {
-      if (path === list[i] || path.indexOf(list[i] + ".") === 0) return true;
-    }
-    return false;
+    return Core.fieldRow(path, null, { readOnly: state.data.read_only || [] }).locked;
   }
 
   /** 每一项都有说明：人写的在前，「路径/类型/默认/来源」永远兜底。 */
@@ -287,6 +289,46 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return has(state.dirty, path) ? state.dirty[path] : fallback;
   }
 
+  /**
+   * 一行的三块信息，都印在明面上：
+   *   1. **它管什么**，标签下面那句白话（没有白话时才退回路径/类型/来源）。
+   *   2. **原本是多少**，只在当前值真的不同于代码默认值时显示。
+   *   3. **现在谁说了算**，来源标记；被 environment_config.json 盖住的
+   *      额外标一句「在这里改不生效」。
+   */
+  function fieldMeta(path, value) {
+    var row = Core.fieldRow(path, value, {
+      defaults: state.data.defaults,
+      sources: state.data.sources,
+      readOnly: state.data.read_only || [],
+      dirty: state.dirty,
+    });
+    var bits = [];
+    var desc = Core.shortDescription(helpFor(path), 110);
+    if (desc) {
+      bits.push('<p class="set-desc">' + esc(desc) + "</p>");
+    }
+    var facts = [];
+    if (row.showDefault) {
+      facts.push('<span class="set-fact">' + esc(__("set.fact_default")) +
+        '<code>' + esc(row.defaultText) + "</code></span>");
+    }
+    if (row.source !== "default") {
+      facts.push('<span class="set-fact is-' + row.source + '">' +
+        esc(__("set.fact_source")) + esc(sourceFact(row.source)) + "</span>");
+    }
+    if (facts.length) {
+      bits.push('<p class="set-facts">' + facts.join("") + "</p>");
+    }
+    if (row.shadowed) {
+      bits.push('<p class="set-note">' + esc(__("set.note_shadowed")) + "</p>");
+    }
+    if (row.locked) {
+      bits.push('<p class="set-note">' + esc(__("set.note_readonly")) + "</p>");
+    }
+    return { html: bits.join(""), row: row };
+  }
+
   function fieldClass(path) {
     var source = sourceFor(path);
     return "set-field" +
@@ -309,8 +351,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function labelCell(path, value) {
+    var meta = fieldMeta(path, value);
     return '<span class="set-label">' + esc(labelFor(path)) + tipFor(path, value) +
-      '<code class="set-path">' + esc(path.split(".").pop()) + "</code>" + badges(path) + "</span>";
+      '<code class="set-path">' + esc(Core.displayPath(path, currentSectionKeys())) + "</code>" +
+      badges(path) + "</span>" + meta.html;
   }
 
   /** 下拉选项。当前值不在清单里也要列出来并标明 ——
@@ -327,13 +371,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   /** 搜索命中判断：标签、路径、说明都算。 */
   function matches(path) {
-    if (!state.query) return true;
-    var doc = docFor(path);
-    /* Search both languages regardless of the current one: someone reading
-       the English panel may well remember the Chinese label, and vice versa. */
-    var hay = [path, doc.label, doc.label_en, doc.help, doc.help_en]
-      .filter(Boolean).join(" ").toLowerCase();
-    return hay.indexOf(state.query) >= 0;
+    return Core.matchesQuery(path, docFor(path), state.query);
   }
 
   function overriddenOk(path) {
@@ -353,6 +391,48 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return matches(path) && overriddenOk(path);
   }
 
+  /**
+   * 控件本身。一行里右边那个可操作的东西。
+   *
+   * 布尔用开关（带「开 / 关」字样，而不是一个要猜的方框）；数字、文本、闭集
+   * 下拉各用各的控件；列表和 null 用 JSON 文本框。
+   */
+  function controlHtml(path, value) {
+    var locked = isReadOnly(path);
+    var attrs = ' data-path="' + esc(path) + '"' + (locked ? " disabled" : "");
+
+    if (typeof value === "boolean") {
+      var on = currentValue(path, value);
+      return '<label class="set-toggle' + (on ? " is-on" : "") + '">' +
+        '<input type="checkbox" data-kind="bool"' + attrs + (on ? " checked" : "") + " />" +
+        '<span class="set-toggle-track" aria-hidden="true"><span class="set-toggle-knob"></span></span>' +
+        '<span class="set-toggle-text">' + esc(on ? __("set.on") : __("set.off")) + "</span>" +
+        "</label>";
+    }
+
+    if (typeof value === "number") {
+      return '<input type="number" step="any" data-kind="number"' + attrs +
+        ' value="' + esc(currentValue(path, value)) + '" />';
+    }
+
+    if (typeof value === "string") {
+      var text = String(currentValue(path, value));
+      var options = choicesFor(path);
+      if (options) {
+        return '<select data-kind="text"' + attrs + ">" + optionsHtml(options, text) + "</select>";
+      }
+      if (text.length > 80) {
+        return '<textarea data-kind="text"' + attrs + ">" + esc(text) + "</textarea>";
+      }
+      return '<input type="text" data-kind="text"' + attrs + ' value="' + esc(text) + '" />';
+    }
+
+    // 列表 / null / 空对象：JSON 文本框。给这些做结构化控件得不偿失，而 JSON 可校验。
+    var raw = currentValue(path, value);
+    var json = typeof raw === "string" && state.invalid[path] ? raw : JSON.stringify(raw);
+    return '<textarea data-kind="json"' + attrs + ">" + esc(json) + "</textarea>";
+  }
+
   function renderNode(key, value, path, depth) {
     if (!subtreeVisible(value, path)) return "";
 
@@ -361,64 +441,36 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         return renderNode(childKey, value[childKey], pathKey(path, childKey), depth + 1);
       }).join("");
       var open = depth === 0 || !!state.query || state.onlyOverridden;
-      // Wrap the group name in a heading so the nineteen collapsible groups
-      // show up in the document outline. The role goes on an inner span, not
-      // on <summary> itself — that would override summary's own disclosure
-      // role and cost the expand/collapse semantics. display:contents keeps
-      // the extra element out of the layout.
+      // Wrap the group name in a heading so the collapsible groups show up in
+      // the document outline. The role goes on an inner span, not on <summary>
+      // itself — that would override summary's own disclosure role and cost
+      // the expand/collapse semantics. display:contents keeps the extra
+      // element out of the layout.
       var level = Math.min(depth + 3, 6);
+      var kids = Object.keys(value).length;
       return '<details class="set-group depth-' + depth + '"' + (open ? " open" : "") + ">" +
         "<summary>" +
         '<span class="set-group-heading" role="heading" aria-level="' + level + '">' +
-        labelCell(path, value) + "</span>" +
+        labelCell(path, value) +
+        '<span class="set-group-count">' + kids + "</span>" +
+        "</span>" +
         "</summary>" +
         '<div class="set-group-body">' + body + "</div></details>";
     }
 
-    var locked = isReadOnly(path);
-    var attrs = ' data-path="' + esc(path) + '"' + (locked ? " disabled" : "");
-
-    if (typeof value === "boolean") {
-      var on = currentValue(path, value);
-      return '<label class="' + fieldClass(path) + ' is-inline">' +
-        '<input type="checkbox" data-kind="bool"' + attrs + (on ? " checked" : "") + " />" +
-        labelCell(path, value) + "</label>";
-    }
-
-    if (typeof value === "number") {
-      return '<label class="' + fieldClass(path) + '">' + labelCell(path, value) +
-        '<input type="number" step="any" data-kind="number"' + attrs +
-        ' value="' + esc(currentValue(path, value)) + '" /></label>';
-    }
-
-    if (typeof value === "string") {
-      var text = String(currentValue(path, value));
-      var options = choicesFor(path);
-      if (options) {
-        return '<label class="' + fieldClass(path) + '">' + labelCell(path, value) +
-          '<select data-kind="text"' + attrs + ">" + optionsHtml(options, text) + "</select></label>";
-      }
-      if (text.length > 80) {
-        return '<label class="' + fieldClass(path) + '">' + labelCell(path, value) +
-          '<textarea data-kind="text"' + attrs + ">" + esc(text) + "</textarea></label>";
-      }
-      return '<label class="' + fieldClass(path) + '">' + labelCell(path, value) +
-        '<input type="text" data-kind="text"' + attrs + ' value="' + esc(text) + '" /></label>';
-    }
-
-    // 列表 / null / 空对象：JSON 文本框。给这些做结构化控件得不偿失，而 JSON 可校验。
-    var raw = currentValue(path, value);
-    var json = typeof raw === "string" && state.invalid[path] ? raw : JSON.stringify(raw);
-    return '<label class="' + fieldClass(path) + '">' + labelCell(path, value) +
+    return '<div class="set-row ' + fieldClass(path) + '">' +
+      '<div class="set-row-main">' + labelCell(path, value) + "</div>" +
+      '<div class="set-row-ctl">' +
       (state.invalid[path] ? '<b class="set-warn">' + esc(__("set.json_invalid")) + "</b>" : "") +
-      '<textarea data-kind="json"' + attrs + ">" + esc(json) + "</textarea></label>";
+      controlHtml(path, value) +
+      "</div></div>";
   }
 
   /* ---------------------------------------------------------- 语言模型卡片 */
 
   /* 这一段是整个面板里唯一一处手写表单，因为「模型」这一项的三件事都是通用树渲染
    * 不可能长出来的：选后端要的是闭集下拉而不是自由文本、加后端要的是一次写进一整
-   * 个块、测连通性根本不是配置读写。其余 500 多项仍然走下面的通用渲染。 */
+   * 个块、测连通性根本不是配置读写。其余 900 多项仍然走下面的通用渲染。 */
 
   function providerRows() {
     return (state.data && state.data.providers) || [];
@@ -559,6 +611,15 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   /* ------------------------------------------------------------ 各页签内容 */
 
+  /** 当前分区的顶层键，显示路径要相对它算，否则「food」这种末段分不清。 */
+  function currentSectionKeys() {
+    var found = null;
+    (state.data.sections || []).forEach(function (item) {
+      if (item.id === state.tab) found = item;
+    });
+    return found ? found.keys || [] : [];
+  }
+
   function renderSection(section) {
     var tree = state.data.tree;
     var head = section.id === "llm" ? renderLlmPanel() : "";
@@ -579,17 +640,39 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   /** 搜索时跨分区平铺，因为想调「通胀」的人不该先知道它属于哪个分区。 */
   function renderSearch() {
     var tree = state.data.tree;
+    var hits = 0;
     var blocks = state.data.sections.map(function (section) {
       var body = section.keys.map(function (key) {
         return renderNode(key, tree[key], key, 0);
       }).join("");
       if (!body) return "";
+      hits += countVisibleLeaves(tree, section);
       return '<div class="set-search-group"><h3>' + esc(sectionTitle(section)) + "</h3>" + body + "</div>";
     }).join("");
+    state.hits = hits;
     if (!blocks) {
       return '<p class="set-hint">' + esc(__f("set.search_no_match", { query: state.query })) + "</p>";
     }
     return blocks;
+  }
+
+  /** 搜索结果里实际露出来的项数，写在搜索框旁边，回答「找到几项」。 */
+  function countVisibleLeaves(tree, section) {
+    var total = 0;
+    section.keys.forEach(function (key) {
+      total += countLeavesAt(tree[key], key);
+    });
+    return total;
+  }
+
+  function countLeavesAt(node, path) {
+    if (!subtreeVisible(node, path)) return 0;
+    if (node && typeof node === "object" && !Array.isArray(node) && Object.keys(node).length) {
+      return Object.keys(node).reduce(function (sum, key) {
+        return sum + countLeavesAt(node[key], pathKey(path, key));
+      }, 0);
+    }
+    return 1;
   }
 
   function renderEnv() {
@@ -649,37 +732,58 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     );
   }
 
-  /* --------------------------------------------------------------- 侧边栏 */
+  /* ---------------------------------------------------------- 底部状态区 */
 
   function dirtyPaths() {
     return Object.keys(state.dirty);
   }
 
+  /**
+   * 底部那一条：这一轮改了什么、还剩几项、覆盖情况如何。
+   *
+   * 它以前是右边一栏，而那一栏在控制台里被挤到了页面最底下：也就是
+   * 「我改了什么」和「保存」这两件最该一直在手边的事，全都看不见。现在
+   * 它就在底栏上，页面多长都在。
+   */
   function renderSide() {
-    var paths = dirtyPaths();
+    var summary = Core.pendingSummary(state.dirty, state.data.defaults, state.data.sources);
     var overridden = Object.keys(state.data.sources || {});
     var shadowed = overridden.filter(function (p) {
       return state.data.sources[p] === "env_file" || state.data.sources[p] === "env";
     });
 
-    var pending = paths.length
-      ? '<ul class="set-pending">' + paths.map(function (path) {
-          return "<li" + (state.invalid[path] ? ' class="is-bad"' : "") + ">" +
-            '<code>' + esc(path) + "</code>" +
-            "<span>" + esc(preview(state.dirty[path])) + "</span>" +
-            '<button type="button" class="set-undo" data-undo="' + esc(path) + '" title="' + esc(__("set.undo_title")) + '">×</button>' +
+    var pending = summary.length
+      ? '<ul class="set-pending">' + summary.map(function (item) {
+          return "<li" + (state.invalid[item.path] ? ' class="is-bad"' : "") + ">" +
+            '<code>' + esc(Core.displayPath(item.path, currentSectionKeys())) + "</code>" +
+            '<span class="set-pending-values">' +
+            (item.fromText ? "<s>" + esc(item.fromText) + "</s> → " : "") +
+            "<b>" + esc(item.toText) + "</b>" +
+            (item.shadowed ? ' <em class="set-pending-warn">' + esc(__("set.pending_shadowed")) + "</em>" : "") +
+            "</span>" +
+            '<button type="button" class="set-undo" data-undo="' + esc(item.path) + '" title="' + esc(__("set.undo_title")) + '">×</button>' +
             "</li>";
         }).join("") + "</ul>"
       : '<p class="set-hint">' + esc(__("set.no_pending")) + "</p>";
 
-    return '<div class="set-card">' +
+    /* 每张卡的展开内容包在一个容器里：浮层样式挂在这个容器上，而不是
+       挂在里面每一个子元素上，否则统计句、两个按钮、提示句会各自绝对
+       定位到同一个位置，互相盖住，最后只看得见最上面那句。 */
+    return '<details class="set-card set-pending-card">' +
+      "<summary>" +
       "<h3>" + esc(__("set.pending_title")) +
-      ' <span class="set-count">' + paths.length + "</span>" +
+      ' <span class="set-count">' + summary.length + "</span>" +
       '<span class="help-tip" data-help="' + esc(__("set.pending_help")) + '"></span></h3>' +
-      pending + "</div>" +
-      '<div class="set-card">' +
+      "</summary>" +
+      '<div class="set-card-body">' + pending + "</div>" +
+      "</details>" +
+      '<details class="set-card set-overrides-card">' +
+      "<summary>" +
       "<h3>" + esc(__("set.overrides_title")) +
+      ' <span class="set-count">' + overridden.length + "</span>" +
       '<span class="help-tip" data-help="' + esc(__("set.overrides_help")) + '"></span></h3>' +
+      "</summary>" +
+      '<div class="set-card-body">' +
       '<p class="set-stat">' + __f("set.overrides_stat", {
         overridden: overridden.length, shadowed: shadowed.length,
       }) + "</p>" +
@@ -688,90 +792,104 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       '<button type="button" class="button danger set-wide" id="setResetAll">' +
         esc(__("set.reset_all")) + "</button>" +
       '<p class="set-hint">' + esc(__("set.reset_all_hint")) + "</p>" +
-      "</div>";
+      "</div>" +
+      "</details>";
   }
 
-  /* ---------------------------------------------------------------- 渲染 */
+  /* ---------------------------------------------------------------- 导航 */
 
   /* The server's sections arrive with `title`/`help` already; the meta tabs
      carry keys, so resolve them here and every consumer keeps working. */
-  function tabs() {
+  function allTabs() {
     return state.data.sections.concat(META_TABS.map(function (tab) {
-      return { id: tab.id, title: __(tab.titleKey), help: __(tab.helpKey) };
+      return { id: tab.id, title: __(tab.titleKey), help: __(tab.helpKey), group: tab.group };
     }));
   }
 
-  /* A tab is either a server section (bilingual fields) or a meta tab (already
-     resolved above), so go through the same picker either way. */
-  function tabTitle(tab) {
-    return sectionTitle(tab);
+  /** 分组表（服务端给，两种语言都在）→ 导航用的 {zh, en} 映射。 */
+  function groupTitleMap() {
+    var out = {};
+    (state.data.groups || []).forEach(function (g) {
+      out[g.id] = { zh: g.title, en: g.title_en };
+    });
+    return out;
   }
 
-  function tabHelp(tab) {
-    return sectionHelp(tab);
+  /**
+   * 左边那条导航：分组 → 分区。
+   *
+   * 以前 16 个分区排成一排 tab，宽度不够就折行，折成什么样全看窗口。
+   * 现在是竖着的分组清单，宽度永远够，而且「通胀在不在经济里」这件事
+   * 由分组回答（「他们组成的社会」）。
+   *
+   * 分区上不挂提示气泡：这一区的说明在右边正文的第一段写着，气泡再重复
+   * 一遍只会在导航栏里排出一列小圆点。
+   */
+  function renderRail() {
+    var groups = Core.groupSections(allTabs(), groupTitleMap());
+    var html = groups.map(function (group) {
+      var items = group.sections.map(function (tab) {
+        var active = tab.id === state.tab;
+        var count = tab.keys ? Core.countOverridden(state.data.sources || {}, tab.keys) : 0;
+        var label = tab.title_en && english() ? tab.title_en : tab.title;
+        return '<a class="set-rail-item' + (active ? " is-active" : "") + '" href="#' +
+          esc(tab.id) + '" data-tab="' + esc(tab.id) + '"' +
+          (active ? ' aria-current="true"' : "") + ">" +
+          '<span class="set-rail-label">' + esc(label) + "</span>" +
+          (count ? '<span class="set-rail-count" title="' + esc(__("set.rail_count_title")) + '">' +
+            count + "</span>" : "") +
+          "</a>";
+      }).join("");
+      return '<div class="set-rail-group">' +
+        '<p class="set-rail-title">' +
+        esc(english() && group.title_en ? group.title_en : group.title) + "</p>" +
+        items + "</div>";
+    }).join("");
+    $("setRail").innerHTML = gwHTML(html);
   }
+
+  /* ---------------------------------------------------------------- 渲染 */
 
   /** Title of whatever the main column is currently showing. */
   function currentTabTitle() {
     if (state.query) return __f("set.search_results", { query: state.query });
     var found = null;
-    tabs().forEach(function (tab) {
+    allTabs().forEach(function (tab) {
       if (tab.id === state.tab) found = tab;
     });
-    return found ? tabTitle(found) : __("set.fallback_title");
+    return found ? found.title : __("set.fallback_title");
   }
 
-  function renderTabs() {
-    var html = tabs().map(function (tab) {
-      var count = tab.keys ? countOverridden(tab) : 0;
-      var active = tab.id === state.tab;
-      // `.is-active` was the only marker, so which of the twelve sections you
-      // were in was visible but not programmatically exposed. aria-current
-      // rather than role="tab": these buttons have no arrow-key roving, and a
-      // half-built tablist misleads more than plain buttons do.
-      return '<button class="step' + (active ? " is-active" : "") + '" data-tab="' + esc(tab.id) + '"' +
-        (active ? ' aria-current="true"' : "") + ' aria-controls="setBody">' +
-        esc(tabTitle(tab)) +
-        (count ? '<em class="set-tabcount">' + count + "</em>" : "") +
-        '<span class="help-tip" data-help="' + esc(tabHelp(tab)) + '"></span></button>';
-    }).join("");
-    $("setTabs").innerHTML = gwHTML(html);
-  }
-
-  function countOverridden(tab) {
-    var sources = state.data.sources || {};
-    var total = 0;
-    Object.keys(sources).forEach(function (path) {
-      var head = path.split(".")[0];
-      if (tab.keys.indexOf(head) >= 0) total += 1;
-    });
-    return total;
+  function countLeaves(node) {
+    return Core.countLeaves(node);
   }
 
   function render() {
     if (!state.data) return;
-    renderTabs();
+    renderRail();
 
     var body;
     if (state.query) {
       body = renderSearch();
     } else if (state.tab === "__env") {
       body = renderEnv();
+      state.hits = 0;
     } else if (state.tab === "__files") {
       body = renderFiles();
+      state.hits = 0;
     } else {
       var section = null;
       state.data.sections.forEach(function (item) {
         if (item.id === state.tab) section = item;
       });
       body = section ? renderSection(section) : '<p class="set-hint">' + esc(__("set.unknown_section")) + "</p>";
+      state.hits = 0;
     }
-    // Name the panel. Without this the main column — 600-odd controls — had no
+    // Name the panel. Without this the main column — 900-odd controls — had no
     // heading of its own: the page went h1 straight to the sidebar's h3, so a
     // screen reader had nothing to jump to and no way to tell which section's
     // settings it was reading.
     $("setBody").innerHTML = gwHTML('<h2 class="set-section-title">' + esc(currentTabTitle()) + "</h2>" + body);
-    $("setSide").innerHTML = gwHTML(renderSide());
 
     if (state.data.can_edit_config === false) {
       document.querySelectorAll('input[data-path], select[data-path], textarea[data-path], [data-revert], #setResetAll')
@@ -788,17 +906,31 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       '<span class="set-chip">' + esc(__("set.chip_overridden")) +
         " <b>" + Object.keys(sources).length + "</b></span>");
 
+    renderSearchCount();
+    renderSidePanel();
     syncFooter();
     if (window.HelpTips) window.HelpTips.scan($("setBody").parentNode);
   }
 
-  function countLeaves(node) {
-    if (node && typeof node === "object" && !Array.isArray(node)) {
-      var keys = Object.keys(node);
-      if (!keys.length) return 1;
-      return keys.reduce(function (sum, key) { return sum + countLeaves(node[key]); }, 0);
+  /** 搜索结果条：找到几项，一句话就够。 */
+  function renderSearchCount() {
+    var el = $("setSearchCount");
+    if (!el) return;
+    if (!state.query) {
+      el.textContent = "";
+      el.className = "set-searchcount";
+      return;
     }
-    return 1;
+    el.textContent = __f("set.search_hits", { count: state.hits });
+    el.className = "set-searchcount is-active";
+  }
+
+  /** 底部那一条（待保存 / 覆盖情况）。 */
+  function renderSidePanel() {
+    var host = $("setSide");
+    if (!host) return;
+    host.innerHTML = gwHTML(renderSide());
+    if (window.HelpTips) window.HelpTips.scan(host);
   }
 
   function syncFooter() {
@@ -835,7 +967,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       state.invalid[path] = true;
       state.dirty[path] = el.value;
       el.closest(".set-field").classList.add("is-bad");
-      $("setSide").innerHTML = gwHTML(renderSide());
+      renderSidePanel();
       syncFooter();
       return;
     }
@@ -860,8 +992,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       field.classList.toggle("is-dirty", has(state.dirty, path));
       field.classList.remove("is-bad");
     }
-    $("setSide").innerHTML = gwHTML(renderSide());
-    if (window.HelpTips) window.HelpTips.scan($("setSide"));
+    // 开关的文字（开 / 关）跟着状态走，不用重绘整页。
+    var toggle = el.closest(".set-toggle");
+    if (toggle) {
+      toggle.classList.toggle("is-on", el.checked);
+      var text = toggle.querySelector(".set-toggle-text");
+      if (text) text.textContent = el.checked ? __("set.on") : __("set.off");
+    }
+    renderSidePanel();
     syncFooter();
   }
 
@@ -1065,7 +1203,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var kind = event.target.getAttribute && event.target.getAttribute("data-kind");
     if (kind && kind !== "bool") onFieldChange(event);
   });
-  // 新增表单的输入只记进 state.draft，不触发重绘 —— 边打字边重绘会把光标弹走。
+  // 新增表单的输入只记进 state.draft，不触发重绘：边打字边重绘会把光标弹走。
   body.addEventListener("input", function (event) {
     var key = event.target.getAttribute && event.target.getAttribute("data-draft");
     if (key && key !== "type") state.draft[key] = event.target.value;
@@ -1112,6 +1250,19 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     revert(target.getAttribute("data-revert"));
   });
 
+  $("setRail").addEventListener("click", function (event) {
+    var btn = event.target.closest("[data-tab]");
+    if (!btn) return;
+    event.preventDefault();
+    state.tab = btn.getAttribute("data-tab");
+    render();
+    // 换分区后回到顶部：否则从长分区跳到短分区，页面停在一半没读完的位置。
+    var main = document.querySelector(".set-main");
+    if (main) main.scrollTop = 0;
+    var doc = document.scrollingElement || document.documentElement;
+    if (doc) doc.scrollTop = 0;
+  });
+
   $("setSide").addEventListener("click", function (event) {
     var undo = event.target.closest("[data-undo]");
     if (undo) {
@@ -1129,12 +1280,15 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     }
   });
 
-  $("setTabs").addEventListener("click", function (event) {
-    var btn = event.target.closest(".step");
-    if (!btn) return;
-    state.tab = btn.getAttribute("data-tab");
-    render();
-  });
+  /* 同一时刻只开一张卡。两张浮层都从底栏上方浮起来，同时开着会叠在一起，
+     下面那张既看不见也点不着。toggle 不冒泡，所以用捕获阶段。 */
+  $("setSide").addEventListener("toggle", function (event) {
+    var card = event.target.closest && event.target.closest(".set-card");
+    if (!card || !card.open) return;
+    $("setSide").querySelectorAll(".set-card").forEach(function (other) {
+      if (other !== card) other.open = false;
+    });
+  }, true);
 
   var searchTimer = null;
   $("setSearch").addEventListener("input", function (event) {
@@ -1160,13 +1314,16 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     status(__("set.discarded"));
   }, "settings.discard", "放弃中…"));
 
-  /* Redraw on a language switch. render() rebuilds the tab strip, the main
-     column and the sidebar, and syncFooter() relabels the save button; the
-     600-odd field labels and help texts come from the server with the section
-     payload, so they are not this file's to translate. Pending edits live in
-     state.dirty and survive the redraw. */
+  /* Redraw on a language switch. render() rebuilds the rail, the main column
+     and the side panel, and syncFooter() relabels the save button; the 900-odd
+     field labels and help texts come from the server with the section payload,
+     so they are not this file's to translate. Pending edits live in state.dirty
+     and survive the redraw. */
   document.addEventListener("locale-changed", function () {
     if (!state.data) return;
+    // 状态栏那句是刚才那次动作的回执，已经写成了旧语言的样子；留着比空着更
+    // 误导（读的人会以为刚刚真的做了什么）。清掉，等下一次动作再说。
+    status("");
     render();
   });
 

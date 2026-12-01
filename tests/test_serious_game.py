@@ -219,7 +219,7 @@ class SessionTest(_StoreCase):
         people = [{"id": 1}, {"id": 2}, {"id": 3}]
         with (
             mock.patch("gaworld.interview.roster.load_population", return_value=people),
-            mock.patch("gaworld.apps.games_api.load_persona", side_effect=lambda c, a: persona(c, a)),
+            mock.patch("gaworld.persona.card.load_persona", side_effect=persona),
         ):
             session = sg.new_session(game, [], city="wuzhen")
         ids = [s["persona"]["agent_id"] for s in session["seats"]]

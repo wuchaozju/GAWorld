@@ -51,6 +51,9 @@ def test_http_requires_login_world_owner_and_private_result_owner(tmp_path, monk
 
     try:
         assert request("GET", "/api/hbe/runs")[0] == 401
+        assert request("GET", "/api/hbe/view?id=anything")[0] == 401
+        assert request("GET", "/api/hbe/runs", alice)[1]["can_manage"] is True
+        assert request("GET", "/api/hbe/runs", bob)[1]["can_manage"] is False
         assert request("POST", "/api/hbe/start", bob, payload={})[0] == 403
         code, body = request(
             "POST", "/api/hbe/start", alice, payload={"config": {"simulation": {"agents": 2, "days": 1}}}
@@ -60,6 +63,14 @@ def test_http_requires_login_world_owner_and_private_result_owner(tmp_path, monk
         assert request("GET", "/api/hbe/runs", bob)[1]["runs"] == []
         assert request("GET", f"/api/hbe/run?id={job_id}", bob)[0] == 404
         assert request("GET", f"/api/hbe/run?id={job_id}", alice, other)[0] == 404
+        assert request("GET", f"/api/hbe/view?id={job_id}", bob)[0] == 404
+        assert request("GET", f"/api/hbe/view?id={job_id}", alice, other)[0] == 404
+        assert request("GET", f"/api/hbe/view?id={job_id}&page=bad", alice)[0] == 400
+        assert request("GET", f"/api/hbe/view?id={job_id}&page=1&page=2", alice)[0] == 400
+        status, queued = request("GET", f"/api/hbe/view?id={job_id}", alice)
+        assert status == 200 and queued["job"]["status"] == "queued"
+        assert queued["can_manage"] and not queued["can_resume"]
+        assert queued["progress"] == {"commit_index": None, "horizon_s": 86400, "sim_time_s": None}
         assert request("POST", "/api/hbe/stop", bob, payload={"id": job_id})[0] == 403
         folder = tmp_path / "output" / "worlds" / world["id"] / "human_behavior" / job_id / "result"
         folder.mkdir()
@@ -77,6 +88,53 @@ def test_http_requires_login_world_owner_and_private_result_owner(tmp_path, monk
                 == 404
             )
         assert request("POST", "/api/hbe/stop", alice, payload={"id": job_id})[1]["status"] == "cancelled"
+
+        code, mobile = request(
+            "POST",
+            "/api/hbe/start",
+            alice,
+            payload={
+                "config": {"simulation": {"agents": 2, "days": 1}},
+                "mobile": {"mode": "shadow", "agents": ["a0000"]},
+            },
+        )
+        assert code == 202, mobile
+        job = {"id": mobile["id"]}
+        owner = job | {"token": mobile["device_grant"]["token"]}
+        assert request("POST", "/api/hbe/mobile/invite", bob, payload=job | {"agents": ["a0001"]})[0] == 403
+        code, invitation = request(
+            "POST", "/api/hbe/mobile/invite", alice, payload=job | {"agents": ["a0001"]}
+        )
+        assert code == 200
+        exchange = job | {"code": invitation["code"]}
+        assert request("POST", "/api/hbe/mobile/exchange", alice, other, exchange)[0] == 404
+        code, joined = request("POST", "/api/hbe/mobile/exchange", bob, payload=exchange)
+        assert code == 200
+        assert request("POST", "/api/hbe/mobile/exchange", bob, payload=exchange)[0] == 403
+        device = job | {"token": joined["token"]}
+        assert request("POST", "/api/hbe/mobile/resume", bob, payload=device)[1]["agents"] == ["a0001"]
+        assert request("POST", "/api/hbe/mobile/resume", alice, payload=owner)[1]["agents"] == ["a0000"]
+        assert request("POST", "/api/hbe/mobile/resume", alice, other, device)[0] == 404
+        assert request("POST", "/api/hbe/mobile/claim", bob, payload=device | {"version": "old"})[0] == 400
+        assert (
+            request(
+                "POST", "/api/hbe/mobile/claim", bob, payload=device | {"version": "hbe-mobile-routine-v1"}
+            )[1]["tasks"]
+            == []
+        )
+        assert (
+            request("POST", "/api/hbe/mobile/revoke", alice, payload=job | {"device": joined["device"]})[0]
+            == 200
+        )
+        assert request("POST", "/api/hbe/mobile/resume", bob, payload=device)[0] == 403
+        assert (
+            request("GET", f"/output/worlds/{world['id']}/human_behavior/{mobile['id']}/mobile.sqlite", bob)[
+                0
+            ]
+            == 404
+        )
+        assert "device_grant" not in request("GET", f"/api/hbe/run?id={mobile['id']}", alice)[1]
+        assert request("POST", "/api/hbe/stop", alice, payload=job)[1]["status"] == "cancelled"
     finally:
         server.shutdown()
         server.server_close()

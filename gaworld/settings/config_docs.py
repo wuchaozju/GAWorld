@@ -197,6 +197,55 @@ SECTIONS: tuple[tuple[str, str, Any, str, str], ...] = (
 # true ("nobody has written this yet") rather than a machine-shaped guess.
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Section groups.
+#
+# The panel's navigation used to be a flat strip of sixteen tabs, which reads as
+# one undifferentiated list: a user looking for "通胀" had no idea whether it
+# lived under 经济 or 环境, and could not tell the neighbouring tabs apart.
+#
+# Groups give the rail a shape a person can navigate: what runs the simulation
+# and what thinks for it / what the residents live in / what they feel like /
+# what the society does / what connects outward / what the host machine needs.
+# The grouping is declared here rather than in the browser so it cannot drift
+# when a section is added.
+#
+# A section with no entry lands in ``other``, which the panel renders last.
+# ---------------------------------------------------------------------------
+
+#: ``section id -> group id``.
+SECTION_GROUP: dict[str, str] = {
+    # 跑起来需要什么
+    "simulation": "run",
+    "llm": "run",
+    # 居民住在什么样的世界里
+    "environment": "world",
+    "news": "world",
+    "intervention": "world",
+    # 他们像什么样的人
+    "human_realism": "people",
+    "personality": "people",
+    "health": "people",
+    "moral": "people",
+    # 他们组成什么样的社会
+    "economy": "society",
+    "public_sector": "society",
+    "organizations": "society",
+    "family": "society",
+    # 往外接到什么
+    "integrations": "outside",
+}
+
+#: ``group id -> (Chinese title, English title)``.
+SECTION_GROUPS: dict[str, tuple[str, str]] = {
+    "run": ("跑起来", "Running"),
+    "world": ("居民的世界", "Residents' world"),
+    "people": ("他们是谁", "Who they are"),
+    "society": ("他们组成的社会", "The society they form"),
+    "outside": ("对外连接", "Outside connections"),
+    "other": ("其他", "Other"),
+}
+
 #: ``section id -> (title, help)``.
 SECTION_EN: dict[str, tuple[str, str]] = {
     "organizations": ("Persistent organizations", "Finite community aid and company hiring with durable identities, rules, budgets and history. Requires economy; supports single-machine ticks and daily fast-forward."),
@@ -990,6 +1039,164 @@ LABELS_EN: dict[str, str] = {
     "checkup_cost": "Cost of one checkup",
     "checkup_interval_days": "Days between checkups",
     "sick_leave_phys_threshold": "Health level that triggers sick leave",
+    # Top-level groups that had no label of their own.
+    "city_news": "City news",
+    "event_impact": "Event impact cascade",
+    "twin": "Twin world",
+    "replan": "Replanning",
+    "openclaw": "OpenClaw bridge",
+    "spatial_preferences": "Spatial preferences",
+    "transport_habit": "Transport habits",
+    "car_ownership": "Car ownership",
+    "two_wheeler_ownership": "Two-wheeler ownership",
+    "mode_choice": "Travel mode choice",
+    "organizations": "Persistent organizations",
+    "moral": "Moral orientation",
+    "agent_import_output_dir": "Imported-residents output directory",
+    "network_output_dir": "Social-network output directory",
+    "state_output_dir": "State output directory",
+    # Economy: expense ranges / budget template / income elasticity share one
+    # vocabulary but play different roles, so each is labelled by full path.
+    "economy.expense_ranges.food": "Food · spending range",
+    "economy.expense_ranges.clothing": "Clothing · spending range",
+    "economy.expense_ranges.transport": "Transport · spending range",
+    "economy.expense_ranges.housing": "Housing · spending range",
+    "economy.expense_ranges.leisure": "Leisure · spending range",
+    "economy.expense_ranges.education": "Education · spending range",
+    "economy.expense_ranges.healthcare": "Healthcare · spending range",
+    "economy.expense_ranges.misc": "Miscellaneous · spending range",
+    "economy.spending.budget_template.food": "Food · budget share",
+    "economy.spending.budget_template.housing": "Housing · budget share",
+    "economy.spending.budget_template.transport": "Transport · budget share",
+    "economy.spending.budget_template.clothing": "Clothing · budget share",
+    "economy.spending.budget_template.leisure": "Leisure · budget share",
+    "economy.spending.budget_template.education": "Education · budget share",
+    "economy.spending.budget_template.healthcare": "Healthcare · budget share",
+    "economy.spending.budget_template.misc": "Miscellaneous · budget share",
+    "economy.spending.income_elasticity.food": "Food · income elasticity",
+    "economy.spending.income_elasticity.housing": "Housing · income elasticity",
+    "economy.spending.income_elasticity.transport": "Transport · income elasticity",
+    "economy.spending.income_elasticity.clothing": "Clothing · income elasticity",
+    "economy.spending.income_elasticity.leisure": "Leisure · income elasticity",
+    "economy.spending.income_elasticity.education": "Education · income elasticity",
+    "economy.spending.income_elasticity.healthcare": "Healthcare · income elasticity",
+    "economy.spending.income_elasticity.misc": "Miscellaneous · income elasticity",
+    # Economy: hukou bonus / asset returns / portfolios.
+    "economy.inheritance_hukou_bonus.urban": "Urban hukou bonus",
+    "economy.inheritance_hukou_bonus.city": "City hukou bonus",
+    "economy.inheritance_hukou_bonus.town": "Town hukou bonus",
+    "economy.inheritance_hukou_bonus.rural": "Rural hukou bonus",
+    "economy.inheritance_hukou_bonus.village": "Village hukou bonus",
+    "economy.investment.asset_returns.deposits": "Deposits · return range",
+    "economy.investment.asset_returns.funds": "Funds · return range",
+    "economy.investment.asset_returns.stocks": "Stocks · return range",
+    "economy.investment.portfolio_profiles.conservative.deposits": "Conservative · deposits share",
+    "economy.investment.portfolio_profiles.conservative.funds": "Conservative · funds share",
+    "economy.investment.portfolio_profiles.conservative.stocks": "Conservative · stocks share",
+    "economy.investment.portfolio_profiles.moderate.deposits": "Moderate · deposits share",
+    "economy.investment.portfolio_profiles.moderate.funds": "Moderate · funds share",
+    "economy.investment.portfolio_profiles.moderate.stocks": "Moderate · stocks share",
+    "economy.investment.portfolio_profiles.aggressive.deposits": "Aggressive · deposits share",
+    "economy.investment.portfolio_profiles.aggressive.funds": "Aggressive · funds share",
+    "economy.investment.portfolio_profiles.aggressive.stocks": "Aggressive · stocks share",
+    "economy.macro.industry_conditions.tech": "Tech industry conditions",
+    "economy.macro.industry_conditions.finance": "Finance industry conditions",
+    "economy.macro.industry_conditions.medical": "Medical industry conditions",
+    "economy.macro.industry_conditions.education": "Education industry conditions",
+    "economy.macro.industry_conditions.service": "Services industry conditions",
+    "economy.macro.industry_conditions.trade": "Trade industry conditions",
+    # Environment: traffic.
+    "traffic.mode_pcu.car": "Car · passenger-car equivalent",
+    "traffic.mode_pcu.taxi": "Taxi · passenger-car equivalent",
+    "traffic.mode_pcu.bus": "Bus · passenger-car equivalent",
+    "traffic.mode_pcu.e-bike": "E-bike · passenger-car equivalent",
+    "traffic.mode_pcu.bike": "Bicycle · passenger-car equivalent",
+    "traffic.mode_pcu.walk": "Walking · passenger-car equivalent",
+    "traffic.mode_pcu.metro": "Metro · passenger-car equivalent",
+    "traffic.road_capacity.arterial": "Arterial road · one-way capacity",
+    "traffic.road_capacity.collector": "Collector road · one-way capacity",
+    "traffic.road_capacity.local": "Local road · one-way capacity",
+    "traffic.road_capacity.road": "Road · one-way capacity",
+    # Environment: spatial preferences / transport habits / vehicle ownership.
+    "spatial_preferences.anomaly_weight": "Anomalous-place weight",
+    "spatial_preferences.avoid_threshold": "Avoidance threshold",
+    "spatial_preferences.half_life_days": "Preference half-life (days)",
+    "transport_habit.deviation_probability": "Chance of deviating from the usual habit",
+    "car_ownership.pivot_income_multiple": "Income multiple at which a car is bought",
+    "car_ownership.spread": "Car-ownership spread",
+    "car_ownership.driving_age": "Minimum driving age",
+    "two_wheeler_ownership.pivot_income_multiple": "Income multiple at which a two-wheeler is bought",
+    "two_wheeler_ownership.spread": "Two-wheeler ownership spread",
+    "two_wheeler_ownership.riding_age": "Minimum riding age",
+    "mode_choice.scored": "Pick travel mode by score",
+    # Big Five: correlations between personality dimensions.
+    "personality.sampling.correlations.oc": "Openness × Conscientiousness correlation",
+    "personality.sampling.correlations.oe": "Openness × Agreeableness correlation",
+    "personality.sampling.correlations.oa": "Openness × Extraversion correlation",
+    "personality.sampling.correlations.on": "Openness × Neuroticism correlation",
+    "personality.sampling.correlations.ce": "Conscientiousness × Emotional stability correlation",
+    "personality.sampling.correlations.ca": "Conscientiousness × Agreeableness correlation",
+    "personality.sampling.correlations.cn": "Conscientiousness × Neuroticism correlation",
+    "personality.sampling.correlations.ea": "Extraversion × Agreeableness correlation",
+    "personality.sampling.correlations.en": "Extraversion × Neuroticism correlation",
+    "personality.sampling.correlations.an": "Agreeableness × Neuroticism correlation",
+    # Travel away.
+    "travel.business.days": "Business trip · days away",
+    "travel.family.days": "Family visit · days away",
+    "travel.leisure.days": "Leisure trip · days away",
+    # Health / family / organizations / event impact.
+    "health.chronic_onset_daily_probability": "Daily probability of a chronic illness",
+    "health.clinic_phys_threshold": "Health level that triggers a clinic visit",
+    "family.members_as_agents.elders": "Co-resident elders become residents too",
+    "organizations.governance.threshold": "Vote threshold",
+    "organizations.governance.voting_days": "Voting days",
+    "organizations.seeds": "Starting organizations",
+    "event_impact.appraisal.llm_enabled": "Let a model appraise the impact",
+    "event_impact.appraisal.llm_min_severity": "Lowest severity that calls the model",
+    "event_impact.appraisal.max_events_per_step": "Events appraised per step",
+    "event_impact.cascade.max_impacts_per_event": "Impacts cascaded per event",
+    # Language models / OpenClaw / twin.
+    "llm.routing.fallback": "Fallback backend",
+    "llm.routing.tasks.schedule": "Scheduling-task backend",
+    "llm.providers.deepseek_flash.thinking": "Deep thinking",
+    "llm.providers.deepseek_pro.thinking": "Deep thinking",
+    "llm.providers.glm_5.thinking": "Deep thinking",
+    "openclaw.auth_tokens": "Auth tokens",
+    "openclaw.id_range_start": "First resident id",
+    "openclaw.push_tick_to_relay": "Push ticks to the relay",
+    "openclaw.bridge_defaults.poll_interval_seconds": "Poll interval (seconds)",
+    "openclaw.bridge_defaults.openclaw_gateway_url": "Gateway URL",
+    "openclaw.bridge_defaults.openclaw_timeout": "Gateway timeout (seconds)",
+    "openclaw.bridge_defaults.max_inbound_per_cycle": "Messages received per cycle",
+    "twin.root": "Twin data root",
+    "twin.bindings_path": "Bindings file path",
+    "twin.snapshot_ttl_minutes": "Snapshot lifetime (minutes)",
+    "twin.max_snap_km": "Maximum match distance (km)",
+    # Schedule replanning.
+    "replan.defer_gap_minutes": "Deferral gap (minutes)",
+    # Intermediate groups. A group is a collapsible block in the tree, so it is
+    # a thing the reader sees and needs a name for — the same argument as for a
+    # leaf. The provider entries double as the backend roster.
+    "llm.providers.ollama_local": "Local Ollama (Gemma3n)",
+    "llm.providers.ollama_gemma4": "Local Ollama (Gemma 4)",
+    "llm.providers.ollama_qwen": "Local Ollama (Qwen3.5)",
+    "llm.providers.omlx_qwen": "Local MLX server (Qwen3.5)",
+    "llm.providers.openai_gpt": "OpenAI (GPT-5.4)",
+    "llm.providers.minimax": "MiniMax (M2.7)",
+    "llm.providers.deepseek_flash": "DeepSeek (Flash)",
+    "llm.providers.deepseek_pro": "DeepSeek (Pro)",
+    "llm.providers.glm_5": "Zhipu GLM-5",
+    "llm.providers.local_qwen4b": "Local vLLM (Qwen3 4B)",
+    "event_impact.appraisal": "Event appraisal",
+    "event_impact.cascade": "Impact cascade",
+    "openclaw.bridge_defaults": "Bridge defaults",
+    "organizations.governance": "Organization governance",
+    "public_sector.governments.baseline": "Status quo",
+    "public_sector.governments.welfare": "Welfare state",
+    "public_sector.governments.minimal": "Minimal state",
+    "public_sector.governments.developmental": "Developmental state",
+    "public_sector.governments.austerity": "Austerity state",
+    "public_sector.governments.basic_income": "Basic income pilot",
 }
 
 #: ``MANUAL_HELP`` twin, key for key. Anything absent falls back to the
@@ -3302,6 +3509,117 @@ LABELS: dict[str, str] = {
     "medication_cost": "每种慢病月药费", "medication_interval_days": "买药间隔天数",
     "checkup_cost": "一次体检花费", "checkup_interval_days": "体检间隔天数",
     "sick_leave_phys_threshold": "请假的身体门槛",
+    # ---- 顶层分组（还没有中文标签的那些） ----
+    # 这些键本身就是一棵子树的名字。面板把分组标题渲染成它的标签，
+    # 没有标签就只剩一个英文蛇形词（`city_news` / `event_impact` / `twin`）。
+    "city_news": "城市新闻", "event_impact": "事件影响级联",
+    "twin": "孪生世界", "replan": "重规划", "openclaw": "OpenClaw 桥接",
+    "spatial_preferences": "空间偏好", "transport_habit": "出行习惯",
+    "car_ownership": "汽车拥有", "two_wheeler_ownership": "两轮车拥有",
+    "mode_choice": "出行方式选择", "organizations": "持久组织",
+    "moral": "道德取向", "agent_import_output_dir": "导入居民输出目录",
+    "network_output_dir": "社交网络输出目录", "state_output_dir": "状态输出目录",
+    # ---- 经济：支出结构 / 预算模板 / 收入弹性 共用同一批词 ----
+    # 三个子树各有一套 food/housing/... ，含义相同（花在哪儿）但角色不同
+    # （区间 / 模板 / 弹性），所以按全路径写，不能只写末段。
+    "economy.expense_ranges.food": "食品支出区间", "economy.expense_ranges.clothing": "衣着支出区间",
+    "economy.expense_ranges.transport": "交通支出区间", "economy.expense_ranges.housing": "住房支出区间",
+    "economy.expense_ranges.leisure": "休闲支出区间", "economy.expense_ranges.education": "教育支出区间",
+    "economy.expense_ranges.healthcare": "医疗支出区间", "economy.expense_ranges.misc": "其他支出区间",
+    "economy.spending.budget_template.food": "食品·预算占比", "economy.spending.budget_template.housing": "住房·预算占比",
+    "economy.spending.budget_template.transport": "交通·预算占比", "economy.spending.budget_template.clothing": "衣着·预算占比",
+    "economy.spending.budget_template.leisure": "休闲·预算占比", "economy.spending.budget_template.education": "教育·预算占比",
+    "economy.spending.budget_template.healthcare": "医疗·预算占比", "economy.spending.budget_template.misc": "其他·预算占比",
+    "economy.spending.income_elasticity.food": "食品·收入弹性", "economy.spending.income_elasticity.housing": "住房·收入弹性",
+    "economy.spending.income_elasticity.transport": "交通·收入弹性", "economy.spending.income_elasticity.clothing": "衣着·收入弹性",
+    "economy.spending.income_elasticity.leisure": "休闲·收入弹性", "economy.spending.income_elasticity.education": "教育·收入弹性",
+    "economy.spending.income_elasticity.healthcare": "医疗·收入弹性", "economy.spending.income_elasticity.misc": "其他·收入弹性",
+    # ---- 经济：户籍加成 / 资产收益 / 组合 ----
+    "economy.inheritance_hukou_bonus.urban": "城镇户籍加成", "economy.inheritance_hukou_bonus.city": "城市户籍加成",
+    "economy.inheritance_hukou_bonus.town": "县城户籍加成", "economy.inheritance_hukou_bonus.rural": "农村户籍加成",
+    "economy.inheritance_hukou_bonus.village": "乡村户籍加成",
+    "economy.investment.asset_returns.deposits": "存款收益率区间", "economy.investment.asset_returns.funds": "基金收益率区间",
+    "economy.investment.asset_returns.stocks": "股票收益率区间",
+    "economy.investment.portfolio_profiles.conservative.deposits": "保守型·存款占比",
+    "economy.investment.portfolio_profiles.conservative.funds": "保守型·基金占比",
+    "economy.investment.portfolio_profiles.conservative.stocks": "保守型·股票占比",
+    "economy.investment.portfolio_profiles.moderate.deposits": "稳健型·存款占比",
+    "economy.investment.portfolio_profiles.moderate.funds": "稳健型·基金占比",
+    "economy.investment.portfolio_profiles.moderate.stocks": "稳健型·股票占比",
+    "economy.investment.portfolio_profiles.aggressive.deposits": "激进型·存款占比",
+    "economy.investment.portfolio_profiles.aggressive.funds": "激进型·基金占比",
+    "economy.investment.portfolio_profiles.aggressive.stocks": "激进型·股票占比",
+    "economy.macro.industry_conditions.tech": "科技业景气度", "economy.macro.industry_conditions.finance": "金融业景气度",
+    "economy.macro.industry_conditions.medical": "医疗业景气度", "economy.macro.industry_conditions.education": "教育业景气度",
+    "economy.macro.industry_conditions.service": "服务业景气度", "economy.macro.industry_conditions.trade": "贸易业景气度",
+    # ---- 环境：交通 ----
+    "traffic.mode_pcu.car": "小汽车·通行当量", "traffic.mode_pcu.taxi": "出租车·通行当量",
+    "traffic.mode_pcu.bus": "公交车·通行当量", "traffic.mode_pcu.e-bike": "电动车·通行当量",
+    "traffic.mode_pcu.bike": "自行车·通行当量", "traffic.mode_pcu.walk": "步行·通行当量",
+    "traffic.mode_pcu.metro": "地铁·通行当量",
+    "traffic.road_capacity.arterial": "主干道·单向通行量", "traffic.road_capacity.collector": "次干道·单向通行量",
+    "traffic.road_capacity.local": "支路·单向通行量", "traffic.road_capacity.road": "道路·单向通行量",
+    # ---- 环境：空间偏好 / 出行习惯 / 车辆拥有 ----
+    "spatial_preferences.anomaly_weight": "异常地点权重", "spatial_preferences.avoid_threshold": "回避阈值",
+    "spatial_preferences.half_life_days": "偏好半衰期(天)",
+    "transport_habit.deviation_probability": "偏离既定习惯的概率",
+    "car_ownership.pivot_income_multiple": "购车收入倍数", "car_ownership.spread": "购车离散度",
+    "car_ownership.driving_age": "最低驾驶年龄",
+    "two_wheeler_ownership.pivot_income_multiple": "购车收入倍数", "two_wheeler_ownership.spread": "购车离散度",
+    "two_wheeler_ownership.riding_age": "最低骑行年龄",
+    "mode_choice.scored": "按打分选择出行方式",
+    # ---- 大五人格：人格维度间的相关（oc=开放性·尽责性 …） ----
+    "personality.sampling.correlations.oc": "开放性×尽责性 相关", "personality.sampling.correlations.oe": "开放性×宜人性 相关",
+    "personality.sampling.correlations.oa": "开放性×外向性 相关", "personality.sampling.correlations.on": "开放性×神经质 相关",
+    "personality.sampling.correlations.ce": "尽责性×情绪稳定 相关", "personality.sampling.correlations.ca": "尽责性×宜人性 相关",
+    "personality.sampling.correlations.cn": "尽责性×神经质 相关", "personality.sampling.correlations.ea": "外向性×宜人性 相关",
+    "personality.sampling.correlations.en": "外向性×神经质 相关", "personality.sampling.correlations.an": "宜人性×神经质 相关",
+    # ---- 外出旅行 ----
+    "travel.business.days": "出差·在外天数", "travel.family.days": "探亲·在外天数",
+    "travel.leisure.days": "旅行·在外天数",
+    # ---- 健康 / 家庭 / 组织 / 事件影响 ----
+    "health.chronic_onset_daily_probability": "慢性病每日发病率", "health.clinic_phys_threshold": "就医的身体门槛",
+    "family.members_as_agents.elders": "同住长辈也成为居民",
+    "organizations.governance.threshold": "表决通过门槛", "organizations.governance.voting_days": "表决天数",
+    "organizations.seeds": "初始组织",
+    "event_impact.appraisal.llm_enabled": "用模型评估影响", "event_impact.appraisal.llm_min_severity": "调用模型的最低严重度",
+    "event_impact.appraisal.max_events_per_step": "每步最多评估事件数",
+    "event_impact.cascade.max_impacts_per_event": "每个事件最多级联影响数",
+    # ---- 语言模型 / OpenClaw / 孪生 ----
+    "llm.routing.fallback": "兜底后端", "llm.routing.tasks.schedule": "排程任务后端",
+    "llm.providers.deepseek_flash.thinking": "深度思考", "llm.providers.deepseek_pro.thinking": "深度思考",
+    "llm.providers.glm_5.thinking": "深度思考",
+    "openclaw.auth_tokens": "授权令牌", "openclaw.id_range_start": "居民编号起点",
+    "openclaw.push_tick_to_relay": "把 tick 推给中继",
+    "openclaw.bridge_defaults.poll_interval_seconds": "轮询间隔(秒)",
+    "openclaw.bridge_defaults.openclaw_gateway_url": "网关地址",
+    "openclaw.bridge_defaults.openclaw_timeout": "网关超时(秒)",
+    "openclaw.bridge_defaults.max_inbound_per_cycle": "每轮最多接收消息数",
+    "twin.root": "孪生数据根目录", "twin.bindings_path": "绑定文件路径",
+    "twin.snapshot_ttl_minutes": "快照保留(分钟)", "twin.max_snap_km": "最大匹配距离(公里)",
+    # ---- 日程重规划 ----
+    "replan.defer_gap_minutes": "延后间隔(分钟)",
+    # ---- 中间分组：树里的折叠块也得有名字 ----
+    "llm.providers.ollama_local": "本地 Ollama（Gemma3n）",
+    "llm.providers.ollama_gemma4": "本地 Ollama（Gemma 4）",
+    "llm.providers.ollama_qwen": "本地 Ollama（Qwen3.5）",
+    "llm.providers.omlx_qwen": "本地 MLX 服务（Qwen3.5）",
+    "llm.providers.openai_gpt": "OpenAI（GPT-5.4）",
+    "llm.providers.minimax": "MiniMax（M2.7）",
+    "llm.providers.deepseek_flash": "DeepSeek（Flash 快速版）",
+    "llm.providers.deepseek_pro": "DeepSeek（Pro 深度版）",
+    "llm.providers.glm_5": "智谱 GLM-5",
+    "llm.providers.local_qwen4b": "本地 vLLM（Qwen3 4B）",
+    "event_impact.appraisal": "事件评估",
+    "event_impact.cascade": "影响级联",
+    "openclaw.bridge_defaults": "桥接默认参数",
+    "organizations.governance": "组织治理规则",
+    "public_sector.governments.baseline": "现行体制",
+    "public_sector.governments.welfare": "福利型政府",
+    "public_sector.governments.minimal": "小政府",
+    "public_sector.governments.developmental": "发展型政府",
+    "public_sector.governments.austerity": "紧缩型政府",
+    "public_sector.governments.basic_income": "基本收入试点",
 }
 
 
@@ -3466,6 +3784,7 @@ def section_meta() -> list[dict[str, str]]:
             "help": help_text,
             "title_en": english[0],
             "help_en": english[1],
+            "group": SECTION_GROUP.get(section_id, "other"),
         })
     return out
 
@@ -3474,6 +3793,7 @@ __all__ = [
     "LABELS",
     "MANUAL_HELP",
     "SECTIONS",
+    "SECTION_GROUPS",
     "help_for",
     "label_for",
     "section_index",

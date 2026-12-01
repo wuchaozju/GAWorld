@@ -146,6 +146,9 @@ OWNER_DELETES = {"/api/interview/delete", "/api/research/delete", "/api/persona/
 #: through the world-aware config (the Big Five table is the world's own copy
 #: under ``seed/``). Life events still read global files and so stay admin-only.
 WORLD_WRITES_EXACT = {
+    "/api/hbe/mobile/invite",
+    "/api/hbe/mobile/revoke",
+    "/api/hbe/mobile/devices",
     "/api/hbe/start",
     "/api/hbe/stop",
     "/api/hbe/resume",
@@ -229,6 +232,15 @@ def required(method: str, path: str) -> Level:
         return "world"
     if path in ("/api/worlds/settings", "/api/worlds/broadcast"):
         return "admin"
+    if path in {
+        "/api/hbe/mobile/exchange",
+        "/api/hbe/mobile/claim",
+        "/api/hbe/mobile/results",
+        "/api/hbe/mobile/resume",
+        "/api/hbe/mobile/release",
+        "/api/hbe/mobile/leave",
+    }:
+        return "member"  # Device credentials are additionally scoped to one world and attempt.
     if path.startswith("/api/play/"):
         return "member"  # playing a resident; the world's openness is checked by the handler
     if path.startswith("/api/worlds/"):

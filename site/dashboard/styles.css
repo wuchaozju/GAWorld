@@ -8,10 +8,22 @@ body {
   background: var(--paper);
   font-family: var(--font-sans);
   font-size: var(--fs-base);
-  line-height: 1.5;
+  line-height: var(--leading-body);
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
+
+/* Reading rhythm.
+   - A heading that ends on a single dangling character reads as a mistake;
+     `balance` keeps the last line from carrying one word.
+   - A paragraph should not break a word apart to fill the line; `pretty`
+     avoids that where the browser supports it.
+   - `hanging-punctuation` lets a full stop sit outside the measure, which is
+     how the text is set in print and keeps the right edge optically straight.
+     Browsers without it simply ignore the rule. */
+h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+p, li, dd, dt, blockquote { text-wrap: pretty; }
+h1, h2, h3, h4, h5, h6, p, li { hanging-punctuation: allow-end; }
 
 button, input, select, textarea { font: inherit; }
 [hidden] { display: none !important; }
@@ -98,7 +110,7 @@ html.is-embedded .shell { padding-top: 14px; }
   text-transform: uppercase;
 }
 
-h1, h2, h3 { margin: 0; line-height: 1.2; }
+h1, h2, h3 { margin: 0; line-height: var(--leading-tight); }
 h2 { margin-top: 4px; font-size: 18px; font-weight: 700; letter-spacing: -0.005em; }
 h3 { font-size: var(--fs-sm); font-weight: 650; color: var(--steel); }
 p { color: var(--muted); line-height: 1.65; }
@@ -803,6 +815,9 @@ body.is-running .map-panel { border-color: rgba(14, 122, 88, 0.55); box-shadow: 
 .md-body h3 { font-size: 15px; color: var(--ink); }
 .md-body h4 { font-size: 13px; color: var(--steel); }
 .md-body > :first-child { margin-top: 0; }
+/* Long-form panels (profiles, reports, manuscripts) get a measure so the
+   line does not run the full width of a wide monitor. */
+.md-body { max-width: var(--measure); }
 .md-body p { margin: 5px 0; color: var(--ink); font-size: 13.5px; line-height: 1.75; }
 .md-body ul { margin: 5px 0; padding-left: 20px; }
 .md-body li { margin: 3px 0; color: var(--ink); font-size: 13.5px; line-height: 1.7; }

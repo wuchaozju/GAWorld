@@ -3,7 +3,7 @@
 
 日期：2026-10-01
 状态：P0–P5 全部已实现
-场景：课堂 / 工作坊——几十人短期同时在线，教师（管理员）能看全部，学生各做各的，
+场景：课堂 / 工作坊，几十人短期同时在线，教师（管理员）能看全部，学生各做各的，
 部分城市设为「开放」，多人同时进入同一座正在运行的城市，与 AI 居民和彼此互动。
 **单机单人用法保持不变：没有账号库时，一切行为与今天相同。**
 
@@ -24,12 +24,12 @@
 
 **已经存在、可以直接复用的三块：**
 
-1. **按世界改写输出路径**——平行世界为每个世界生成一组 overrides（`memory_dir`、`state_output_dir`、
+1. **按世界改写输出路径**，平行世界为每个世界生成一组 overrides（`memory_dir`、`state_output_dir`、
    `kernel.interventions_path`……共 15 个键），经 `GAWORLD_CONFIG_OVERRIDES` 交给子进程
    （`parallel/spec.py:241 world_overrides`、`parallel/runner.py:242`）。「每人的世界」就是这个机制的常驻版本。
-2. **跨进程干预队列**——dashboard → 运行中的仿真，带文件锁、每 tick 排空、进入 `controller.intervention`
+2. **跨进程干预队列**，dashboard → 运行中的仿真，带文件锁、每 tick 排空、进入 `controller.intervention`
    审计表（`kernel/remote.py`、`apps/kernel_api.py`）。开放世界里「玩家的动作」走这条通道，不需要新的实时引擎。
-3. **事件流 + 席位**——`/api/events/stream` 已把 Recorder 每一行推成 SSE；严肃游戏已有「人类席位 + 席位链接」
+3. **事件流 + 席位**，`/api/events/stream` 已把 Recorder 每一行推成 SSE；严肃游戏已有「人类席位 + 席位链接」
    （`research/serious_game.py` 的 `seat_by_token`）。开放世界的「广播」和「认领居民」都是它们的泛化。
 
 ---
@@ -57,7 +57,7 @@ User ──(member of)──▶ World ──(built from)──▶ City bundle (d
   admin 在任何世界都等价于 owner。
 
 **城市 bundle 与世界分离**：`data/cities/<slug>` 仍是共享的「模板」。创建世界时把 bundle 的
-`agents.csv` / `profiles.md` 复制进世界目录（copy-on-write），Agent Studio 在世界里改居民只改副本——
+`agents.csv` / `profiles.md` 复制进世界目录（copy-on-write），Agent Studio 在世界里改居民只改副本：
 这同时解决了 AGENTS.md 里写的「跨城编辑会写到别人身上」的问题。bundle 本身只有它的创建者和 admin 能改
 （建城人记在账号库的 `city_owners` 表，不改 bundle 格式；没有记录的城市视为 admin 所有）。
 
@@ -82,7 +82,7 @@ User ──(member of)──▶ World ──(built from)──▶ City bundle (d
 ### 4.1 请求 → 世界（已实现）
 
 当前世界是一个 cookie（`gaworld_world`），而不是 URL 前缀或请求头：控制台的 fetch、iframe、SSE 和 trace 静态文件
-都会自动带上它，几十个面板无需改动。cookie 只是"意愿"——`_guard` 每个请求都重新校验可见性，看不到就退回共享默认世界。
+都会自动带上它，几十个面板无需改动。cookie 只是"意愿"，`_guard` 每个请求都重新校验可见性，看不到就退回共享默认世界。
 解析结果放进 `contextvars.ContextVar`，`_effective_config()` 变为：
 
 `defaults ← dashboard_config.json（全局，管理员） ← 世界 config.json ← 环境 ← 城市 ← 世界路径 ← 环境`
@@ -93,7 +93,7 @@ User ──(member of)──▶ World ──(built from)──▶ City bundle (d
 常量本身保留为默认世界的值，原有测试的 monkeypatch 不受影响。
 
 **一个踩到的坑**：`python -m gaworld.apps.dashboard_server` 会把这个文件作为 `__main__` 再加载一份，
-而各 `*_api.py` 导入的是正式模块——两份各有一套当前世界、运行表和队列。现在 `-m` 入口改为委托正式模块启动，
+而各 `*_api.py` 导入的是正式模块：两份各有一套当前世界、运行表和队列。现在 `-m` 入口改为委托正式模块启动，
 并有回归测试（`ModuleEntryPointTest`）。
 
 ### 4.2 路径映射（已实现）
@@ -140,7 +140,7 @@ copy-on-write）+ 全部运行产物。平行世界的 `world_overrides` 没有�
 | 人物蒸馏 | `output/personas/<slug>/` | 旁边的 `owner.json`；同名画像不能覆盖别人的 |
 | 劝说、猜心、竞技场、对决 | 内存 | 会话/回合/作业记录；竞技场的淘汰名单按人分开 |
 
-后台线程用 `ownership.spawn` 启动，继承发起请求时的上下文（用户、世界）——新线程默认是空上下文。
+后台线程用 `ownership.spawn` 启动，继承发起请求时的上下文（用户、世界），新线程默认是空上下文。
 这些模块的删除接口改为成员级、由 handler 校验属主。
 
 ---
@@ -150,7 +150,7 @@ copy-on-write）+ 全部运行产物。平行世界的 `world_overrides` 没有�
 ### 5.1 进入与认领
 
 世界属主把可见性设为 `open`；任何登录用户在顶栏切换到这个世界，打开「多人共玩」页签（`site/dashboard/play.html`）
-即可认领一位居民。属主和管理员在自己的任何世界里也能玩。没有单独的「加入」或成员表——认领就是加入。
+即可认领一位居民。属主和管理员在自己的任何世界里也能玩。没有单独的「加入」或成员表，认领就是加入。
 
 认领是 **2 分钟租约**，页面每 30 秒续一次，关闭页面时立刻释放（`sendBeacon`）；断线两分钟后居民自动交还给模型。
 一位居民同一时刻只属于一个玩家，一个玩家在一个世界里同时只扮演一位（认领新的会放下旧的）。
@@ -169,7 +169,7 @@ copy-on-write）+ 全部运行产物。平行世界的 `world_overrides` 没有�
 | `player_act` | `agent_id, text` | 写进该居民感知（`perception.sections`：「你此刻的决定」），规划与移动据此展开；并成为这一步的动作（`action.selected`） |
 | `player_say` | `agent_id, target_id, text` | 对方下一次感知里出现「X 对你说：…」，说话者也记得自己说过 |
 
-一个意图只驱动**一次真正的动作选择**：居民还在路上（这一步的动作就是移动）时意图保留、继续出现在感知里，到达后才执行——
+一个意图只驱动**一次真正的动作选择**：居民还在路上（这一步的动作就是移动）时意图保留、继续出现在感知里，到达后才执行：
 这是全仿真测试抓到的问题，单元测试看不出来。HTTP 侧（`/api/play/act|say`）要求调用者持有该居民的租约，且仿真在运行。
 
 **没有被玩家操作的居民就是普通 AI 居民**，玩家不在线不会让世界停下来。
@@ -182,14 +182,14 @@ tick 开始时若有在线玩家还没出手，最多等这么久，等待中自
 ### 5.4 广播与在场
 
 行动和说话由插件写进 `multiplayer.act` / `multiplayer.say` 记录表；认领、交还、租约到期由 dashboard 直接追加到世界的
-`records/multiplayer.presence.jsonl`——仿真没在跑时也能看到谁在线。页面通过 `/api/events/stream`（已按世界解析）实时显示。
+`records/multiplayer.presence.jsonl`，仿真没在跑时也能看到谁在线。页面通过 `/api/events/stream`（已按世界解析）实时显示。
 
 ---
 
 ## 六、配额与审计（已实现）
 
 - **用量**：`call_llm` 每次调用（含失败）向账号库旁的 `usage.jsonl` 追加一行（时间、用户、世界、任务）。
-  单位是"调用次数"——各提供商的 token 回报不统一，次数也更便于老师估算。dashboard 内的调用从请求上下文取用户；
+  单位是"调用次数"，各提供商的 token 回报不统一，次数也更便于老师估算。dashboard 内的调用从请求上下文取用户；
   仿真与采访子进程经环境变量 `GAWORLD_USER_ID` / `GAWORLD_WORLD_ID` 继承。短行 `O_APPEND` 写入是原子的，多进程无需加锁；
   dashboard 增量读取并按"日期 × 用户"计数。管理员看 `GET /api/auth/usage`。
 - **软配额**：`daily_llm_calls_per_user`（默认 0 = 不限，`POST /api/worlds/settings` 调整）。用完后只拒绝**会启动模型调用**的请求
@@ -235,7 +235,7 @@ tick 开始时若有在线玩家还没出手，最多等这么久，等待中自
 |---|---|---|
 | P0 安全底座（**已实现**） | 静态文件改为白名单：只放行 `/site/`、`/docs/`、`/video/public/`、`/output/population/`、`/output/**/visualization/**`、文档面板列出的三份根目录文档与页面别名，其余 404（`dashboard_server._static_path_allowed`）。原计划的「`POST /api/config`、`city use` 限 admin」需要身份，移入 P1 | `tests/test_dashboard_auth.py`：源码、`dashboard_config.json`、`/data/...`、`/output/memory/...` 得 404；控制台、回放 trace 仍 200 |
 | P1 账号（**已实现**） | `gaworld/accounts/`（store / policy / CLI）+ `apps/accounts_api.py`（`/api/auth/*`）+ `site/auth/`（`/login` `/join` `/reset`）；控制台右上角显示当前用户与「退出登录」。**P2 之前学生写操作走白名单**（`accounts/policy.py`）：采访、游戏、研究分析、人物蒸馏可用；建城类需 `can_create_city` 且只能改自己建的城、不能 `force` 覆盖；全局配置 / 模型设置 / 启停仿真 / 切换城市 / 编辑居民 / 一切 `delete` 只限 admin；所有 POST 写审计 | `tests/test_accounts.py`（store、policy 表、建城人检查、HTTP 全流程、CLI），已入 core 套件 |
-| P2 世界隔离（**已实现**） | `gaworld/worlds/`（路径、种子复制）+ 账号库 `worlds` / `settings` 表 + `apps/worlds_api.py`（`/api/worlds`：列出 / 新建 / 切换 / 可见性 / 删除 / 运行上限）；`_effective_config` 与路径函数按请求的世界解析；按世界的运行表 + 可配置闸门 + FIFO 队列；控制台顶栏世界切换器与管理对话框；属主在自己的世界里可改配置、启停/定时仿真、编辑居民（档案/状态/目标/记忆/财务/关系/大五人格——大五人格表随世界复制到 `seed/`）、发干预；生命事件仍读全局文件，保持仅管理员 | `tests/test_worlds.py`：路径、策略、配置分层与写入隔离、私有世界对他人不可见（API/静态文件）、闸门 + 排队 + 出队后在正确世界启动、删除、`-m` 入口不分裂状态 |
+| P2 世界隔离（**已实现**） | `gaworld/worlds/`（路径、种子复制）+ 账号库 `worlds` / `settings` 表 + `apps/worlds_api.py`（`/api/worlds`：列出 / 新建 / 切换 / 可见性 / 删除 / 运行上限）；`_effective_config` 与路径函数按请求的世界解析；按世界的运行表 + 可配置闸门 + FIFO 队列；控制台顶栏世界切换器与管理对话框；属主在自己的世界里可改配置、启停/定时仿真、编辑居民（档案/状态/目标/记忆/财务/关系/大五人格，大五人格表随世界复制到 `seed/`）、发干预；生命事件仍读全局文件，保持仅管理员 | `tests/test_worlds.py`：路径、策略、配置分层与写入隔离、私有世界对他人不可见（API/静态文件）、闸门 + 排队 + 出队后在正确世界启动、删除、`-m` 入口不分裂状态 |
 | P3 结果属主与配额（**已实现**） | `accounts/ownership.py`（盖章 / 可见性 / 带上下文的后台线程）接入 4.5 表中全部存储；`accounts/usage.py`（调用日志、按日按人计数、子进程继承）+ `call_llm` 钩子 + 软配额（429）+ `GET /api/auth/usage` | `tests/test_ownership.py`：规则、后台线程继承用户、每个存储的跨用户隔离、席位链接、画像不可覆盖、竞技场分账、用量计数与子进程继承、失败调用也计数、配额只拦模型工作 |
 | P4 开放世界（**已实现**） | `gaworld/multiplayer/`（四个干预 + 感知/动作/等待钩子，内置插件）+ `apps/play_api.py`（`/api/play`：租约认领、行动、说话、在场记录）+ 「多人共玩」页签 + 世界对话框里的等待秒数 | `tests/test_multiplayer.py`：插件规则（意图一次、路上保留、说话一次、租约过期、等待只为未出手的玩家）、HTTP 全流程（私有不可进、一人一位、未运行拒绝、入队内容、在场记录、断线到期），以及**真实主循环**里玩家意图进入感知并成为动作 |
 | P5 教师控制台（**已实现**） | `site/dashboard/admin.html`（仅管理员可见的页签）；补充接口：作废邀请码、名单在线状态、世界的排队与今日调用、代为停止、`POST /api/worlds/broadcast`、`GET /api/worlds/<id>/trail` | `tests/test_teacher_console.py`：作废规则、在线时间、世界列表与停止权限、广播写入各世界（含共享世界）且仅管理员、导出与可见性；浏览器验证全页 |

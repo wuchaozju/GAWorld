@@ -22,7 +22,7 @@ social / world / env …）已经物理拆分，但**逻辑上仍是硬编码流
    子系统之间通过共享可变字典隐式耦合，删掉一个子系统会留下孤儿键。
 3. **HookBus 只能旁观**。现有 7 个生命周期钩子（`on_simulation_start` /
    `on_day_start` / `on_time_tick` / `on_agent_pre_step` / `on_agent_post_step` /
-   `on_day_end` / `on_simulation_end`）是纯 observer——回调返回值被丢弃，
+   `on_day_end` / `on_simulation_end`）是纯 observer，回调返回值被丢弃，
    扩展无法向感知上下文注入内容、无法否决动作、无法替换认知阶段。
 4. **认知回路不可替换**。perception → planning → action → reflection 的每一步
    都是主循环里写死的函数调用，无法做"换一个 Planner 对比实验"这类研究操作。
@@ -59,7 +59,7 @@ social / world / env …）已经物理拆分，但**逻辑上仍是硬编码流
    每一步测试全过、`--days 1` 输出与基线一致。
 2. **内核极小**。内核只包含：Context、Clock、EventBus、Registry、Controller、
    Recorder 六件事，目标 < 800 行。领域逻辑一行都不进内核。
-3. **插件对等**。GAWorld 自带的 economy/interests/… 与第三方扩展用**同一套接口**——
+3. **插件对等**。GAWorld 自带的 economy/interests/… 与第三方扩展用**同一套接口**：
    自带子系统就是插件体系的第一批用户（dogfooding，保证接口够用）。
 4. **配置即装配**。启用哪些插件、认知管线什么顺序，由 `CONFIG["plugins"]` /
    `CONFIG["pipeline"]` 声明，不改源码。
@@ -142,7 +142,7 @@ class SimContext:
 ### 5.2 Clock —— 确定性时间（对应 Timer）
 
 现有时间网格逻辑收敛为内核服务：`day`、`time_str`、`tick_index`、
-`minutes_per_tick` 只从 Clock 读。价值不在新功能，而在**因果一致性**——
+`minutes_per_tick` 只从 Clock 读。价值不在新功能，而在**因果一致性**：
 所有插件在同一 tick 视图下工作，为将来并行化 agent step 铺路
 （并行时钟由内核推进，插件无法各自偷跑）。
 
@@ -194,7 +194,7 @@ class Plugin(ABC):
 3. **entry points**：`pyproject.toml` 的 `[project.entry-points."gaworld.plugins"]`，
    支持 `pip install gaworld-plugin-xxx` 即插即用。
 
-现有 `CONFIG["xxx"]["enabled"]` 开关全部保留——内置插件的 `enabled` 默认
+现有 `CONFIG["xxx"]["enabled"]` 开关全部保留：内置插件的 `enabled` 默认
 读各自旧配置键，行为不变。
 
 ### 5.5 Controller —— 动作校验 + 运行时干预（对应 Mediator）
@@ -236,7 +236,7 @@ dashboard server 只是它的一个 HTTP 前端。每次干预写入 Recorder，
 ### 5.6 Recorder —— 统一结构化记录
 
 现状：每个子系统各写各的 csv/jsonl/json（economy 5 种、memory 6 种、…）。
-不强迁——插件仍可自管文件（Database-per-Plugin 原则），但内核提供统一入口：
+不强迁，插件仍可自管文件（Database-per-Plugin 原则），但内核提供统一入口：
 
 ```python
 recorder.record("economy.ledger", {...})     # 表名即命名空间
@@ -301,17 +301,17 @@ CONFIG["pipeline"]["agent_step"] = [
 ```
 
 由此获得的能力（全部是现在做不到的）：
-- **替换**：`{"plan": "my_pkg:RulePlanner"}` —— 换掉 LLM Planner 做消融；
+- **替换**：`{"plan": "my_pkg:RulePlanner"}`，换掉 LLM Planner 做消融；
 - **插入**：在 `plan` 前插一个第三方 `deliberate` 阶段（"三思型 agent"，
   论文 2.2 节的 contemplative agent 例子）；
-- **删除**：去掉 `reflect` 测试反思的贡献度——GAWorld-Bench 的消融实验
+- **删除**：去掉 `reflect` 测试反思的贡献度，GAWorld-Bench 的消融实验
   从改代码变成改配置。
 
 ### 6.2 EnvironmentProvider —— 共享世界（对应 Environment module）
 
 world（地图/交通）、env（天气/事件）、social（关系网络）统一到只读查询 +
 受控写入的门面后面。Agent 不再直接持有 `city_map` 引用，
-通过 `ctx.world` 查询——这是"环境是唯一事实源"原则的落地，
+通过 `ctx.world` 查询，这是"环境是唯一事实源"原则的落地，
 也是运行时换地图/加建筑（Adaptability）的前提。
 
 ```python
@@ -335,7 +335,7 @@ class ActionSpec:
     execute: Callable[[ActionRequest, SimContext], ActionResult]
 ```
 
-迁移策略务实处理 GAWorld 的现实——动作目前是自由文本：
+迁移策略务实处理 GAWorld 的现实，动作目前是自由文本：
 1. **第一步不改变自由文本行为**。默认注册一个 `freeform` 动作兜底，
    LLM 输出照旧走 `resolve_location` 等后处理；
 2. **结构化动作逐个上岸**：move（位置系统已结构化）、real_work 的
@@ -350,13 +350,13 @@ class ActionSpec:
 
 | 子系统 | 插件化后使用的扩展点 | 迁移难度 |
 |---|---|---|
-| `policy/intervention`（推荐/曝光干预） | SystemPlugin + `perception.compose`(collect) + Recorder | 低——本来就是"造 feed → 注入感知 → 记指标"三段 |
-| `behavior/dynamic`（中断/自发性） | SystemPlugin + `interrupt.candidates`(collect)，仲裁器留内核侧 | 中——引擎已模块化，需把 if 链改成征集 |
+| `policy/intervention`（推荐/曝光干预） | SystemPlugin + `perception.compose`(collect) + Recorder | 低，本来就是"造 feed → 注入感知 → 记指标"三段 |
+| `behavior/dynamic`（中断/自发性） | SystemPlugin + `interrupt.candidates`(collect)，仲裁器留内核侧 | 中，引擎已模块化，需把 if 链改成征集 |
 | `world/local_physical` + `spatial_preferences` | EnvironmentProvider + `perception.compose` + `interrupt.candidates` | 低 |
-| `economy/finance` | SystemPlugin（day.start/end 结算）+ Controller 校验器（现金约束）+ ActionProvider（消费/借贷） | 中——逻辑自洽，接口面广 |
+| `economy/finance` | SystemPlugin（day.start/end 结算）+ Controller 校验器（现金约束）+ ActionProvider（消费/借贷） | 中，逻辑自洽，接口面广 |
 | `interests`（兴趣成长） | SystemPlugin + `schedule.compose` + `memory.consolidate` | 低 |
 | `skills`（技能库） | SystemPlugin + `perception.compose` + `memory.consolidate`（蒸馏） | 低 |
-| `work/`（real work） | SystemPlugin + ActionProvider（claim/submit）+ `action.selected` | 低——RealWorkRuntime 已是准插件形态 |
+| `work/`（real work） | SystemPlugin + ActionProvider（claim/submit）+ `action.selected` | 低，RealWorkRuntime 已是准插件形态 |
 | `events/life`（人生事件） | SystemPlugin + `perception.compose` | 低 |
 | `social/network` | EnvironmentProvider("relations") | 中 |
 | `policy_events` | SystemPlugin + Controller.intervene("inject_event") | 低 |
@@ -394,17 +394,17 @@ REFACTOR_PLAN 的阶段 0~2（基线、拆巨石、迁 legacy）**照旧执行**
 本方案从其阶段 1h（pipeline 化）起接管并扩展：
 
 > **进度（2026-07-11）**：
-> ✅ K1 完成（commit `d8826a9`）——kernel 六件套 + run_simulation 接线，
+> ✅ K1 完成（commit `d8826a9`），kernel 六件套 + run_simulation 接线，
 > 23 个单测，全量 551 过 / 6 个既有失败与基线一致。
-> ✅ K2-lite 完成（commit `da259d6`）——`perception.compose` 与
+> ✅ K2-lite 完成（commit `da259d6`），`perception.compose` 与
 > `action.selected` 分发点 + 零侵入插件端到端测试
 > （`tests/test_kernel_plugin_e2e.py`）。`plan.prompt` 需 `planning()`
 > 阶段化后接入，归入完整 K2。
-> ✅ K3a intervention 上岸——`gaworld/policy/plugin.py` +
+> ✅ K3a intervention 上岸，`gaworld/policy/plugin.py` +
 > `gaworld/plugins/`（内置聚合点）+ 新增 `agents.built` 事件
 > （agent 构建后、初始快照前）。env_context 覆盖 life_event_context
 > 的既有行为按 bug 修正处理（改为追加语义），CHANGELOG 有记录。
-> ✅ K2 完整认知管线（commit `5014d2f`）——step 体拆为 12 个命名阶段
+> ✅ K2 完整认知管线（commit `5014d2f`），step 体拆为 12 个命名阶段
 > （StagePipeline，`gaworld/sim/pipeline.py`），顺序/替换/插入/删除
 > 全部配置化；验收测试：reflect 消融零反思调用、路径插入自定义阶段。
 > 与设计的偏差：StepContext 以 dict 实现（保持既有 hook 消费者兼容，
@@ -414,40 +414,40 @@ REFACTOR_PLAN 的阶段 0~2（基线、拆巨石、迁 legacy）**照旧执行**
 > `step_ctx["activity"]` 种子值无条件覆盖 LLM/动态活动调整，
 > RoutineChange 在主线路径失效约 5 个月；修复后 hook 覆盖仅在
 > 实际改写种子值时生效。**该修复改变模拟动力学，进行中的实验需重新基线。**
-> ✅ K3c skills 上岸——`gaworld/skills/plugin.py`；新增
+> ✅ K3c skills 上岸，`gaworld/skills/plugin.py`；新增
 > `perception.sections`（感知 prompt 内部段落征集，与污染环境上下文的
 > `perception.compose` 区分）与 `memory.consolidate`（日终逐 agent）
 > 两个事件；`_cognition.py` 不再 import skills 域。
-> ✅ K3d interests 上岸——`gaworld/interests_plugin.py`；新增
+> ✅ K3d interests 上岸，`gaworld/interests_plugin.py`；新增
 > `episode.compose` 事件（episode 构建后、入库前）。成长画像生命周期
 > （bootstrap/逐步进度/日终衰减演化）归插件；两处读端消费者
 > （日程 prompt 上下文、位置/动作匹配）暂留内联，`growth_profile`
 > 键位随之保留在 agent 顶层，待读端迁移后一并入 ext 命名空间。
-> ✅ K3e life_events 上岸——`gaworld/events/plugin.py`，首个事件
+> ✅ K3e life_events 上岸，`gaworld/events/plugin.py`，首个事件
 > *生产者*插件；新增 `env.events.compose`（per-agent 环境事件贡献）、
 > `env.events.tick`（tick 级贡献）、`state.effects`（状态增量施加）
 > 三个事件。
-> ✅ K3f economy 正式化——`gaworld/economy/plugin.py`；
+> ✅ K3f economy 正式化，`gaworld/economy/plugin.py`；
 > `integrations.py` 的 hooks 声明清空（回归纯用户扩展入口），
 > 内置装配统一收敛到 `gaworld.plugins.builtin_plugins()`（现 6 个）。
-> ✅ K3g local_physical 上岸——`gaworld/world/plugin.py`（tick 级地图
+> ✅ K3g local_physical 上岸，`gaworld/world/plugin.py`（tick 级地图
 > 刷新 + 感知快照，priority 30 保持注入文本顺序不变）；
 > spatial_preferences（P4）与 dynamic_behavior 中断结果深耦合，
 > 留待与其一并迁移。
-> ✅ K3h real_work 上岸——`gaworld/work/plugin.py`；新增
+> ✅ K3h real_work 上岸，`gaworld/work/plugin.py`；新增
 > `action.outcome` 过滤事件；teardown 顺手修复 worker 池泄漏。
-> ✅ K3i dynamic_behavior + spatial_preferences 上岸——**K3 全部完成**。
+> ✅ K3i dynamic_behavior + spatial_preferences 上岸，**K3 全部完成**。
 > 新增 `interrupts.compose`（filter，思绪计算）、`location.resolve`
 > （filter，位置重定向）、`interrupt.applied`（observe）三个事件；
 > dyn_result 应用逻辑留 adjust 阶段作为中断生产者与管线间的通用契约。
 > 9 个内置插件全部上岸，主循环只剩管线骨架、legacy 自发性回退和
 > 通用契约应用。
-> ✅ K4 校验门上岸——move 阶段接入 `Controller.validate`，deny 审计
+> ✅ K4 校验门上岸，move 阶段接入 `Controller.validate`，deny 审计
 > 落盘并在下一 tick 感知回注；`location_exists`（默认开，常态零触发）
-> 与 `venue_open`（默认关，opt-in——硬拦会改动力学）两个校验器由
+> 与 `venue_open`（默认关，opt-in，硬拦会改动力学）两个校验器由
 > LocalPhysicalPlugin 注册；经济可负担校验器待具体规则定义后再做。
 > ActionProvider 动作菜单（LLM 从注册动作中选择）留作后续方向。
-> ✅ K5 干预 API 落地——**K1–K5 迁移全部完成（2026-07-12）**。
+> ✅ K5 干预 API 落地，**K1–K5 迁移全部完成（2026-07-12）**。
 > 标准干预（set_agent_state / update_config / remove_agent）随内核
 > 装配，inject_life_event 由 LifeEventsPlugin 注册；运行时移除 agent
 > 在日边界生效（Adaptability 达成）。
@@ -487,7 +487,7 @@ local_physical → real_work → dynamic_behavior → economy。
 ### 阶段 K5：干预 API + 文档
 - Controller.intervene 收编 dashboard 写路径；运行时 add/remove agent。
 - 撰写 `docs/PLUGIN_AUTHORING.md`（插件作者指南）+ 一个最小示例插件
-  （建议：`examples/plugins/rumor_mill/`，用 collect 钩子做谣言注入——
+  （建议：`examples/plugins/rumor_mill/`，用 collect 钩子做谣言注入：
   正好服务 EXP-INFO-001 实验）。
 - **验收**：示例插件不改 gaworld 源码、仅靠 pip 安装 + 配置声明即可运行。
 

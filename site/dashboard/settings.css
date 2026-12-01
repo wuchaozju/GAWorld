@@ -1,5 +1,19 @@
 /* 配置中心 —— 叠在 studio.css 之上，只写它没有的部分。
-   与 external.css 同一套做法：不引入构建步骤，不引外部样式库。 */
+   与 external.css 同一套做法：不引入构建步骤，不引外部样式库。
+ *
+ * 这一版改的是**摆法**，不是配色：
+ *
+ * - **左边一条竖导航，右边一列内容**。以前 16 个分区排成一排 tab，宽度不够
+ *   就折行；现在分区按「跑起来 / 居民的世界 / 他们是谁 / …」竖着分组。
+ * - **一行一项**。标签、说明、控件并排，所以「这一区有多少项」扫一眼就知道，
+ *   而不是翻一屏才看到三项。
+ * - **三件事写在明面上**：说明（标签下面那句话）、默认值、值的来源。以前全在
+ *   悬停提示里，「改了为什么没生效」就成了本页最贵的一种困惑。
+ * - **保存条钉在底部**。以前它跟着正文走，正文有 900 多项，于是「保存」和
+ *   「我改了什么」都在一万多像素以下 —— 在控制台的窄栏里尤其糟。
+ */
+
+/* ---- 顶部计数 ---- */
 
 .set-topmeta { display: flex; gap: 8px; align-items: center; }
 .set-chip {
@@ -27,27 +41,98 @@
 .set-search input:focus { outline: none; border-color: var(--green, #0e7a58); }
 .set-filter { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted, #66746c); }
 .set-filter input { accent-color: var(--green, #0e7a58); }
+/* 「找到几项」写在搜索框旁边：搜完却不知道有几条命中，是一次白忙。 */
+.set-searchcount {
+  margin: 0; font-size: 12px; color: var(--muted, #66746c);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.set-searchcount.is-active { color: var(--ink, #17251f); font-weight: 600; }
 
-#setTabs .step { gap: 4px; white-space: nowrap; }
-.set-tabcount {
-  font-style: normal; font-size: 10.5px; font-weight: 700;
-  background: var(--green, #0e7a58); color: var(--on-accent);
-  border-radius: 999px; padding: 1px 6px; margin-left: 2px;
+/* ---- 主体：左导航 + 右内容 ---- */
+
+/* 这一页是一个**应用外壳**，不是一个滚到底的文档。
+ *
+ * 以前正文有 900 多项，整页要滚一万多像素；在控制台那个 1056×662 的窄栏
+ * 里，导航、说明和「保存」全都得滚很久才够得着 —— 「改了、保存成功、却
+ * 什么都没变」的困惑就是这么来的。
+ *
+ * 现在：页头、工具条、底栏固定，各占各的高度；左边导航和右边内容各自
+ * 滚动。导航永远在，保存永远在，900 项只是右边的滚动条长一点。 */
+.set-shell {
+  height: 100dvh;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.set-shell > .studio-top,
+.set-shell > .set-toolbar,
+.set-shell > .set-bottom { flex: none; }
+
+.set-layout {
+  flex: 1 1 auto; min-height: 0;
+  display: grid; grid-template-columns: 232px minmax(0, 1fr);
+  gap: 18px; align-items: stretch; margin-top: 14px;
+}
+/* 控制台的窄栏（iframe 约 1056px）放不下 232 + 内容，先收窄导航。 */
+@media (max-width: 1240px) {
+  .set-layout { grid-template-columns: 196px minmax(0, 1fr); gap: 14px; }
+}
+@media (max-width: 900px) {
+  .set-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .set-rail {
+    position: static !important;
+    max-height: 168px !important;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 4px 12px;
+  }
 }
 
-/* ---- 主体布局 ---- */
+/* ---- 左侧导航 ---- */
 
+.set-rail {
+  height: 100%; overflow-y: auto;
+  padding: 10px 8px 12px;
+  border: 1px solid var(--line, #dde6de); border-radius: 12px;
+  background: var(--card, #fff);
+}
+.set-rail-group + .set-rail-group { margin-top: 12px; }
+.set-rail-title {
+  margin: 0 0 4px; padding: 0 8px;
+  font-size: 11px; font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--faint, #7c8072);
+}
+.set-rail-item {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px; border-radius: 7px;
+  font-size: 13px; color: var(--ink-soft, #41473a);
+  text-decoration: none; cursor: pointer;
+  border-left: 2px solid transparent;
+}
+.set-rail-item:hover { background: var(--sunken, #eeeadf); color: var(--ink, #17251f); }
+.set-rail-item.is-active {
+  background: var(--green-soft, #f7e1d4); color: var(--green-deep, #923315);
+  font-weight: 650; border-left-color: var(--green, #b9431d);
+}
+.set-rail-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 分区上「被覆盖了几项」的数字。0 不显示 —— 满屏的 0 只会变成噪声。 */
+.set-rail-count {
+  flex: none; font-size: 10.5px; font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--chip-bg, #eae7dd); color: var(--muted, #66746c);
+  border-radius: 999px; padding: 1px 6px;
+}
+.set-rail-item.is-active .set-rail-count {
+  background: var(--green, #b9431d); color: var(--on-accent, #fff);
+}
+
+/* ---- 右列 ---- */
+
+/* 右边这一列自己滚。卡片边框留在滚动容器上，于是滚的是内容、边框不动。 */
 .set-main {
-  display: grid; grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 18px; align-items: start; margin-top: 14px;
+  min-width: 0; height: 100%; overflow-y: auto;
+  background: var(--card, #fff);
+  border: 1px solid var(--line, #dde6de); border-radius: 12px;
 }
-@media (max-width: 1100px) { .set-main { grid-template-columns: 1fr; } }
-
-.set-body {
-  min-width: 0; background: var(--card, #fff);
-  border: 1px solid var(--line, #dde6de); border-radius: 12px; padding: 16px 18px;
-}
-.set-side { min-width: 0; display: grid; gap: 14px; position: sticky; top: 12px; }
+.set-body { min-width: 0; padding: 16px 18px; }
 
 .set-hint { color: var(--muted, #66746c); font-size: 13px; margin: 8px 0; }
 .set-section-help {
@@ -63,16 +148,23 @@
 .set-group > summary {
   cursor: pointer; list-style: none; padding: 7px 8px; border-radius: 8px;
   font-weight: 700; font-size: 13.5px; color: var(--ink, #17251f);
+  display: flex; align-items: center; gap: 8px;
 }
 .set-group > summary::-webkit-details-marker { display: none; }
 .set-group > summary::before {
-  content: "▸"; display: inline-block; width: 14px;
+  content: "▸"; display: inline-block; width: 14px; flex: none;
   color: var(--muted, #66746c); font-weight: 400; transition: transform .12s ease;
 }
 .set-group[open] > summary::before { transform: rotate(90deg); }
 .set-group > summary:hover { background: rgba(19, 121, 91, 0.06); }
 /* Carries role="heading" for the outline only; it must not become a box. */
 .set-group-heading { display: contents; }
+/* 这个分组里有多少项。翻到 900 项时，「这一组有 40 项」比逐个数有用得多。 */
+.set-group-count {
+  flex: none; font-size: 10.5px; font-weight: 700; color: var(--muted, #66746c);
+  background: var(--sunken); border-radius: 999px; padding: 1px 6px;
+  font-variant-numeric: tabular-nums;
+}
 /* The disclosure had no focus ring of its own — list-style:none removes the
    marker, and nothing replaced the indicator for keyboard users. */
 .set-group > summary:focus-visible {
@@ -83,7 +175,7 @@
 /* ---- 分区标题 ---- */
 
 .set-section-title {
-  margin: 0 0 2px;
+  margin: 0 0 10px;
   font-family: var(--font-sans);
   font-size: 18px;
   color: var(--ink, #17251f);
@@ -94,43 +186,93 @@
 }
 .set-group.depth-0 > summary { font-size: 14.5px; }
 
-/* ---- 字段 ---- */
+/* ---- 字段：一行一项 ---- */
 
-.set-field {
-  display: block; margin: 0 0 8px; padding: 7px 9px;
-  border: 1px solid transparent; border-radius: 8px;
+/* 一行 = 左边的「标签 + 说明 + 默认值」+ 右边的控件。
+   两列并排是这一版最重要的一处改动：以前标签在上、控件在下，一项占 80~110px，
+   900 项要翻十几屏；并排之后一项约 30px，一屏能看四十项。 */
+.set-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 260px);
+  gap: 4px 18px; align-items: start;
+  padding: 7px 9px; border-radius: 8px;
+  border: 1px solid transparent;
 }
-.set-field:hover { background: var(--sunken); }
-.set-field.is-inline { display: flex; align-items: center; gap: 8px; }
-/* 勾选框必须逃过下面那条 `width: 100%`，否则它会撑满整行、把标签挤出面板。 */
-.set-field.is-inline input[type="checkbox"] {
-  accent-color: var(--green, #0e7a58);
-  flex: none; width: auto; margin-top: 0;
+.set-row:hover { background: var(--sunken); }
+.set-row.is-dirty { border-color: var(--green, #0e7a58); background: rgba(19, 121, 91, 0.06); }
+.set-row.is-bad { border-color: var(--red); background: rgba(192, 69, 69, 0.06); }
+.set-row.is-shadowed .set-path { color: var(--amber, #9a6208); }
+.set-row-main { min-width: 0; }
+.set-row-ctl {
+  min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px;
 }
-.set-field.is-inline .set-label { flex: 1 1 auto; min-width: 0; }
-.set-field.is-dirty { border-color: var(--green, #0e7a58); background: rgba(19, 121, 91, 0.06); }
-.set-field.is-bad { border-color: var(--red); background: rgba(192, 69, 69, 0.06); }
-.set-field.is-shadowed .set-path { color: #b06a1f; }
 
 .set-label {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
   font-size: 13px; color: var(--ink, #17251f); font-weight: 600;
 }
+/* 说明写在标签下面，不用悬停就能读到「它是干什么的」。 */
+.set-desc {
+  margin: 2px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--muted, #66746c);
+}
+/* 「默认 3」和「来自 dashboard」：改了什么、原本是多少，现在一眼看见。 */
+.set-facts { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.set-fact { font-size: 11px; color: var(--muted, #66746c); }
+.set-fact code {
+  font-size: 11px; background: var(--sunken); border-radius: 4px; padding: 0 4px;
+  color: var(--ink-soft, #41473a);
+}
+.set-fact.is-dashboard { color: var(--green-deep, #923315); }
+.set-fact.is-env, .set-fact.is-env_file { color: var(--amber, #9a6208); }
+/* 「在这里改不生效」—— 面板最贵的那种困惑，直接写在那一项下面。 */
+.set-note { margin: 3px 0 0; font-size: 11px; color: var(--amber, #9a6208); }
+
 .set-path {
   font-size: 11px; font-weight: 500; color: var(--muted, #66746c);
   background: var(--sunken); border-radius: 5px; padding: 1px 6px;
+  word-break: break-all;
 }
-.set-field > input:not([type="checkbox"]),
-.set-field > textarea {
-  width: 100%; margin-top: 5px; padding: 7px 10px;
+
+.set-row-ctl > input:not([type="checkbox"]),
+.set-row-ctl > textarea,
+.set-row-ctl > select {
+  width: 100%; padding: 6px 9px;
   border: 1px solid var(--line, #dde6de); border-radius: 7px;
   background: var(--card); color: var(--ink, #17251f); font-size: 13px;
 }
-.set-field > textarea { min-height: 62px; font-family: var(--font-mono); font-size: 12px; }
-.set-field > input:focus,
-.set-field > textarea:focus { outline: none; border-color: var(--green, #0e7a58); }
-.set-field > input:disabled,
-.set-field > textarea:disabled { background: var(--sunken); color: var(--muted, #66746c); cursor: not-allowed; }
+.set-row-ctl > textarea { min-height: 62px; font-family: var(--font-mono); font-size: 12px; }
+.set-row-ctl > input:focus,
+.set-row-ctl > textarea:focus,
+.set-row-ctl > select:focus { outline: none; border-color: var(--green, #0e7a58); }
+.set-row-ctl > input:disabled,
+.set-row-ctl > textarea:disabled,
+.set-row-ctl > select:disabled { background: var(--sunken); color: var(--muted, #66746c); cursor: not-allowed; }
+
+/* ---- 开关（布尔） ---- */
+
+/* 一个要猜的方框不算说明。开关旁边写着「开 / 关」，状态自己会说话。 */
+.set-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.set-toggle input[type="checkbox"] {
+  position: absolute; opacity: 0; width: 0; height: 0;
+}
+.set-toggle-track {
+  position: relative; flex: none; width: 34px; height: 19px;
+  border-radius: 999px; background: var(--chip-bg, #eae7dd);
+  border: 1px solid var(--line-strong, #b6baaa);
+  transition: background .14s ease, border-color .14s ease;
+}
+.set-toggle-knob {
+  position: absolute; top: 1px; left: 1px;
+  width: 15px; height: 15px; border-radius: 50%;
+  background: var(--card, #fff); border: 1px solid var(--line-strong, #b6baaa);
+  transition: transform .14s ease;
+}
+.set-toggle.is-on .set-toggle-track { background: var(--green, #b9431d); border-color: var(--green, #b9431d); }
+.set-toggle.is-on .set-toggle-knob { transform: translateX(15px); border-color: var(--green, #b9431d); }
+.set-toggle-text { font-size: 12px; color: var(--muted, #66746c); min-width: 22px; }
+.set-toggle.is-on .set-toggle-text { color: var(--green-deep, #923315); font-weight: 600; }
+.set-toggle input:focus-visible + .set-toggle-track {
+  outline: 2px solid var(--green, #0e7a58); outline-offset: 2px;
+}
 
 .set-badge {
   font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 1px 7px;
@@ -224,21 +366,59 @@
   color: var(--muted, #66746c);
 }
 
-/* ---- 侧栏 ---- */
+/* ---- 底部：待保存 / 覆盖情况 + 保存条 ---- */
 
-.set-card {
-  background: var(--card, #fff); border: 1px solid var(--line, #dde6de);
-  border-radius: 12px; padding: 14px 16px;
+/* 以前这是右边一栏，而正文有 900 多项 —— 在控制台的窄栏里它落到一万多像素
+   以下，「我改了什么」和「保存」都看不见。现在它钉在视口底部，正文多长都
+   在手边。
+
+   底栏只有一行：两张卡片收成一行摘要（展开时从底栏上方浮出来，不把底栏
+   撑高 —— 底栏占掉的是本就不多的视口高度）。 */
+.set-bottom {
+  flex: none;
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin-top: 14px; padding: 8px 16px;
+  background: var(--card, #fff);
+  border-top: 1px solid var(--line, #dde6de);
+  box-shadow: 0 -8px 20px rgba(36, 40, 32, 0.05);
 }
-.set-card > h3 {
+.set-side {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  flex: 0 1 auto; min-width: 0;
+}
+
+.set-card { position: relative; }
+.set-card > summary {
+  list-style: none; cursor: pointer;
   display: flex; align-items: center; gap: 6px;
-  margin: 0 0 10px; font-size: 13px; color: var(--ink, #17251f);
+  padding: 5px 9px; border-radius: 8px;
+  border: 1px solid var(--line, #dde6de); background: var(--sunken);
+  font-size: 12.5px; font-weight: 600; color: var(--ink, #17251f);
+  white-space: nowrap;
 }
+.set-card > summary::-webkit-details-marker { display: none; }
+.set-card > summary:hover { border-color: var(--green, #b9431d); }
+.set-card > summary > h3 {
+  display: flex; align-items: center; gap: 6px;
+  margin: 0; font-size: 12.5px; font-weight: 600; color: var(--ink, #17251f);
+}
+/* 展开的内容浮在底栏上方，不把底栏撑高 —— 底栏占的是本就不多的视口。
+   浮层挂在一个容器上，而不是里面每个子元素上：后者会让统计句、按钮和提示
+   句各自定位到同一个点，互相盖住。 */
+.set-card[open] > .set-card-body {
+  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30;
+  width: 340px; max-width: 78vw;
+  padding: 12px 14px; border-radius: 10px;
+  background: var(--card, #fff); border: 1px solid var(--line, #dde6de);
+  box-shadow: var(--shadow-lg);
+}
+.set-card-body { display: grid; gap: 8px; }
+.set-card-body > * { margin: 0; }
 .set-count {
-  font-size: 11px; font-weight: 700; background: var(--green, #0e7a58); color: var(--on-accent);
+  font-size: 11px; font-weight: 700; background: var(--green, #b9431d); color: var(--on-accent);
   border-radius: 999px; padding: 1px 7px;
 }
-.set-pending { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 320px; overflow: auto; }
+.set-pending { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow: auto; }
 .set-pending li {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px;
   align-items: center; padding: 6px 8px; border-radius: 7px; background: var(--sunken);
@@ -246,7 +426,11 @@
 }
 .set-pending li.is-bad { background: rgba(192, 69, 69, 0.08); }
 .set-pending code { grid-column: 1; font-size: 11px; color: var(--ink, #17251f); word-break: break-all; }
-.set-pending span { grid-column: 1; color: var(--muted, #66746c); font-size: 11.5px; word-break: break-all; }
+/* 新旧并排：「我把它从 3 改成了 5」比单看新值有用得多。 */
+.set-pending-values { grid-column: 1; color: var(--muted, #66746c); font-size: 11.5px; word-break: break-all; }
+.set-pending-values s { opacity: .75; }
+.set-pending-values b { color: var(--ink, #17251f); }
+.set-pending-warn { color: var(--amber, #9a6208); font-style: normal; }
 .set-undo {
   grid-column: 2; grid-row: 1 / span 2; align-self: center;
   border: none; background: transparent; color: var(--muted, #66746c);
@@ -285,12 +469,18 @@
 
 /* ---- 底栏 ---- */
 
-.set-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
-.set-status { font-size: 12.5px; color: var(--muted, #66746c); flex: 1 1 260px; }
+/* 底栏现在是一行：左边两张摘要卡，右边状态与按钮。
+   状态文字占住中间的空位，按钮自然贴到最右。 */
+.set-foot {
+  display: flex; justify-content: flex-end; align-items: center; gap: 14px;
+  flex-wrap: wrap; flex: 1 1 260px; min-width: 0;
+  margin: 0; padding: 0; border: none; border-radius: 0; background: transparent;
+}
+.set-status { font-size: 12.5px; color: var(--muted, #66746c); flex: 1 1 200px; text-align: right; }
 .set-status.is-ok { color: var(--green, #0e7a58); }
 .set-status.is-warn { color: #b06a1f; }
 .set-status.is-bad { color: var(--red); }
-.set-actions { display: flex; gap: 8px; }
+.set-actions { display: flex; gap: 8px; flex: none; }
 
 /* help.js 把自己的 <style> 插在 <head> 末尾，同权重下它会赢；这里靠 body 前缀
    提高一级特异性，好让多行说明里的换行真的换行。 */

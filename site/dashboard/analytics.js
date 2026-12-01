@@ -316,6 +316,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function renderOverview() {
     var data = state.overview;
     if (!data) return;
+    window.GAWorldCityIndicators?.render(data.city_indicators || []);
     var span = data.day_span ? "Day " + data.day_span.first + " – " + data.day_span.last : "—";
     var cards = [
       { label: __("an.kpi_agents"), value: data.agent_count,
@@ -1272,6 +1273,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   bindExport();
   function clear() {
     loadRequest++;
+    window.GAWorldCityIndicators?.render([]);
     ["overview", "history", "economy", "social", "behavior", "events"].forEach(function (key) { state[key] = null; });
     state.metrics = []; state.agents = [];
     ["anOverview", "anMovers", "anRunMeta", "anMetricPicker", "anAgentPicker", "anStateGrid",

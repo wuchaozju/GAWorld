@@ -12,7 +12,7 @@ import time
 import math
 
 from gaworld.io.avatar import build_agent_avatar_svg
-from gaworld.twin import binding, geo, life, places, roster, store
+from gaworld.twin import binding, geo, life, personal, places, roster, store
 
 
 ACTION_TAGS = (
@@ -102,6 +102,8 @@ class TwinBackend:
     def authenticate(self, code):
         """Exchange an invite code for a bearer token."""
         token = binding.redeem_code(code, path=self.bindings_path)
+        if not token and isinstance(code, str) and code.startswith("pair-"):
+            token = binding.redeem_pair(code, path=self.bindings_path)
         if token is None:
             return {"ok": False, "status": 403, "error": "invalid or revoked code"}
         return {
@@ -112,6 +114,40 @@ class TwinBackend:
             # agent picker instead of going straight to the main screen.
             "agent_id": binding.resolve_token(token, path=self.bindings_path),
         }
+
+    def pair_device(self, token):
+        code = binding.issue_pair(token, self.bindings_path)
+        return {"ok": True, "code": code, "expires_in": 600} if code else _unauthorized()
+
+    def devices(self, token):
+        devices = binding.devices(token, self.bindings_path)
+        return _unauthorized() if devices is None else {"ok": True, "devices": devices}
+
+    def disconnect(self, token, device_id):
+        status = binding.disconnect(token, device_id, self.bindings_path)
+        return {"ok": status == 200, "status": status}
+
+    def personal(self, token, since=0):
+        owner = binding.personal_owner(token, self.bindings_path)
+        if not owner:
+            return _unauthorized()
+        try:
+            since = int(since)
+            if not 0 <= since < 2**63:
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            return {"ok": False, "status": 400, "error": "无效的同步版本。"}
+        return {"ok": True, "owner": owner, "records": personal.changes(self.root, owner, since)}
+
+    def save_personal(self, token, payload):
+        owner = binding.personal_owner(token, self.bindings_path)
+        if not owner:
+            return _unauthorized()
+        try:
+            record, status = personal.save(self.root, owner, payload)
+        except ValueError as exc:
+            return {"ok": False, "status": 400, "error": str(exc)}
+        return {"ok": status == 200, "status": status, "record": record}
 
     # -- write -----------------------------------------------------------
 
@@ -220,6 +256,7 @@ class TwinBackend:
             "status": 200,
             "agent_id": agent_id,
             "label": label,
+            "personal_owner": binding.personal_owner(token, self.bindings_path),
             "avatar_svg": build_agent_avatar_svg(agent, size=128),
             "action_tags": list(ACTION_TAGS),
         }

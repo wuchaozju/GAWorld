@@ -322,7 +322,7 @@
         "</p>";
     }
     var agreementReading = agreement === "consistent"
-      ? t("forecast.agree_same_reading", "两条轨说的不是同一件事，但方向一致——这时候值得把它当结论读。")
+      ? t("forecast.agree_same_reading", "两条轨说的不是同一件事，但方向一致，这时候值得把它当结论读。")
       : agreement === "divergent"
         ? t("forecast.agree_diff_reading", "两条轨方向相反。它们问的不是同一个问题，这是两个各自成立的观察。")
         : t("forecast.agree_unknown_reading", "有一条轨没读出来，比较不了。");

@@ -63,7 +63,7 @@ class RumorPlugin(Plugin):
 3. **代码注册**（测试/脚本场景）：`ctx.registry.register(RumorPlugin())`。
 
 装配失败（导入错误、非 Plugin 子类、`setup` 抛异常、依赖缺失）只会
-`logger.warning` 并停用该插件，不会中断模拟——内核把插件当作信任边界。
+`logger.warning` 并停用该插件，不会中断模拟：内核把插件当作信任边界。
 
 ## 三种钩子语义
 
@@ -80,29 +80,29 @@ class RumorPlugin(Plugin):
 
 | 事件 | 语义 | 上下文关键键 |
 |---|---|---|
-| `agents.built` | observe | `agents` `config`（agent 构建后、初始快照前——做 per-agent 状态播种用这里） |
+| `agents.built` | observe | `agents` `config`（agent 构建后、初始快照前，做 per-agent 状态播种用这里） |
 | `on_simulation_start` / `on_simulation_end` | observe | `config` `agents` `agents_by_id` `city_map` |
-| `on_day_start` / `on_day_end` | observe | `day` `period_days` `coarse` `period_end` `timeline` + 同上（`period_days` 是这一步覆盖了多少个模拟日、`coarse` 表示这一步没跑日内 tick——按天/月/年快进都是。**两条管线交出的键集完全一致**，由 `gaworld/sim/period.py` 的 `emit_day_start`/`emit_day_end` 保证，`tests/test_period_contract.py` 会比对。注意 `on_day_start` 在跨天分块时拿到的是**起始日**、`on_day_end` 是**结束日**，所以按 `period_days` 判断跨度，别用两者之差） |
-| `day.routine.skip` | **filter**（value=`False`） | `agent` `day`（日程生成前逐居民问一次；返回 `True` 则沿用基础日程、不调 LLM 生成当天日程。离城插件对在外的居民返回 `True`——那天的日程反正会被行程替换。可能在并发的日程生成线程里调用，处理器别写共享状态） |
+| `on_day_start` / `on_day_end` | observe | `day` `period_days` `coarse` `period_end` `timeline` + 同上（`period_days` 是这一步覆盖了多少个模拟日、`coarse` 表示这一步没跑日内 tick：按天/月/年快进都是。**两条管线交出的键集完全一致**，由 `gaworld/sim/period.py` 的 `emit_day_start`/`emit_day_end` 保证，`tests/test_period_contract.py` 会比对。注意 `on_day_start` 在跨天分块时拿到的是**起始日**、`on_day_end` 是**结束日**，所以按 `period_days` 判断跨度，别用两者之差） |
+| `day.routine.skip` | **filter**（value=`False`） | `agent` `day`（日程生成前逐居民问一次；返回 `True` 则沿用基础日程、不调 LLM 生成当天日程。离城插件对在外的居民返回 `True`，那天的日程反正会被行程替换。可能在并发的日程生成线程里调用，处理器别写共享状态） |
 | `fast_forward.digest_agents` | **filter**（value=本步要出简报的居民列表） | `day`（按天快进时每步问一次：今天谁跑快进简报。默认全部。群体模式返回当天实体化的那几个人，其余居民已由所属群体在 `on_day_start` 推进过，只记状态历史。返回新列表，别原地改） |
 | `on_time_tick` | observe | `day` `time_str` |
-| `env.events.reach` | **filter**（value=本 tick 的城市环境事件列表） | `agent` `day` `time_str`（逐居民问一次：这些城市事件里哪些到得了他。默认全部。结果同时用于感知、状态更新里的事件影响推断、`external_env` 记忆和好奇心检索。离城插件对在外的居民去掉 `natural` / `social` 两类——本市的天气和街面事件；经济 / 政治 / 技术照旧；`policy_events` 不走这里。返回新列表） |
+| `env.events.reach` | **filter**（value=本 tick 的城市环境事件列表） | `agent` `day` `time_str`（逐居民问一次：这些城市事件里哪些到得了他。默认全部。结果同时用于感知、状态更新里的事件影响推断、`external_env` 记忆和好奇心检索。离城插件对在外的居民去掉 `natural` / `social` 两类，本市的天气和街面事件；经济 / 政治 / 技术照旧；`policy_events` 不走这里。返回新列表） |
 | `tick.agent_order` | **filter**（value=本 tick 的居民列表） | `day` `time_str`（谁先行动；默认原样返回。场所容量插件开启时按种子逐 tick 洗牌，让「最后一个空位」是公平抽签而不是编号靠前者的特权。返回新列表，别原地改） |
 | `agent.moved` | observe | `agent` `activity` `movement` `city_map` `day` `time_str`（每步移动阶段 `move_agent` 之后：居民已到达，或已在路上。房间插件在这里把人放进房间；`activity` 是这次出行用的活动） |
 | `on_agent_pre_step` / `on_agent_post_step` | observe | `agent` `day` `time_str` `step`（post_step 的 `step` 含 `action`/`outcome`/`reflection` 等全步数据） |
 | `perception.compose` | **collect** | `agent` `day` `time_str` `scheduled_activity` `env_context` `social_context` `env_events` `policy` `policy_desc` `news`（贡献并入环境上下文，会出现在 Env 日志行） |
-| `perception.sections` | **collect** | `agent` `day` `time_str` `scheduled_activity` `social_context`（贡献渲染在感知 prompt 内部的专属段落，不污染环境上下文——技能块用这里） |
+| `perception.sections` | **collect** | `agent` `day` `time_str` `scheduled_activity` `social_context`（贡献渲染在感知 prompt 内部的专属段落，不污染环境上下文：技能块用这里） |
 | `action.selected` | **filter**（value=动作字符串） | `agent` `activity` `day` `time_str` `location` |
-| `memory.consolidate` | observe | `agent` `day`（日终逐 agent 发射，插件自管节奏门控——技能蒸馏用这里） |
+| `memory.consolidate` | observe | `agent` `day`（日终逐 agent 发射，插件自管节奏门控：技能蒸馏用这里） |
 | `episode.compose` | observe（可改写 episode） | `agent` `episode` `step_minutes` `day` `time_str`（episode 构建后、入库前；interests 插件在此填充成长键） |
-| `env.events.compose` | **collect** | `agent` `day` `time_str` `step` `daily_logs`（事件生产者在此贡献 per-agent 环境事件，与当日/当 tick 环境流合并——life_events 插件用这里） |
+| `env.events.compose` | **collect** | `agent` `day` `time_str` `step` `daily_logs`（事件生产者在此贡献 per-agent 环境事件，与当日/当 tick 环境流合并，life_events 插件用这里） |
 | `env.events.tick` | **collect** | `day` `time_str`（tick 级环境事件贡献，供可视化帧合并等 tick 级消费者） |
-| `state.effects` | observe | `agent` `step` `day` `time_str`（update_state 阶段内、社会影响之前——插件在此施加自己的状态增量） |
+| `state.effects` | observe | `agent` `step` `day` `time_str`（update_state 阶段内、社会影响之前，插件在此施加自己的状态增量） |
 | `appraisal.compose` | **filter**（value=`None`） | `agent` `step` `day` `time_str` `schedule_map` `daily_logs`（认知管线的 `appraise` 阶段问一次：这件事对**这个人**有多重？返回评估结果 dict；返回 `None` 表示没人在评估。事件影响级联插件用这里） |
-| `event.impact.apply` | observe | `agent` `impact` `scale` `objective_severity` `source_event` `day` `time_str`（一条事件影响要落地时发出——**拥有该领域的插件自己接**：经济接钱、家庭接照料、日程由编排插件就地改写、环境由编排插件维护） |
+| `event.impact.apply` | observe | `agent` `impact` `scale` `objective_severity` `source_event` `day` `time_str`（一条事件影响要落地时发出，**拥有该领域的插件自己接**：经济接钱、家庭接照料、日程由编排插件就地改写、环境由编排插件维护） |
 
 内置参考实现：`gaworld/policy/plugin.py`（InterventionPlugin，K3a 迁移的
-第一个内置子系统——感知注入 + post_step 指标落盘 + agents.built 播种，
+第一个内置子系统，感知注入 + post_step 指标落盘 + agents.built 播种，
 三种钩子用法齐全）。
 
 ## 认知管线（K2）：替换 / 插入 / 消融阶段
@@ -129,7 +129,7 @@ CONFIG["pipeline"]["agent_step"] = [
 `appraise` 阶段问一次「这件事对这个人有多重」（`appraisal.compose` 过滤器），
 结果进 `step["_appraisal"]`，并在事件改写了当天日程时重算当前活动。
 
-自定义阶段签名 `fn(agent, step, ctx)`：`step` 是本步数据总线（dict——
+自定义阶段签名 `fn(agent, step, ctx)`：`step` 是本步数据总线（dict：
 hook 可见键沿用旧名，阶段间工作键以下划线开头，如 `_perception` /
 `_plan_text` / `_act`），`ctx` 是 SimContext。阶段错误**会传播**
 （阶段是控制流本体，不同于 observer 的信任边界）。
@@ -140,7 +140,7 @@ step 键在此写入）是结构性阶段，消融目标应是中间的认知阶
 参考测试：`tests/test_pipeline_ablation.py`。
 
 **按步跳过**：`step["_skip_stages"]` 里列出的阶段只在这一步被跳过（每个阶段执行前读一次，
-所以插件可以在 `on_agent_pre_step`——由 `prepare` 发射——里设置）。设置者要负责补上被跳过
+所以插件可以在 `on_agent_pre_step`：由 `prepare` 发射：里设置）。设置者要负责补上被跳过
 阶段本该产出、后续阶段会读的工作键（如 `_act`、`_effective_activity`）。离城插件用它让在外
 的居民跳过感知 / 计划 / 选动作 / 反思这些逐步的 LLM 调用。
 
@@ -193,7 +193,7 @@ def plant(self, ctx, agent_id=None, text=""):
 | `remove_agent` | `agent_id` | 排队，下个日边界生效（含社交邻居清洗） |
 | `inject_life_event` | `event` dict 或散参 | 入队人生事件（LifeEventsPlugin 注册） |
 
-`add_agent`（运行时造人）尚未实现——需要种子摄取路径设计，见提案跟进项。
+`add_agent`（运行时造人）尚未实现，需要种子摄取路径设计，见提案跟进项。
 
 ## 可运行的参考实现
 

@@ -24,6 +24,8 @@ from typing import Any
 
 import numpy as np
 
+from gaworld.population.income import profile_monthly_income
+
 # ---------------------------------------------------------------------------
 # Markdown profile parser.
 # ---------------------------------------------------------------------------
@@ -54,19 +56,8 @@ def parse_profile(block: str) -> dict[str, Any]:
     # the stated figure at the median and flattening the income Gini from
     # 0.468 to 0.348. Phrasings vary ("月收入约 9,117 元", "目前月收入约12,000元"),
     # and "无固定收入" correctly yields None.
-    p["monthly_income"] = _extract_income(block)
+    p["monthly_income"] = profile_monthly_income(block)
     return p
-
-
-def _extract_income(block: str) -> float | None:
-    """Monthly income in CNY as the profile states it, or None."""
-    match = re.search(r"月收入[约为是：:\s]*([0-9][0-9,，]*)\s*元", block)
-    if not match:
-        return None
-    try:
-        return float(match.group(1).replace(",", "").replace("，", ""))
-    except ValueError:
-        return None
 
 
 # ---------------------------------------------------------------------------

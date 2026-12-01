@@ -1645,7 +1645,7 @@ async function endHoliday() {
 }
 
 async function refreshHolidayStatus() {
-  // 与仿真状态分离轮询 —— 放假结束由控制器审计,这只是顶部状态条。
+  // 与仿真状态分离轮询，放假结束由控制器审计,这只是顶部状态条。
   try {
     const data = await api("/api/interventions");
     const applied = Array.isArray(data.applied) ? data.applied : [];

@@ -112,6 +112,12 @@ EPOCHS: tuple[Epoch, ...] = (
           "（此前健康只作为情绪/压力的一部分被间接表达）",
           ("health", "cognition", "schedule", "economy"),
           "docs/proposals/2026-11-22-agent-health-model.md; gaworld/health/"),
+    Epoch(16, "2026-12-02",
+          "公共媒体层（默认开）：城市有电视台、报纸、广播与网络媒体，每天自动播报城市要闻，"
+          "居民按各自的媒体习惯与注意力被触达，读到后除了进感知与记忆，还会轻微改动"
+          "压力、情绪、经济安全感与城市认同（此前居民只读城外的信息源，城内没有任何媒体）",
+          ("media", "stress", "emotion", "econ_security", "city_identity", "perception", "memory"),
+          "docs/design/PUBLIC_MEDIA_DESIGN.md; gaworld/media/"),
 )
 
 #: The epoch of the code that is running now.

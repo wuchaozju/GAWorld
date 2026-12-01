@@ -1,5 +1,6 @@
 """Phone navigation, resident-scoped history and offline recovery through the normal HTTP entry points."""
 
+import json
 import threading
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
@@ -148,3 +149,171 @@ def test_twin_offline_report_reconnects_to_bound_resident(phone, tmp_path):
         phone.wait_for_function("document.querySelector('#agentLabel').textContent === '陈雨'")
         phone.locator('[data-nav="history"]').click()
         assert phone.locator(".history-row").count() == 0
+
+
+def test_personal_notebook_pairs_two_phones_and_resolves_offline_edits(phone, tmp_path):
+    backend = TwinBackend(root=str(tmp_path), bindings_path=str(tmp_path / "bindings.json"), city_places=[])
+    code = binding.issue_code(7, path=backend.bindings_path)
+
+    def connect(page, base, secret):
+        page.goto(base + "/site/mobile/#personal")
+        page.locator("#introStart").click()
+        page.locator("#codeInput").fill(secret)
+        page.locator("#codeSubmit").click()
+        page.wait_for_function("document.querySelector('#personalStatus').textContent.includes('已连接')")
+
+    with serving(twin_server.make_handler(backend)) as base:
+        connect(phone, base, code)
+        phone.locator('[name="steps"]').fill("0")
+        phone.locator('[name="sleep"]').fill("7.5")
+        phone.get_by_role("button", name="保存每日记录").click()
+        phone.wait_for_function("document.querySelector('#personalStatus').textContent.startsWith('已连接')")
+        phone.locator("#pairDetails summary").click()
+        phone.locator("#pairDevice").click()
+        phone.wait_for_function("document.querySelector('#pairResult').textContent.startsWith('pair-')")
+        pair = phone.locator("#pairResult").inner_text().split("（")[0]
+        second = phone.context.browser.new_context(viewport={"width": 360, "height": 780}).new_page()
+        try:
+            connect(second, base, pair)
+            assert second.locator('[name="steps"]').input_value() == "0"
+            assert second.locator('[name="sleep"]').input_value() == "7.5"
+            phone.context.set_offline(True)
+            phone.locator('[name="mood"]').fill("开心")
+            phone.get_by_role("button", name="保存每日记录").click()
+            phone.wait_for_function(
+                "document.querySelector('#personalStatus').textContent.includes('本机待同步 1 条')"
+            )
+            phone.reload()
+            assert phone.locator('[name="mood"]').input_value() == "开心"
+            second.locator('[name="mood"]').fill("平静")
+            second.get_by_role("button", name="保存每日记录").click()
+            second.wait_for_function(
+                "document.querySelector('#personalStatus').textContent.startsWith('已连接')"
+            )
+            phone.context.set_offline(False)
+            phone.get_by_role("button", name="保留本机版本").wait_for()
+            assert "平静" in phone.locator("#conflictList").inner_text()
+            phone.get_by_role("button", name="保留本机版本").click()
+            phone.wait_for_function(
+                "document.querySelector('#personalStatus').textContent.startsWith('已连接')"
+            )
+            second.locator("#personalRefresh").click()
+            second.wait_for_function("document.querySelector('[name=mood]').value === '开心'")
+            second.locator("#toReport").click()
+            assert "心情：开心" in second.locator("#noteInput").input_value()
+            assert (
+                backend.snapshot(second.evaluate("localStorage.getItem('gaworld.twin.token')"))["report"]
+                is None
+            )
+            phone.get_by_text("从 CSV 导入步数与睡眠", exact=True).click()
+            phone.locator("#dayFile").set_input_files(
+                {"name": "daily.csv", "mimeType": "text/csv", "buffer": b"date,steps,sleep\n2020-03-01,400,8"}
+            )
+            phone.locator("#importDays").click()
+            phone.wait_for_function(
+                "document.querySelector('#personalStatus').textContent.startsWith('已连接')"
+            )
+            second.locator('[data-nav="settings"]').click()
+            second.get_by_role("link", name="个人数据与同步").click()
+            second.locator("#personalRefresh").click()
+            second.get_by_role("button", name="2020-03-01").click()
+            assert second.locator('[name="steps"]').input_value() == "400"
+            second.get_by_text("个人资料", exact=True).click()
+            second.locator('[name="nickname"]').fill("小林")
+            second.get_by_role("button", name="保存个人资料").click()
+            second.wait_for_function(
+                "document.querySelector('#personalStatus').textContent.startsWith('已连接')"
+            )
+            phone.locator("#personalRefresh").click()
+            phone.get_by_text("个人资料", exact=True).click()
+            phone.wait_for_function("document.querySelector('[name=nickname]').value === '小林'")
+            if not phone.locator("#pairDetails").evaluate("node => node.open"):
+                phone.locator("#pairDetails summary").click()
+            phone.once("dialog", lambda dialog: dialog.accept())
+            phone.locator("#pairedDevices button").click()
+            phone.wait_for_function("document.querySelectorAll('#pairedDevices button').length === 0")
+            second.locator("#personalRefresh").click()
+            second.locator("#authGate").wait_for()
+        finally:
+            second.context.close()
+
+
+def test_phone_runs_worker_and_receives_authoritative_receipt(phone, tmp_path, monkeypatch):
+    from gaworld.apps import runs, world_paths
+    from gaworld.human_behavior.envelope import normalized_events
+    from gaworld.human_behavior.runtime import run
+    from gaworld.human_behavior.storage import Store
+
+    monkeypatch.setattr(world_paths, "run_root", lambda: str(tmp_path))
+    monkeypatch.setenv("GAWORLD_ACCOUNTS_DB", str(tmp_path / "absent.sqlite"))
+    monkeypatch.delenv("GAWORLD_DASHBOARD_TOKEN", raising=False)
+    monkeypatch.setattr(runs, "RUN_STATE", {"process": None})
+    monkeypatch.setattr(runs, "RUN_QUEUE", [])
+    monkeypatch.setattr(runs, "foreign_simulator_pid", lambda: None)
+    with serving(dashboard_server.DashboardHandler) as base:
+        phone.goto(base + "/site/mobile/world.html#me")
+        phone.get_by_text("参与世界计算", exact=True).click(timeout=3000)
+        phone.locator("#computeMode").select_option("trusted")
+        phone.locator("#computeStart").click()
+        phone.wait_for_function(
+            "Number(document.querySelector('#computeAccepted').textContent) > 0", timeout=45000
+        )
+        phone.locator("#computeStatus").get_by_text("本次仿真已完成", exact=False).wait_for(timeout=60000)
+        download = phone.get_by_role("link", name="下载本次计算记录").get_attribute("href")
+        assert phone.request.get(base + download).json()["counts"]["accepted"] > 0
+        (path,) = (tmp_path / "human_behavior").glob("*/job.json")
+        report = json.loads((path.parent / "result/mobile_compute.json").read_text())
+        assert report["mode"] == "trusted" and report["counts"]["accepted"] > 0
+        job = json.loads(path.read_text())
+        run(tmp_path / "reference", config=job["config"], disruption=job["disruption"])
+        with (
+            Store(path.parent / "result/state.sqlite") as mobile,
+            Store(tmp_path / "reference/state.sqlite") as reference,
+        ):
+            assert mobile.snapshot() == reference.snapshot()
+            assert normalized_events(mobile.events()) == normalized_events(reference.events())
+
+
+def test_two_phones_compare_resume_and_revoke(phone, tmp_path, monkeypatch):
+    from gaworld.apps import runs, world_paths
+
+    monkeypatch.setattr(world_paths, "run_root", lambda: str(tmp_path))
+    monkeypatch.setenv("GAWORLD_ACCOUNTS_DB", str(tmp_path / "absent.sqlite"))
+    monkeypatch.delenv("GAWORLD_DASHBOARD_TOKEN", raising=False)
+    monkeypatch.setattr(runs, "RUN_STATE", {"process": None})
+    monkeypatch.setattr(runs, "RUN_QUEUE", [])
+    monkeypatch.setattr(runs, "foreign_simulator_pid", lambda: None)
+    second = phone.context.browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True)
+    try:
+        with serving(dashboard_server.DashboardHandler) as base:
+            second.goto(base + "/site/mobile/compute.html")
+            second.get_by_text("用邀请码加入已有实验").click()
+            phone.goto(base + "/site/mobile/compute.html")
+            phone.locator("#computePopulation").fill("24")
+            phone.locator("#computeDays").fill("3")
+            phone.locator("#computeScope").fill("1-4")
+            phone.locator("#computeStart").click()
+            phone.get_by_text("管理参与设备").click()
+            phone.locator("#inviteScope").fill("5-24")
+            phone.locator("#computeInvite").click()
+            phone.wait_for_function("document.querySelector('#invitation').textContent.includes('.')")
+            second.locator("#computeCode").fill(phone.locator("#invitation").inner_text())
+            second.get_by_role("button", name="加入实验").click()
+            second.wait_for_function(
+                "/对照一致 [1-9]/.test(document.querySelector('#computeCompared').textContent)"
+            )
+            second.context.set_offline(True)
+            phone.locator("#computeToggle").click()
+            phone.get_by_text("继续领取", exact=True).wait_for()
+            phone.locator("#computeToggle").click()
+            second.context.set_offline(False)
+            second.reload()
+            second.wait_for_function(
+                "/对照一致 [1-9]/.test(document.querySelector('#computeCompared').textContent)"
+            )
+            phone.locator("#deviceList button:enabled").click()
+            second.get_by_text("当前世界的设备授权已失效", exact=False).wait_for()
+            assert not second.locator("#computeLive").is_visible()
+    finally:
+        second.context.close()
+        runs.stop_all_simulations()

@@ -7,7 +7,7 @@
 > 目录约定：`guides/` 教程 · `design/` 设计与架构 · `reference/` 参考手册 · `research/` 研究方法 ·
 > `dev/` 开发与测试 · `ops/` 部署运维 · `integrations/` 外部集成 · `archive/` 历史归档。
 >
-> **语言**：本仓库当前有十三篇英文文档——本索引的[英文版](README.en.md)、
+> **语言**：本仓库当前有十三篇英文文档，本索引的[英文版](README.en.md)、
 > [`README.en.md`](../README.en.md)、[完整使用指南（英文）](guides/PROJECT_GUIDE.en.md)，
 > 以及十篇核心教程的英文孪生版（完整教程 / 城市 / 平行世界 / 研究工作台 /
 > 游戏场 / 群体模拟 / 群体采访 / 外部系统 / API 参考 / 插件开发），中文版与英文版并排放在同一目录。
@@ -59,6 +59,7 @@
 | 家庭与户 | [家庭系统设计](design/FAMILY_DESIGN.md) | 设计 |
 | 社交网络 | [社交网络教程](guides/SOCIAL_NETWORK_TUTORIAL.md) · [设计](design/SOCIAL_NETWORK_DESIGN.md) | 教程 / 设计 |
 | 技能系统 | [Skill 系统](design/SKILL_SYSTEM.md) | 设计 + 使用 |
+| 公共媒体（电视 / 报纸 / 广播） | [公共媒体设计](design/PUBLIC_MEDIA_DESIGN.md) | 设计 |
 | 真实工作任务 | [使用说明](guides/REAL_WORK_USAGE.md) · [设计](design/REAL_WORK_DESIGN.md) | 教程 / 设计 |
 | 持久组织与组织智能 | [持久组织](guides/ORGANIZATIONS_TUTORIAL.md) · [组织智能](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | 教程 |
 | 外部系统（货币 / 环境 / 对外服务） | [外部系统](guides/EXTERNAL_SYSTEMS_TUTORIAL.md) | 教程 |
@@ -82,10 +83,14 @@
 | 加一个新子系统 | [插件作者指南](dev/PLUGIN_AUTHORING.md) ✅ |
 | 看代码怎么组织 | [项目结构](reference/PROJECT_STRUCTURE.md) |
 | 写测试 / 知道该测什么 | [测试用例设计](dev/TEST_CASES.md) |
+| 让文档和界面文案别那么像机器写的 | [可读性工具](dev/PROSE_QUALITY.md) |
 | 手机端数字孪生 | [手机数字孪生](dev/TWIN_MOBILE.md) |
+| 让手机分担居民计算并与服务器同步 | [手机参与居民计算设计](design/MOBILE_AGENT_COMPUTE.md) |
 | 运行与验证 HBE 无模型实验 | [HBE P1 使用说明](dev/HBE_OFFLINE_FOUNDATION.md) ✅ · [验收记录](archive/2026-11-24-hbe-p1-acceptance.md) 🗄 |
 | 使用 HBE 需求动力学与受限模型选择 | [HBE P2 使用与验收](dev/HBE_P2.md) ✅ · [实施计划](dev/2026-11-26-hbe-p2-implementation.md) |
 | 运行 HBE 家庭补贴与社区参与对照实验 | [P3 使用与验收](dev/HBE_P3.md) ✅ |
+| 复现 HBE 时间日记校准和五种子对照 | [P4 使用与验收](dev/HBE_P4.md) ✅ |
+| 在控制台对照居民意图与实际活动 | [行为引擎结果指南](guides/HBE_RESULTS.md) ✅ |
 | 物理环境感知改造的差距清单与实现记录 | [现状分析](design/physical_env_perception_analysis.md) · [变更说明](dev/physical_env_perception_changelog.md) |
 | 主循环重构（诊断 + 分阶段计划） | [重构方案](dev/REFACTOR_PLAN.md) 📋 |
 | `run_simulation` 拆解计划 | [拆解计划](dev/RUN_SIMULATION_EXTRACTION_PLAN.md) 📋 |
@@ -116,10 +121,10 @@
 | 目录 | 放什么 | 篇数 |
 | --- | --- | --- |
 | [`guides/`](guides) | 使用教程：读者要动手操作时看这里 | 25 |
-| [`design/`](design) | 子系统设计与架构：想知道「为什么这么做」看这里 | 7 |
+| [`design/`](design) | 子系统设计与架构：想知道「为什么这么做」看这里 | 9 |
 | [`reference/`](reference) | 参考手册：接口、配置、代码结构 | 4 |
 | [`research/`](research) | 研究方法与实验设计 | 1 |
-| [`dev/`](dev) | 开发、测试与实施计划 | 11 |
+| [`dev/`](dev) | 开发、测试与实施计划 | 12 |
 | [`ops/`](ops) | 部署与运维 | 1 |
 | [`integrations/`](integrations) | 与外部系统的对接 | 4 |
 | [`archive/`](archive) | 历史归档：一次性记录，不保证时效 | 14 |
@@ -130,9 +135,9 @@
 
 | 文件 | 谁在读 | 能不能手改 |
 | --- | --- | --- |
-| [`FEATURES.md`](FEATURES.md) | `gaworld/research/workbench.py` 的 `CATALOGUE_PATH`，研究工作台每次分析都重读 | 能 —— 改完跑 `pytest tests/test_feature_registry.py` |
-| [`features.toml`](features.toml) | 功能注册表，`scripts/build_feature_map.py` 据此生成下面那份 | 能 —— 改完跑 `python scripts/build_feature_map.py` |
-| [`FEATURE_MAP.html`](FEATURE_MAP.html) | 上面那份的生成产物 | **不能** —— 改了会被测试判为过期 |
+| [`FEATURES.md`](FEATURES.md) | `gaworld/research/workbench.py` 的 `CATALOGUE_PATH`，研究工作台每次分析都重读 | 能：改完跑 `pytest tests/test_feature_registry.py` |
+| [`features.toml`](features.toml) | 功能注册表，`scripts/build_feature_map.py` 据此生成下面那份 | 能：改完跑 `python scripts/build_feature_map.py` |
+| [`FEATURE_MAP.html`](FEATURE_MAP.html) | 上面那份的生成产物 | **不能**：改了会被测试判为过期 |
 
 ### 另外几组自带体系的文档
 
@@ -156,7 +161,7 @@
 | [PROJECT_GUIDE.zh-CN.md](guides/PROJECT_GUIDE.zh-CN.md) | 中文完整使用指南 | ✅ | 2026-10-13 |
 | [PROJECT_GUIDE.en.md](guides/PROJECT_GUIDE.en.md) | English full guide | ✅ | 2026-10-13 |
 | [CITY_TUTORIAL.md](guides/CITY_TUTORIAL.md) | 给一个地名造一座能跑仿真的城 | ✅ | 2026-11-11 |
-| [RESEARCH_WORKBENCH_TUTORIAL.md](guides/RESEARCH_WORKBENCH_TUTORIAL.md) | 论文 → 预注册方案 → 并行世界 → 代码打分 | ✅ | 2026-11-22 |
+| [RESEARCH_WORKBENCH_TUTORIAL.md](guides/RESEARCH_WORKBENCH_TUTORIAL.md) | 论文 → 预注册方案 → 并行世界 → 代码打分，经济政策对照检验 | ✅ | 2026-12-02 |
 | [PARALLEL_WORLDS_TUTORIAL.md](guides/PARALLEL_WORLDS_TUTORIAL.md) | 反事实推断：ATE、bootstrap CI、安慰剂对照 | ✅ | 2026-10-05 |
 | [PLAYGROUND_TUTORIAL.md](guides/PLAYGROUND_TUTORIAL.md) | 游戏场：14 个游戏的跑通、算法与 API | ✅ | 2026-11-11 |
 | [GAMES_OVERVIEW.md](guides/GAMES_OVERVIEW.md) | 游戏场目录：按玩法家族与研究问题反查 | ✅ | 2026-10-17 |
@@ -181,6 +186,8 @@
 
 | 文档 | 一句话 | 状态 | 更新 |
 | --- | --- | --- | --- |
+| [PUBLIC_MEDIA_DESIGN.md](design/PUBLIC_MEDIA_DESIGN.md) | 公共媒体层：电视台、报纸、广播与全城可见的消息 | ✅ | 2026-12-02 |
+| [MOBILE_AGENT_COMPUTE.md](design/MOBILE_AGENT_COMPUTE.md) | 手机分担居民决策、与服务器同步及掉线接手 | ✅ | 2026-11-28 |
 | [FAMILY_DESIGN.md](design/FAMILY_DESIGN.md) | 家庭与户子系统：户结构、关系、义务、经济 | ✅ | 2026-10-05 |
 | [GROUP_AGENT_DESIGN.md](design/GROUP_AGENT_DESIGN.md) | 群体模拟：cohort 层与社交图的零均值耦合 | ✅ | 2026-10-05 |
 | [SOCIAL_NETWORK_DESIGN.md](design/SOCIAL_NETWORK_DESIGN.md) | 社交网络扩展的实施方案 | ✅ | 2026-09-26 |
@@ -205,10 +212,13 @@
 | [research/DEMAND_EXPERIMENT.md](research/DEMAND_EXPERIMENT.md) | 需求估计提示词实验 | ✅ | 2026-09-15 |
 | [dev/PLUGIN_AUTHORING.md](dev/PLUGIN_AUTHORING.md) | 写一个 `gaworld.kernel.Plugin` 子类 | ✅ | 2026-11-16 |
 | [dev/TEST_CASES.md](dev/TEST_CASES.md) | 测试用例设计：核心套件与全量套件的分工 | ✅ | 2026-10-17 |
+| [dev/PROSE_QUALITY.md](dev/PROSE_QUALITY.md) | 文档与界面文案的可读性工具：打分、去味与棘轮 | ✅ | 2026-11-29 |
 | [dev/TWIN_MOBILE.md](dev/TWIN_MOBILE.md) | 手机端数字孪生：真实位置驱动自己的智能体 | ✅ | 2026-09-17 |
 | [dev/HBE_OFFLINE_FOUNDATION.md](dev/HBE_OFFLINE_FOUNDATION.md) | HBE P1 无模型执行、恢复与验收 | ✅ | 2026-11-26 |
 | [dev/HBE_P2.md](dev/HBE_P2.md) | P2 动力学、门控、模型预算与证据边界 | ✅ | 2026-11-26 |
 | [dev/HBE_P3.md](dev/HBE_P3.md) | 多人协商、辖区规范、补贴申领与学习的配对验收 | ✅ | 2026-11-28 |
+| [dev/HBE_P4.md](dev/HBE_P4.md) | 时间日记准入、留出评估与五种子基准比较 | ✅ | 2026-11-30 |
+| [guides/HBE_RESULTS.md](guides/HBE_RESULTS.md) | HBE 控制台结果与离线复现 | ✅ | 2026-11-30 |
 | [dev/2026-11-26-hbe-p2-implementation.md](dev/2026-11-26-hbe-p2-implementation.md) | P2 实施与验收进度 | 🚧 | 2026-11-26 |
 | [dev/physical_env_perception_changelog.md](dev/physical_env_perception_changelog.md) | 物理环境感知 P0–P4 + 持久化的实现记录 | ✅ | 2026-06-04 |
 | [dev/REFACTOR_PLAN.md](dev/REFACTOR_PLAN.md) | 主循环重构的诊断与分阶段执行计划 | 📋 | 2026-10-10 |

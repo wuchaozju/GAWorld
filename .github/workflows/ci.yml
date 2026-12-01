@@ -50,6 +50,15 @@ jobs:
           if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then BASE="HEAD~1"; fi
           python scripts/lint_ratchet.py --base "$BASE"
 
+      - name: Prose ratchet (writing may not get more machine-written)
+        # The same idea as the lint ratchet, for prose: a document may not
+        # score worse than the committed baseline, and a new document may not
+        # arrive with the whole catalogue of machine-written habits.
+        run: python scripts/readability_ratchet.py
+
+      - name: Documentation links resolve
+        run: python scripts/check_doc_links.py
+
       - name: Mypy (gaworld package)
         # mypy is advisory until the migration is complete: don't fail the build.
         continue-on-error: true

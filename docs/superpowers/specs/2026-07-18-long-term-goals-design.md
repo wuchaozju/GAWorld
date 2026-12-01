@@ -16,7 +16,7 @@
 
 已确认的关键决策：
 
-1. **目标来源**：混合 —— LLM 从 profile 自动引导生成 + 持久化 JSON 可编辑（dashboard 或直接改文件）。
+1. **目标来源**：混合，LLM 从 profile 自动引导生成 + 持久化 JSON 可编辑（dashboard 或直接改文件）。
 2. **更新节奏**：日轻量（搭 `consolidate_day` 便车，0 新增每日 LLM 调用）+ 周回顾（每 7 天 1 次专门 LLM 调用）+ 重大生活事件触发即时回顾。
 3. **接入范围**：每日意图 + 今日日程（核心）、记忆显著性 `goal_relevance` 真实化、dashboard 查看/编辑、访谈/日记反映目标。
 4. **架构**：微内核插件（方案 A），完全仿照 `InterestsPlugin` 的成熟模式。
@@ -59,7 +59,7 @@
 ### 3.1 引导生成（`agents.built` 钩子）
 
 - 每 agent 一次性 1 个 LLM 调用（`task="goals_bootstrap"`）：输入 profile（姓名/年龄/职业/性格/日常/价值观）+ 当前 state，输出三层目标 JSON。
-- stateful 模式下若 `agent_{id}_goals.json` 已存在则**直接加载、跳过 LLM**——这就是"可编辑"的入口：用户改了文件，下次运行生效。
+- stateful 模式下若 `agent_{id}_goals.json` 已存在则**直接加载、跳过 LLM**，这就是"可编辑"的入口：用户改了文件，下次运行生效。
 - LLM 失败或解析失败 → 启发式兜底（仿 `_fallback_intentions`）：按职业类别（上班族/学生/退休/自由职业）、年龄段与 `econ_security` 生成通用三层目标。
 - goals 文件损坏（JSON 解析失败）→ 重新引导并记 warning。
 
@@ -95,11 +95,11 @@
 
 ## 4. 每日驱动与读侧接入（4 点）
 
-核心原则：目标是**上下文倾向而非命令**——日程自然服务于短期目标（每天推进 0-2 个即可），受状态/事件/星期约束时目标推进让位。
+核心原则：目标是**上下文倾向而非命令**，日程自然服务于短期目标（每天推进 0-2 个即可），受状态/事件/星期约束时目标推进让位。
 
 1. **每日意图** `build_daily_intentions`：prompt 注入 `format_goals_context(agent)`（短期为主 + 长期背景 + 人生目标一句话），要求 priorities 自然体现 0-2 项短期目标相关事项。输出结构不变。
 2. **今日日程** `generate_daily_routine`：prompt 增加"当前目标"块与一条规则（与现有规则 7-11 同级，不覆盖状态/事件让位逻辑）。
-3. **`goal_relevance` 真实化**：`goals.match_goal_relevance(goals, episode_text) -> float`——目标标题/关键词与当步 activity+action+reflection 的轻量文本匹配（无 LLM，仿 `match_growth_items`），返回 `relevance_floor`(0.2) ~ `relevance_cap`(0.9)，替换 `generative_city_sim.py:3509` 硬编码。形成"目标 → 行为 → 记忆 → 意图"闭环。
+3. **`goal_relevance` 真实化**：`goals.match_goal_relevance(goals, episode_text) -> float`，目标标题/关键词与当步 activity+action+reflection 的轻量文本匹配（无 LLM，仿 `match_growth_items`），返回 `relevance_floor`(0.2) ~ `relevance_cap`(0.9)，替换 `generative_city_sim.py:3509` 硬编码。形成"目标 → 行为 → 记忆 → 意图"闭环。
 4. **日记与访谈**：`generate_daily_diary` 与 `interview_agent` 的 prompt 注入目标上下文（日记自然流露进度心情；访谈能回答"你最近在为什么努力"）。
 
 所有注入点在 `CONFIG["goals"]["enabled"] = false` 时返回 `"无"`，行为与现状完全一致。
@@ -137,7 +137,7 @@
 - `dashboard_server.py`：
   - `GET /api/agents/{id}/goals` — 读 goals JSON；同时并入现有 `/detail` 响应（与 intentions 并列）。
   - `POST /api/agents/{id}/goals` — 整体写回，基本校验（三层数组存在、status 合法、数量截断）。
-- `site/dashboard/`（app.js + index.html + locales）：agent 详情新增"目标"面板——三层分组展示，长期/短期带进度条与状态徽标，显示最近一次 `review_log` 小结；"编辑"打开 JSON 文本域整体保存（不做逐字段表单）。
+- `site/dashboard/`（app.js + index.html + locales）：agent 详情新增"目标"面板，三层分组展示，长期/短期带进度条与状态徽标，显示最近一次 `review_log` 小结；"编辑"打开 JSON 文本域整体保存（不做逐字段表单）。
 
 ## 6. 配置（`gaworld/config.py` 新增）
 

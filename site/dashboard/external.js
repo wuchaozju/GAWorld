@@ -1,7 +1,7 @@
 
 var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (value) { return value; };
 var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value) { return value; };
-/* 外部系统观测台 —— 看住世界本身：货币系统 / 外部环境 / 对外服务 / 公共部门。
+/* 外部系统观测台，看住世界本身：货币系统 / 外部环境 / 对外服务 / 公共部门。
  *
  * 三个刻意的设计：
  *

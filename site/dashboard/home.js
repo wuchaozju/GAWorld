@@ -53,7 +53,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     "home.empty": "尚无居家模式数据。运行一次仿真后，这里会显示每位居民的居家环境。",
     "home.not_in_run": "这位居民还没有家：名册里没有他/她，或他/她还没参与过运行。",
     "home.load_failed": "读取居家记录失败：{error}",
-    "home.preview_note": "户型是按设定推算的——这位居民还没参与过运行。",
+    "home.preview_note": "户型是按设定推算的，这位居民还没参与过运行。",
     "home.summary.rooms": "房间",
     "home.summary.size": "总面积",
     "home.summary.quality": "档次",

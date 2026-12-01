@@ -31,6 +31,7 @@ from gaworld.group.cohort import MIN_COHORT_SIZE, partition_cohorts
 from gaworld.interview.schema import Respondent
 from gaworld.logging_setup import get_logger
 from gaworld.population.education import education_attributes
+from gaworld.population.income import profile_monthly_income
 from gaworld.population.schema import STATE_VAR_KEYS
 
 _LOG = get_logger("gaworld.interview.roster")
@@ -176,7 +177,15 @@ def recruitment_profile(slug: str, agent_id: int) -> str:
     return _profile_from_path(paths[1], agent_id) if paths else profile_block(slug, agent_id)
 
 
-def _population_from_paths(csv_path: Path, md_path: Path) -> list[dict[str, Any]]:
+def economic_population(slug: str) -> list[dict[str, Any]]:
+    """A world-aware recruitment roster including the seed's economic attributes."""
+    paths = _recruitment_paths(slug) or city_paths(slug)
+    return _population_from_paths(*paths, include_economy=True)
+
+
+def _population_from_paths(
+    csv_path: Path, md_path: Path, *, include_economy: bool = False
+) -> list[dict[str, Any]]:
     if not csv_path.exists():
         return []
     jobs = _jobs_by_id(md_path)
@@ -210,6 +219,15 @@ def _population_from_paths(csv_path: Path, md_path: Path) -> list[dict[str, Any]
                 age = int(float(row.get("age") or 0))
             except (TypeError, ValueError):
                 age = 0
+            economic = {}
+            if include_economy:
+                income = (row.get("monthly_income") or "").strip()
+                economic = {
+                    "employment": (row.get("employment") or "").strip(),
+                    "monthly_income": income
+                    if income
+                    else profile_monthly_income(profiles.get(agent_id, "")),
+                }
             people.append(
                 {
                     "id": agent_id,
@@ -220,6 +238,7 @@ def _population_from_paths(csv_path: Path, md_path: Path) -> list[dict[str, Any]
                     "residence": str(row.get("residence") or "").strip(),
                     "job": str(row.get("job") or jobs.get(agent_id, "")),
                     **education_attributes(row, profiles.get(agent_id, "")),
+                    **economic,
                     "state": state,
                 }
             )

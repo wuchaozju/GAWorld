@@ -10,7 +10,7 @@
 
 ## 0. 一句话结论
 
-**可以做，但默认应视为无效直到被证伪性实验推翻。** 这个功能有三条大概率的失败路径——只改文风、只是把 `risk_preference` 等旧变量换个名字、把 LLM 采样噪声包装成个体差异。本提案的核心不是"怎么加五个数字"，而是**怎么让它在加进去之前就无法自欺**。
+**可以做，但默认应视为无效直到被证伪性实验推翻。** 这个功能有三条大概率的失败路径，只改文风、只是把 `risk_preference` 等旧变量换个名字、把 LLM 采样噪声包装成个体差异。本提案的核心不是"怎么加五个数字"，而是**怎么让它在加进去之前就无法自欺**。
 
 四位评审在交叉质询后**收敛到一套共同方案**，只剩 8 个需要你拍板的取舍（§10）。
 
@@ -44,7 +44,7 @@ total_weight *= random.uniform(1-decision_noise, 1+decision_noise)   # :667-668
 
 `personality` 在这个函数里**一个字都没有**。它只出现在 `_llm_generate_actions`(:209) 与 `_llm_generate_location_bias`(:291) 这两个**生成期**调用里，产物还被 `save_action_space`(:270) 永久缓存到 `agent_N_actions.json`。
 
-> **结论：人格接进 `choose_action` 的 `components` 字典，收益远大于写进任何 prompt——零 token、可复现、可 ablate。** 而且接口是现成的：`:536` 的 `styles = _action_style_tags(act)` 已经把每个动作打成 `{avoidant, social, progress, maintain, restorative, quick}` 六个标签，这就是 OCEAN 的天然投影面，不需要新造语义。
+> **结论：人格接进 `choose_action` 的 `components` 字典，收益远大于写进任何 prompt，零 token、可复现、可 ablate。** 而且接口是现成的：`:536` 的 `styles = _action_style_tags(act)` 已经把每个动作打成 `{avoidant, social, progress, maintain, restorative, quick}` 六个标签，这就是 OCEAN 的天然投影面，不需要新造语义。
 
 ### 1.3 一个顺带发现的既有缺陷
 
@@ -54,13 +54,13 @@ total_weight *= random.uniform(1-decision_noise, 1+decision_noise)   # :667-668
 agent["state"]["emotion"] += 0.1 * (avg_emotion - agent["state"]["emotion"])
 ```
 
-情绪传染**只拉向邻居均值，没有拉向个人基线**。长期必然把全城情绪收敛成一个值、抹平个体差异。这是当前代码里已经存在的实质缺陷，**也是 N（神经质）能否生效的前提**——如果不修，给 N 加情绪基线会被这条传染项反复抹平。
+情绪传染**只拉向邻居均值，没有拉向个人基线**。长期必然把全城情绪收敛成一个值、抹平个体差异。这是当前代码里已经存在的实质缺陷，**也是 N（神经质）能否生效的前提**，如果不修，给 N 加情绪基线会被这条传染项反复抹平。
 
 ### 1.4 共线性隐患（本功能最大的设计陷阱）
 
 `data/hangzhou_agents_state_init.csv`（51 人 + 表头 = 52 行）已有 5 个与 OCEAN 高度共线的变量：`risk_preference`、`voice_propensity`、`mobility_intent`、`policy_sensitivity`、`platform_dependence`。
 
-更麻烦的是 `gaworld/population/writer.py:56-60`：合成人口的 `personality_bits` **只由 `state["stress"]` 和 `state["voice_propensity"]` 两个阈值拼成两句模板**——合成人口的中文性格文本本身就是 state 的函数。
+更麻烦的是 `gaworld/population/writer.py:56-60`：合成人口的 `personality_bits` **只由 `state["stress"]` 和 `state["voice_propensity"]` 两个阈值拼成两句模板**，合成人口的中文性格文本本身就是 state 的函数。
 
 > 如果 OCEAN 从这些 state 变量映射生成，增量信息在结构上恒为 0，这个功能就是零收益的重参数化。**这一条否决了评审初轮里的一个方案（见 §9）。**
 
@@ -91,9 +91,9 @@ agent["ext"]["big_five"] = {"v": 1, "source": "llm_coded|prior_sampled",
 
 **明确不做的三件事：**
 
-1. **不进 `agent["state"]`**。`state` 是可漂移层——`gaworld/cognition/realism.py:97-267` 每步重写 `self_control`/`social_need`，`gaworld/parallel/analysis.py` 会把新键当时序变量画图。放进去等于让人格自己抖动。
+1. **不进 `agent["state"]`**。`state` 是可漂移层，`gaworld/cognition/realism.py:97-267` 每步重写 `self_control`/`social_need`，`gaworld/parallel/analysis.py` 会把新键当时序变量画图。放进去等于让人格自己抖动。
 2. **不加 `CSV_COLUMNS` / `STATE_VAR_KEYS` 列**（`gaworld/population/schema.py`）。那是 population writer / dashboard studio / synth 三方共享的契约。
-3. **不重蹈 interests 的覆辙**。`gaworld/interests_plugin.py` 头部注释自陈 `agent["growth_profile"]` 留在顶层是因为读侧还内联。这次的办法不是"选对 key"，而是**从第一天起不让任何模块字面索引这个 dict**——全项目只暴露 `gaworld/personality/traits.py` 的三个纯函数。
+3. **不重蹈 interests 的覆辙**。`gaworld/interests_plugin.py` 头部注释自陈 `agent["growth_profile"]` 留在顶层是因为读侧还内联。这次的办法不是"选对 key"，而是**从第一天起不让任何模块字面索引这个 dict**，全项目只暴露 `gaworld/personality/traits.py` 的三个纯函数。
 
 ### 3.2 维度数
 
@@ -101,15 +101,15 @@ agent["ext"]["big_five"] = {"v": 1, "source": "llm_coded|prior_sampled",
 
 ### 3.3 持久化
 
-- `data/agents_big5.csv`（`id,o,c,e,a,n,source,coder_icc,v`）——**离线冻结、进 git、运行时只读**，独立数据资产，不碰 `CSV_COLUMNS`。
-- `output/traits/agent_traits.csv`——每次 run 落实际生效的 trait + `arm` 列，防配置漂移。
+- `data/agents_big5.csv`（`id,o,c,e,a,n,source,coder_icc,v`）：**离线冻结、进 git、运行时只读**，独立数据资产，不碰 `CSV_COLUMNS`。
+- `output/traits/agent_traits.csv`，每次 run 落实际生效的 trait + `arm` 列，防配置漂移。
 - `ctx.recorder.record("big_five.profile", ...)` 供审计。
 
 ### 3.4 向后兼容契约（写成测试）
 
 > **缺失 traits ⇒ 中性 0 ⇒ 所有 modifier 恒等于 1.0、`trait_style_fit` 恒等于 0 ⇒ 行为逐位等同于今天（容差 1e-9）。**
 
-有了它旧 run 重放天然安全：`gaworld/apps/replay_runs.py` 只读 trace meta 头；`agents_loader.parse_profile` 只抽已知加粗字段、忽略未知行；`dashboard_server` 构造 payload 时显式列键——三处都对新字段无感。
+有了它旧 run 重放天然安全：`gaworld/apps/replay_runs.py` 只读 trace meta 头；`agents_loader.parse_profile` 只抽已知加粗字段、忽略未知行；`dashboard_server` 构造 payload 时显式列键，三处都对新字段无感。
 
 ---
 
@@ -123,7 +123,7 @@ agent["ext"]["big_five"] = {"v": 1, "source": "llm_coded|prior_sampled",
 
 1. **逐维独立打分**，每维给 −2/0/+2 的行为化锚点。**不要一次吐五个数**（光环效应）。
 2. 每份打 3 次取中位数，双 coder 一致性 **ICC ≥ 0.7**，低一致维度人工复核。
-3. **profile 没提到的维度不能记 0**——多数 profile 只写了 N 和 E，记 0 会压缩人群方差。未提及 → 从条件分布采样。
+3. **profile 没提到的维度不能记 0**，多数 profile 只写了 N 和 E，记 0 会压缩人群方差。未提及 → 从条件分布采样。
 
 选它而非重写文本的理由：`agents_loader.parse_profile` 解出的 `personality` 已经喂进 `interests.py` 的 prompt 模板、记忆与既有轨迹，重写文本等于让全部下游派生失效。
 
@@ -133,12 +133,12 @@ agent["ext"]["big_five"] = {"v": 1, "source": "llm_coded|prior_sampled",
 
 - 每维 `z ~ N(0,1)`，**不要 U(0,1)**（会造出过多极端人格）。
 - 维度间相关取实证共识区间中位值（非精确文献数字）：N–E/A/C/O ≈ −0.25/−0.25/−0.30/−0.15；A–C ≈ +0.25、E–A ≈ +0.15、E–O ≈ +0.25、C–O ≈ +0.05。Cholesky 生成。
-- **仅允许条件于 age/sex 边际，严禁条件于任何 `STATE_VAR_KEYS`**——这样 ρ₁ 由采样噪声决定而非结构决定。
+- **仅允许条件于 age/sex 边际，严禁条件于任何 `STATE_VAR_KEYS`**，这样 ρ₁ 由采样噪声决定而非结构决定。
 - n=51 时均值标准误约 0.14 SD，**必须抽样后重标定**（rescale to target mean/sd），否则整城人格会系统性偏移。
 
 条件依赖量级（挂在 `synth.py:652` 已有的 `couple_states_to_attributes` 开关下）：年龄每 10 岁 C +0.10 SD、N −0.08 SD；女性 N/A 约 +0.3 SD；职业选择效应封顶 0.2–0.4 SD，再大就是刻板印象。
 
-> **中国样本的均值常模差异不确定**——跨国均值比较受中庸/默许反应风格污染，建议**不做均值平移**。结构（五因子可复现、维度间相关方向）在中国样本基本一致，可放心用。
+> **中国样本的均值常模差异不确定**，跨国均值比较受中庸/默许反应风格污染，建议**不做均值平移**。结构（五因子可复现、维度间相关方向）在中国样本基本一致，可放心用。
 
 ---
 
@@ -201,7 +201,7 @@ _MODS = {
 
 （Poisson 社交事件、λ₀=2/天、±25% 调制下的解析解）
 
-**修正**：调制器加人内/人间残差 `m_i = 1 + 0.1·z_i + η_i`，`η ~ N(0, 0.268²)`。渐近 `r = 0.1/√(0.01+0.0716) = 0.35`，人格解释 **12.3%** 的 between-agent 行为方差——正落在 5–15% 的实证带内。
+**修正**：调制器加人内/人间残差 `m_i = 1 + 0.1·z_i + η_i`，`η ~ N(0, 0.268²)`。渐近 `r = 0.1/√(0.01+0.0716) = 0.35`，人格解释 **12.3%** 的 between-agent 行为方差，正落在 5–15% 的实证带内。
 
 **报告窗口固定 7–14 天**（此时 r ≈ 0.30–0.34）。任何不带窗口归一的效应量判据都是在测天数，不是在测人格。
 
@@ -230,7 +230,7 @@ P2 可选研究开关：只在 `gaworld/events/life.py` 的重大事件上施加
 
 ### 6.1 三条硬规则
 
-1. **不写数字。** "（外向性 0.73）"这类括号补充也不要——它只会诱导 LLM 做"我是 0.73 所以我该很外向"的漫画化表演。
+1. **不写数字。** "（外向性 0.73）"这类括号补充也不要，它只会诱导 LLM 做"我是 0.73 所以我该很外向"的漫画化表演。
 2. **只写偏离显著的维度**，中间段输出空串。
 3. **每场景最多 2 维、共 ≤60 字**，作为**资料块**注入而非**要求块**（要求块的祈使句权重更高，会让人格盖过情境）。
 
@@ -265,7 +265,7 @@ P2 可选研究开关：只在 `gaworld/events/life.py` 的重大事件上施加
 | 日记/反思 | `_diary.py` | N, A | prompt（这里**允许**影响文风） |
 | 动作空间生成 | `_action.py:209,291` | — | **不接**（见下） |
 
-**动作空间缓存不打版本号、不重生成。** `agent_N_actions.json` 每人 47 个活动 × 每活动 18–22 个动作，且 `_llm_generate_actions` 的 prompt 本来就要求"覆盖推进/维持/回避/社交型"——旧缓存不是"无人格产物"，而是**人格中性的宽候选池**，正是我们想要的、由 `trait_style_fit` 在其上做选择的底座。若把人格塞回生成期，人格就被烘进不可 ablate 的缓存里，**反而毁掉可归因性**。
+**动作空间缓存不打版本号、不重生成。** `agent_N_actions.json` 每人 47 个活动 × 每活动 18–22 个动作，且 `_llm_generate_actions` 的 prompt 本来就要求"覆盖推进/维持/回避/社交型"，旧缓存不是"无人格产物"，而是**人格中性的宽候选池**，正是我们想要的、由 `trait_style_fit` 在其上做选择的底座。若把人格塞回生成期，人格就被烘进不可 ablate 的缓存里，**反而毁掉可归因性**。
 
 ### 6.5 关键词逻辑退役
 
@@ -328,7 +328,7 @@ r_MDE = tanh[(1.96+0.84)/√(51−3)] = 0.383
 人格效应是**直接写进打分函数的**。因此"测出 E→社交 r=0.35"本身不是科学证据。分两层：
 
 **第一层：参数回收（hygiene，等同 Track A 的地位）**
-判据不是"有相关"，而是"**观测 r 与权重公式解析预测的 r 一致**"：`|r_obs − r_pred| < 0.05`。它只回答一件事——注入强度确实是我们设定的强度、没被其余 20 多个 component 淹没、没被冲动分支（`_action.py:681`，最高 0.40 概率完全绕过 weights）吃掉。**scorecard 上必须标 `parameter-recovery, 弱证据`**，与 Track A 的循环论证警告同款。
+判据不是"有相关"，而是"**观测 r 与权重公式解析预测的 r 一致**"：`|r_obs − r_pred| < 0.05`。它只回答一件事：注入强度确实是我们设定的强度、没被其余 20 多个 component 淹没、没被冲动分支（`_action.py:681`，最高 0.40 概率完全绕过 weights）吃掉。**scorecard 上必须标 `parameter-recovery, 弱证据`**，与 Track A 的循环论证警告同款。
 
 **第二层：涌现层（真正的验收）**
 判据必须落在**规则里没写**的量上。规则编码的是"单次选择的概率偏移"，它没有编码：
@@ -353,9 +353,9 @@ r_MDE = tanh[(1.96+0.84)/√(51−3)] = 0.383
 | A5 random-trait | 同分布随机数替换 trait | (iii) 任意随机标签 |
 | **A6 residual-trait** | 注入"OCEAN 对既有 5 变量回归后的残差" | (ii) 零信息重参数化：A6≈0 而 A1 大 ⇒ 全由旧变量承载 |
 | A7 seed-replicate | A1 同 trait 换 3 个 seed | 估 within-agent 噪声与 ICC |
-| **A8 additive-null**（新） | 把权重公式单独抽出解析/蒙特卡洛推演，得到"agent 间只有独立概率偏移、无社会交互"时各涌现指标的期望。**零 LLM，秒级** | 真实仿真必须显著偏离此基线，才说明人格经由交互产生了非平凡后果。**比 shuffled 更强**——shuffled 保留交互只破坏对应关系，additive-null 直接扣掉"不需要跑仿真就能算出来的部分" |
+| **A8 additive-null**（新） | 把权重公式单独抽出解析/蒙特卡洛推演，得到"agent 间只有独立概率偏移、无社会交互"时各涌现指标的期望。**零 LLM，秒级** | 真实仿真必须显著偏离此基线，才说明人格经由交互产生了非平凡后果。**比 shuffled 更强**，shuffled 保留交互只破坏对应关系，additive-null 直接扣掉"不需要跑仿真就能算出来的部分" |
 
-实施前提：`personality.channels = ["prompt", "rules", "style"]` **三个独立开关**。没有它，A3/A4 消融要靠改代码实现，等于没有对照——**功能一旦合入就永远不可归因**。
+实施前提：`personality.channels = ["prompt", "rules", "style"]` **三个独立开关**。没有它，A3/A4 消融要靠改代码实现，等于没有对照，**功能一旦合入就永远不可归因**。
 
 ### 7.7 新增产物
 
@@ -366,7 +366,7 @@ r_MDE = tanh[(1.96+0.84)/√(51−3)] = 0.383
 
 ### 7.8 Track F 而非塞进 B/C
 
-- Track B 是群体涌现、Track C 是干预因果——`SIGN_TESTS`(`gaworld_bench.py:64`) 的因变量正是 `risk_preference` 等，把 trait 塞进去会变成**自变量当因变量**，是 Track A 循环论证的翻版。
+- Track B 是群体涌现、Track C 是干预因果，`SIGN_TESTS`(`gaworld_bench.py:64`) 的因变量正是 `risk_preference` 等，把 trait 塞进去会变成**自变量当因变量**，是 Track A 循环论证的翻版。
 - 复用：`read_csv_rows/_floats/clamp01`、`ci95`、`_determinism_score`(:330)、覆盖度折扣 `_aggregate_c`、`build_scorecard`(:576)/`render_scorecard_md`(:609) 的 `names` 字典加 `"F": "人格有效性"`。
 - `score_F = (0.4·F1 + 0.3·F2 + 0.3·F3) × coverage`
 
@@ -411,7 +411,7 @@ r_MDE = tanh[(1.96+0.84)/√(51−3)] = 0.383
 
 **两条硬规矩：**
 
-1. **P0 的五项 gate 全部零 token、分钟级，一项不过不许合**——卡不住开发节奏，但挡得住三种失败模式。
+1. **P0 的五项 gate 全部零 token、分钟级，一项不过不许合**，卡不住开发节奏，但挡得住三种失败模式。
 2. **把 flag 默认打开的那个 PR 必须挂 Track F PASS**；在此之前 scorecard 上 Track F 恒显 `UNVERIFIED`（三态，与 trust gate 同款）。这正是为了不重演"确定性从未测过、gate 却显示 OK"的假性安心。
 
 ---
@@ -423,7 +423,7 @@ r_MDE = tanh[(1.96+0.84)/√(51−3)] = 0.383
 | 方案 | 提出者 | 结局 |
 |---|---|---|
 | OCEAN 从既有 `state` 变量确定性映射生成（可复现、零成本、覆盖 synth 人口） | 架构 | **否决并改判**。合成人口的性格文本本身就是 state 的函数（`writer.py:56-60`），ΔR² 结构上恒为 0。改为 51 人 LLM 标定 + synth 走人群先验采样 |
-| 所有 modifier 硬夹 ±25% | 架构 | **部分撤销**。解析算出隐含 \|r\|≈0.14–0.18，落在 N=51 的检出下限之下——设计上就无法验收。主通道改为**加性 ±0.6 on style 层**；乘性 ±25% 降为次通道（作用于 dynamic.py 的小基率概率，那里逐 tick 复合，放宽反而失控） |
+| 所有 modifier 硬夹 ±25% | 架构 | **部分撤销**。解析算出隐含 \|r\|≈0.14–0.18，落在 N=51 的检出下限之下，设计上就无法验收。主通道改为**加性 ±0.6 on style 层**；乘性 ±25% 降为次通道（作用于 dynamic.py 的小基率概率，那里逐 tick 复合，放宽反而失控） |
 | 既有 5 变量加弱回归锚 `x ← x + 0.01(x_baseline(z) − x)` | 人格 | **修正**。纯收缩会让残差按 0.99^t 塌缩，**第 62 天击穿 `max R²<0.6`**，一年后 R²≈1.00，ΔR² 归零。改为带配对噪声的 OU：`κ=0.005`（半衰期 139 天）、`σ_x=0.0125/天`，稳态 R² 恒为 0.30±0.03。另加两条闸：每 30 日重算 R²ⱼ，>0.45 置 κ=0；**每个 trait 最多挂 2 个既有变量**（5 个都载荷于 N 时最优线性组合与 N 的相关会到 0.83，顶穿 ρ₁<0.85）|
 | prompt 里只写 \|z\|>0.8 的维度、中间段静音 | Prompt | **软化**。硬阈值会把连续特质压成事实三分类。改概率渲染 `Φ((\|z\|−0.5)/0.4)` + 锚句 4 级分档，等效阶跃从 1.0 降到 0.35 |
 | "跑出 r=0.8 应判 fail 并回查是否硬编码进打分函数" | 评测 | **撤回**。规则通道下它本来就编码在里面。替换为两层判据：参数回收（hygiene）+ 涌现层（真正验收），见 §7.5 |
@@ -512,7 +512,7 @@ r_MDE = tanh[(1.96+0.84)/√(51−3)] = 0.383
 | 0.60 | 0.54 | 0.73 | FAIL（两档都过强） |
 
 复现：`python scripts/big5_effect_ceiling.py --decisions 40` 与 `--decisions 200`。
-脚本本身按窗口自动选档——把 200 次决策的聚合结果拿 S 档判据去卡会误杀一个行为正常的系统
+脚本本身按窗口自动选档，把 200 次决策的聚合结果拿 S 档判据去卡会误杀一个行为正常的系统
 （Epstein 聚合原理：跨场合聚合会**按构造**抬高特质—行为相关）。
 
 注意这是**上限**而非预测：脚本里没有 LLM、没有记忆、没有地点偏好、没有日程，
@@ -522,7 +522,7 @@ r_MDE = tanh[(1.96+0.84)/√(51−3)] = 0.383
 
 **新增**
 
-- `gaworld/personality/` —— `traits.py`（叶子，零 gaworld 依赖）、`anchors.py`（叶子）、
+- `gaworld/personality/`： `traits.py`（叶子，零 gaworld 依赖）、`anchors.py`（叶子）、
   `plugin.py`（唯一碰 CONFIG / 文件系统 / kernel 的模块）、`__init__.py`（对外只暴露 5 个函数）
 - `gaworld/settings/personality.py` → `CONFIG["personality"]`
 - `scripts/calibrate_big5.py`（离线标定，`--dry-run` / `--review`）
@@ -537,7 +537,7 @@ r_MDE = tanh[(1.96+0.84)/√(51−3)] = 0.383
 | `dynamic.py` | 中断阈值、自发冲动基率、共处搭话概率三处乘性调制；`_classify_personality` 与 `is_extrovert` 改为特质优先、关键词兜底 |
 | `finance.py` | `_infer_wealth_drive` 末尾乘性调制（关键词读法保留，中文里的"佛系/上进"特质向量编码不了） |
 | `_cognition.py` | 情绪传染补个人基准线回复项（D6） |
-| 6 处 prompt | `generative_city_sim.py`×3、`goals.py`、`_news.py`、`_diary.py`——各 1 行 |
+| 6 处 prompt | `generative_city_sim.py`×3、`goals.py`、`_news.py`、`_diary.py`，各 1 行 |
 
 **通道门在数据层，不在调用点**：`record["channels"]` 跟着 agent 走，
 `traits_of(agent, channel)` 对被关掉的通道直接返回中性值。
@@ -549,10 +549,10 @@ r_MDE = tanh[(1.96+0.84)/√(51−3)] = 0.383
 
 | 闸门 | 状态 |
 |---|---|
-| ② 解析效应上限 | **PASS** —— 幅度 0.30，见 §11.2 |
-| ③ 确定性 | **PASS** —— `residual()` 用 `hashlib` 派生的独立 `random.Random` 实例，不消耗全局流（有测试） |
-| ④ 中性回退 | **PASS** —— `personality.enabled=false` 跑全量测试与基线**逐项一致**（1445 passed / 9 存量 failed，两边同一组）；`choose_action` 40 步序列在「无记录 / 全零记录 / 通道关闭」三种 agent 下完全相同 |
-| ① 共线性诊断 | **FAIL（已跑，见 §11.6）** —— O/C/E 三维基本可由已有状态变量线性预测 |
+| ② 解析效应上限 | **PASS**，幅度 0.30，见 §11.2 |
+| ③ 确定性 | **PASS**： `residual()` 用 `hashlib` 派生的独立 `random.Random` 实例，不消耗全局流（有测试） |
+| ④ 中性回退 | **PASS**： `personality.enabled=false` 跑全量测试与基线**逐项一致**（1445 passed / 9 存量 failed，两边同一组）；`choose_action` 40 步序列在「无记录 / 全零记录 / 通道关闭」三种 agent 下完全相同 |
+| ① 共线性诊断 | **FAIL（已跑，见 §11.6）**，O/C/E 三维基本可由已有状态变量线性预测 |
 
 关于附录 B 的告诫：`residual()` 里的 `random.Random(seed)` 是**函数内的局部实例**，
 不是第二个全局 RNG，也不从全局流取数——
@@ -573,7 +573,7 @@ C 有 29 人落在 −0.66。这些值会进决策循环，还会越过 `|z| ≥
 ——按渲染概率算，约三分之一的这类居民会被写上"你更喜欢小范围相处"之类的句子，
 **而人物设定里从来没有这么说过**。这是本次实现里唯一一个会让系统凭空编造的缺陷。
 
-改法：不再以样本均值为中心，而是**锚在量表中点 4 分上**——提示词里 4 分的定义就是
+改法：不再以样本均值为中心，而是**锚在量表中点 4 分上**，提示词里 4 分的定义就是
 "两端都不明显，或材料中看不出来"，所以它是一个已知的中性点，不该从一份大半是弃权的
 样本里去估。尺度改用**有证据者**偏离中点的均方根，这样弃权人数多少不再影响被描述者
 之间的相对距离。于是未提及 ⇒ 恰好 0.0 ⇒ 无行为倾向、不渲染任何锚句。

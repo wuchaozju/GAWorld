@@ -110,6 +110,10 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
     payload = payload if isinstance(payload, dict) else {}
     parts = _parts(path)
     try:
+        if parts == ["economic-test"]:
+            from gaworld.research.economic_policy import experiment
+
+            return experiment(payload), 200
         if parts == ["run"]:
             return start_run(payload), 202
         if len(parts) == 2 and parts[1] == "delete":

@@ -102,3 +102,20 @@ figure.guide-shot figcaption,figure.guide-diagram figcaption {text-align:left;fo
 .intro-video {margin:1.5rem 0}
 .intro-video video {display:block;width:100%;height:auto;aspect-ratio:16/9;border:1px solid var(--color-background-border);border-radius:8px;background:var(--color-background-secondary)}
 .intro-video figcaption {margin-top:.65rem;font-size:.9rem;line-height:1.6;color:var(--color-foreground-secondary)}
+
+/* Reading rhythm for the documentation site.
+   Chinese text needs the extra leading; headings should not end on a dangling
+   character; a paragraph should not be broken to fill the last line. */
+article[role="main"] { text-wrap: pretty; }
+article[role="main"] h1,
+article[role="main"] h2,
+article[role="main"] h3,
+article[role="main"] h4 { text-wrap: balance; }
+article[role="main"] h1,
+article[role="main"] h2,
+article[role="main"] h3,
+article[role="main"] h4,
+article[role="main"] p,
+article[role="main"] li { hanging-punctuation: allow-end; }
+/* Long identifiers and paths must wrap instead of pushing the measure. */
+article[role="main"] code { overflow-wrap: anywhere; }

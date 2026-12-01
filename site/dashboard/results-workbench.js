@@ -9,9 +9,10 @@
   const metricLabel = key => window.__('an.metric_' + key, key);
   const initial = new URLSearchParams(location.search);
   let viewInteracted = false;
+  let legacyRequested = false;
   const state = {
     runs:[], run:null, trace:null, index:0, resident:null, metrics:[], roster:[], events:[], times:[],
-    view:['analysis','system'].includes(initial.get('view')) ? initial.get('view') : 'replay',
+    view:['analysis','system','hbe'].includes(initial.get('view')) ? initial.get('view') : 'replay',
     request:0, timer:null, analyticsRun:null, series:new Map(), loading:false, initialApplied:false,
   };
   const map = new window.CityMapView($('mapCanvas'), {
@@ -37,14 +38,21 @@
   function message(text) { $('resultsMessage').hidden = !text; $('resultsMessage').textContent = text || ''; }
   function syncUrl() {
     const url = new URL(location.href);
-    if (state.run) url.searchParams.set('run',state.run.id);
     url.searchParams.set('view',state.view);
-    url.searchParams.set('frame',String(state.index));
-    if (state.resident != null) url.searchParams.set('agent',state.resident); else url.searchParams.delete('agent');
+    if (state.view === 'hbe') {
+      for (const name of ['run','frame','agent']) url.searchParams.delete(name);
+      window.GAWorldHbeResults.writeSelection(url);
+    } else {
+      for (const name of ['hbe_run','hbe_agent']) url.searchParams.delete(name);
+      if (state.run) url.searchParams.set('run',state.run.id);
+      url.searchParams.set('frame',String(state.index));
+      if (state.resident != null) url.searchParams.set('agent',state.resident); else url.searchParams.delete('agent');
+    }
     history.replaceState(null,'',url);
     // Keep browser refresh/back/share in the parent on the same run and cursor.
     try {
-      if (window.parent !== window && window.parent.location.pathname === '/console') {
+      const parentPath = window.parent.location.pathname;
+      if (window.parent !== window && (window.GAWorldURL ? window.GAWorldURL.path(parentPath) : parentPath) === '/console') {
         const parentUrl = new URL(window.parent.location.href);
         parentUrl.hash = 'analytics?' + url.searchParams.toString();
         window.parent.history.replaceState(null,'',parentUrl);
@@ -216,7 +224,7 @@
   }
   let analyticsPending = null, analyticsTarget = null;
   function loadAnalytics(forExport) {
-    if (!state.run || state.loading || (!forExport && state.view === 'replay')) return Promise.resolve(false);
+    if (!state.run || state.loading || state.view === 'hbe' || (!forExport && state.view === 'replay')) return Promise.resolve(false);
     if (state.analyticsRun === state.run.id) return Promise.resolve(true);
     const runId = state.run.id;
     if (analyticsPending && analyticsTarget === runId) return analyticsPending;
@@ -232,8 +240,9 @@
     return pending;
   }
   function setView(view) {
-    if (!['replay','analysis','system'].includes(view)) view = 'replay';
+    if (!['replay','analysis','system','hbe'].includes(view)) view = 'replay';
     if (view === 'system' && $('systemTab').hidden) view = 'replay';
+    const leftHbe = state.view === 'hbe' && view !== 'hbe';
     state.view = view;
     if (view !== 'replay') stop();
     document.querySelectorAll('[data-results-view]').forEach(button => {
@@ -243,7 +252,14 @@
     document.querySelectorAll('[data-results-pane]').forEach(pane => pane.hidden = pane.dataset.resultsPane !== view);
     $('resultsTransport').hidden = view !== 'replay';
     if (view === 'replay') { window.dispatchEvent(new Event('resize')); if (map.map) map.map.resize(); }
-    ensureAnalytics(); syncUrl();
+    for (const id of ['legacyHeaderActions','legacyRunbar','legacyMessage']) $(id).hidden = view === 'hbe';
+    if (view === 'hbe') window.GAWorldHbeResults.activate(syncUrl);
+    else {
+      if (leftHbe) window.GAWorldHbeResults.deactivate();
+      if (leftHbe && !legacyRequested) refresh(false);
+      ensureAnalytics();
+    }
+    syncUrl();
   }
   let traceRequest;
   async function loadRun(run, preserve) {
@@ -288,6 +304,8 @@
     }
   }
   async function refresh(preserve) {
+    if (state.view === 'hbe') return;
+    legacyRequested = true;
     const refreshButton = $('anRefreshBtn'); refreshButton.disabled = true;
     try {
       const [replay,analytics] = await Promise.allSettled([json('/api/replay/runs'),json('/api/analytics/runs')]);

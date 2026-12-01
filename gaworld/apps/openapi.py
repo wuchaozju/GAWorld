@@ -760,7 +760,14 @@ def _simulation() -> dict[str, Any]:
         },
         # Isolated synthetic HBE workers share the normal run admission limits.
         "/api/hbe/runs": {
-            "get": _op("run", "List owned HBE attempts in the active world", ok=_obj(runs=_arr(OBJ)))
+            "get": _op("run", "List owned HBE attempts in the active world", ok=_obj(runs=_arr(OBJ), can_manage=BOOL))
+        },
+        "/api/hbe/view": {
+            "get": _op(
+                "run", "Read committed activities and decisions for an owned HBE resident",
+                query=[_q("id", "Attempt id", required=True), _q("agent", "Resident id; defaults to first"), _q("page", "Zero-based page, 32 rows per table", INT)],
+                errors={"400": "Invalid view parameters", "404": "Attempt or resident not found"},
+            )
         },
         "/api/hbe/run": {
             "get": _op(
@@ -778,7 +785,7 @@ def _simulation() -> dict[str, Any]:
                     _q("id", "Attempt id", required=True),
                     _q(
                         "artifact",
-                        "manifest, metrics, validation, performance, report, episodes or decisions",
+                        "manifest, metrics, validation, performance, report, mobile_compute, episodes or decisions",
                         required=True,
                     ),
                 ],
@@ -794,13 +801,70 @@ def _simulation() -> dict[str, Any]:
                 "run",
                 "Start or queue an offline synthetic HBE experiment",
                 status="202",
-                body=_obj(config=OBJ, disruption=BOOL),
-                description="Provider none only; at most 1000 agents, 365 days and 30000 agent-days. Does not modify city residents.",
+                body=_obj(
+                    config=OBJ, disruption=BOOL, mobile=_obj(("mode", "agents"), mode=STR, agents=STR_LIST)
+                ),
+                description="Optional mobile mode (shadow or trusted) runs baseline synthetic routines for up to 128 residents. Dashboard limits are 1000 agents, 365 days and 30000 agent-days.",
                 errors={
                     "400": "Invalid or unsupported configuration",
                     "403": "World owner required",
                     "409": "World is busy",
                 },
+            )
+        },
+        "/api/hbe/mobile/release": {
+            "post": _op(
+                "run",
+                "Release this device's unsubmitted leases",
+                body=_obj(("id", "token"), id=STR, token=STR),
+            )
+        },
+        "/api/hbe/mobile/leave": {
+            "post": _op(
+                "run", "Release this device authorization", body=_obj(("id", "token"), id=STR, token=STR)
+            )
+        },
+        "/api/hbe/mobile/resume": {
+            "post": _op(
+                "run",
+                "Read device receipts and execution totals",
+                body=_obj(("id", "token"), id=STR, token=STR, tasks=_arr(OBJ)),
+            )
+        },
+        "/api/hbe/mobile/results": {
+            "post": _op(
+                "run",
+                "Return computed proposals with lease and revision",
+                body=_obj(("id", "token", "answers"), id=STR, token=STR, answers=_arr(OBJ)),
+            )
+        },
+        "/api/hbe/mobile/claim": {
+            "post": _op(
+                "run",
+                "Lease a batch of routine decisions",
+                body=_obj(("id", "token", "version"), id=STR, token=STR, version=STR),
+            )
+        },
+        "/api/hbe/mobile/devices": {
+            "post": _op("run", "List device authorizations for an owned attempt", body=_obj(("id",), id=STR))
+        },
+        "/api/hbe/mobile/revoke": {
+            "post": _op(
+                "run", "Revoke a device or invitation", body=_obj(("id", "device"), id=STR, device=STR)
+            )
+        },
+        "/api/hbe/mobile/exchange": {
+            "post": _op(
+                "run",
+                "Exchange a one-use invitation for an attempt-scoped credential",
+                body=_obj(("id", "code"), id=STR, code=STR, retry_key=STR),
+            )
+        },
+        "/api/hbe/mobile/invite": {
+            "post": _op(
+                "run",
+                "Create a ten-minute resident-scoped device invitation",
+                body=_obj(("id", "agents"), id=STR, agents=STR_LIST),
             )
         },
         "/api/hbe/resume": {
@@ -1112,6 +1176,66 @@ def _panels() -> dict[str, Any]:
                     _q("agent_id", "Resident"),
                     _q("limit", "Max rows", {"type": "integer", "default": 100}),
                 ],
+            )
+        },
+        "/api/media/outlets": {
+            "get": _op("media", "The city's media, with what each has carried")
+        },
+        "/api/media/messages": {
+            "get": _op(
+                "media",
+                "Published messages, newest first",
+                query=[
+                    _q("outlet_id", "Only this outlet"),
+                    _q("day", "Only this sim day"),
+                    _q("limit", "Max messages", {"type": "integer", "default": 50}),
+                ],
+            )
+        },
+        "/api/media/reads": {
+            "get": _op(
+                "media",
+                "Who read what (`media.read`), newest first",
+                query=[
+                    _q("message_id", "One message"),
+                    _q("outlet_id", "One outlet"),
+                    _q("agent_id", "One resident"),
+                    _q("limit", "Max rows", {"type": "integer", "default": 100}),
+                ],
+            )
+        },
+        "/api/media/stats": {
+            "get": _op(
+                "media",
+                "Daily reach: how many residents each message reached",
+                query=[_q("day", "One sim day")],
+                errors={"404": "No stats for that day"},
+            )
+        },
+        "/api/media/publish": {
+            "post": _op(
+                "media",
+                "Publish a message through the running simulation",
+                status="202",
+                body=_obj(
+                    ("title",),
+                    outlet=STR,
+                    title=STR,
+                    body=STR,
+                    topic=STR,
+                    tone=NUM,
+                    importance=NUM,
+                    broadcast=BOOL,
+                ),
+                errors={
+                    "400": "Missing title",
+                    "404": "Unknown outlet",
+                    "409": "No simulation is running",
+                },
+                description="Queued as the `media.publish` intervention and applied at the "
+                "simulation's next tick. `broadcast: true` makes it a city-wide notice "
+                "that every resident sees; `tone` (-1…1) and `importance` (0…1) decide "
+                "how hard it lands on the readers who do see it.",
             )
         },
         "/api/bench/run": {
@@ -1915,6 +2039,14 @@ def _studies() -> dict[str, Any]:
         "/api/research/games/{game_id}/delete": {"post": _op("serious-games", "Delete a game design")},
         "/api/research/policy": {"get": _op("policy-sim", "Policy simulation runs and sample limits")},
         "/api/research/policy/jobs/{job_id}": _job("policy-sim"),
+        "/api/research/policy/economic-test": {
+            "post": _op(
+                "policy-sim", "Compare a candidate economic rule against the configured baseline for 30 days",
+                body=_obj(("lever", "value", "budget"), city=STR, lever=STR, value=NUM,
+                          budget=_d(NUM, "Maximum additional net spending for the included residents")),
+                errors={"400": "Invalid policy parameters or no usable residents"},
+            )
+        },
         "/api/research/policy/run": {
             "post": _started(
                 "policy-sim",
@@ -2506,6 +2638,7 @@ TAGS = (
     "crowdsourcing",
     "kernel",
     "infosources",
+    "media",
     "bench",
     "economy",
     "family",

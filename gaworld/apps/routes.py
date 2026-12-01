@@ -48,6 +48,8 @@ GET_ROUTES = (
     Route("kernel_api", "/api/interventions/", bare=True),
     Route("organizations_api", "/api/organizations/", bare=True),
     Route("infosources_api", "/api/infosources/"),
+    # The city's press: what it published, who read it, how far it reached.
+    Route("media_api", "/api/media/"),
     Route("bench_api", "/api/bench/"),
     Route("economy_api", "/api/economy/"),
     # Population Studio / group mode.
@@ -104,6 +106,7 @@ POST_ROUTES = (
     Route("parallel_worlds_api", "/api/parallel-worlds"),
     Route("settings_api", "/api/settings"),
     Route("moltbook_api", "/api/moltbook"),
+    Route("media_api", "/api/media/"),
 )
 
 

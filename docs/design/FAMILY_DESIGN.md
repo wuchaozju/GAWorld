@@ -18,7 +18,7 @@
 - `gaworld/social/network.py` 虽然有 `spouse` / `child` / `parent` 这些 kin 角色，
   但它们只出现在 **每个 agent 各自 LLM 生成的"场外 ghost 名单"** 里。
   这套名单的确定性 fallback `_heuristic_ghosts()` 只播种"父母 + 兄弟姐妹 + 老同学"，
-  **从不生成配偶或子女**；而且 A 的配偶和 B 没有任何关系——家庭在全局是不一致的；
+  **从不生成配偶或子女**；而且 A 的配偶和 B 没有任何关系，家庭在全局是不一致的；
 - 每个 agent 的 `locations["home"]` 独立分配，经济模块每人一本独立账本：
   **没有共居，没有共同预算**。
 
@@ -61,7 +61,7 @@ group 模式，主仿真用不到，而且它产出的只是一张亲属边的�
 或者调生育率旋钮，**不会**把其他人的婚姻重新洗牌。
 
 **父母**：所有人都有父母。同住的父母在建户时产生；不同住的父母由 `_attach_remote_parents`
-补齐，按父母的推算年龄抽存活率。键名沿用 `g_father` / `g_mother`——
+补齐，按父母的推算年龄抽存活率。键名沿用 `g_father` / `g_mother`：
 和场外名单 bootstrap 用的是同一套键，所以两边说的是**同一个人**而不是两个人。
 
 ## 4. 落到"生活"的四层
@@ -79,7 +79,7 @@ kin 角色自动继承那个模块的衰减率、义务基线和 Dunbar 保护�
 按人口学判定为单身的 agent 编一个配偶，也会给已经 in-sim 结婚的人编第二个配偶。
 **一个关系字典里有两个互相矛盾的配偶，比没有配偶更糟**，所以这类 ghost 被删除
 （只删 `spouse/partner/child/ex/roommate` 这几个本模块拥有的角色；
-编出来的母亲、老同学不动）。同时 `_build_backstory_prompt` 也会把家庭状况告诉 LLM——
+编出来的母亲、老同学不动）。同时 `_build_backstory_prompt` 也会把家庭状况告诉 LLM：
 prompt 省 token，代码保证一致性。
 
 新增了一个 `roommate` 角色到 `ROLE_CONFIG`：合租是杭州年轻租客的默认居住形态，
@@ -88,11 +88,11 @@ prompt 省 token，代码保证一致性。
 ### P1 共居与家庭日程（`duties.py`）
 
 - **共居**：同户的 in-sim agent 共享同一个 `locations["home"]` 节点。
-  这一步是"家庭"和"两个地址相同的陌生人"的分界线——共享 home 之后，
+  这一步是"家庭"和"两个地址相同的陌生人"的分界线，共享 home 之后，
   现有的 co-location 循环才会真的产生家庭互动。
 - **日程**：`daily_duties()` 产出中文责任短语（接送幼儿园、陪写作业、照料同住老人、
   给父母打电话、和伴侣一起吃晚饭……），区分工作日/周末，按同住人口生成。
-- **`care_load()`** 是 0..1 的照护负担标量，供状态层和财务层消费——
+- **`care_load()`** 是 0..1 的照护负担标量，供状态层和财务层消费：
   "两个小孩加一个 80 岁老人"要真的花掉时间、钱和情绪，而不只是出现在叙述里。
   有同住伴侣时负担乘 0.62（分担），单亲全额承担。
 
@@ -108,7 +108,7 @@ prompt 省 token，代码保证一致性。
   钱像普通消费一样进入 firms 池。为此在 `gaworld/economy/finance.py` 新增了一个
   公开入口 `charge_external_expense()`。
   分摊按**收入**而不是余额：挣两倍的人担两倍，不挣钱的伴侣不担。
-- `settle_couple()` 在两个 in-sim agent 的账户之间转账——纯转移，总额不变。
+- `settle_couple()` 在两个 in-sim agent 的账户之间转账，纯转移，总额不变。
   注意这是"互相补窟窿"而不是"合并账户"：更接近中国城市夫妻实际的理财方式，
   也对经济模块其他部分的扰动最小。
 
@@ -120,7 +120,7 @@ prompt 省 token，代码保证一致性。
 
 两种机制，容易混淆，这里明确分开：
 
-- **事件**是离散且**共享**的。孩子发烧是**一个**事件，同一个 tick 同时落到父母两人身上——
+- **事件**是离散且**共享**的。孩子发烧是**一个**事件，同一个 tick 同时落到父母两人身上：
   这正是现有的按 agent 独立生成的 ghost 事件表达不了的东西，也是"家庭值得建模成户
   而不是 profile 上的装饰"的根本理由。事件被投递进现有的人生事件队列
   （`agent_ids` 带上全部同住成员），因此免费继承记忆写入、余波衰减和面板时间线。
@@ -136,11 +136,11 @@ prompt 省 token，代码保证一致性。
 | `on_simulation_start` | 写入亲属关系边、清理矛盾 ghost | `agents.built` 之后仿真会**重置/重载** `agent["relationships"]` 再去问 LLM 要场外名单；写早了会被静默丢弃 |
 | `on_day_start` | 投递家庭事件 | 事件在当天 tick 中被 drain |
 | `on_day_end`（priority `-10`） | 家庭记账、伴侣补窟窿、预算算**明天**的家庭责任 | 经济插件 priority 0，家庭要在它结完账之后；日程是在 `on_day_start` **之前**生成的，所以责任要提前一天算好 |
-| `perception.sections` | 家庭状况 + 此刻谁在家；人离城时改说「你不在家，家里的事得由家人顶着」 | 只影响感知 prompt 内部段落，不污染环境上下文。离城时 `at_home` 本来就会变 `False`、责任段落自然消失——方向对但**静默**，所以改成明说（见 [`proposals/2026-09-19-agents-leaving-the-city.md`](../proposals/2026-09-19-agents-leaving-the-city.md)） |
+| `perception.sections` | 家庭状况 + 此刻谁在家；人离城时改说「你不在家，家里的事得由家人顶着」 | 只影响感知 prompt 内部段落，不污染环境上下文。离城时 `at_home` 本来就会变 `False`、责任段落自然消失，方向对但**静默**，所以改成明说（见 [`proposals/2026-09-19-agents-leaving-the-city.md`](../proposals/2026-09-19-agents-leaving-the-city.md)） |
 | `state.effects` | 户内情绪传染 | 在社会影响与状态更新之前 |
 
 插件是**降级而不是失败**：没有经济运行时就不记账，没有事件队列就不发事件，
-家庭仍然出现在 prompt 和关系里。`requires` 故意留空——声明依赖会让缺少经济模块时
+家庭仍然出现在 prompt 和关系里。`requires` 故意留空，声明依赖会让缺少经济模块时
 整个插件被停用，那是拿一个能用的功能去换一个严格的边界。
 
 ## 6. Web 界面
@@ -152,7 +152,7 @@ prompt 省 token，代码保证一致性。
 `site/dashboard/settings.html` 不是手写的，它由 `gaworld/settings/config_docs.py` 的
 `SECTIONS` 注册表生成，tooltip 由一次 AST 遍历从 `gaworld/settings/*.py` 的注释里抽出来。
 **把配置片段加进 `defaults.py` 却不注册到 `config_docs.py`，结果是整个子系统在浏览器里
-完全不存在**——从 Python 看一切正常。所以 `family` 注册成独立分区，
+完全不存在**，从 Python 看一切正常。所以 `family` 注册成独立分区，
 并为操作者真正会去拧的旋钮写了中文 `MANUAL_HELP`（源码注释是英文的，
 半中半英的分区读起来像 bug）。
 
@@ -169,7 +169,7 @@ prompt 省 token，代码保证一致性。
 在「人物设定」旁边，两段：
 
 - **概览**：户数 / 仿真内夫妻数 / 有子女人数 / 单身占比，加一条户型分布条。
-  单身故意显示成 `14/51` 而不是 `14`——光一个数会被读成"14 户"。
+  单身故意显示成 `14/51` 而不是 `14`，光一个数会被读成"14 户"。
 - **详情**：跟着当前选中的居民走。婚姻状态与户型标签、家庭叙述、
   同住成员与不同住的家人分两组列出（同住的左边有绿色竖条），
   以及这一轮累计的养育/赡养支出。
@@ -178,7 +178,7 @@ prompt 省 token，代码保证一致性。
 沿用 `population_api` 的委托模块惯例，`dashboard_server.py` 只加四行转发）。
 它读的是 recorder 落盘的 `output/records/family.{summary,household,agent}.jsonl`，
 **不在请求时重新推导**：重新推导需要模拟器内存里的名单，而且一旦配置在开跑之后改过，
-面板显示的家庭就会和 agent 真正生活在其中的那个家庭不一致——
+面板显示的家庭就会和 agent 真正生活在其中的那个家庭不一致：
 显示"另一个家"比显示"上一轮的家"更糟。
 
 图表照例是手写的（这个目录没有构建步骤，引 CDN 图表库会让面板失去离线可用性）。
@@ -188,7 +188,7 @@ prompt 省 token，代码保证一致性。
 这一块和前两块有个本质区别，值得先说清楚：
 
 **家庭在每次运行开始时按 (名单, 配置, 种子) 重新推导。** 所以在工作台里的编辑
-**不能是"改结果"**——`on_simulation_start` 会把 `relationships` 覆盖掉，
+**不能是"改结果"**，`on_simulation_start` 会把 `relationships` 覆盖掉，
 编辑会在第二天早上凭空消失。面板写的是**覆盖项**（`gaworld/family/overrides.py`，
 落到 `data/family_overrides.json`），分配器在**分配过程中**读取它。
 
@@ -212,13 +212,13 @@ prompt 省 token，代码保证一致性。
 **指定仿真内配偶是对另一个人的声明**，所以：双向生效、两人共享住处、
 原本和对方配对的居民自动退回场外配偶（有测试）、并且**绕过年龄差限制**
 （操作者是在故意覆盖人口学，匹配器不该偷偷否决）。两条互相矛盾的指定
-按 agent id 从小到大解析，`cross_check()` 把冲突显式报到面板上——
+按 agent id 从小到大解析，`cross_check()` 把冲突显式报到面板上：
 静默地丢掉一条比报错更糟。
 
 踩到并修掉的一个坑：指定**场外**配偶时，agent 仍然留在贪心匹配池里，
 于是被匹配给了仿真内的另一个人，覆盖被静默忽略。现在这类 agent 也会退出匹配池。
 
-面板读的是 `GET /api/family/preview`——它**故意重新推导**，
+面板读的是 `GET /api/family/preview`，它**故意重新推导**，
 和 6.2 的卡片刚好相反。两者问的不是同一个问题：卡片问"这一轮跑的是什么家庭"，
 编辑器问"我保存之后，下一轮会变成什么"。盲改、隔一天才发现，
 正是编辑面板存在的理由。
@@ -233,14 +233,14 @@ prompt 省 token，代码保证一致性。
 - `tests/test_dashboard_family.py`（21 项）：配置分区回归闸、tooltip 中文覆盖、
   保存往返、API 的空/正常/重跑追加/脏行/404 各条路径、前端接线与转义。
 - `site/dashboard/family-card.test.js`（6 项，`node --test`）：把卡片那段代码
-  切出来配桩 DOM 跑一遍——Python 测试读得到 `app.js` 但跑不了它，
+  切出来配桩 DOM 跑一遍，Python 测试读得到 `app.js` 但跑不了它，
   渲染函数里的崩溃或漏转义只有这层能看见。居民名字来自可编辑的 profile，
   是不可信文本，所以专门有一条 XSS 用例。
 - `tests/test_family_integration.py::test_the_dashboard_api_can_read_what_the_run_recorded`：
-  真跑一轮再用 API 读，**把"插件写出来的形状"和"面板期待的形状"对上**——
+  真跑一轮再用 API 读，**把"插件写出来的形状"和"面板期待的形状"对上**：
   两边各自的单元测试都绿、面板却空白，是这类改动最典型的失败方式。
 - `tests/test_family_overrides.py`（25 项）：覆盖层。最重要的不是"存下来了"，
-  而是**存下来的东西挺过了重新分配**——包括被抢走配偶的人仍然有配偶、
+  而是**存下来的东西挺过了重新分配**，包括被抢走配偶的人仍然有配偶、
   固定的长辈不会额外再多一对异地父母、以及一次指定不会把全城重新洗牌。
 - `site/dashboard/studio-family.test.js`（10 项，`node --test`）：编辑器的
   草稿 ↔ 线上格式往返（尤其是三态）与渲染转义。
@@ -250,7 +250,7 @@ prompt 省 token，代码保证一致性。
 没有独立的「家庭」console tab（户列表、关系图、事件时间线）。
 家庭结构本来是张图比表格好读的东西，但那是另一个 Population Studio 量级的工作。
 
-⚠️ **面板没有在真实浏览器里点过**——dashboard server 在沙箱、浏览器在本机，网络不通。
+⚠️ **面板没有在真实浏览器里点过**，dashboard server 在沙箱、浏览器在本机，网络不通。
 交互路径需本地 `python -m gaworld.apps.dashboard_server` 手工验证。
 
 ## 7. 对既有代码的改动（尽量小）
@@ -268,7 +268,7 @@ prompt 省 token，代码保证一致性。
 | `site/dashboard/{studio.js,studio.css}` | 工作台第 5 步的家庭编辑面板 |
 
 `agent["family"]`（渲染好的一行家庭叙述）放在顶层，和 `personality` / `daily_life`
-并列——它是 prompt 会渲染的 **profile 属性**，不是插件账本；
+并列，它是 prompt 会渲染的 **profile 属性**，不是插件账本；
 结构化账本在 `agent["ext"]["family"]` 里。
 
 ## 8. 常用旋钮

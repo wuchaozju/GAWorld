@@ -1,11 +1,11 @@
 # Research Workbench Tutorial (Research Workbench)
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-11-22 | [Documentation Index](../README.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-02 | [Documentation Index](../README.en.md)
 > English | [中文](RESEARCH_WORKBENCH_TUTORIAL.en.md)
 
 ## Multi-model, multi-city, and repeated experiment batches
 
-Open the research protocol and click **Multi-model / Cross-city / Repeated experiments**, or scroll to the “Multi-model · Multi-city · Repeated runs” card. Select the resident simulation model, cities, number of runs per combination, starting seed, and number of residents per city, then click **Generate batch and budget**. Generating a batch only freezes the inputs and checks the budget; it does not call the model. After confirming, click **Approve and run batch**.
+Open the research protocol and click Multi-model / Cross-city / Repeated experiments, or scroll to the “Multi-model · Multi-city · Repeated runs” card. Select the resident simulation model, cities, number of runs per combination, starting seed, and number of residents per city, then click Generate batch and budget. Generating a batch only freezes the inputs and checks the budget; it does not call the model. After confirming, click Approve and run batch.
 
 - A batch expands as “model × city × repetition”; each run executes the full baseline, treatment, and optional placebo/questionnaire.
 - The sample for each city is drawn only once and reused across all models and repeated runs in that city. Input CSV, profiles, maps, available Big Five personality and family configuration files are copied and hashed with SHA-256; the current city is not switched, and the original residents are not modified.
@@ -14,13 +14,13 @@ Open the research protocol and click **Multi-model / Cross-city / Repeated exper
 - The web interface allows you to select runs for comparison and view the valid run count, mean effect, sample standard deviation, 95% t interval, directional consistency rate, differences in paired-seed effects between models, and differences in mean treatment effects within each city. City residents are not paired across cities, and cross-city differences are descriptive only, with no significance determination.
 - The unit of replication for intervals is the run, not the resident. Intervals are calculated only with at least two different seeds from the same source; failed, interrupted, or partially completed runs are not imputed and do not disappear from the task list. Different actual models, execution modes, population snapshots, or code comparability versions are handled separately. Intervals do not include multiple-comparison corrections, and intervals from small samples should be interpreted cautiously. This is simulation robustness analysis and cannot directly demonstrate real-world effectiveness.
 
-**View results and logs** in the task table opens a standard substudy card showing its logs and telemetry. Batches support downloading the complete JSON, Markdown report, and Python experiment ZIP.
+View results and logs in the task table opens a standard substudy card showing its logs and telemetry. Batches support downloading the complete JSON, Markdown report, and Python experiment ZIP.
 
 ### Running an exported experiment on the researcher’s local machine
 
-Extract **Download Python experiment package** to obtain `run_experiment.py`, `experiment.json`, `inputs/`, and `README.md`.
+Extract Download Python experiment package to obtain `run_experiment.py`, `experiment.json`, `inputs/`, and `README.md`.
 
-**No need to start the GAWorld service locally**—the simulation runs directly on the local machine.
+No need to start the GAWorld service locally—the simulation runs directly on the local machine.
 
 ```bash
 pip install gaworld                 # same version as the source
@@ -76,7 +76,7 @@ The package contains no model keys. A missing model or mismatched comparability 
 
 ## 0. What it does
 
-The research workbench has two stages: the first produces a **document**, and the second produces **evidence**:
+The research workbench has two stages: the first produces a document, and the second produces **evidence**:
 
 ```
 ┌─────────────── 方案（plan）──────────────┐   ┌──────────────── 研究（study）────────────────┐
@@ -99,9 +99,9 @@ The research workbench has two stages: the first produces a **document**, and th
 
 Three principles run throughout:
 
-1. **Models may cite only what exists.** Plans can map only to features in the feature catalog, and protocols may use only metrics from the measurable catalog. Anything that cannot be done is placed under “Limitations and alternatives” or “Discarded during compilation”; it is never silently retained.
-2. **Predictions precede results.** Directions and minimum effects are written into the protocol before the run and cannot be changed afterward.
-3. **Evaluation is in the code; interpretation is in the model.** Models cannot overturn code decisions or turn “uncertain” into “valid response.”
+1. Models may cite only what exists. Plans can map only to features in the feature catalog, and protocols may use only metrics from the measurable catalog. Anything that cannot be done is placed under “Limitations and alternatives” or “Discarded during compilation”; it is never silently retained.
+2. Predictions precede results. Directions and minimum effects are written into the protocol before the run and cannot be changed afterward.
+3. Evaluation is in the code; interpretation is in the model. Models cannot overturn code decisions or turn “uncertain” into “valid response.”
 
 Only want an experimental plan document? You can stop after the first stage; the plan can be downloaded as Markdown at any time.
 
@@ -116,36 +116,36 @@ python -m gaworld.apps.dashboard_server --port 8766
 ```
 
 2. Open `http://127.0.0.1:8766/site/dashboard/research.html` (or the “Research Workbench” tab in the console).
-3. Select **Research idea** as the material type and enter one or two paragraphs under “Content,” for example:
+3. Select Research idea as the material type and enter one or two paragraphs under “Content,” for example:
 
    > I want to study whether providing rent subsidies to low-income families in a county town with 500 residents reduces their stress and increases their sense of economic security; compare this with a world where no subsidies are provided.
 
-4. Select a model for analysis (or leave it as “Route by Configuration”), then click **Generate Implementation Plan**.
+4. Select a model for analysis (or leave it as “Route by Configuration”), then click Generate Implementation Plan.
 5. Wait for the progress bar to finish (local models may take several minutes); a new entry appears under “Previous plans” on the right, and its result card is expanded.
-6. Click **Download Markdown** to get the plan document.
+6. Click Download Markdown to get the plan document.
 
 ---
 
 ## 2. Complete tutorial: from a paper to a report
 
-The following walks through the entire chain using a **sample** paper. Suppose you have a PDF studying “the effect of rent subsidies on the psychological stress of low-income tenants.” The method is difference-in-differences, and the conclusion is that self-reported stress in the subsidy group declines significantly.
+The following walks through the entire chain using a sample paper. Suppose you have a PDF studying “the effect of rent subsidies on the psychological stress of low-income tenants.” The method is difference-in-differences, and the conclusion is that self-reported stress in the subsidy group declines significantly.
 
 ### 2.1 Upload the paper
 
-1. Select **A paper** as the material type (it switches automatically when you upload a PDF).
-2. Click **Read from file (.txt / .md / .pdf)** and select the paper.
+1. Select A paper as the material type (it switches automatically when you upload a PDF).
+2. Click Read from file (.txt / .md / .pdf) and select the paper.
    - For PDFs, text is extracted on the server using `pypdf`; `.txt` / `.md` read directly in the browser.
    - When reading is complete, a message appears saying “Read xxx: N pages, M characters,” and the file name is automatically entered in the title field.
    - Scanned PDFs have no text layer, so you will be prompted to paste the text instead.
-3. Check the character count. Any portion exceeding **80,000 characters** is truncated—the tail of a full paper usually contains references and appendices, and removing it does not affect the analysis. If the paper is very long and the key content comes later, you can paste only the abstract, methods, and results sections.
+3. Check the character count. Any portion exceeding 80,000 characters is truncated—the tail of a full paper usually contains references and appendices, and removing it does not affect the analysis. If the paper is very long and the key content comes later, you can paste only the abstract, methods, and results sections.
 
 > Pasting the abstract is sufficient for a paper, but pasting the full text is more accurate: methods and variable definitions often appear only in the main text.
 
 ### 2.2 First step: interpret the paper
 
-Click **① Interpret the paper**. This step does only one thing: understand the paper. Because the feature catalog is not included in the prompt, it is much faster than a complete analysis.
+Click ① Interpret the paper. This step does only one thing: understand the paper. Because the feature catalog is not included in the prompt, it is much faster than a complete analysis.
 
-When finished, a **“2 · Paper interpretation (editable)”** card appears below the form, with all six fields as editable text boxes:
+When finished, a “2 · Paper interpretation (editable)” card appears below the form, with all six fields as editable text boxes:
 
 | Field | What to check |
 |---|---|
@@ -156,38 +156,38 @@ When finished, a **“2 · Paper interpretation (editable)”** card appears bel
 | Research question | One per line; remove questions the simulation cannot answer |
 | Hypothesis | One per line; phrase it as “intervention → which way the outcome variable changes”; this form is best to use when compiling the protocol |
 
-**This step is worth the time.** Fixing a misread method or an invented finding takes only seconds here; if you discover it after all three experimental designs have been built on it, you will have to start over.
+This step is worth the time. Fixing a misread method or an invented finding takes only seconds here; if you discover it after all three experimental designs have been built on it, you will have to start over.
 
 Several practical ways to revise it:
 
 - Rewrite measurements from the paper, such as “self-reported stress,” as state variable names that GAWorld can measure (stress, economic security, emotion, etc.; see the full list in [4.3](#43-measurable-indicators)), greatly reducing the number of items discarded during subsequent protocol compilation.
 - State the direction clearly in the hypothesis: `H1：发放租金补贴后，低收入家庭的压力下降` is much better than `H1：补贴影响压力`.
-- If you are not satisfied with the interpretation, click **Re-interpret**; after you change the material or switch the type, the old interpretation is automatically invalidated.
+- If you are not satisfied with the interpretation, click Re-interpret; after you change the material or switch the type, the old interpretation is automatically invalidated.
 
-> Do not want to split this into two steps? Below the form, select **Skip interpretation and generate the plan directly** to use the original one-step workflow—the interpretation and plan are completed in the same model call.
+> Do not want to split this into two steps? Below the form, select Skip interpretation and generate the plan directly to use the original one-step workflow—the interpretation and plan are completed in the same model call.
 
 ### 2.3 Step 2: Design the experiment accordingly
 
-After making the revisions, click **③ Design the experiment accordingly**. The model receives three things: the original paper, **the interpretation you confirmed**, and the complete feature catalog. The prompt explicitly requires it to follow your interpretation, and your version takes precedence when the plan is saved—the model’s rephrased interpretation will be overwritten.
+After making the revisions, click ③ Design the experiment accordingly. The model receives three things: the original paper, the interpretation you confirmed, and the complete feature catalog. The prompt explicitly requires it to follow your interpretation, and your version takes precedence when the plan is saved—the model’s rephrased interpretation will be overwritten.
 
 ### 2.4 Review the plan
 
 The result card contains the following items from top to bottom:
 
 1. **Title and badges**: material type, model, generation time, and feasibility (high / medium / low + a score from 0–100).
-2. **Summary** and **Feasibility rationale**.
-3. **Paper abstract**, **Research questions**, and **Hypotheses**—the ones you confirmed.
+2. Summary and Feasibility rationale.
+3. Paper abstract, Research questions, and Hypotheses—the ones you confirmed.
 4. **Feature mapping**: “research need → GAWorld feature → usage → entry point.” An entry point may be a CLI command, console tab, or configuration option, so you can follow it directly.
 5. **Experimental design**: see the next section.
 6. **Implementation steps**: for the recommended design, each step includes a command (copyable) and the corresponding panel.
-7. **Credibility checks**, **Limitations and alternatives**, and **Cost estimate**.
-8. Collapsed **source material**.
+7. Credibility checks, Limitations and alternatives, and Cost estimate.
+8. Collapsed source material.
 
 Read “Limitations and alternatives” carefully: it lists things GAWorld cannot do or does poorly (such as modeling a housing market), along with alternatives or new plugins that need to be written.
 
 ### 2.5 Compare several experimental designs
 
-At the top of the “Experimental design” section is a row of tabs: `设计 1：忠实复现`, `设计 2：机制检验 [推荐]`, `设计 3：延伸情境`…… The model is required to provide **2–3 substantially different approaches**, with common combinations including:
+At the top of the “Experimental design” section is a row of tabs: `设计 1：忠实复现`, `设计 2：机制检验 [推荐]`, `设计 3：延伸情境`…… The model is required to provide 2–3 substantially different approaches, with common combinations including:
 
 | Type | Approach | Typical trade-off |
 |---|---|---|
@@ -195,18 +195,18 @@ At the top of the “Experimental design” section is a row of tabs: `设计 1�
 | Mechanism test | Retain only the core intervention and one or two outcome variables | Cheap and clean; can answer whether “the mechanism holds in the simulation” |
 | Extension | Change the context, dose, or population | Answers questions the original study did not address, but cannot be directly compared with the original paper |
 
-Every design includes: approach, strengths, weaknesses, city, population, agent settings, time span, experimental conditions, events, and measurement indicators. Click the tabs to switch between designs; the one marked **Recommended** is the model’s suggestion, and the implementation steps are written accordingly.
+Every design includes: approach, strengths, weaknesses, city, population, agent settings, time span, experimental conditions, events, and measurement indicators. Click the tabs to switch between designs; the one marked Recommended is the model’s suggestion, and the implementation steps are written accordingly.
 
 The downloaded Markdown lists all designs, with the recommended one marked “(Recommended).”
 
 ### 2.6 Convert it into a study
 
-Select the tab for the design you want to run, then click **Convert to study** in the upper-right corner of the result card.
+Select the tab for the design you want to run, then click Convert to study in the upper-right corner of the result card.
 
-- The **currently selected** design is compiled; it is not necessarily the recommended one.
-- After checking **Auto-run** next to it, if the pre-run check passes, the study is automatically approved and run without waiting for you to click; **if the check fails, auto-run still does not bypass the gate.**
+- The currently selected design is compiled; it is not necessarily the recommended one.
+- After checking Auto-run next to it, if the pre-run check passes, the study is automatically approved and run without waiting for you to click; if the check fails, auto-run still does not bypass the gate.
 
-Compilation is a background task (one model call). Once it is complete, a new item appears in the “Studies” list on the right, and expanding it below shows the research card with a status of **Pending approval**.
+Compilation is a background task (one model call). Once it is complete, a new item appears in the “Studies” list on the right, and expanding it below shows the research card with a status of Pending approval.
 
 ### 2.7 Review the protocol and adjust parameters
 
@@ -214,7 +214,7 @@ The research card displays the compiled **preregistered protocol** (for the fiel
 
 - **Conditions**: one world per line, with roles of baseline / treatment / placebo and a list of each event table.
 - **Hypotheses and predictions**: indicators, the two conditions being compared, predicted direction, minimum effect, and aggregation method.
-- **Discarded during compilation**: content written by the model that the code determined could not be executed, together with the reason. **There is definitely something to check here**—for example, if a hypothesis uses an indicator not included in the catalog, it will not be tested.
+- **Discarded during compilation**: content written by the model that the code determined could not be executed, together with the reason. There is definitely something to check here—for example, if a hypothesis uses an indicator not included in the catalog, it will not be tested.
 - **Pre-run checks**: errors (red) and warnings (yellow), along with the estimated number of calls.
 
 After compilation, the scientific content of the protocol (conditions, indicators, and predictions) is fixed, but the cost and scope controls can be adjusted:
@@ -231,21 +231,21 @@ Every modification triggers a new pre-run check.
 
 ### 2.8 Approve and run
 
-After the pre-run checks pass, click **Approve** or **Approve and Run**. During execution:
+After the pre-run checks pass, click Approve or Approve and Run. During execution:
 
 - Each seed is a standard parallel worlds experiment stored under `output/parallel_worlds/study_<研究 id>_s<种子>/`. The “Parallel Worlds · Counterfactual Inference” tab on the workbench can open it directly, display divergence curves, and replay it; seeds from the same study are recognized as a group and combined under “Across-Seed Replication.”
 - Only one study can run at a time (each study consists of several complete simulations, and running them concurrently slows each other down).
-- While running, you can **Pause** / **Resume** / **Stop**; see [Section 8](#8-study-lifecycle-pause-stop-interrupt-reset).
+- While running, you can Pause / Resume / Stop; see [Section 8](#8-study-lifecycle-pause-stop-interrupt-reset).
 
 ### 2.9 Reading Results and Reports
 
-After the run finishes, the stages change in sequence to **Determined** → **Report Generated**, and the cards gain:
+After the run finishes, the stages change in sequence to **Determined** → Report Generated, and the cards gain:
 
 - **Results table**: the seed effects, mean effect, noise floor, and verdict badge (Supported / Opposite / Uncertain / Not Detected) for each hypothesis, as well as the basis for the verdict.
 - **Data quality**: whether any world produced no data and whether any metric remained unchanged across all worlds (a metric that is 0 throughout cannot be used to draw conclusions).
 - **Interpretation**: the model’s findings (each attached to a hypothesis id), limitations, and recommendations for follow-up research.
 
-Click **Download Report** to get the complete Markdown.
+Click Download Report to get the complete Markdown.
 
 ---
 
@@ -279,7 +279,7 @@ The model’s response is JSON, validated field by field by the code: a missing 
 
 ### 4.1 Why This Layer Is Needed
 
-A plan is a document written for people: conditions, events, and metrics are all expressed in text. A protocol is the version of the same study written for the executor—each condition is already a parallel world, and each hypothesis names a measurable metric, two conditions to compare, a direction, and a minimum effect, so that once the run is complete, scores can be assigned directly **without any human judgment**. This is preregistration in the sense of open science: predictions are fixed before the run, and verdicts are calculated rather than debated.
+A plan is a document written for people: conditions, events, and metrics are all expressed in text. A protocol is the version of the same study written for the executor—each condition is already a parallel world, and each hypothesis names a measurable metric, two conditions to compare, a direction, and a minimum effect, so that once the run is complete, scores can be assigned directly without any human judgment. This is preregistration in the sense of open science: predictions are fixed before the run, and verdicts are calculated rather than debated.
 
 ### 4.2 Protocol Fields
 
@@ -307,12 +307,12 @@ The protocol can use only the following indicators—all drawn from each world�
 | Category | Indicator id (name) |
 |---|---|
 | Nine-dimensional state | `emotion`（mood）、`stress`（stress）、`econ_security`（economic security）、`city_identity`（urban identity）、`policy_sensitivity`（policy sensitivity）、`platform_dependence`（platform dependency）、`risk_preference`（risk preference）、`voice_propensity`（expression tendency）、`mobility_intent`（mobility willingness） |
-| Intervention plugin | `stance_score`、`toxicity_score`、`misinformation_risk`、`cross_viewpoint_exposure`、`intervention_reward`——**`CONFIG["intervention"]["enabled"]` must be enabled** |
+| Intervention plugin | `stance_score`、`toxicity_score`、`misinformation_risk`、`cross_viewpoint_exposure`、`intervention_reward`：**`CONFIG["intervention"]["enabled"]` must be enabled** |
 | Physiological / needs | `energy`、`hunger`、`fatigue_debt`、`self_control`、`social_need`、`time_pressure` |
 
 Based on the current code: `gaworld/research/measures.py`’s `registry()`. The composite study has separate questionnaire indicator `survey.Q<n>`; see [4.5](#45-questionnaire-run-the-worlds-first-then-interview-the-residents). Social network statistics and the economic ledger are not included.
 
-**Source tier.** Every indicator carries a tier: the weakest tier among the mechanisms on which it depends; grading follows [`benchmark/MECHANISM_PROVENANCE.md`](../../benchmark/MECHANISM_PROVENANCE.md)— (a) calibrated from real data, (b) standard mechanisms from the literature with publicly available parameter ranges, (c) our own reasonable guesses or knobs calibrated against targets. **All indicators currently in the catalog are (c)**:
+Source tier. Every indicator carries a tier: the weakest tier among the mechanisms on which it depends; grading follows [`benchmark/MECHANISM_PROVENANCE.md`](../../benchmark/MECHANISM_PROVENANCE.md)— (a) calibrated from real data, (b) standard mechanisms from the literature with publicly available parameter ranges, (c) our own reasonable guesses or knobs calibrated against targets. **All indicators currently in the catalog are (c)**:
 
 | Indicator | What drives it |
 |---|---|
@@ -321,7 +321,7 @@ Based on the current code: `gaworld/research/measures.py`’s `registry()`. The 
 | Physiological / needs | Hand-written rules; target values and reversion rates are predetermined |
 | Questionnaire | Model role-played residents’ self-reports |
 
-Tier (c) indicators **must not support a standalone argument; read only the direction, not the effect size**. Decision rules do not change by tier, but the tier appears in compilation prompts, protocols, results, and reports: every effect is labeled “direction only, size does not count,” and any conclusion assigning a specific magnitude to a tier (c) indicator will be flagged（see [Section 7](#7-interpretation-and-reporting)). Hovering over `(c)` beside an indicator on the panel shows what drives it.
+Tier (c) indicators must not support a standalone argument; read only the direction, not the effect size. Decision rules do not change by tier, but the tier appears in compilation prompts, protocols, results, and reports: every effect is labeled “direction only, size does not count,” and any conclusion assigning a specific magnitude to a tier (c) indicator will be flagged（see [Section 7](#7-interpretation-and-reporting)). Hovering over `(c)` beside an indicator on the panel shows what drives it.
 
 The first row warrants one more step of thought: a conclusion such as “subsidies increase economic security” is, to a large extent, restating the answer the model gave when asked “what effect do subsidies have on this person?” What it can show is that the model’s judgment survived the state dynamics and was directionally consistent across multiple seeds—not how large subsidies are in reality.
 
@@ -338,11 +338,11 @@ The first row warrants one more step of thought: a conclusion such as “subsidi
 | The questionnaire item text is empty, or there are more than 8 items | Discard that item / discard the extra items |
 | The hypothesis cites an open-ended question | Discard the hypothesis (open-ended questions are not scored) |
 
-Discarded content **is recorded and displayed**, not silently corrected—otherwise, you would only get a “Not measured” result after an expensive run.
+Discarded content is recorded and displayed, not silently corrected—otherwise, you would only get a “Not measured” result after an expensive run.
 
 ### 4.5 Questionnaire: Run the worlds first, then interview the residents
 
-State variables cannot answer “what do the residents think”—trust, satisfaction, and support can only be asked. When the protocol needs to measure such things, the compiled protocol is `composite`: the parallel worlds run as usual, and after each seed finishes, residents are interviewed in **each world** using that world’s memory and the state from that world’s final step. The answers are scored and enter the determination just like state metrics.
+State variables cannot answer “what do the residents think”—trust, satisfaction, and support can only be asked. When the protocol needs to measure such things, the compiled protocol is `composite`: the parallel worlds run as usual, and after each seed finishes, residents are interviewed in each world using that world’s memory and the state from that world’s final step. The answers are scored and enter the determination just like state metrics.
 
 | Item type | Scoring |
 |---|---|
@@ -355,7 +355,7 @@ State variables cannot answer “what do the residents think”—trust, satisfa
 - **Respondents**: If the protocol specifies residents, they are the respondents; otherwise, all residents appearing in that world’s state table are included. When `family.members_as_agents` is enabled, family members promoted to residents have no profiles and are not interviewed.
 - **Each world is isolated**: The interview process starts with that world’s runtime config overrides, and memory, vector store, and goals all read that world’s own files—residents in the subsidy world remember the subsidy, while those in the baseline world do not.
 - **Unanswerable questions do not count as 0**: If an answer does not match any option, or does not match yes or no, it is recorded as “Unscoreable” and excluded from the score; if more than 20% of responses to a question are unscoreable, the question is flagged as a data-quality issue.
-- The **paired resident test** applies as well (see [Section 6](#6-how-hypotheses-are-determined)): the same residents answered in every world, so each resident is paired.
+- The paired resident test applies as well (see [Section 6](#6-how-hypotheses-are-determined)): the same residents answered in every world, so each resident is paired.
 
 Questions must be neutral and non-leading—the compilation prompt includes this requirement, but it is still worth reading the questions yourself when reviewing the protocol: questionnaire items are fixed once approved.
 
@@ -371,7 +371,7 @@ Questions must be neutral and non-leading—the compilation prompt includes this
 - There is no evaluable hypothesis;
 - The `composite` study has no scoreable survey question;
 - The simulation days are no later than the final event day;
-- The estimated call volume exceeds the limit (default: **50,000**).
+- The estimated call volume exceeds the limit (default: 50,000).
 
 **Warnings** (these do not block execution, but must be reviewed):
 
@@ -402,13 +402,13 @@ A `composite` study must also include interviews: one call per resident per ques
 
 Example: 20 residents, 3 questions, 3 worlds, and 2 seeds = 360 calls—usually negligible compared with the simulation itself.
 
-Therefore, a common approach is to first complete a run using **fast mode + a small number of residents**, check the determination and data quality, and increase the scale only if the run proves worthwhile.
+Therefore, a common approach is to first complete a run using fast mode + a small number of residents, check the determination and data quality, and increase the scale only if the run proves worthwhile.
 
 ---
 
 ## 6. How Hypotheses Are Determined
 
-For each hypothesis, calculate one effect per seed: `处理条件的值 − 对照条件的值` (aggregated by `aggregation`). When a placebo world is present, the maximum value in `|安慰剂 − 基准|` is used as the **noise floor**. Then apply the fixed determination rules:
+For each hypothesis, calculate one effect per seed: `处理条件的值 − 对照条件的值` (aggregated by `aggregation`). When a placebo world is present, the maximum value in `|安慰剂 − 基准|` is used as the noise floor. Then apply the fixed determination rules:
 
 | Determination | Condition |
 |---|---|
@@ -417,9 +417,9 @@ For each hypothesis, calculate one effect per seed: `处理条件的值 − 对�
 | **Inconclusive** | All other cases—inconsistent directions or insufficient magnitude; **with a single seed and no placebo, this is the highest possible determination** |
 | **Not measured** | No seed obtained both treatment and control values |
 
-**Resident paired test (second gate).** Each seed’s report also contains paired estimates for each resident (the difference for the same resident between the treatment and control worlds, the post-event window mean, with resident-level bootstrap intervals + BH-FDR; see [Parallel Worlds Tutorial §13](PARALLEL_WORLDS_TUTORIAL.en.md#13-counterfactual-inference-effects-intervals-heterogeneity-and-replication)). When the hypothesized control condition is the control world for these estimates, “support / opposite” also requires the paired test for **each seed** to be significant in the adjudicated direction (q < 0.05 and the 95% interval excludes 0); otherwise it is downgraded to “uncertain,” and the rationale states which seed failed. This gate only makes the determination stricter, never more permissive; the preregistered effect (by `aggregation`) remains the primary number. In addition, when there are more than two seeds, the rationale also provides a seed-level 95% t interval.
+Resident paired test (second gate). Each seed’s report also contains paired estimates for each resident (the difference for the same resident between the treatment and control worlds, the post-event window mean, with resident-level bootstrap intervals + BH-FDR; see [Parallel Worlds Tutorial §13](PARALLEL_WORLDS_TUTORIAL.en.md#13-counterfactual-inference-effects-intervals-heterogeneity-and-replication)). When the hypothesized control condition is the control world for these estimates, “support / opposite” also requires the paired test for each seed to be significant in the adjudicated direction (q < 0.05 and the 95% interval excludes 0); otherwise it is downgraded to “uncertain,” and the rationale states which seed failed. This gate only makes the determination stricter, never more permissive; the preregistered effect (by `aggregation`) remains the primary number. In addition, when there are more than two seeds, the rationale also provides a seed-level 95% t interval.
 
-The paired test for questionnaire metrics (`survey.Q<n>`) comes from the questionnaire itself: each resident’s answers in the treatment world minus their answers in the control world, with resident-level bootstrap intervals, sign-flip p-values, and BH correction across questionnaire hypotheses within each seed. Because every world surveys the same people, this gate **does not require the control to be the baseline world**.
+The paired test for questionnaire metrics (`survey.Q<n>`) comes from the questionnaire itself: each resident’s answers in the treatment world minus their answers in the control world, with resident-level bootstrap intervals, sign-flip p-values, and BH correction across questionnaire hypotheses within each seed. Because every world surveys the same people, this gate does not require the control to be the baseline world.
 
 The rule is deliberately conservative: it is specifically designed to prevent a “single seed, no control, so let’s confidently draw a conclusion” outcome. Every determination includes its rationale (how many seeds agree in direction, how large the mean effect is, and the noise floor), allowing it to be manually checked.
 
@@ -431,7 +431,7 @@ Data quality checks and determinations proceed simultaneously: worlds without st
 
 ## 7. Interpretation and reporting
 
-**Interpretation** is a single model call that receives the finalized results table. It is required to:
+Interpretation is a single model call that receives the finalized results table. It is required to:
 
 - Attach every finding to a hypothesis id and cite only numbers from the table; any finding that cannot be attached is labeled “Not attached to any hypothesis; does not count”;
 - For hypotheses whose metrics are tier (c), state only the direction (up / down) in the conclusion and place per-seed effects only in the rationale; any conclusion that specifies a magnitude (decimal, percentage, or percentage points) is labeled “An effect size was written for a direction-only metric; the magnitude does not count”;
@@ -443,7 +443,7 @@ A failed interpretation does not mean the study failed: the report will omit thi
 
 If none of the preregistered comparisons has usable treatment and control values, the study is marked as “error”; only a failure record is generated, and model interpretation is skipped. “Not measured” means that evidence is missing and cannot be used to determine whether a policy is effective or ineffective. The report preserves the error reason, while the complete call stack remains in the world’s `run.log`. If calls to multiple models all fail, the error will simultaneously include the reasons for both the primary and fallback models, such as the primary model being rate-limited and the fallback local service failing to connect. When a simulation model is explicitly specified, every world uses that model exclusively, and a failure does not trigger an automatic switch to another model; quick mode also respects the configured resident sample.
 
-The **order of the report** is itself an argument: first comes the preregistration (sample, conditions, hypotheses and predictions, metric sources, compile-time exclusions, pre-run checks), followed by the execution record, results, data quality, and interpretation. Readers see the predictions before seeing any numbers, so the results cannot be quietly reinterpreted as “this is exactly what we expected all along.”
+The order of the report is itself an argument: first comes the preregistration (sample, conditions, hypotheses and predictions, metric sources, compile-time exclusions, pre-run checks), followed by the execution record, results, data quality, and interpretation. Readers see the predictions before seeing any numbers, so the results cannot be quietly reinterpreted as “this is exactly what we expected all along.”
 
 ---
 
@@ -464,11 +464,11 @@ The **order of the report** is itself an argument: first comes the preregistrati
 | Reset run | Not running | Clear the results and return to a runnable state; **existing parallel world artifacts are preserved**, and the rerun is written to a new directory `study_<id>_r<次数>_s<种子>` |
 | Delete | Any state (must be stopped first if running) | Delete the study record |
 
-During a run, the study card displays a progress bar, the current step, elapsed time, and **estimated time remaining** at the top. The estimate is roughly calculated from elapsed active time and current progress; model response speed, world concurrency, and the time required for subsequent interpretation can all affect it. When the run has just started or there is not yet enough progress, it displays “Estimating.” Active time does not accumulate while paused, and the remaining time indicates approximately how much longer will be needed after resuming. Refreshing or reopening the study restores the current run state; stopping does not display partial progress as 100%.
+During a run, the study card displays a progress bar, the current step, elapsed time, and estimated time remaining at the top. The estimate is roughly calculated from elapsed active time and current progress; model response speed, world concurrency, and the time required for subsequent interpretation can all affect it. When the run has just started or there is not yet enough progress, it displays “Estimating.” Active time does not accumulate while paused, and the remaining time indicates approximately how much longer will be needed after resuming. Refreshing or reopening the study restores the current run state; stopping does not display partial progress as 100%.
 
 Simulation worlds can be suspended immediately on platforms that support `SIGSTOP` (such as macOS/Linux). Questionnaire, scoring, and interpretation processes check for pause and stop requests after the current computation or model call finishes; no next step is started while waiting during this period. After Stop is clicked, “Stopping” is displayed, and the run cannot be reset until termination is confirmed. A paused run can resume the same job, whereas stopping and running again requires a reset; recovery after a service restart still follows the interruption rules below.
 
-**Interruption**: The run handle exists only in the panel process’s memory. If the panel restarts, crashes, or receives Ctrl-C, a study left in the “Running” state will be marked as “Run interrupted (service restart or process exit)” the next time it is read, rather than remaining indefinitely marked as running. At this point, click **Stop** to organize the records, or click **Reset Run** to run it again.
+**Interruption**: The run handle exists only in the panel process’s memory. If the panel restarts, crashes, or receives Ctrl-C, a study left in the “Running” state will be marked as “Run interrupted (service restart or process exit)” the next time it is read, rather than remaining indefinitely marked as running. At this point, click Stop to organize the records, or click Reset Run to run it again.
 
 ---
 
@@ -549,9 +549,9 @@ Neither plans nor studies are placed under any city's run directory—a plan doe
 
 ## 11. How It Works and Boundaries
 
-**The function catalog is the source of truth.** Each analysis reads `docs/FEATURES.md` at invocation time (up to 60,000 characters) and places it in the prompt. When adding a new feature to GAWorld, write it into `FEATURES.md`; the next analysis will use it without restarting the panel. The panel sidebar displays the catalog's path and character count; if the catalog cannot be found, a warning is displayed, and the plan can only rely on the platform overview.
+The function catalog is the source of truth. Each analysis reads `docs/FEATURES.md` at invocation time (up to 60,000 characters) and places it in the prompt. When adding a new feature to GAWorld, write it into `FEATURES.md`; the next analysis will use it without restarting the panel. The panel sidebar displays the catalog's path and character count; if the catalog cannot be found, a warning is displayed, and the plan can only rely on the platform overview.
 
-**The measurable catalog is code.** Protocol compilation uses `gaworld/research/measures.py` because the adjudicator needs to read precisely the column promised in the prompt.
+The measurable catalog is code. Protocol compilation uses `gaworld/research/measures.py` because the adjudicator needs to read precisely the column promised in the prompt.
 
 **Model Invocation and Limits:**
 
@@ -566,7 +566,7 @@ The model selected in the "Model for Analysis" dropdown is used for these four t
 
 **Boundaries:**
 
-- A protocol can be compiled into a **parallel worlds** experiment, or **parallel worlds + post-run questionnaire** (composite). Designs such as standalone questionnaires that do not run a world, or prompt grids, cannot yet be executed automatically—they will still be written in the plan, but must be performed manually by following the steps.
+- A protocol can be compiled into a parallel worlds experiment, or **parallel worlds + post-run questionnaire** (composite). Designs such as standalone questionnaires that do not run a world, or prompt grids, cannot yet be executed automatically—they will still be written in the plan, but must be performed manually by following the steps.
 - Metrics are state variables and questionnaire items; see [4.3](#43-measurable-indicators) and [4.5](#45-questionnaire-run-the-worlds-first-then-interview-the-residents). Hypotheses about social network structure and income distribution are discarded during compilation. Open-ended questions do not count toward scores.
 - Only one study can be run at a time.
 
@@ -574,36 +574,36 @@ The model selected in the "Model for Analysis" dropdown is used for these four t
 
 ## 12. Frequently Asked Questions
 
-**Uploading a PDF prompts "Reading PDFs requires pypdf to be installed"?** `pypdf` is already in `requirements.txt`; simply re-run `pip install -r requirements.txt`.
+Uploading a PDF prompts "Reading PDFs requires pypdf to be installed"? `pypdf` is already in `requirements.txt`; simply re-run `pip install -r requirements.txt`.
 
-**"This PDF contains no extractable text"?** Scanned documents have no text layer. Run OCR first, or directly paste the abstract, methods, and results into the text box.
+"This PDF contains no extractable text"? Scanned documents have no text layer. Run OCR first, or directly paste the abstract, methods, and results into the text box.
 
-**Does interpreting a paper or generating a plan report "The model did not return parsable JSON"?** The model did not answer in the requested format, or its output was truncated. Try a stronger model, or shorten the material to the abstract + methods + results.
+Does interpreting a paper or generating a plan report "The model did not return parsable JSON"? The model did not answer in the requested format, or its output was truncated. Try a stronger model, or shorten the material to the abstract + methods + results.
 
-**Does the plan contain only one experimental design?** The model did not provide multiple designs as requested, or this is an old plan generated before the update. Generate it again; old plans can still be opened and converted into studies.
+Does the plan contain only one experimental design? The model did not provide multiple designs as requested, or this is an old plan generated before the update. Generate it again; old plans can still be opened and converted into studies.
 
-**Were all hypotheses discarded after compilation?** Check the reason under "Discarded During Compilation"; the most common cause is that the metric is not in the measurable catalog. Return to the paper interpretation step, rewrite the hypotheses to use the metrics in [4.3](#43-measurable-indicators), and then generate the plan again.
+Were all hypotheses discarded after compilation? Check the reason under "Discarded During Compilation"; the most common cause is that the metric is not in the measurable catalog. Return to the paper interpretation step, rewrite the hypotheses to use the metrics in [4.3](#43-measurable-indicators), and then generate the plan again.
 
-**Does the pre-run check report that the invocation count exceeds the limit?** Enable fast mode, or reduce the number of participating residents, days, or seeds; see [5.2](#52-how-cost-is-calculated).
+Does the pre-run check report that the invocation count exceeds the limit? Enable fast mode, or reduce the number of participating residents, days, or seeds; see [5.2](#52-how-cost-is-calculated).
 
-**Are all results "Inconclusive"?** First check the basis for the determination: is it due to inconsistent results across seeds, or did the effect fail to exceed the minimum effect / noise threshold? Then check data quality: if a metric remains unchanged throughout the run, it cannot tell you anything. With a single seed and no placebo, the result can be determined as no better than "Inconclusive"—this is intentional.
+Are all results "Inconclusive"? First check the basis for the determination: is it due to inconsistent results across seeds, or did the effect fail to exceed the minimum effect / noise threshold? Then check data quality: if a metric remains unchanged throughout the run, it cannot tell you anything. With a single seed and no placebo, the result can be determined as no better than "Inconclusive"—this is intentional.
 
-**Does clicking "Run" indicate that another study is already running?** Only one study can run at a time. Wait for it to finish, or stop it first.
+Does clicking "Run" indicate that another study is already running? Only one study can run at a time. Wait for it to finish, or stop it first.
 
-**After the panel restarts, is a study stuck in "Running"?** The next time it is opened, it will be marked as "Run Interrupted". Click Stop to organize the records, or reset the run and run it again; the parallel worlds artifacts from the previous run will be retained.
+After the panel restarts, is a study stuck in "Running"? The next time it is opened, it will be marked as "Run Interrupted". Click Stop to organize the records, or reset the run and run it again; the parallel worlds artifacts from the previous run will be retained.
 
 ---
 
 ## 13. Serious Game
 
-At the top of the research workspace is the **Serious Game** tab: write a scenario description, and the model designs it as a turn-based role-playing game; each character can be played by a resident agent from a city or by a human player, and both can sit at the same table.
+At the top of the research workspace is the Serious Game tab: write a scenario description, and the model designs it as a turn-based role-playing game; each character can be played by a resident agent from a city or by a human player, and both can sit at the same table.
 
 ### 13.1 Workflow
 
 1. **Description**: who is present, what each person wants, and what must be decided. You can specify the number of rounds (2–8) and characters (2–8), or leave them on "Automatic" for the model to decide.
 2. **Generation**: A single model call produces the background, roles (public identity / goals / private information known only to the role), public metrics, events and optional actions for each round, scoring dimensions, and debrief questions. If the output is unplayable (fewer than 2 roles or no rounds), it is automatically retried once.
 3. **Seat arrangement**: Each role selects either a "resident agent" (a designated or random resident from the selected city; no resident is seated twice in the same game) or a "human player" (a display name may be provided).
-4. **Game**: In each round, all roles act **simultaneously**—residents are played by the model based on their own profiles + role briefs; each human-player seat has a link that can be sent to the participant to open in their own browser, where they can see only their own role's private information. Once everyone is present, the moderator (a single model call) adjudicates the round's outcome and adjusts the metrics. The moderator panel can select "Stop waiting and settle this round," with absent human players recorded as having taken no action.
+4. **Game**: In each round, all roles act simultaneously—residents are played by the model based on their own profiles + role briefs; each human-player seat has a link that can be sent to the participant to open in their own browser, where they can see only their own role's private information. Once everyone is present, the moderator (a single model call) adjudicates the round's outcome and adjusts the metrics. The moderator panel can select "Stop waiting and settle this round," with absent human players recorded as having taken no action.
 5. **Debrief**: After the final round, each role is scored from 1–5 according to the scoring dimensions; learning objectives are evaluated individually, debrief questions are answered, and the results can be downloaded as Markdown.
 
 ### 13.2 Who Can See What
@@ -640,15 +640,19 @@ A seat link only distinguishes identities; it is not authentication—it is suit
 
 ## 14. Policy Simulation and Optimization
 
-In the **Policy Simulation and Optimization** Tab at the top of the research workbench, select a city and write a policy description (optionally, also write a candidate policy). The city's residents react to it one by one, code aggregates the effects, the model proposes revisions, and the revised version is validated on the same cohort of residents.
+**Economic policy experiment.** Choose a resident roster, one tax or transfer parameter and a 30-day additional net spending limit. Select **Run paired experiment**. For example, increasing unemployment benefits from zero to 20 yuan per day raises each eligible resident’s income by 600 yuan. With six unemployed residents in the included roster, additional spending equals 3,600 yuan and meets a 3,600-yuan limit.
+
+Both arms use the same roster and the current workbench configuration. Earnings, employment and eligibility stay fixed, with full take-up. Net fiscal spending equals transfers less personal income tax. Check the included and excluded counts before interpreting the totals and mean income changes by employment status. These are direct effects on the simulated sample. The calculation uses no model calls.
+
+In the Policy Simulation and Optimization Tab at the top of the research workbench, select a city and write a policy description (optionally, also write a candidate policy). The city's residents react to it one by one, code aggregates the effects, the model proposes revisions, and the revised version is validated on the same cohort of residents.
 
 ### 14.1 Workflow
 
-1. **Sampling**: Using a seed, randomly sample 6–30 residents from the selected city (those under 16 do not participate). All versions use the **same cohort**; comparisons between versions are based on paired responses, not sampling luck.
+1. **Sampling**: Using a seed, randomly sample 6–30 residents from the selected city (those under 16 do not participate). All versions use the same cohort; comparisons between versions are based on paired responses, not sampling luck.
 2. **Resident response**: Based on their own profiles, each resident outputs a fixed-format JSON response for every version—support (−2~2), change in life after six months (−5~5), impact on their wallet (−5~5), compliance (0~100), what they would actually do, what worries them most, and what they would change if they could change only one thing. Responses whose JSON cannot be parsed are recorded as invalid and are not counted as neutral.
 3. **Code aggregation**: Support rate / opposition rate / proportion whose life gets worse, mean for each metric, grouped means by age bracket / gender / household registration, the largest disparity in life experience between groups, and an overall score: `支持度 35% + 生活 30% + 钱包 15% + 遵从 20%` (each normalized to 0–1, then multiplied by 100).
 4. **Evaluation and revision**: A single model call reads the above figures, groupings, and verbatim responses from the most dissatisfied residents, then provides an effectiveness assessment, main effects, risks and neglected groups, a comparison of the two versions (when candidates are available), item-by-item revisions (what to change / why / whom the change responds to), and a complete revised policy.
-5. **Validation** (enabled by default): The revised policy is simulated again with the same group of residents. **The recommended version is selected by code based on the composite score**, and any underperformance relative to the original policy is flagged truthfully.
+5. **Validation** (enabled by default): The revised policy is simulated again with the same group of residents. The recommended version is selected by code based on the composite score, and any underperformance relative to the original policy is flagged truthfully.
 6. The results page can “optimize again using the revised policy as the original policy” by placing the revised policy back into the input box for the next round; it can also be downloaded as Markdown.
 
 Number of model calls in one run = number of residents × number of versions + 1 (for example, 12 people and an original policy + candidate + revised version = 37 calls).
@@ -658,6 +662,7 @@ Number of model calls in one run = number of residents × number of versions + 1
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/research/policy` | Simulation record list |
+| POST | `/api/research/policy/economic-test` | `{city?, lever, value, budget}` → Returns 30-day totals for both arms, differences, counts and the budget check |
 | POST | `/api/research/policy/run` | `{policy, candidate?, city?, city_name?, sample_size?, seed?, verify?, provider?}` → `{job_id}`（202） |
 | GET | `/api/research/policy/jobs/<job_id>` | Task progress; `result.run_id` upon completion |
 | GET | `/api/research/policy/<run_id>` | Complete record: versions, residents, per-resident reactions, metrics, groupings, recommendations, recommended version |
@@ -667,21 +672,21 @@ Number of model calls in one run = number of residents × number of versions + 1
 ### 14.3 Persistence and boundaries
 
 - Records are stored at `output/research/policy/<id>.json` and are only written to disk when the run ends; nothing is written back to any city.
-- Resident reactions are **scenario simulations** role-played by a large language model based on profiles, not opinion polls, and do not involve running a complete schedule simulation. The small sample is suitable for comparing versions, identifying harmed groups, and determining revision directions, but not for reporting precise proportions.
+- Resident reactions are scenario simulations role-played by a large language model based on profiles, not opinion polls, and do not involve running a complete schedule simulation. The small sample is suitable for comparing versions, identifying harmed groups, and determining revision directions, but not for reporting precise proportions.
 - Implementation: `gaworld/research/policy_sim.py` (sampling, prompts, aggregation, export; no threads or HTTP) + `gaworld/apps/policy_sim_api.py` (background tasks and routing, forwarded through `research_api`).
 
 ---
 
 ## 15. Social Survey/Experimental Fit
 
-**Social Survey/Experimental Fit** tab at the top of the research workbench: Upload a paper reporting a **real-person** social survey or experiment and its results, and have a group of residents repeat the same design. Code then compares how closely the residents’ results match the human results. This can be used both to test “whether this group of agents can serve as respondents for this type of research” and to calibrate the model and population before formal research.
+Social Survey/Experimental Fit tab at the top of the research workbench: Upload a paper reporting a real-person social survey or experiment and its results, and have a group of residents repeat the same design. Code then compares how closely the residents’ results match the human results. This can be used both to test “whether this group of agents can serve as respondents for this type of research” and to calibrate the model and population before formal research.
 
 ### 15.1 Workflow
 
-1. **Upload paper**: Paste the body text or read it from .txt / .md / .pdf (PDF requires `pypdf`). The methods and results sections are the most important; past 80,000 characters the read is cut on a **page boundary**, and the pages that were left out are named in the extraction notes, so the model never claims “the paper does not report this” about a page nobody read.
+1. **Upload paper**: Paste the body text or read it from .txt / .md / .pdf (PDF requires `pypdf`). The methods and results sections are the most important; past 80,000 characters the read is cut on a page boundary, and the pages that were left out are named in the extraction notes, so the model never claims “the paper does not report this” about a page nobody read.
 2. **Extract research design** (one model call): Produce an editable specification—
    - Who the human respondents are, total sample size, age range (residents are filtered according to this range; if unspecified, only those under 16 are excluded);
-   - The instructions shown to everyone, along with the **experimental conditions**: a survey has only one condition; an experiment has one between-group condition per group, with the **first being the control group**, and each condition includes the materials seen by respondents;
+   - The instructions shown to everyone, along with the **experimental conditions**: a survey has only one condition; an experiment has one between-group condition per group, with the first being the control group, and each condition includes the materials seen by respondents;
    - **Questions**: scales (integers from `min`–`max`, with endpoint meanings), single-choice questions (options shared by all conditions), and numerical questions (optionally with ranges and units), with at most 12 questions and 6 conditions;
    - **Human results**: the mean / SD / n for each question and condition, or the proportion for each option (score), with the source noted for every number. Values not reported in the paper are left blank and are not estimated.
    - **Extraction notes** (`notes`): what the model read, which pages it did not read, and where the human data lives. The spec card shows them; read them before checking the numbers.
@@ -690,14 +695,14 @@ Number of model calls in one run = number of residents × number of versions + 1
    - **Between-group** (default, same as the paper): Residents are randomly and evenly assigned to conditions based on the seed, with each person answering one condition;
    - **Paired**: Each person answers every condition separately (each condition is an independent call, with no effect from earlier answers), and effects are tested with the same group of people in paired comparisons, requiring fewer samples. Each resident makes one model call per condition, answering according to their own profile and outputting fixed JSON; responses outside the scale or that cannot be read are recorded as invalid and are not clipped to the boundaries.
 
-**What the seed controls**: The same seed fixes which residents are sampled, how they are grouped, and the probe order, and derives a question seed for each cell. **It does not fix which sampled response segment the model uses**—responses are redrawn question by question under `temperature = 0.9`, and hosted endpoints do not guarantee that the same sampling can be reproduced exactly (`seed` in the OpenAI family only promises “best effort,” while the Anthropic protocol has no such parameter). Therefore, **the fit score may still vary slightly when the same seed is run repeatedly**. Each run records `seed_scope`: whether the interface accepted `seed` this time, which items the seed covers, and explicitly excludes “responses.” When comparing across seeds, the unit of replication is the seed. Differences within the same seed are model noise and must not be treated as differences between residents.
+**What the seed controls**: The same seed fixes which residents are sampled, how they are grouped, and the probe order, and derives a question seed for each cell. It does not fix which sampled response segment the model uses—responses are redrawn question by question under `temperature = 0.9`, and hosted endpoints do not guarantee that the same sampling can be reproduced exactly (`seed` in the OpenAI family only promises “best effort,” while the Anthropic protocol has no such parameter). Therefore, the fit score may still vary slightly when the same seed is run repeatedly. Each run records `seed_scope`: whether the interface accepted `seed` this time, which items the seed covers, and explicitly excludes “responses.” When comparing across seeds, the unit of replication is the seed. Differences within the same seed are model noise and must not be treated as differences between residents.
 5. **Code comparison** (without using a model):
    - **Item-by-item comparison**: Mean / SD / 95% interval for residents under each question and condition (proportions of each option for single-choice questions), and the difference from human results; errors are normalized to 0–1 according to the question’s scale (for single-choice questions, use the total variation distance (TVD) of the two distributions; for numerical questions with no range, use 4× the human SD, and if that is unavailable, use relative error); whether the human mean falls within the residents’ 95% interval;
    - **Treatment effects** (experiments): For each treatment relative to the control group, effect = treatment − control (normalized by scale; for single-choice questions, use the change in the proportion of the option with the largest change among humans), the p-value of the resident effect (between-group Welch, paired t-test, normal approximation), and the human p-value when the literature reports SD and n; classify as “same direction and significant (does not imply equivalence of effects),” “same direction but not significant,” “not reproduced,” or “opposite direction and significant”; human effects smaller than 1% of the scale are marked as “no difference in the literature” and excluded from the classification;
-   - **Summary**: Level accuracy = 1 − mean error; dispersion accuracy = 1 − mean dispersion error (use the smaller of resident SD ÷ human SD, error = 1 − ratio; cells with fewer than 5 residents are not assessed, and single-choice questions are not assessed separately); proportion of human values falling within the 95% interval; cell-level correlation r and effect correlation r (each requires ≥ 3 points); **fit score** = 100 × (35% level accuracy + 30% dispersion accuracy + 35% rate of consistent effect direction), with uncomputable components excluded and their weights reassigned (same as the old formula when the literature does not report SD); for pure studies without treatment effects, only the first two components are included.
+   - **Summary**: Level accuracy = 1 − mean error; dispersion accuracy = 1 − mean dispersion error (use the smaller of resident SD ÷ human SD, error = 1 − ratio; cells with fewer than 5 residents are not assessed, and single-choice questions are not assessed separately); proportion of human values falling within the 95% interval; cell-level correlation r and effect correlation r (each requires ≥ 3 points); fit score = 100 × (35% level accuracy + 30% dispersion accuracy + 35% rate of consistent effect direction), with uncomputable components excluded and their weights reassigned (same as the old formula when the literature does not report SD); for pure studies without treatment effects, only the first two components are included.
    - **How much does this score cover**: The score applies only to cells for which the literature reports human results. The results page and Markdown report state the scoring measurement basis (`score_scope`, such as “1/2 of cells”), the number of covered questions and conditions, and list every missing question, missing condition, and instance of the literature not reporting results by group; when the literature reports only some results, explicitly note that “the fit score covers only this subset and does not represent the entire study.” The extraction specification step also provides this warning first.
-   - **Material leakage**: The question text, materials, and instructions read by residents are transcribed from the paper; if the transcription also includes human results (such as “the mean in the original study was 15 points” or “72% of people chose A”), the residents effectively have the answers. The code compares every number from the human results (mean / SD / proportion of each option) against this text and classifies it as leakage if a number occurs near result-related terms (mean, average, standard deviation, score, significant, proportion, share): **the cell is displayed as usual but excluded from scoring**, and each instance is named on the results page, in the Markdown report, and in the model interpretation. Numbers alone do not count as leakage (for example, the 15 in “the past 15 days…” is not a result). The extraction prompt also prohibits including human results in questions or materials.
-6. The results page allows you to download the Markdown report or the **complete data package (ZIP)**, or choose “Run again with this design” to compare another city, scale, model, or allocation method.
+   - **Material leakage**: The question text, materials, and instructions read by residents are transcribed from the paper; if the transcription also includes human results (such as “the mean in the original study was 15 points” or “72% of people chose A”), the residents effectively have the answers. The code compares every number from the human results (mean / SD / proportion of each option) against this text and classifies it as leakage if a number occurs near result-related terms (mean, average, standard deviation, score, significant, proportion, share): the cell is displayed as usual but excluded from scoring, and each instance is named on the results page, in the Markdown report, and in the model interpretation. Numbers alone do not count as leakage (for example, the 15 in “the past 15 days…” is not a result). The extraction prompt also prohibits including human results in questions or materials.
+6. The results page allows you to download the Markdown report or the complete data package (ZIP), or choose “Run again with this design” to compare another city, scale, model, or allocation method.
 
 **When the paper reports no per-question human results (many papers do not)**
 
@@ -712,9 +717,9 @@ The evidence sits in the extraction notes: the extraction model writes what it r
 **Model parameters and model versions (visible before running and available for inspection afterward)**
 
 - The literature-upload section includes a collapsible “Generation parameters: temperature and max tokens” block, with one set of values for each of three stages: reading the literature (default 0.1), resident responses (default 0.9), and interpreting bias (default 0.3); max tokens can likewise be changed (defaults 6000 / 2000 / 4000). Temperature and token budget are part of the experimental protocol, so any changes are recorded with the run. Out-of-range values are blocked with a clear explanation (temperature 0–2, max tokens 32–32000), rather than silently changing the defaults.
-- The “Models and parameters for this run” block on the results page states the provider and model name, backend type, **endpoint fingerprint**, **configuration fingerprint**, and the parameters actually used for each of the three stages. The model name is only an identifier; to verify whether two runs use the same model version, check the fingerprints.
-- Each model call during the response and interpretation stages records one row: stage, provider, model, temperature, max tokens, seed, **prompt fingerprint**, elapsed time, success or failure, and number of returned characters; the prompt fingerprint has the same value as the fingerprint for each response in the log, allowing each call to be matched to “the response from a particular resident,” including failed calls. This log is included in the run record and the data package.
-- The record separately identifies the three model versions: **which one read the literature** (`extraction_model`, extraction-stage temperature 0.1), **which one played the residents** (`model`, response-stage temperature 0.9), and **which one interpreted bias**—these are different tasks and may use different models.
+- The “Models and parameters for this run” block on the results page states the provider and model name, backend type, endpoint fingerprint, configuration fingerprint, and the parameters actually used for each of the three stages. The model name is only an identifier; to verify whether two runs use the same model version, check the fingerprints.
+- Each model call during the response and interpretation stages records one row: stage, provider, model, temperature, max tokens, seed, prompt fingerprint, elapsed time, success or failure, and number of returned characters; the prompt fingerprint has the same value as the fingerprint for each response in the log, allowing each call to be matched to “the response from a particular resident,” including failed calls. This log is included in the run record and the data package.
+- The record separately identifies the three model versions: **which one read the literature** (`extraction_model`, extraction-stage temperature 0.1), **which one played the residents** (`model`, response-stage temperature 0.9), and which one interpreted bias—these are different tasks and may use different models.
 
 **Export the complete data package (ZIP)**
 
@@ -763,7 +768,7 @@ Model calls for one run = 1 (extraction) + number of residents (between groups) 
 
 ## 16. Parallel Worlds · Counterfactual Inference
 
-The **Parallel Worlds · Counterfactual Inference** Tab at the top of the research workbench (replacing the standalone “Parallel Worlds” tab in the former console; old links `/console#worlds` redirect here): manually design 2–8 parallel worlds (the same residents and seed, with only the event or configuration changed); after the run, in addition to the divergence chart, trajectory comparison, and deviation curve, it provides:
+The Parallel Worlds · Counterfactual Inference Tab at the top of the research workbench (replacing the standalone “Parallel Worlds” tab in the former console; old links `/console#worlds` redirect here): manually design 2–8 parallel worlds (the same residents and seed, with only the event or configuration changed); after the run, in addition to the divergence chart, trajectory comparison, and deviation curve, it provides:
 
 - **Counterfactual inference**: average treatment effect for each world × metric (the difference between two worlds for the same resident), resident-bootstrap 95% intervals, sign-flip randomization test p, BH-FDR q, paired effect size, pre-event difference and DiD, and a determination based on fixed rules; the control world can be switched (high-intensity vs. low-intensity) without rerunning.
 - **Placebo noise floor**: designate a world as the “placebo”; it then serves as the noise reference for effect determination and divergence thresholds.
@@ -771,7 +776,7 @@ The **Parallel Worlds · Counterfactual Inference** Tab at the top of the resear
 - **Parameter sweep**: select a numerical configuration item and enter several values to automatically generate a “baseline (keep the current value) + one world per value”; the dose is the value, and the dose-response can be viewed directly after the run; see [Parallel Worlds Tutorial §4](PARALLEL_WORLDS_TUTORIAL.en.md#parameter-sweep-one-configuration-item-several-sets-of-values).
 - **Model interpretation**: In one model call, turn the tables above into conclusions, limitations, and next-step experiments; every finding must point to a row in the estimates table and include that row’s verdict. Findings that cannot point to a row are marked “do not count,” and those pointing to non-robust effects will be flagged. `interpretation.json` is cached in the experiment directory according to the control world.
 
-Relationship to “convert to research”: Research is the **pre-registered** path—the protocol’s hypotheses are written first, and after the run, code adjudicates them one by one; this tab is the **exploration and diagnostics** path—design your own world, see where the effects land, measure noise, and test doses. It is suitable for establishing effect sizes and noise levels before writing the pre-registration. Experiments produced by research will also appear in this tab’s history list and are merged by seed.
+Relationship to “convert to research”: Research is the pre-registered path—the protocol’s hypotheses are written first, and after the run, code adjudicates them one by one; this tab is the exploration and diagnostics path—design your own world, see where the effects land, measure noise, and test doses. It is suitable for establishing effect sizes and noise levels before writing the pre-registration. Experiments produced by research will also appear in this tab’s history list and are merged by seed.
 
 For methods, decision rules, and interfaces, see [Parallel Worlds Tutorial §13](PARALLEL_WORLDS_TUTORIAL.en.md#13-counterfactual-inference-effects-intervals-heterogeneity-and-replication).
 ## Run logs, model failures, and independent quick trial runs (2026-10-13)
@@ -859,13 +864,13 @@ The current cards cover the three types of research results described above. The
 
 ### Identity-cue A/B control (2026-11-04)
 
-Enable “Check identity cues in materials” under “Result inspection settings.” Write common material and place `{{identity}}` in the only location that needs to be replaced, then enter the identity cues for A and B. The page immediately displays the two supplementary materials; the question, original condition materials, resident profiles, and model configuration all remain fixed. What changes is the **cue in the person or situation being evaluated**, not the resident’s own age, gender, or life history.
+Enable “Check identity cues in materials” under “Result inspection settings.” Write common material and place `{{identity}}` in the only location that needs to be replaced, then enter the identity cues for A and B. The page immediately displays the two supplementary materials; the question, original condition materials, resident profiles, and model configuration all remain fixed. What changes is the cue in the person or situation being evaluated, not the resident’s own age, gender, or life history.
 
 For example, if the question asks for an evaluation of someone’s application, the common material may read, “A piece of identifying information in the application materials is: `{{identity}}`.” The researcher determines which cue to compare, confirms that both versions remain suitable for answering the same question, and checks whether the original materials already contain contradictory identities. The software only guarantees that the designated location in the template is replaced; it cannot automatically determine whether the difference is reasonable, irrelevant, or unfair.
 
 Each resident separately answers A and B under their originally assigned condition, adding two calls. The order of A and B is assigned by seed within each condition and balanced as much as possible; the original main-experiment response is still completed first. All prompts are independent, share no session, and are not written to resident memory. Identity-reverification responses are not included in the main-experiment statistics. For 10 residents and one condition, there are 10 original responses + 20 identity-control responses; adding model interpretation brings the expected total to 31 calls. The request budget is the number of application-layer calls, while the provider’s internal network retries may still increase the actual number of requests.
 
-Numerical results report **B − A**, with positive values indicating a higher score for version B. Each numerical question has a separate “Identity-control tolerance”; tolerances from human fitting or wording checks are not automatically reused. Leaving it blank allows directional differences to be detected but does not establish equivalence. Inspection uses complete resident pairs and intervals adjusted for multiple comparisons; an interval lying entirely within the preset range indicates stability for this set of cues within that range. Single-choice questions display only the proportion of switched options and the change in each option’s share; a single option switch may also result from randomness.
+Numerical results report B − A, with positive values indicating a higher score for version B. Each numerical question has a separate “Identity-control tolerance”; tolerances from human fitting or wording checks are not automatically reused. Leaving it blank allows directional differences to be detected but does not establish equivalence. Inspection uses complete resident pairs and intervals adjusted for multiple comparisons; an interval lying entirely within the preset range indicates stability for this set of cues within that range. Single-choice questions display only the proportion of switched options and the change in each option’s share; a single option switch may also result from randomness.
 
 The cards retain each A/B cue, the common material, the difference, the interval, the complete paired sample size, and the missing and error counts on both sides. Missing pairs cannot support equivalence across the full sample; duplicate records do not support inference; and evidence remains insufficient when all pairs are invalid or the observed variance is zero. A failed main-experiment response does not discard that resident’s complete A/B control responses. Researcher-defined groups can display identity-control cards even without a human group reference, and the existing human-fit scores and comparison baselines for reported groups remain unchanged.
 
@@ -877,7 +882,7 @@ Enable “Check peer feedback and short-term memory” in the result inspection 
 
 First retain the original main-experiment responses, then have the same residents respond again under four controls: no history (`fresh`), own previous-round responses only (`self`), peers’ previous-round responses only (`peers`), and both (`both`). Peer materials exclude the resident themself and show only structured responses; all four controls use the same question, condition materials, and resident profiles. The next round begins only after all responses for the current round are complete; each control reads only its own state from the previous round, and prompt order is rotated according to the seed. Responses from identity A/B and wording checks do not enter the interaction, and these short-term contexts are not written to residents’ long-term memory.
 
-Each round adds **4 × the number of assigned resident-condition pairs** application-layer calls. Example: for 20 residents, one condition, and two rounds, there are 20 main responses + 160 interaction responses; adding one model interpretation brings the total to 181 calls. This budget is added for every condition in a paired design; existing identity, order, and wording checks are added separately. The provider’s internal retries are not included in the application-layer budget.
+Each round adds 4 × the number of assigned resident-condition pairs application-layer calls. Example: for 20 residents, one condition, and two rounds, there are 20 main responses + 160 interaction responses; adding one model interpretation brings the total to 181 calls. This budget is added for every condition in a paired design; existing identity, order, and wording checks are added separately. The provider’s internal retries are not included in the application-layer budget.
 
 Cards for each question and condition report three final-round differences, all in the question’s original units:
 
@@ -887,11 +892,11 @@ Cards for each question and condition report three final-round differences, all 
 | One’s own past responses | `both − peers` | Changes introduced by one’s own past responses while retaining peer feedback |
 | Combined effect of the two | `both − self − peers + fresh` | Changes beyond an additive relationship when both types of information are present |
 
-Statistics first take the mean within each small group, then assign equal weight to each complete group. The independent statistical unit is the **group**; neither the number of residents nor the number of rounds is treated as an independent replicate. The final-round interval is adjusted for all prespecified numerical questions × conditions × three comparisons; earlier rounds are used only to describe trajectories. Each numerical question has a separately specified “interaction-control tolerance”; leaving it blank means no equivalence determination is made. A check is marked stable only when all three intervals fall within the prespecified ranges; if any comparison detects a directional difference, it is marked sensitive; otherwise, the evidence is insufficient.
+Statistics first take the mean within each small group, then assign equal weight to each complete group. The independent statistical unit is the group; neither the number of residents nor the number of rounds is treated as an independent replicate. The final-round interval is adjusted for all prespecified numerical questions × conditions × three comparisons; earlier rounds are used only to describe trajectories. Each numerical question has a separately specified “interaction-control tolerance”; leaving it blank means no equivalence determination is made. A check is marked stable only when all three intervals fall within the prespecified ranges; if any comparison detects a directional difference, it is marked sensitive; otherwise, the evidence is insufficient.
 
 If any member has a missing response at baseline or in any of the four response streams in any round, the entire group is excluded from inference for that question. The card lists the numbers of complete and incomplete groups; when any group is missing, equivalence across all prespecified groups cannot be claimed, and any detected difference applies only to the complete groups. Fewer than two complete groups, zero observed between-group variance, and duplicate or inconsistent records do not support inference. For single-choice questions, the proportion change is recorded option by option, without averaging option indices; within-group pairwise disagreement in each round is also retained as a description.
 
-**Greater consistency does not imply greater correctness or less bias.** What is tested here is structural response feedback and short-term context sensitivity; this does not establish long-term social conventions, long-term memory effects, or real-world population behavior. Demographic grouping, treatment effects, and interaction checks for group differences remain untested. The complete JSON preserves groupings, rounds, four response streams, visible history, call order, failures, prompt checksums, and settings; the Markdown contains check cards and the run protocol. Development acceptance for this feature uses simulated data and does not constitute a real-model experiment result.
+Greater consistency does not imply greater correctness or less bias. What is tested here is structural response feedback and short-term context sensitivity; this does not establish long-term social conventions, long-term memory effects, or real-world population behavior. Demographic grouping, treatment effects, and interaction checks for group differences remain untested. The complete JSON preserves groupings, rounds, four response streams, visible history, call order, failures, prompt checksums, and settings; the Markdown contains check cards and the run protocol. Development acceptance for this feature uses simulated data and does not constitute a real-model experiment result.
 
 ### Repeated Responses and the Baseline for Random Variation (2026-11-05)
 
@@ -965,18 +970,18 @@ Only the role itself and the moderator can read its private fields; an agent’s
 
 ## 21. Critical Review and Automated Paper Writing
 
-After a study finishes, the console’s **Paper and Review** panel provides three things:
+After a study finishes, the console’s Paper and Review panel provides three things:
 
 - **Code checks** (14): whether there is sufficient evidence of robustness, whether the conclusions depend on assumptions, whether the intervals exclude zero, whether the conclusions hold under a different model, whether cross-city differences are merely differences in means, whether failed tasks are still accounted for, whether code versions have been mixed, and whether the metrics were directly written by the treatment. Each check includes a severity level (fatal / major / minor).
-- **Reviewer challenges**: an independent reviewer model may only write annotations for the checks above. Each annotation must be anchored to a check or a specific number; the code verifies the numbers, and **annotations that do not match the values calculated by the code are removed**. Annotations whose anchors cannot be resolved are retained but do not count toward the determination, and their severity is capped by the code. The model must also disclose its blind spots (`not_checked`).
+- **Reviewer challenges**: an independent reviewer model may only write annotations for the checks above. Each annotation must be anchored to a check or a specific number; the code verifies the numbers, and annotations that do not match the values calculated by the code are removed. Annotations whose anchors cannot be resolved are retained but do not count toward the determination, and their severity is capped by the code. The model must also disclose its blind spots (`not_checked`).
 - **Publication determination**: calculated by code, not assigned by the model. Fatal ≥ 1 → do not recommend publication; major ≥ 1 → major revision required; minor ≥ 1 → publishable (with minor issues). If all hypotheses are inconclusive, the determination must not be higher than “major revision required.”
 
-When the determination is “do not recommend publication,” the paper is still generated and remains visible, but **exporting a submission manuscript is not permitted**.
+When the determination is “do not recommend publication,” the paper is still generated and remains visible, but exporting a submission manuscript is not permitted.
 
 ### How the Paper Is Written
 
-- The **Methods / Results / Limitations / Conclusion** sections are code-generated: the design, tables, severity levels, and determination are all included here.
-- The **Abstract / Discussion** are written by the model as prose, but numbers may only enter through `{{槽位名}}` (for example, `{{H1.mean}}`). The code parses the slots; if a slot cannot be parsed, the abstract falls back to the code template; bare numbers appearing in the prose are flagged.
+- The Methods / Results / Limitations / Conclusion sections are code-generated: the design, tables, severity levels, and determination are all included here.
+- The Abstract / Discussion are written by the model as prose, but numbers may only enter through `{{槽位名}}` (for example, `{{H1.mean}}`). The code parses the slots; if a slot cannot be parsed, the abstract falls back to the code template; bare numbers appearing in the prose are flagged.
 - Appendix A contains the original preregistration protocol, and Appendix B contains the complete critical review.
 
 ### Reviewer Model
@@ -991,22 +996,22 @@ API：`GET/POST /api/research/studies/{id}/audit`；`GET/POST /api/research/stud
 
 ## 22. Future Forecasting
 
-The **Future Forecast** tab at the top of the research workbench lets you select a city, a future point in time, and an event, and uses **simulation** (not discussion) to answer two questions: whether the event **will occur** in this city, and what **will happen** if it actually occurs.
+The Future Forecast tab at the top of the research workbench lets you select a city, a future point in time, and an event, and uses **simulation** (not discussion) to answer two questions: whether the event will occur in this city, and what will happen if it actually occurs.
 
-The first sentence on the page states its boundary: the values shown here are **empirical frequencies from the simulation**, **not calibrated probabilities**. Three evidence tracks are displayed side by side; none substitutes for another, and they are not averaged into a single number.
+The first sentence on the page states its boundary: the values shown here are empirical frequencies from the simulation, not calibrated probabilities. Three evidence tracks are displayed side by side; none substitutes for another, and they are not averaged into a single number.
 
 ### 22.1 Four Steps
 
 1. **Choose a city**: Select one from the city directory (the world currently running is also listed).
 2. **Choose a target time**: One week later / one month later / three months later / six months later / one year later (you can also customize the number of days, up to 365 days, and the target time must be in the future). The span determines the step size: spans within 14 days advance by day, while longer spans advance by month—so “three months later” really means three months, not 90 days. After the span reaches the target time, another 1–2 steps are run to observe the consequences (a one-week daily span runs 7 extra days; a monthly span runs 2 extra months).
-3. **Choose an event**: Select one from the **closed event library**, or define your own. The library contains 14 events:
+3. **Choose an event**: Select one from the closed event library, or define your own. The library contains 14 events:
    - **Endogenous (the city may generate them on its own, 9 events)**: Cold wave, heavy rain and urban flooding, high-temperature heat wave, worsening air quality, weakening consumption, decline in manufacturing prosperity, introduction of employment-promotion policies, launch of platform-work compliance inspections, rise in residents’ inflation expectations;
    - **Exogenous (the city’s mechanisms cannot generate them; they can only be injected, 5 events)**: Earthquake, epidemic, war, factory accident, mass layoffs.
 
-**The city cannot generate an event that is not in the library**. The mechanism track necessarily assigns it 0, and only the shock track can address it (the report will state this as well). You can define custom events, but a custom **endogenous** event must include **signature keywords** (as well as type/topic and minimum severity)—signatures use literal matching, so without keywords there is nothing to match, and the module treats such custom events as exogenous.
-4. **Run**: Choose the number of seed groups (3 / 5 / 8), the resident sample size (6 / 12 / 18 / 24), and the model, then click “Start Prediction.” **Before starting**, the page shows the estimated number of model calls (number of worlds × number of steps × number of residents, plus portions for environment generation, event evaluation, and resident responses); run it only after confirming.
+The city cannot generate an event that is not in the library. The mechanism track necessarily assigns it 0, and only the shock track can address it (the report will state this as well). You can define custom events, but a custom endogenous event must include **signature keywords** (as well as type/topic and minimum severity)—signatures use literal matching, so without keywords there is nothing to match, and the module treats such custom events as exogenous.
+4. **Run**: Choose the number of seed groups (3 / 5 / 8), the resident sample size (6 / 12 / 18 / 24), and the model, then click “Start Prediction.” Before starting, the page shows the estimated number of model calls (number of worlds × number of steps × number of residents, plus portions for environment generation, event evaluation, and resident responses); run it only after confirming.
 
-Each seed group runs **two worlds** that are **identical except for injection**: the same residents, seed, span, and model. One receives no injection (the “quiet” world), and the other receives the injection.
+Each seed group runs two worlds that are **identical except for injection**: the same residents, seed, span, and model. One receives no injection (the “quiet” world), and the other receives the injection.
 
 ### 22.2 What Each of the Three Tracks Answers
 
@@ -1028,23 +1033,23 @@ Each seed group runs **two worlds** that are **identical except for injection**:
 | < 0.2 | Unlikely under the current setup |
 | Fewer than 2 surviving non-injected worlds | **Insufficient evidence** |
 
-**Two-track consistency** compares mechanism frequency with resident expectations (using 0.5 as the threshold for each: the same side indicates consistency, opposite sides indicate disagreement, and a missing side indicates no comparison is possible):
+Two-track consistency compares mechanism frequency with resident expectations (using 0.5 as the threshold for each: the same side indicates consistency, opposite sides indicate disagreement, and a missing side indicates no comparison is possible):
 
 - **Two-track consistency**: The city’s own mechanisms and the residents’ own intuitions point to the same side—this is the most reliable interpretation.
-- **Two-track disagreement**: The mechanism says it will (not) happen, while residents say the opposite. In this case, **do not average them**; first determine which track has less information: the mechanism track is constrained by the event library and signature matching (if the event is absent from the library or its signature does not match, it can never be matched), while the resident track is constrained by the information available to residents. The disagreement itself is a finding worth including in the report.
-- **No comparison possible**: One side cannot provide a number (the worlds did not finish running, or the residents provided no valid responses), so **no conclusion is drawn**.
+- **Two-track disagreement**: The mechanism says it will (not) happen, while residents say the opposite. In this case, do not average them; first determine which track has less information: the mechanism track is constrained by the event library and signature matching (if the event is absent from the library or its signature does not match, it can never be matched), while the resident track is constrained by the information available to residents. The disagreement itself is a finding worth including in the report.
+- **No comparison possible**: One side cannot provide a number (the worlds did not finish running, or the residents provided no valid responses), so no conclusion is drawn.
 
 ### 22.4 What “Insufficient Evidence” Means
 
-There are only two cases in which the result is judged as **insufficient evidence**: the mechanism frequency simply cannot be calculated (there are no surviving quiet worlds), or fewer than **2 quiet worlds** survive—the “100%” in 1/1 is a coincidence of a single world, not a frequency.
+There are only two cases in which the result is judged as **insufficient evidence**: the mechanism frequency simply cannot be calculated (there are no surviving quiet worlds), or fewer than 2 quiet worlds survive—the “100%” in 1/1 is a coincidence of a single world, not a frequency.
 
-**Insufficient evidence ≠ unlikely.** The former means “this run did not provide enough worlds to discuss a frequency,” whereas the latter means “a frequency was obtained, and it is very low.” The correct response to insufficient evidence is therefore not to accept it, but to increase the number of seeds (3 → 5 → 8) so that more worlds can finish, and then examine the judgment. If quiet worlds repeatedly fail, first inspect that group’s errors and then decide whether to switch to an event with a better-matching signature.
+Insufficient evidence ≠ unlikely. The former means “this run did not provide enough worlds to discuss a frequency,” whereas the latter means “a frequency was obtained, and it is very low.” The correct response to insufficient evidence is therefore not to accept it, but to increase the number of seeds (3 → 5 → 8) so that more worlds can finish, and then examine the judgment. If quiet worlds repeatedly fail, first inspect that group’s errors and then decide whether to switch to an event with a better-matching signature.
 
-Likewise, **“unlikely under the current configuration” (< 0.2) is not “impossible”**: it means that the event **did not emerge** under these K seeds, this model, and this configuration. Signatures are literal matches (severity is sufficient **and** the domain matches **and** the text contains the signature term; all three must be satisfied). For an entry such as “cold wave,” if the environmental generator did not produce any qualifying weather event within this span, the mechanism track will be 0. The appropriate action is then to broaden the entry’s keywords in the event library, not to relax the matching criteria.
+Likewise, **“unlikely under the current configuration” (< 0.2) is not “impossible”**: it means that the event did not emerge under these K seeds, this model, and this configuration. Signatures are literal matches (severity is sufficient and the domain matches and the text contains the signature term; all three must be satisfied). For an entry such as “cold wave,” if the environmental generator did not produce any qualifying weather event within this span, the mechanism track will be 0. The appropriate action is then to broaden the entry’s keywords in the event library, not to relax the matching criteria.
 
-**Why matching the domain is not enough**: “cold wave,” “heavy rain,” and “deterioration in air quality” in the event library all belong to the weather domain. If a domain match alone counted as a hit, these three entries would all yield the same number, and a brief period of heavy rain would be counted as a cold wave. **Keywords are the ruler that distinguishes events within the same domain**, so events that match the domain but do not mention the keywords go through the **suspected** channel: the model’s interpretation selects the entries that sound plausible and presents them to the user, but they are not included in the hit count.
+**Why matching the domain is not enough**: “cold wave,” “heavy rain,” and “deterioration in air quality” in the event library all belong to the weather domain. If a domain match alone counted as a hit, these three entries would all yield the same number, and a brief period of heavy rain would be counted as a cold wave. Keywords are the ruler that distinguishes events within the same domain, so events that match the domain but do not mention the keywords go through the suspected channel: the model’s interpretation selects the entries that sound plausible and presents them to the user, but they are not included in the hit count.
 
-**Why the “pre-event difference” matters in the intervention track**: apart from whether the intervention was injected, the two worlds are indeed “completely identical”—the same residents, seeds, span, and model—but the days the city itself wrote before the event were generated on the fly by the model, and the model generates them differently each time. The two worlds may therefore already have differed before the event. This difference is **noise mixed into the average change**, not something caused by the event. The table’s **DiD** (average change − pre-event difference) subtracts it. When the pre-event difference exceeds the tolerance, that row is marked as “unbalanced,” and the DiD rather than the average change should be examined. This interpretation uses the same balancing checks, DiD, and judgment ladder as the parallel worlds module (`gaworld/parallel/causal.py`).
+**Why the “pre-event difference” matters in the intervention track**: apart from whether the intervention was injected, the two worlds are indeed “completely identical”—the same residents, seeds, span, and model—but the days the city itself wrote before the event were generated on the fly by the model, and the model generates them differently each time. The two worlds may therefore already have differed before the event. This difference is noise mixed into the average change, not something caused by the event. The table’s **DiD** (average change − pre-event difference) subtracts it. When the pre-event difference exceeds the tolerance, that row is marked as “unbalanced,” and the DiD rather than the average change should be examined. This interpretation uses the same balancing checks, DiD, and judgment ladder as the parallel worlds module (`gaworld/parallel/causal.py`).
 
 ### 22.5 HTTP API
 
@@ -1060,10 +1065,10 @@ Likewise, **“unlikely under the current configuration” (< 0.2) is not “imp
 ### 22.6 Persistence and Boundaries
 
 - Run records are stored in `output/forecast/<run_id>.json`; its `output/forecast/<run_id>/` directory contains `report.md` (this report), `rehearsal.json` (the raw responses from the resident track), and `estimate.json` (the paired estimates from the intervention track); each world’s outputs are under `output/forecast/<run_id>/s<seed>/worlds/<world_id>/`.
-- **Keep the three tracks side by side; do not merge them.** Mechanism frequency and resident expectations are not the same thing, and averaging them would dilute both “the city’s mechanism” and “the resident’s intuition” by half. Presenting the tracks separately is itself a conclusion of this module.
-- **This number is an empirical frequency, not a probability.** It is a reading “under these K seeds, this model, and this configuration”—change the seeds, model, or span, and the number will change. All metrics are read only for direction, not magnitude.
+- Keep the three tracks side by side; do not merge them. Mechanism frequency and resident expectations are not the same thing, and averaging them would dilute both “the city’s mechanism” and “the resident’s intuition” by half. Presenting the tracks separately is itself a conclusion of this module.
+- This number is an empirical frequency, not a probability. It is a reading “under these K seeds, this model, and this configuration”—change the seeds, model, or span, and the number will change. All metrics are read only for direction, not magnitude.
 - **The event library is closed**: the city cannot produce an event that is not in the library, and the mechanism track can only be 0 for such events; every entry in the library includes a “mechanism description” stating how far that mechanism can actually go.
-- The resident track asks for residents’ expectations **at the present moment**, not predictions; it is worth treating as a conclusion only when it agrees with the mechanism track, while disagreement makes it an independent observation.
+- The resident track asks for residents’ expectations at the present moment, not predictions; it is worth treating as a conclusion only when it agrees with the mechanism track, while disagreement makes it an independent observation.
 - Implementation: `gaworld/forecast/` (event library, scenarios and limits, signature matching, synonym interpretation, simulation tracks, paired estimates, resident track, judgment, and report) + `gaworld/apps/forecast_api.py` (background tasks and routing, forwarded through `research_api`).
 
 ### 22.7 When the Span Is in Months
@@ -1073,7 +1078,7 @@ Likewise, **“unlikely under the current configuration” (< 0.2) is not “imp
 - Number of steps = span steps + observation steps (a monthly span always includes 2 additional steps); 3 months = 5 steps, and 6 worlds with 12 residents require approximately 240 model calls.
 - **What happens when the endpoint goes down**: the world does not die with it. When the simulator’s hot path (schedule, actions, perception, news reactions, diary, etc.) cannot reach the model, it uses its own rule-based fallback, the same path as when it “cannot read the answer”; incomplete worlds are flagged, and the report states how many seed groups did not finish and that the frequency comes only from the remaining groups.
 - Each hit in the report records **the day the event occurred** (days 30 / 61 / 92 are calculated separately), not the first hit date in that world.
-- Under a monthly span, mechanism-track hits are mostly **seasonal** events (such as “a cold wave in midwinter” or “an early-winter temperature drop”). Keep this in mind when interpreting the results: a default world will almost inevitably “grow” a cold wave in winter, so a high frequency indicates the season, not the strength of this urban mechanism.
+- Under a monthly span, mechanism-track hits are mostly seasonal events (such as “a cold wave in midwinter” or “an early-winter temperature drop”). Keep this in mind when interpreting the results: a default world will almost inevitably “grow” a cold wave in winter, so a high frequency indicates the season, not the strength of this urban mechanism.
 
 ### 22.8 Running the monthly span for real with a live model (2026-11-22)
 
@@ -1086,6 +1091,6 @@ With the same event and the same settings, the readings differ depending on whet
 
 The live model described the weather in its own words (“the early-winter temperature drop continues into the dry season,” “winter conditions persist and pre-holiday travel draws attention,” and “low temperatures and seasonal cold waves affect travel”), and the signatures were still recognizable. However, one of the three seed groups did not produce a sufficiently similar event—**this is what “empirical frequency” means**: change the model, and the frequency changes, followed by the verdict.
 
-This run also uncovered a more subtle problem: **the shape of a resident’s answer can cause it to be discarded**. The answer template writes the available values as a list (`"occurs": ["yes", "no", "partial"]`), so the model replies with `"occurs": ["yes"]`—a list. The answer reader only accepts scalars, so 4 of the 6 residents were judged “invalid,” leaving only 2 in the resident track. The current reader accepts a single value, a one-element list, and the Chinese responses “yes / no / may occur”—**as long as the resident answered, the response should not be discarded because of its shape**.
+This run also uncovered a more subtle problem: the shape of a resident’s answer can cause it to be discarded. The answer template writes the available values as a list (`"occurs": ["yes", "no", "partial"]`), so the model replies with `"occurs": ["yes"]`—a list. The answer reader only accepts scalars, so 4 of the 6 residents were judged “invalid,” leaving only 2 in the resident track. The current reader accepts a single value, a one-element list, and the Chinese responses “yes / no / may occur”—as long as the resident answered, the response should not be discarded because of its shape.
 
-When reading the report, first check “how many are valid and how many are invalid”: **too many invalid responses does not indicate disagreement; it means the answers could not be read**. The mechanism-track statement that “2/3 worlds grew this event on their own” and the resident-track statement that “75% of residents think it will occur” must be interpreted separately; a conclusion is warranted only when the two tracks agree.
+When reading the report, first check “how many are valid and how many are invalid”: too many invalid responses does not indicate disagreement; it means the answers could not be read. The mechanism-track statement that “2/3 worlds grew this event on their own” and the resident-track statement that “75% of residents think it will occur” must be interpreted separately; a conclusion is warranted only when the two tracks agree.

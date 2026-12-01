@@ -27,7 +27,7 @@
   // 把 query 拆成多个 needle token（按空白分）。空 token 丢掉。返回小写数组，
   // 调用方拿到数组后可再按 minLen 过滤。
   //
-  // 多 token 是 OR 关系：任何一个命中都标记 —— 现在的 docs UI 也只展示「命中
+  // 多 token 是 OR 关系：任何一个命中都标记，现在的 docs UI 也只展示「命中
   // 多少篇」，不分匹配强度。
   function tokensOf(queryString) {
     if (!queryString) return [];
@@ -49,7 +49,7 @@
   //   minLen         - token 至少多长才算命中（默认 1；侧栏想放宽到 2 时用）
   //
   // token 中的正则元字符会被原样 escape，所以搜索 `(a|b)` 不会变成一个
-  // 正则组 —— 我们只做字面子串匹配。
+  // 正则组：我们只做字面子串匹配。
   function highlight(text, needle, opts) {
     opts = opts || {};
     var wrapTag = opts.wrapTag || "mark";

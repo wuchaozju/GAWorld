@@ -4,7 +4,7 @@
 > English | [中文](GROUP_SIMULATION_TUTORIAL.en.md)
 
 > From “parameterizing a 500-person town” to “simulating it as a group” to “determining which questions this approximation can answer.”
-> The entire process can be completed with **zero LLM cost**.
+> The entire process can be completed with zero LLM cost.
 >
 > Design document: [`GROUP_AGENT_DESIGN.md`](../design/GROUP_AGENT_DESIGN.md)｜Social network: [`SOCIAL_NETWORK_TUTORIAL.md`](./SOCIAL_NETWORK_TUTORIAL.md)
 
@@ -27,9 +27,9 @@
 
 ## 0. What It Is and When to Use It
 
-In GAWorld’s original individual simulations, each agent must go through the full cognition pipeline multiple times per day. This level of fidelity is appropriate for a few dozen agents, but it does not scale to hundreds—running 500 people for one day requires approximately **100,000 LLM calls**.
+In GAWorld’s original individual simulations, each agent must go through the full cognition pipeline multiple times per day. This level of fidelity is appropriate for a few dozen agents, but it does not scale to hundreds—running 500 people for one day requires approximately 100,000 LLM calls.
 
-**Group simulation (group mode)** adds a coarser layer: it divides the population into several **cohorts**, each of which requires only **1 LLM call per day**, while also selecting a small number of individuals each day to run at full fidelity.
+Group simulation (group mode) adds a coarser layer: it divides the population into several cohorts, each of which requires only 1 LLM call per day, while also selecting a small number of individuals each day to run at full fidelity.
 
 ### When to Use It
 
@@ -45,9 +45,9 @@ This is not guesswork—see [§4 Validation Gate](#4-validation-gate-is-this-app
 
 ### Three Concepts
 
-- **Cohort**: a cell in attribute space (divided by `年龄段 × 行业 × 户籍` by default), yielding approximately 30–40 cohorts for 500 people. A cohort carries both a **mean** and **dispersion**—keeping only the mean reduces it to a “representative individual,” precisely what Kirman (1992) criticized.
-- **Materialization**: selecting a batch of people each day according to the budget and running the entire individual pipeline for them. Four types: `focal` (those you explicitly choose to track), `event` (those involved in critical events that day), `tail` (outliers that the cohort mean cannot represent), `audit` (randomly sampled, **used to measure error rather than reduce it**).
-- **Network coupling**: a zero-mean social-graph coupling term within a cohort. The cohort layer retains the mean, while the social graph determines who moves more within the group. **Without this, the validation gate’s L2 will definitely fail.**
+- **Cohort**: a cell in attribute space (divided by `年龄段 × 行业 × 户籍` by default), yielding approximately 30–40 cohorts for 500 people. A cohort carries both a mean and dispersion—keeping only the mean reduces it to a “representative individual,” precisely what Kirman (1992) criticized.
+- **Materialization**: selecting a batch of people each day according to the budget and running the entire individual pipeline for them. Four types: `focal` (those you explicitly choose to track), `event` (those involved in critical events that day), `tail` (outliers that the cohort mean cannot represent), `audit` (randomly sampled, used to measure error rather than reduce it).
+- **Network coupling**: a zero-mean social-graph coupling term within a cohort. The cohort layer retains the mean, while the social graph determines who moves more within the group. Without this, the validation gate’s L2 will definitely fail.
 
 ---
 
@@ -64,7 +64,7 @@ python -m gaworld.group --size 500 --days 7 --no-llm
 python -m gaworld.group.validate --size 100 --days 14 --network-coupling 0.7
 ```
 
-If Step 3 fails, the **exit code is 1**, so it can be placed directly into CI.
+If Step 3 fails, the exit code is 1, so it can be placed directly into CI.
 
 ---
 
@@ -94,7 +94,7 @@ Output:
     share_over_65          要求 0.14 → 实际 0.132 （偏差 5.7%）
 ```
 
-**“Relaxed knobs” are the key.** Parameters that cannot be met are explicitly listed rather than pretending to have been met. In the example above, the elderly proportion differs by 5.7% because of integer rounding, which is acceptable; if any knob deviates by 30%+, your parameter combination has an inherent conflict, so change it.
+“Relaxed knobs” are the key. Parameters that cannot be met are explicitly listed rather than pretending to have been met. In the example above, the elderly proportion differs by 5.7% because of integer rounding, which is acceptable; if any knob deviates by 30%+, your parameter combination has an inherent conflict, so change it.
 
 ### 2.2 Available Presets
 
@@ -191,7 +191,7 @@ Under `--no-llm`, the group brief uses a deterministic fallback, making the enti
 | **20** (default) | 1,140 | 118,800 | 119,940 | **25× cheaper** |
 | 50 | 1,140 | 297,000 | 298,140 | 10× cheaper |
 
-**Conclusion: the cohort layer is almost free, and costs are almost entirely determined by `--budget`.** Adjusting cohort granularity has little effect on cost.
+Conclusion: the cohort layer is almost free, and costs are almost entirely determined by `--budget`. Adjusting cohort granularity has little effect on cost.
 
 ### 3.3 Tracking specific residents
 
@@ -199,7 +199,7 @@ Under `--no-llm`, the group brief uses a deterministic fallback, making the enti
 python -m gaworld.group --size 500 --days 7 --focal 7,42 --no-llm
 ```
 
-focal residents run at full individual fidelity **every day**, even when the budget is exhausted, and will not be crowded out—silently dropping a person explicitly designated by the researcher is a failure mode that is difficult to detect.
+focal residents run at full individual fidelity every day, even when the budget is exhausted, and will not be crowded out—silently dropping a person explicitly designated by the researcher is a failure mode that is difficult to detect.
 
 ### 3.4 Changing the segmentation dimensions
 
@@ -207,7 +207,7 @@ focal residents run at full individual fidelity **every day**, even when the bud
 python -m gaworld.group --size 500 --axes age_band,district --days 7 --no-llm
 ```
 
-Available axes: `age_band` `industry` `hukou` `employment` `gender` `district`. The more axes there are, the finer, more accurate, and more expensive the groups become. Entering an incorrect axis name will **produce an immediate error** rather than silently falling back to a coarser segmentation.
+Available axes: `age_band` `industry` `hukou` `employment` `gender` `district`. The more axes there are, the finer, more accurate, and more expensive the groups become. Entering an incorrect axis name will produce an immediate error rather than silently falling back to a coarser segmentation.
 
 ### 3.5 Enabling network coupling
 
@@ -229,7 +229,7 @@ result = run_group_simulation(agents, cfg, llm_fn=call_llm, neighbours=neighbour
 ⚠️ Two safeguards:
 
 - Using `network_coupling > 0` without passing `neighbours` (the social graph) will directly raise `ValueError`;
-- When the CLI uses `--population` to read a state CSV, coupling cannot be enabled, and an explicit error will be raised—**there are no edges in the CSV**. Passing an intensity value that silently has no effect can lead people to believe the fix is working when it is not.
+- When the CLI uses `--population` to read a state CSV, coupling cannot be enabled, and an explicit error will be raised—there are no edges in the CSV. Passing an intensity value that silently has no effect can lead people to believe the fix is working when it is not.
 
 ### 3.6 Using an existing population
 
@@ -243,7 +243,7 @@ Note that the state CSV has **no `industry` column** (the industry is inferred f
 
 ## 4. Validation gate: Is this approximation trustworthy?
 
-**This is the most important step in the entire process.** Seeing only a "25× savings" without examining the validation verdict amounts to treating group mode as a free lunch.
+This is the most important step in the entire process. Seeing only a "25× savings" without examining the validation verdict amounts to treating group mode as a free lunch.
 
 ```bash
 python -m gaworld.group.validate --size 100 --days 14 --network-coupling 0.7
@@ -278,9 +278,9 @@ When a quantity is difficult to measure, tolerance is automatically loosened; wh
           emotion          参照 I=+0.035  群体 I=+0.139  （参照信号低于噪声地板，不参与判定）
 ```
 
-- `z` is the standardized deviation, **and that is the criterion**; `比` is only a diagnostic for human readers.
+- `z` is the standardized deviation, and that is the criterion; `比` is only a diagnostic for human readers.
 - “Reference signal below the noise floor” means that the reference process itself did not generate a sufficiently strong contagion signal for this variable. Dividing two values close to 0 is meaningless, so it is excluded from the determination.
-- When all four variables are **below** the floor, the entire layer reports **`⚠️ 无法判别`**—neither a pass nor a failure. If the watershed layer is indeterminate, the gate **does not count as passed**.
+- When all four variables are below the floor, the entire layer reports `⚠️ 无法判别`—neither a pass nor a failure. If the watershed layer is indeterminate, the gate does not count as passed.
 
 ### 4.4 How to Set the Network Coupling Strength
 
@@ -293,13 +293,13 @@ N=100, 14 days, budget 20, 3 seeds:
 
 Too small = insufficient propagation (under-propagation); too large = overly aggressive propagation (over-propagation). Both extremes count as failures.
 
-> ⚠️ **0.7 is not a universal constant.** It was calibrated for the reference process inside the validation gate (contagion weight 0.6).
-> After switching to the real LLM-driven individual layer, it **must be recalibrated**—scan it using the same method and select the setting with the smallest z.
+> ⚠️ 0.7 is not a universal constant. It was calibrated for the reference process inside the validation gate (contagion weight 0.6).
+> After switching to the real LLM-driven individual layer, it must be recalibrated—scan it using the same method and select the setting with the smallest z.
 > The default is `0.0` (disabled) and must be explicitly enabled.
 
 ### 4.5 What This Gate Does and Does Not Validate
 
-The reference layer runs the same transparent contagion process **agent by agent**. Therefore, it measures the error introduced by the step of “aggregating agents into a group,” which **does not equal** the reproducibility of group-level patterns with respect to the full 12-stage tick pipeline.
+The reference layer runs the same transparent contagion process agent by agent. Therefore, it measures the error introduced by the step of “aggregating agents into a group,” which does not equal the reproducibility of group-level patterns with respect to the full 12-stage tick pipeline.
 
 The latter requires a separate manual experiment: the tick stage (`gaworld/sim/_stages.py`) must read the complete run state, which can only be assembled by `run_simulation`. It cannot be adjusted externally or incorporated into CI.
 
@@ -307,9 +307,9 @@ The latter requires a separate manual experiment: the tick stage (`gaworld/sim/_
 
 CLI output is intended for people writing the methodology. The panel translates the same results into three sections:
 
-**First section: a one-sentence conclusion.** “✅ This group simulation is credible” or “❌ It cannot be fully trusted yet.” The latter directly provides the most likely reason—in most cases, the coupling strength is still 0, prompting you to return to step 4, set it to 0.7, and rerun.
+First section: a one-sentence conclusion. “✅ This group simulation is credible” or “❌ It cannot be fully trusted yet.” The latter directly provides the most likely reason—in most cases, the coupling strength is still 0, prompting you to return to step 4, set it to 0.7, and rerun.
 
-**Second section: a can-do / cannot-do checklist.** This explains what the four layers actually mean and is automatically divided into columns based on whether each layer passes:
+Second section: a can-do / cannot-do checklist. This explains what the four layers actually mean and is automatically divided into columns based on whether each layer passes:
 
 | Layer | What you can use this run to do after it passes |
 |---|---|
@@ -320,12 +320,12 @@ CLI output is intended for people writing the methodology. The panel translates 
 
 The failed items appear under “❌ Do not use for” on the right. This section is more important than any z value: it directly answers “Can the results of this run be used to draw conclusions?”
 
-**Third section: a plain-language explanation of each item.** For every layer, it explains what the layer is asking, how far off this run was, and where the tolerance came from (“it was not chosen at random; first, each simulation was run several times with different random seeds, its own variability was measured, and that variability was then used as the ruler”). L2 also specifies which side of the discrepancy it is—“too weak” and “too strong” are completely different problems, but they look the same in terms of the z value.
+Third section: a plain-language explanation of each item. For every layer, it explains what the layer is asking, how far off this run was, and where the tolerance came from (“it was not chosen at random; first, each simulation was run several times with different random seeds, its own variability was measured, and that variability was then used as the ruler”). L2 also specifies which side of the discrepancy it is—“too weak” and “too strong” are completely different problems, but they look the same in terms of the z value.
 
 The complete technical output (the kind shown in 4.3 above) is collapsed under “Expand full technical output” at the bottom, with nothing omitted.
 
 > Implementation note: L2’s `ratio` is `NaN` when the reference signal is below the noise floor. Python’s `json.dumps`
-> emits a bare `NaN`, which is **not valid JSON**—the browser’s `JSON.parse` will fail outright,
+> emits a bare `NaN`, which is not valid JSON—the browser’s `JSON.parse` will fail outright,
 > so a single field prevents the entire validation result from being displayed. `job_status()` now uses `parse_constant`
 > to consistently convert all non-finite floating-point values to `null`.
 
@@ -352,13 +352,13 @@ Each step has its own primary button at the bottom (such as “Generate populati
 
 #### Several things on the panel are worth mentioning separately
 
-**Presets have descriptions.** After selecting a template such as `college_town`, a card appears below explaining what kind of population it represents (for example, “a high proportion of students, many single-person households, and high mobility”) and when it should be used.
+Presets have descriptions. After selecting a template such as `college_town`, a card appears below explaining what kind of population it represents (for example, “a high proportion of students, many single-person households, and high mobility”) and when it should be used.
 
-**The random seed is explained.** The page says, “Use a different number and you get a different group of people; enter the same number again and you get the same group of people”—rather than “byte-for-byte identical,” a phrase only implementers would understand.
+The random seed is explained. The page says, “Use a different number and you get a different group of people; enter the same number again and you get the same group of people”—rather than “byte-for-byte identical,” a phrase only implementers would understand.
 
-**Metrics are labeled in both Chinese and English.** Labels such as “stress stress” and “economic security econ_security” come from the `labels` fields in the backend schema, so the panel no longer duplicates the Chinese names itself. Previously, identifiers were half Chinese and half English, making the same quantity look like two different things across cards.
+Metrics are labeled in both Chinese and English. Labels such as “stress stress” and “economic security econ_security” come from the `labels` fields in the backend schema, so the panel no longer duplicates the Chinese names itself. Previously, identifiers were half Chinese and half English, making the same quantity look like two different things across cards.
 
-**The output files can be opened directly.** After saving in step 5, three files are listed, each with “Open in a new tab ↗,” “Download,” and a collapsible preview of the first few lines:
+The output files can be opened directly. After saving in step 5, three files are listed, each with “Open in a new tab ↗,” “Download,” and a collapsible preview of the first few lines:
 
 | File | Description |
 |---|---|
@@ -368,16 +368,16 @@ Each step has its own primary button at the bottom (such as “Generate populati
 
 The links are repository-relative paths (the dashboard is statically hosted from the repository root), so they can be opened directly in the browser without searching through the file manager. The cards also show the absolute paths, which are what you should paste into `CONFIG["csv_path"]` / `CONFIG["md_path"]`.
 
-**Validation results are stated in plain language.** See [4.6](#46-how-to-read-the-validation-results-on-the-panel).
+Validation results are stated in plain language. See [4.6](#46-how-to-read-the-validation-results-on-the-panel).
 
-**Choose a backend model.** The “Backend model” dropdown in step 4 lists the providers actually configured in `gaworld/llm/providers.py` (for example, ollama’s local model). It takes effect only when “Call a real LLM” is selected; if it is not selected, the default chain is used. Local models combined with group simulation are the most cost-effective option.
+Choose a backend model. The “Backend model” dropdown in step 4 lists the providers actually configured in `gaworld/llm/providers.py` (for example, ollama’s local model). It takes effect only when “Call a real LLM” is selected; if it is not selected, the default chain is used. Local models combined with group simulation are the most cost-effective option.
 
 Two design reminders appear directly in the panel:
 
 - **Coupling strength set to 0** → A yellow warning explains that this setting is suitable only for distribution-level and policy-effect-level questions.
 - **“Call a real LLM” selected** → API charges will apply; this is disabled by default.
 
-A persistent **parameter health check** panel on the right: purely mathematical checks, no people are generated, and it updates in real time with the sliders. When parameters conflict, it identifies which knob to adjust and displays the feasible range.
+A persistent parameter health check panel on the right: purely mathematical checks, no people are generated, and it updates in real time with the sliders. When parameters conflict, it identifies which knob to adjust and displays the feasible range.
 
 ### API (you can also call it directly)
 
@@ -405,13 +405,13 @@ CONFIG["md_path"]  = "data/town/my_town_profiles.md"
 CONFIG["agent_ids"] = [1, 2, 3, 4, 5]   # Pick a few and run individual simulations
 ```
 
-Validated: **all** 500 generated agents can be loaded through `build_agent`, and their map positions are valid.
+Validated: all 500 generated agents can be loaded through `build_agent`, and their map positions are valid.
 
-⚠️ However, **do not** directly set `agent_ids` to 500 and run individual mode—that means starting with 100,000 LLM calls. For large-scale runs, use group mode, or first do the following.
+⚠️ However, do not directly set `agent_ids` to 500 and run individual mode—that means starting with 100,000 LLM calls. For large-scale runs, use group mode, or first do the following.
 
 ### Incidentally: a performance fix unrelated to group simulation
 
-The number of ticks in individual mode actually grows **superlinearly** with the number of agents: `build_master_timeline` takes the **union** of the fixed grid and each agent’s LLM-generated daily schedule times, and the LLM-generated `HH:MM` has no alignment logic.
+The number of ticks in individual mode actually grows superlinearly with the number of agents: `build_master_timeline` takes the union of the fixed grid and each agent’s LLM-generated daily schedule times, and the LLM-generated `HH:MM` has no alignment logic.
 
 ```python
 CONFIG["time_step_minutes"] = 30
@@ -420,7 +420,7 @@ CONFIG["time_grid_snap"] = True    # Default False
 
 When enabled, the number of ticks always equals `1440 / step`, regardless of population size.
 
-> ⚠️ Setting only `time_step_minutes` is **not enough**—that merely adds a lower bound to the number of ticks; the upper bound still grows with N.
+> ⚠️ Setting only `time_step_minutes` is not enough—that merely adds a lower bound to the number of ticks; the upper bound still grows with N.
 > `time_grid_snap` must also be enabled. It is disabled by default because it changes the intraday timing, and traces from old runs are no longer byte-for-byte comparable.
 
 ---
@@ -443,15 +443,15 @@ python generative_city_sim.py run --fast-forward --sim-days 30
 
 For each day:
 
-1. **Start of day**: Select the people who will run separately that day—focal residents, the audit sample, and then the remaining slots are assigned to the people least represented by their groups (based on distance calculated from within-group dispersion). Each group makes one call, shifting its **other** members together according to the group’s changes.
-2. **Fast-forward briefing** runs only for these individuals—this is the individual layer of ordinary fast-forward, not a placeholder.
-3. **End of day** (before the daily boundary subsystems for the economy, family, and so on): their results are merged back into the group statistics; the audit sample’s own change minus the group’s prediction is that group’s **audit residual** for the day.
+1. **Start of day**: Select the people who will run separately that day—focal residents, the audit sample, and then the remaining slots are assigned to the people least represented by their groups (based on distance calculated from within-group dispersion). Each group makes one call, shifting its other members together according to the group’s changes.
+2. Fast-forward briefing runs only for these individuals—this is the individual layer of ordinary fast-forward, not a placeholder.
+3. **End of day** (before the daily boundary subsystems for the economy, family, and so on): their results are merged back into the group statistics; the audit sample’s own change minus the group’s prediction is that group’s audit residual for the day.
 
 Groups only move the 7 state variables that the fast-forward briefing can also move (not `risk_preference` or `voice_propensity`); both layers describe the same set of quantities, and the audit compares the same thing.
 
 The **shadow audit automatically adds samples**: when a group’s residual exceeds `group.residual_alarm` (default 0.08), its audit sample is multiplied by `audit_boost_factor` the next day (default 2, capped at `audit_boost_max` = 8 times); after `audit_cooldown_days` consecutive days (default 3) without an alert, it is reduced by one tier. Adding samples answers the question raised by the alert: does the residual mean that the group was not described well, or that those particular individuals happened to be sampled today?
 
-**Artifacts** are the same as in a regular run: each resident’s state history (all 500 in `agent_state_history.csv`), the run manifest, plus three record tables:
+Artifacts are the same as in a regular run: each resident’s state history (all 500 in `agent_state_history.csv`), the run manifest, plus three record tables:
 
 | Record | Contents |
 |---|---|
@@ -466,7 +466,7 @@ The console prints one line each day:
    ↳ c012 审计样本加大到 ×2（残差 0.094）
 ```
 
-**Cannot be used to study network diffusion.** People within a group move together, without considering the social graph—this is precisely why validation gate L2 fails; the network coupling terms needed to fix it require the social graph from the population synthesizer, which is not connected in the main run. Distributions and policy effects (L1 / L4) can be examined.
+Cannot be used to study network diffusion. People within a group move together, without considering the social graph—this is precisely why validation gate L2 fails; the network coupling terms needed to fix it require the social graph from the population synthesizer, which is not connected in the main run. Distributions and policy effects (L1 / L4) can be examined.
 
 **Cost**: number of calls per day = number of groups + number of individually run individuals (neither layer calls the model when `long_run.brief_llm = false`). The total cost depends mainly on `materialization_budget`, not on the number of groups.
 
@@ -529,25 +529,25 @@ The console prints one line each day:
 
 ## 8. FAQ
 
-**Q: Too many or too few groups?** Adjust `--axes`. The more axes there are, the finer the granularity. Cells with fewer than 4 people are merged into the nearest group rather than discarded.
+Q: Too many or too few groups? Adjust `--axes`. The more axes there are, the finer the granularity. Cells with fewer than 4 people are merged into the nearest group rather than discarded.
 
-**Q: Did the number of groups decrease after loading `--population`?** The state CSV has no `industry` column, so it defaults to the two axes in `age_band,hukou`. See §3.6.
+Q: Did the number of groups decrease after loading `--population`? The state CSV has no `industry` column, so it defaults to the two axes in `age_band,hukou`. See §3.6.
 
-**Q: Why is the audit residual L1 always 0?** The individual layer of the independent driver (`python -m gaworld.group`) is a placeholder. With `--no-llm`, the prediction is zero, the actual value is zero, and the residual is zero—this is **correct**. In the main run, the individual layer in group mode (§6.5) is a fast-forward briefing, so the residual has values.
+Q: Why is the audit residual L1 always 0? The individual layer of the independent driver (`python -m gaworld.group`) is a placeholder. With `--no-llm`, the prediction is zero, the actual value is zero, and the residual is zero—this is correct. In the main run, the individual layer in group mode (§6.5) is a fast-forward briefing, so the residual has values.
 
-**Q: Why does a validation-gate layer report “indeterminate”?** The reference process did not generate a sufficiently strong signal for those variables. This is neither a pass nor a failure. Increase `--days` to allow the signal to accumulate, or check whether the reference process actually contains the mechanism you are trying to measure.
+Q: Why does a validation-gate layer report “indeterminate”? The reference process did not generate a sufficiently strong signal for those variables. This is neither a pass nor a failure. Increase `--days` to allow the signal to accumulate, or check whether the reference process actually contains the mechanism you are trying to measure.
 
-**Q: Can group mode be connected directly to `generative_city_sim.py`?** Yes; see §6.5: `simulation_mode: "group"` + daily fast-forward. The default is still `individual`, and when it is disabled, everything works exactly as before. Note that the validation gate was tested against a synthetic reference process, not against real residents; the audit residual in the main run is the online metric for the real individual layer.
+Q: Can group mode be connected directly to `generative_city_sim.py`? Yes; see §6.5: `simulation_mode: "group"` + daily fast-forward. The default is still `individual`, and when it is disabled, everything works exactly as before. Note that the validation gate was tested against a synthetic reference process, not against real residents; the audit residual in the main run is the online metric for the real individual layer.
 
-**Q: How can I confirm that I have not broken individual mode?** The individual-mode code path has not been modified at all (except for `time_grid_snap`, which is disabled by default). Run `pytest tests`.
+Q: How can I confirm that I have not broken individual mode? The individual-mode code path has not been modified at all (except for `time_grid_snap`, which is disabled by default). Run `pytest tests`.
 
-**Q: Why does clicking “Generate Population” on the panel do nothing?** First, upgrade to the current version. The old version had two problems: the main button existed only in the footer (the wording changes, making it difficult to recognize as the primary action), and after one request failed, the `busy` flag was not reset, so every subsequent click was silently swallowed. Now each step has its own primary button, and any request failure displays a red error in the footer and releases the lock.
+Q: Why does clicking “Generate Population” on the panel do nothing? First, upgrade to the current version. The old version had two problems: the main button existed only in the footer (the wording changes, making it difficult to recognize as the primary action), and after one request failed, the `busy` flag was not reset, so every subsequent click was silently swallowed. Now each step has its own primary button, and any request failure displays a red error in the footer and releases the lock.
 
-**Q: Is Step 5 completely blank / does validation finish without displaying anything?** Upgrade first, as well. See the implementation note at the end of §4.6—`NaN` makes the entire JSON unparseable. If it remains blank after upgrading, open the browser console to check for errors and include the raw response from `/api/population/jobs/{id}`.
+Q: Is Step 5 completely blank / does validation finish without displaying anything? Upgrade first, as well. See the implementation note at the end of §4.6—`NaN` makes the entire JSON unparseable. If it remains blank after upgrading, open the browser console to check for errors and include the raw response from `/api/population/jobs/{id}`.
 
-**Q: Do the metric names on the panel not match the CLI output?** They now match. The panel’s Chinese and English labels all come from the `labels` field of `GET /api/population/schema`, and the English name is the identifier used in both the CLI and the CSV columns.
+Q: Do the metric names on the panel not match the CLI output? They now match. The panel’s Chinese and English labels all come from the `labels` field of `GET /api/population/schema`, and the English name is the identifier used in both the CLI and the CSV columns.
 
-**Q: Does the written file return a 404 when opened?** The output directory is outside the repository. The dashboard serves only the repository root as static content, so only files inside the repository can have links generated for them; files outside the repository are still listed with their paths, but without links.
+Q: Does the written file return a 404 when opened? The output directory is outside the repository. The dashboard serves only the repository root as static content, so only files inside the repository can have links generated for them; files outside the repository are still listed with their paths, but without links.
 
 ---
 

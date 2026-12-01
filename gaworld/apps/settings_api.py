@@ -551,6 +551,21 @@ def save_credential(payload: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def _group_titles() -> list[dict[str, str]]:
+    """Bilingual titles for the navigation groups.
+
+    The panel's rail groups the sections so a reader can find the right one
+    without knowing which of the sixteen it is. The grouping itself lives in
+    :mod:`gaworld.settings.config_docs` (so it cannot drift when a section is
+    added); only the titles travel over the wire, and they travel in both
+    languages so the browser can pick without a refetch.
+    """
+    out = []
+    for group_id, (title, title_en) in config_docs.SECTION_GROUPS.items():
+        out.append({"id": group_id, "title": title, "title_en": title_en})
+    return out
+
+
 def overview() -> dict[str, Any]:
     from gaworld.apps import model_routing_api
 
@@ -578,6 +593,7 @@ def overview() -> dict[str, Any]:
     return _wire_safe(
         {
             "sections": sections,
+            "groups": _group_titles(),
             "tree": _redact(effective),
             "defaults": _redact(defaults),
             "sources": _source_map(),

@@ -16,7 +16,9 @@ import hashlib
 import json
 import os
 import secrets
+import tempfile
 import threading
+import time
 
 
 DEFAULT_PATH = "data/twin_bindings.json"
@@ -45,8 +47,16 @@ def _save(data, path):
     directory = os.path.dirname(path)
     if directory:
         os.makedirs(directory, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, ensure_ascii=False, indent=2)
+    fd, name = tempfile.mkstemp(dir=directory or ".")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(name, path)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
 
 
 def _find_code(data, code_hash):
@@ -89,6 +99,7 @@ def redeem_code(code, path=DEFAULT_PATH):
         agent_id = record.get("agent_id")
         data["tokens"].append(
             {
+                "connected_at": int(time.time()),
                 "token_hash": _hash(token),
                 "code_hash": record["code_hash"],
                 "agent_id": None if agent_id is None else int(agent_id),
@@ -98,20 +109,108 @@ def redeem_code(code, path=DEFAULT_PATH):
         return token
 
 
+def _owner(record):
+    # Never return the credential hash as a browser-visible identifier.
+    return record.get("personal_owner") or _hash("notebook:" + record["token_hash"])
+
+
+def personal_owner(token, path=DEFAULT_PATH):
+    with _LOCK:
+        data = _load(path)
+        record = _token_record(data, token)
+        code = _find_code(data, record["code_hash"]) if record else None
+        return _owner(record) if code and not code.get("revoked") else None
+
+
+def issue_pair(token, path=DEFAULT_PATH):
+    with _LOCK:
+        data = _load(path)
+        record = _token_record(data, token)
+        code = _find_code(data, record["code_hash"]) if record else None
+        if not code or code.get("revoked"):
+            return None
+        secret = "pair-" + secrets.token_urlsafe(16)
+        record["pair_hash"] = _hash(secret)
+        record["pair_until"] = int(time.time()) + 600
+        _save(data, path)
+        return secret
+
+
+def redeem_pair(secret, path=DEFAULT_PATH):
+    digest = _hash(secret)
+    with _LOCK:
+        data = _load(path)
+        source = next((item for item in data["tokens"] if item.get("pair_hash") == digest), None)
+        if not source or source.get("pair_until", 0) <= time.time():
+            return None
+        code = _find_code(data, source["code_hash"])
+        if not code or code.get("revoked"):
+            return None
+        token = secrets.token_urlsafe(32)
+        data["tokens"].append(
+            {
+                "token_hash": _hash(token),
+                "connected_at": int(time.time()),
+                "code_hash": source["code_hash"],
+                "agent_id": source["agent_id"],
+                "personal_owner": _owner(source),
+            }
+        )
+        del source["pair_hash"], source["pair_until"]
+        _save(data, path)
+        return token
+
+
+def _device_id(record):
+    return _hash("paired-device:" + record["token_hash"])
+
+
+def devices(token, path=DEFAULT_PATH):
+    with _LOCK:
+        owner = personal_owner(token, path)
+        if owner is None:
+            return None
+        return [
+            {
+                "id": _device_id(item),
+                "current": _hash(token) == item["token_hash"],
+                "connected_at": item.get("connected_at"),
+            }
+            for item in _load(path)["tokens"]
+            if _owner(item) == owner
+        ]
+
+
+def disconnect(token, device_id, path=DEFAULT_PATH):
+    with _LOCK:
+        owner = personal_owner(token, path)
+        if owner is None:
+            return 401
+        data = _load(path)
+        for index, item in enumerate(data["tokens"]):
+            if _owner(item) == owner and _device_id(item) == device_id:
+                if item["token_hash"] == _hash(token):
+                    return 400
+                del data["tokens"][index]
+                _save(data, path)
+                return 200
+        return 404
+
+
 def claimed_agent_ids(path=DEFAULT_PATH, exclude_token=None):
     """Agent ids already twinned by some live token.
 
     Two phones writing reports into one agent would interleave two people's
     days into a single record, so the picker hides agents already taken.
     """
-    exclude_hash = _hash(exclude_token) if exclude_token else None
     with _LOCK:
         data = _load(path)
+        caller = _token_record(data, exclude_token) if exclude_token else None
         claimed = set()
         for record in data["tokens"]:
             if record.get("agent_id") is None:
                 continue
-            if exclude_hash and record.get("token_hash") == exclude_hash:
+            if caller and _owner(record) == _owner(caller):
                 continue
             code = _find_code(data, record.get("code_hash"))
             if code is None or code.get("revoked"):

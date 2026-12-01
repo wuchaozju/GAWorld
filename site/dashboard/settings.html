@@ -12,9 +12,14 @@
   <link rel="stylesheet" href="/site/brand.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
+  <style>
+    /* 这一页是应用外壳：页头、工具条、底栏固定，左右两栏各自滚动。
+       所以文档本身不该再能滚 —— 否则滚一下就把整个外壳挪走，只剩空白。 */
+    html, body { height: 100%; overflow: hidden; }
+  </style>
 </head>
 <body class="studio-body">
-  <main class="studio-shell">
+  <main class="studio-shell set-shell">
     <header class="studio-top">
       <div class="brand">
         <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
@@ -22,7 +27,7 @@
           <p class="kicker" data-i18n="settings.kicker">GAWorld 配置</p>
           <h1 data-i18n="settings.headline">所有旋钮在一个地方，改之前先知道它管什么</h1>
           <p class="sub" data-i18n="settings.sub">
-            全部配置项集中在这里 —— 鼠标停在任何一项上，会告诉你它是干什么的、默认是多少、当前这个值是从哪来的。
+            左边是分区，右边是这一区的每一项，每一项都写清它是干什么的、原本的默认值是多少、现在这个值是哪一层说了算。
           </p>
         </div>
       </div>
@@ -31,38 +36,43 @@
 
     <div class="set-toolbar">
       <label class="set-search">
-        <span class="set-search-icon">⌕</span>
+        <span class="set-search-icon" aria-hidden="true">⌕</span>
         <input id="setSearch" type="search" data-i18n-placeholder="settings.search_placeholder" placeholder="搜索配置项：名称、路径或说明，例如 通胀 / sim_days / 记忆" />
       </label>
       <label class="set-filter">
         <input id="setOnlyOverridden" type="checkbox" />
         <span><span data-i18n="settings.only_overridden">只看被改过的</span>
-          <span class="help-tip" data-i18n-help="settings.only_overridden_hint" data-help="只显示当前值与代码默认值不同的项 —— 也就是被 dashboard_config.json、环境变量或 environment_config.json 覆盖过的那些。用来快速回答「这一轮到底改了什么」。"></span>
+          <span class="help-tip" data-i18n-help="settings.only_overridden_hint" data-help="只显示当前值与代码默认值不同的项，也就是被 dashboard_config.json、环境变量或 environment_config.json 覆盖过的那些。用来快速回答「这一轮到底改了什么」。"></span>
         </span>
       </label>
+      <p class="set-searchcount" id="setSearchCount" aria-live="polite"></p>
     </div>
 
-    <nav class="studio-steps set-tabs" id="setTabs"></nav>
+    <div class="set-layout">
+      <nav class="set-rail" id="setRail" data-i18n-aria="settings.nav_aria" aria-label="配置分区"></nav>
 
-    <section class="set-main">
-      <div class="set-body" id="setBody">
-        <p class="set-hint" data-i18n="settings.loading">正在加载配置…</p>
-      </div>
+      <section class="set-main">
+        <div class="set-body" id="setBody">
+          <p class="set-hint" data-i18n="settings.loading">正在加载配置…</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="set-bottom">
       <aside class="set-side" id="setSide"></aside>
-    </section>
-
-    <footer class="studio-foot set-foot">
-      <div class="set-status" id="setStatus"></div>
-      <div class="set-actions">
-        <button class="button subtle" id="setReload" data-i18n="settings.reload">重新读取</button>
-        <button class="button" id="setDiscard" data-i18n="settings.discard" disabled>放弃修改</button>
-        <button class="button primary" id="setSave" data-i18n="settings.save" disabled>保存配置</button>
-      </div>
-    </footer>
+      <footer class="studio-foot set-foot">
+        <div class="set-status" id="setStatus"></div>
+        <div class="set-actions">
+          <button class="button subtle" id="setReload" data-i18n="settings.reload">重新读取</button>
+          <button class="button" id="setDiscard" data-i18n="settings.discard" disabled>放弃修改</button>
+          <button class="button primary" id="setSave" data-i18n="settings.save" disabled>保存配置</button>
+        </div>
+      </footer>
+    </div>
   </main>
   <script src="/site/dashboard/i18n.js"></script>
-  
+
   <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/help.js"></script>
-  <script src="/site/dashboard/settings.js"></script>
+  <script src="/site/dashboard/settings-core.js"></script><script src="/site/dashboard/settings.js"></script>
 </body>
 </html>

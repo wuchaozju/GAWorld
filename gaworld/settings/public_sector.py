@@ -35,6 +35,23 @@ def public_sector_settings() -> dict[str, Any]:
             # Changes of government during a run: [{"day": 30, "government":
             # "welfare", "note": "换届"}]. Applied at that day's start.
             "schedule": [],
+            # Which optional subsystems are assembled. Each one is a separate
+            # plugin package; the core does not know they exist.
+            "modules": {"opinion": False, "elections": False, "services": False},
+            "options": {
+                # What the government does when it runs out of money:
+                # "debt" borrows and pays interest, "austerity" brakes the
+                # adjustable spending, "freeze" stops new decrees.
+                "deficit_policy": "debt",
+                # The warning line: debt over annualized revenue.
+                "deficit_limit": 0.30,
+                # Running the programs costs what running them costs.
+                "admin_cost_rate": 0.02,
+                # How far a policy moves toward its target each day.
+                "execution_rate": 0.25,
+                # How many days pass before a policy starts moving.
+                "execution_delay_days": 1,
+            },
             "governments": {
                 "baseline": {
                     "name": "现行体制",

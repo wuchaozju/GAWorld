@@ -51,6 +51,16 @@
             <a href="#lab">查看全部 →</a>
           </div>
           <div class="list">
+            <a class="action-row" href="#twin">
+              <span class="iconbox">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#user"></use></svg>
+              </span>
+              <span>
+                <b>个人孪生</b>
+                <small>同步个人资料、步数、睡眠与行为记录</small>
+              </span>
+              <span class="chev" aria-hidden="true">→</span>
+            </a>
             <a class="action-row" href="#studies">
               <span class="iconbox">
                 <svg class="icon" aria-hidden="true"><use href="icons.svg#lab"></use></svg>
@@ -207,9 +217,13 @@
             </span>
             <span aria-hidden="true">→</span>
           </a>
-          <details class="box">
+          <a class="action-row box" href="compute.html">
+            <span><b>参与世界计算</b><small>用这台手机为合成居民计算日常行动</small></span>
+            <span aria-hidden="true">→</span>
+          </a>
+          <details id="twinEntry" class="box">
             <summary>连接我的数字孪生</summary>
-            <p>打开管理员提供的孪生服务地址，使用孪生邀请码绑定居民。</p>
+            <p>打开管理员提供的孪生服务地址，用邀请码绑定居民，或用旧设备的配对码接续个人数据。</p>
             <form id="twinConnect">
               <label>
                 孪生服务地址

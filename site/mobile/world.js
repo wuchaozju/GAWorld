@@ -195,7 +195,8 @@
     activeRequest = new AbortController();
     const signal = activeRequest.signal;
     const [target, query] = location.hash.slice(1).split("?");
-    const name = ["cities", "resident", "lab", "me", "studies", "study"].includes(target) ? target : "home";
+    const page = target === "twin" ? "me" : target;
+    const name = ["cities", "resident", "lab", "me", "studies", "study"].includes(page) ? page : "home";
     const params = new URLSearchParams(query);
     document.querySelectorAll("[data-page]").forEach((node) => {
       node.hidden = node.dataset.page !== name;
@@ -207,7 +208,10 @@
       else node.removeAttribute("aria-current");
     });
     el("worldError").hidden = true;
-    window.scrollTo(0, 0);
+    if (target === "twin") {
+      el("twinEntry").open = true;
+      el("twinEntry").scrollIntoView({ block: "center" });
+    } else window.scrollTo(0, 0);
     try {
       if (name === "home") {
         el("cityCount").textContent = el("residentCount").textContent = "—";
@@ -269,6 +273,11 @@
       });
     };
   });
+  if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && location.protocol === "http:") {
+    const localTwin = new URL("/site/mobile/#personal", location.origin);
+    localTwin.port = "8767";
+    el("twinAddress").value = localTwin.href;
+  }
   el("twinConnect").onsubmit = (event) => {
     event.preventDefault();
     const input = el("twinAddress");

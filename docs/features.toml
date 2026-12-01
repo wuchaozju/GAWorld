@@ -138,6 +138,13 @@ entry = "`/site/dashboard/research.html?tab=replication`"
 features = ["社会调查/实验拟合度（研究工作台页签）"]
 
 [[axis.group.feature]]
+name = "经济政策检验"
+desc = "同一居民名册配对核算 30 天的税收、补贴、收入和预算"
+entry = "`/site/dashboard/research.html?tab=policy`"
+features = ["经济政策检验"]
+doc = "docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md"
+
+[[axis.group.feature]]
 name = "组织智能"
 desc = "冻结救援任务与人口，对照组织档案保留、移除和全员更替"
 entry = "`/site/dashboard/research.html?tab=organization-intelligence`"
@@ -269,6 +276,16 @@ name = "跨城市查看居民（只读）"
 desc = "不切换就查看任意城市居民"
 entry = "`GET /api/city/agents?city=`"
 features = ["跨城市查看居民（只读）"]
+
+[[axis.group]]
+name = "城市媒体"
+
+[[axis.group.feature]]
+name = "公共媒体（城市新闻业）"
+desc = "电视/报纸/广播每天播报城市要闻，消息可全员可见"
+entry = "`CONFIG[\"media\"]` · `POST /api/media/publish`"
+features = ["公共媒体（城市新闻业）"]
+doc = "docs/design/PUBLIC_MEDIA_DESIGN.md"
 
 [[axis.group]]
 name = "仿真环境与配置"

@@ -5,13 +5,13 @@
 
 **Goal:** 让研究工作台替研究者挑刺（分层严重度 + 出具发表判定），并把一次跑完的研究写成一篇数字全部可回指的 Markdown 论文。
 
-**Architecture:** 两层质疑——代码先跑 14 条确定性检查并给出严重度，模型只能在这些检查上写批注，每条批注必须锚定到一个检查或一个数字，代码再审计这些批注（矛盾剔除、严重度封顶）；发表判定由代码算。论文的 Method / Results / Limitations / Conclusion 四节由代码生成，Abstract 与 Discussion 由模型写散文，散文里的数字只能走显式 `{{slot}}` 槽位。
+**Architecture:** 两层质疑：代码先跑 14 条确定性检查并给出严重度，模型只能在这些检查上写批注，每条批注必须锚定到一个检查或一个数字，代码再审计这些批注（矛盾剔除、严重度封顶）；发表判定由代码算。论文的 Method / Results / Limitations / Conclusion 四节由代码生成，Abstract 与 Discussion 由模型写散文，散文里的数字只能走显式 `{{slot}}` 槽位。
 
 **Tech Stack:** Python ≥ 3.11、pytest、re、dataclasses
 
 **规格：** [`docs/superpowers/specs/2026-11-17-portable-research-outputs-design.md`](../specs/2026-11-17-portable-research-outputs-design.md) §5–§8
 
-**前置：** 计划 A（[`2026-11-17-portable-experiment-package.md`](2026-11-17-portable-experiment-package.md)）的 Task A1–A3 已完成——`gaworld/research/preflight.py`、`batch_plan.py`、`execution.py` 已就位。
+**前置：** 计划 A（[`2026-11-17-portable-experiment-package.md`](2026-11-17-portable-experiment-package.md)）的 Task A1–A3 已完成，`gaworld/research/preflight.py`、`batch_plan.py`、`execution.py` 已就位。
 
 ---
 
@@ -31,7 +31,7 @@
 | `gaworld/apps/research_api.py` | 研究级审计与论文：跑、读、导出投稿稿 |
 | `gaworld/apps/research_batches_api.py` | 批次级审计与论文 |
 | `gaworld/apps/openapi.py` | 新路由的文档条目 |
-| `gaworld/apps/routes.py` | 只核对，不改——`/api/research/` 前缀已覆盖新路由 |
+| `gaworld/apps/routes.py` | 只核对，不改，`/api/research/` 前缀已覆盖新路由 |
 | `gaworld/research/standalone.py` | 独立运行体也产出 `audit.md` 与 `manuscript.md` |
 | `site/dashboard/research.html` / `research.js` / `locales/*.json` | 「论文与评审」tab |
 
