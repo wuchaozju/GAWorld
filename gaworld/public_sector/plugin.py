@@ -64,6 +64,12 @@ class PublicSectorPlugin(Plugin):
         ctx.bus.on("on_day_end", self._record_broadcasts, priority=-48)
         ctx.bus.on("perception.compose", self._brief, priority=5)
         ctx.bus.on("perception.compose", self._announcement, priority=4)
+        # The fast-forward / long-horizon pipeline never emits
+        # `perception.compose`; it collects `fast_forward.perception.sections`
+        # instead. Without this, residents in a --fast-forward run never hear
+        # from the government at all.
+        ctx.bus.on("fast_forward.perception.sections", self._brief, priority=5)
+        ctx.bus.on("fast_forward.perception.sections", self._announcement, priority=4)
         ctx.bus.on("on_simulation_end", self._restore, priority=-100)
 
     # -- government changes ----------------------------------------------------

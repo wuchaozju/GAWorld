@@ -241,6 +241,25 @@ class PluginRunTests(unittest.TestCase):
         self.assertEqual(-100.0, deficits[-1]["pool"])
         self.assertEqual("pool_empty", deficits[-1]["reason"])
 
+    def test_the_fast_forward_pipeline_also_reaches_residents(self):
+        ctx, agents = self._world("welfare")
+        ctx.clock.day = 1
+        sections = ctx.bus.collect(
+            "fast_forward.perception.sections",
+            agent=agents[0], day=1, time_str="fast_forward",
+        )
+        self.assertTrue(any("公共部门" in str(s) for s in sections))
+
+    def test_an_announcement_reaches_the_fast_forward_pipeline(self):
+        ctx, agents = self._world("welfare")
+        ctx.clock.day = 1
+        ctx.controller.intervene("public_sector.broadcast", ctx, message="明日起停水。")
+        sections = ctx.bus.collect(
+            "fast_forward.perception.sections",
+            agent=agents[0], day=1, time_str="fast_forward",
+        )
+        self.assertTrue(any("市政府公告" in str(s) for s in sections))
+
     def test_basic_income_goes_to_everyone(self):
         ctx, agents = self._world("basic_income")
         self._day(ctx, agents, 1)
