@@ -1001,7 +1001,7 @@ def _monthly_to_daily(p_month):
     return 1.0 - (1.0 - p) ** (1.0 / _DAYS_PER_MONTH)
 
 
-def _check_daily_shocks(agent, econ, cfg, macro_state, event_layoff=False, sectors=None):
+def _check_daily_shocks(agent, econ, cfg, macro_state, event_layoff=False, sectors=None, context=None):
     """Check and apply one day's economic shocks.
 
     Layoff and raise probabilities (``shocks.layoff_base_prob`` /
@@ -1101,7 +1101,10 @@ def _check_daily_shocks(agent, econ, cfg, macro_state, event_layoff=False, secto
             _to_float(econ.get("_daily_emergency_expense", 0), 0) + out_of_pocket, 2)
         # Hospital (firms) receives patient out-of-pocket + government reimbursement
         _sector_add(sectors, "firms", out_of_pocket + reimbursed)
-        _sector_add(sectors, "government", -reimbursed)
+        move_government_pool(
+            _runtime_of(context), -reimbursed, "medical_reimbursement",
+            day=(context or {}).get("day"), sectors=sectors,
+        )
         events.append({
             "type": "medical_emergency",
             "total_cost": raw_cost,
@@ -1472,6 +1475,50 @@ def _sector_add(sectors, name, amount):
     sectors[name] = round(_to_float(sectors.get(name, 0.0), 0.0) + _to_float(amount, 0.0), 2)
 
 
+def _runtime_of(context):
+    """The economy module's runtime dict, or an empty one when there is none."""
+    if not isinstance(context, dict):
+        return {}
+    return _economy_state(context)
+
+
+def move_government_pool(runtime, delta, reason="", day=None, sectors=None):
+    """Move money in or out of the government pool and book the flow.
+
+    Every path that touches the pool goes through here, so the public
+    sector's ledger can split revenue from outlay instead of inferring it
+    from the balance's day-to-day delta. The arithmetic is unchanged — this
+    only adds a record.
+
+    ``runtime`` is the economy module's runtime dict (the one that holds
+    ``sectors``); ``day`` is the simulation day the movement belongs to.
+    ``sectors`` may be passed explicitly when the caller holds a pool the
+    runtime does not know about — the money must move against the dict the
+    caller was given, or it is simply lost.
+    """
+    runtime = runtime if isinstance(runtime, dict) else {}
+    pool = sectors if isinstance(sectors, dict) else runtime.get("sectors")
+    if not isinstance(pool, dict):
+        return 0.0
+    amount = round(_to_float(delta, 0.0), 2)
+    pool["government"] = round(_to_float(pool.get("government"), 0.0) + amount, 2)
+    if not runtime:
+        # No runtime to book into — the money still moves.
+        return pool["government"]
+    flows = runtime.setdefault("gov_flow", {})
+    key = str(day)
+    flow = flows.get(key)
+    if not isinstance(flow, dict):
+        flow = {"day": day, "in": 0.0, "out": 0.0, "by_reason": {}}
+        flows[key] = flow
+    side = "in" if amount >= 0 else "out"
+    flow[side] = round(float(flow.get(side, 0.0) or 0.0) + abs(amount), 2)
+    if reason:
+        reasons = flow.setdefault("by_reason", {})
+        reasons[str(reason)] = round(float(reasons.get(reason, 0.0) or 0.0) + amount, 2)
+    return pool["government"]
+
+
 def _agents_total(agents):
     """Sum of all agent account balances (incl. housing fund)."""
     total = 0.0
@@ -1582,7 +1629,7 @@ def _apply_macro_intervention(macro_state, changes):
     return applied
 
 
-def _apply_sector_intervention(runtime, sectors, deltas):
+def _apply_sector_intervention(runtime, sectors, deltas, day=None):
     """Inject/withdraw money from sector pools.
 
     The money stock changes, so ``initial_system_total`` moves by the same
@@ -1599,7 +1646,11 @@ def _apply_sector_intervention(runtime, sectors, deltas):
         amount = round(_to_float(deltas[name], 0.0), 2)
         if not amount:
             continue
-        _sector_add(sectors, name, amount)
+        if name == "government":
+            move_government_pool(runtime, amount, f"intervention:{name}", day=day,
+                                 sectors=sectors)
+        else:
+            _sector_add(sectors, name, amount)
         applied[name] = amount
         total += amount
     if total:
@@ -1637,7 +1688,7 @@ def _consume_interventions(context, runtime, cfg, day):
         record["applied_day"] = day
         record["applied_macro"] = _apply_macro_intervention(macro_state, item.get("macro"))
         record["applied_sector_delta"] = _apply_sector_intervention(
-            runtime, sectors, item.get("sector_delta"))
+            runtime, sectors, item.get("sector_delta"), day=day)
         applied_records.append(record)
 
     queue["pending"] = remaining
@@ -1754,7 +1805,10 @@ def credit_event_bonus(agent, category, amount, context=None):
     sectors = _economy_state(context).get("sectors") if isinstance(context, dict) else None
     accounts = econ.get("accounts", {})
     accounts["savings"] = round(_to_float(accounts.get("savings", 0), 0) + value, 2)
-    _sector_add(sectors, "government", -value)
+    move_government_pool(
+        _runtime_of(context), -value, "state_share", day=(context or {}).get("day"),
+        sectors=sectors,
+    )
     _sync_balance(econ)
     record = {"type": "event_bonus", "category": str(category or "bonus"), "amount": value}
     econ.setdefault("shock_log", []).append(record)
@@ -2795,7 +2849,8 @@ def on_day_start(context):
         shocks = []
         for _ in range(days):
             shocks.extend(_check_daily_shocks(agent, econ, cfg, macro_state,
-                                              event_layoff=event_layoff, sectors=sectors))
+                                              event_layoff=event_layoff, sectors=sectors,
+                                              context=context))
         if shocks:
             econ.setdefault("shock_log", []).extend(shocks)
 
@@ -3018,7 +3073,9 @@ def on_day_end(context):
                 withheld = round(tax_r + si_r, 2)
                 accounts["checking"] = round(
                     _to_float(accounts.get("checking", 0), 0) - withheld, 2)
-                _sector_add(sectors, "government", round(withheld - hf_indiv, 2))
+                move_government_pool(
+                    runtime, round(withheld - hf_indiv, 2), "tax_and_insurance", day=day
+                )
                 # Housing fund: individual part (from withholding) + employer
                 # match (paid by firms)
                 employer_match = _organization_payroll(context, agent, hf_employer, "housing_fund")
@@ -3109,7 +3166,7 @@ def on_day_end(context):
                     # Firms pay the gross bonus; its tax goes to government.
                     bonus_tax = round(bonus_gross - bonus_net, 2)
                     _sector_add(sectors, "firms", -bonus_tax)
-                    _sector_add(sectors, "government", bonus_tax)
+                    move_government_pool(runtime, bonus_tax, "bonus_tax", day=day)
                 else:
                     bonus_gross = organization_bonus
                     bonus_tax = round(bonus_gross * 0.15, 2)

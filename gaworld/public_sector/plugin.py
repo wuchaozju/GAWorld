@@ -309,7 +309,12 @@ class PublicSectorPlugin(Plugin):
             econ["daily_income"] = float(econ.get("daily_income", 0) or 0) + total
             econ["lifetime_income"] = float(econ.get("lifetime_income", 0) or 0) + total
             if isinstance(sectors, dict):
-                sectors["government"] = round(float(sectors.get("government", 0) or 0) - total, 2)
+                from gaworld.economy import finance
+
+                finance.move_government_pool(
+                    economy, -total, "transfers", day=hook_ctx.get("day"),
+                    sectors=sectors,
+                )
             for key, value in paid.items():
                 totals[key] = round(totals[key] + value, 2)
                 counts[key] += 1
