@@ -509,6 +509,16 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       tags: ["design", "moral", "dark side", "道德", "设计"],
     },
     {
+      id: "city-legal-design",
+      path: "/docs/design/LEGAL_SYSTEM.md",
+      title: "城市法律系统设计",
+      en: "City Legal System Design",
+      group: "设计文档",
+      summary: "待评审方案。跟随一笔欠薪从工资通知、协商、申请、复核到实际到账，并比较维权入口对求助和窗口排队的影响。",
+      en_summary: "Proposed design for wage claims, review and repayment, with an experiment on how access to filing affects help-seeking and queues.",
+      tags: ["design", "legal", "wages", "法律", "欠薪", "维权"],
+    },
+    {
       id: "public-sector-v2-design",
       path: "/docs/proposals/2026-12-01-public-sector-v2.md",
       title: "政府模块 v2 设计",

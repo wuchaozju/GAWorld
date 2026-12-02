@@ -59,6 +59,7 @@
 | 家庭与户 | [家庭系统设计](design/FAMILY_DESIGN.md) | 设计 |
 | 社交网络 | [社交网络教程](guides/SOCIAL_NETWORK_TUTORIAL.md) · [设计](design/SOCIAL_NETWORK_DESIGN.md) | 教程 / 设计 |
 | 技能系统 | [Skill 系统](design/SKILL_SYSTEM.md) | 设计 + 使用 |
+| 了解居民怎样处理欠薪 | [城市法律系统设计](design/LEGAL_SYSTEM.md) | 📋 计划中 |
 | 公共媒体（电视 / 报纸 / 广播） | [公共媒体设计](design/PUBLIC_MEDIA_DESIGN.md) | 设计 |
 | 真实工作任务 | [使用说明](guides/REAL_WORK_USAGE.md) · [设计](design/REAL_WORK_DESIGN.md) | 教程 / 设计 |
 | 持久组织与组织智能 | [持久组织](guides/ORGANIZATIONS_TUTORIAL.md) · [组织智能](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | 教程 |
@@ -121,7 +122,7 @@
 | 目录 | 放什么 | 篇数 |
 | --- | --- | --- |
 | [`guides/`](guides) | 使用教程：读者要动手操作时看这里 | 25 |
-| [`design/`](design) | 子系统设计与架构：想知道「为什么这么做」看这里 | 9 |
+| [`design/`](design) | 子系统设计与架构：想知道「为什么这么做」看这里 | 10 |
 | [`reference/`](reference) | 参考手册：接口、配置、代码结构 | 4 |
 | [`research/`](research) | 研究方法与实验设计 | 1 |
 | [`dev/`](dev) | 开发、测试与实施计划 | 12 |
@@ -186,6 +187,7 @@
 
 | 文档 | 一句话 | 状态 | 更新 |
 | --- | --- | --- | --- |
+| [LEGAL_SYSTEM.md](design/LEGAL_SYSTEM.md) | 居民维权、欠薪案件办理与到账核对 | 📋 | 2026-12-03 |
 | [PUBLIC_MEDIA_DESIGN.md](design/PUBLIC_MEDIA_DESIGN.md) | 公共媒体层：电视台、报纸、广播与全城可见的消息 | ✅ | 2026-12-02 |
 | [MOBILE_AGENT_COMPUTE.md](design/MOBILE_AGENT_COMPUTE.md) | 手机分担居民决策、与服务器同步及掉线接手 | ✅ | 2026-11-28 |
 | [FAMILY_DESIGN.md](design/FAMILY_DESIGN.md) | 家庭与户子系统：户结构、关系、义务、经济 | ✅ | 2026-10-05 |

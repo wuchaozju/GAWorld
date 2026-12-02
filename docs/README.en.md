@@ -79,6 +79,7 @@ the Chinese original.
 | Families and households | [Family Design](design/FAMILY_DESIGN.md) | Design |
 | Social network | [Social Network Tutorial](guides/SOCIAL_NETWORK_TUTORIAL.md) · [Design](design/SOCIAL_NETWORK_DESIGN.md) | Tutorial / design |
 | Skills | [Skill System](design/SKILL_SYSTEM.md) | Design + usage |
+| Explore how residents pursue unpaid wages | [City Legal System Design](design/LEGAL_SYSTEM.md) (in Chinese) | 📋 Planned |
 | Public media (TV / newspaper / radio) | [Public Media Design](design/PUBLIC_MEDIA_DESIGN.md) (in Chinese) | Design |
 | Real work tasks | [Usage](guides/REAL_WORK_USAGE.md) · [Design](design/REAL_WORK_DESIGN.md) | Tutorial / design |
 | Persistent organizations and organization intelligence | [Organizations](guides/ORGANIZATIONS_TUTORIAL.md) · [Organization Intelligence](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | Tutorial |
@@ -139,7 +140,7 @@ the Chinese original.
 | Directory | Holds | Count |
 | --- | --- | --- |
 | [`guides/`](guides) | Usage tutorials: read these when you are about to do something | 24 |
-| [`design/`](design) | Subsystem design and architecture: read these to learn *why* it works this way | 9 |
+| [`design/`](design) | Subsystem design and architecture: read these to learn *why* it works this way | 10 |
 | [`reference/`](reference) | Reference manual: interfaces, configuration, code structure | 4 |
 | [`research/`](research) | Research methods and experimental design | 1 |
 | [`dev/`](dev) | Development, testing and implementation plans | 7 |
@@ -212,6 +213,7 @@ These stay at the root of `docs/` because code and scripts read them by a fixed 
 
 | Document | In one line | Status | Updated |
 | --- | --- | --- | --- |
+| [LEGAL_SYSTEM.md](design/LEGAL_SYSTEM.md) | Resident claims, wage disputes and repayment tracking (in Chinese) | 📋 | 2026-12-03 |
 | [PUBLIC_MEDIA_DESIGN.md](design/PUBLIC_MEDIA_DESIGN.md) | The public-media layer: television, newspaper, radio and city-wide messages (in Chinese) | ✅ | 2026-12-02 |
 | [MOBILE_AGENT_COMPUTE.md](design/MOBILE_AGENT_COMPUTE.md) | Mobile resident computation, server handoff and synchronization (in Chinese) | ✅ | 2026-11-28 |
 | [FAMILY_DESIGN.md](design/FAMILY_DESIGN.md) | The family and household subsystem: household shapes, ties, duties, finances | ✅ | 2026-10-05 |
