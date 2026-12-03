@@ -34,6 +34,7 @@ from typing import Any
 
 from .behavior import human_realism_settings, intervention_settings, news_settings
 from .economy import economy_settings
+from .education import education_settings
 from .environment import environment_settings
 from .family import family_settings
 from .health import health_settings
@@ -127,6 +128,7 @@ SECTIONS: tuple[tuple[str, str, Any, str, str], ...] = (
         "基本收入三种按天发放的转移支付。默认关闭；打开后改写经济系统里对应的规则，居民每天"
         "也会知道现任政府和它的政策。选政府、排换届、给跑着的仿真立即换届，去「外部系统 → 公共部门」。",
     ),
+    ("education", "education", education_settings, "学校与大学", "设置校历、学校、招生容量、实习与助学金。"),
     (
         "organizations",
         "organizations",
@@ -248,6 +250,7 @@ SECTION_GROUPS: dict[str, tuple[str, str]] = {
 
 #: ``section id -> (title, help)``.
 SECTION_EN: dict[str, tuple[str, str]] = {
+    "education": ("Schools and universities", "Configure terms, school places, university courses, placements and student aid."),
     "organizations": ("Persistent organizations", "Finite community aid and company hiring with durable identities, rules, budgets and history. Requires economy; supports single-machine ticks and daily fast-forward."),
     "simulation": (
         "Simulation run",

@@ -299,6 +299,7 @@ def allows(user: dict[str, Any] | None, level: Level, world: dict[str, Any] | No
 #: adapters (real_work), outside services (moltbook, twin, distributed,
 #: openclaw), plugin and pipeline assembly, worker counts.
 CONFIG_PARAM_SECTIONS = frozenset({
+    "education",
     "action_space", "anomaly", "car_ownership", "daily_planning", "dynamic_behavior", "economy",
     "family", "goals", "home", "human_realism", "interests", "intervention", "life_events",
     "local_physical", "location_assignment", "memory", "mode_choice", "multiplayer", "personality",

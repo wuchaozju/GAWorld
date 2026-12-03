@@ -1178,6 +1178,14 @@ def _panels() -> dict[str, Any]:
                 ],
             )
         },
+        "/api/education/schools": {
+            "get": _op("education", "School places and graduation cohorts in the active world",
+                       query=[_q("cohort", "Filter the cohort metrics by intake day", {"type":"integer"})])
+        },
+        "/api/education/resident": {
+            "get": _op("education", "Enrollment, course evidence, graduation and tuition in the active world",
+                       query=[_q("id", "Resident id", {"type":"integer"}, required=True)])
+        },
         "/api/media/outlets": {
             "get": _op("media", "The city's media, with what each has carried")
         },
@@ -2639,6 +2647,7 @@ TAGS = (
     "kernel",
     "infosources",
     "media",
+    "education",
     "bench",
     "economy",
     "family",

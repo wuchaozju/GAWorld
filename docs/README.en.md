@@ -84,7 +84,8 @@ the Chinese original.
 | Real work tasks | [Usage](guides/REAL_WORK_USAGE.md) · [Design](design/REAL_WORK_DESIGN.md) | Tutorial / design |
 | Persistent organizations and organization intelligence | [Organizations](guides/ORGANIZATIONS_TUTORIAL.md) · [Organization Intelligence](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | Tutorial |
 | External systems (money / environment / outward services) | [External Systems](guides/EXTERNAL_SYSTEMS_TUTORIAL.en.md) | Tutorial |
-| Follow residents through school and university | [City education system design](design/EDUCATION_SYSTEM.md) (Chinese) | 🚧 Awaiting implementation |
+| Run school admissions and verify university graduation | [Running schools and universities](guides/SCHOOL_SYSTEM.en.md) · [中文](guides/SCHOOL_SYSTEM.md) | Tutorial |
+| Follow residents through school and university | [City education system design](design/EDUCATION_SYSTEM.md) (Chinese) | ✅ Available |
 | Population and education background | [Population & Education](guides/POPULATION_EDUCATION_TUTORIAL.md) | Tutorial |
 | Distil a real person into a resident | [Persona Distillation](guides/PERSONA_DISTILL_TUTORIAL.md) | Tutorial |
 | Import residents in bulk | [Bulk Import](guides/BULK_IMPORT_TUTORIAL.md) · [Enterprise Pack](guides/ENTERPRISE_PACK_TUTORIAL.md) | Tutorial |
@@ -104,6 +105,7 @@ the Chinese original.
 | --- | --- |
 | Add a new subsystem | [Plugin Authoring Guide](dev/PLUGIN_AUTHORING.en.md) ✅ |
 | See how the code is organised | [Project Structure](reference/PROJECT_STRUCTURE.md) |
+| Implement and verify the city education system | [Schools and universities implementation plan](dev/2026-12-03-education-implementation.md) (Chinese) |
 | Write tests / know what to test | [Test Cases](dev/TEST_CASES.md) |
 | Work on the mobile digital twin | [Mobile Digital Twin](dev/TWIN_MOBILE.md) |
 | Let a phone compute resident decisions | [Mobile Agent Compute Design](design/MOBILE_AGENT_COMPUTE.md) (in Chinese) |
@@ -214,7 +216,7 @@ These stay at the root of `docs/` because code and scripts read them by a fixed 
 
 | Document | In one line | Status | Updated |
 | --- | --- | --- | --- |
-| [EDUCATION_SYSTEM.md](design/EDUCATION_SYSTEM.md) | School enrollment, university admissions, internships and graduation (in Chinese) | 🚧 | 2026-12-03 |
+| [EDUCATION_SYSTEM.md](design/EDUCATION_SYSTEM.md) | School enrollment, university admissions, internships and graduation (in Chinese) | ✅ | 2026-12-03 |
 | [LEGAL_SYSTEM.md](design/LEGAL_SYSTEM.md) | Resident claims, wage disputes and repayment tracking (in Chinese) | 📋 | 2026-12-03 |
 | [PUBLIC_MEDIA_DESIGN.md](design/PUBLIC_MEDIA_DESIGN.md) | The public-media layer: television, newspaper, radio and city-wide messages (in Chinese) | ✅ | 2026-12-02 |
 | [MOBILE_AGENT_COMPUTE.md](design/MOBILE_AGENT_COMPUTE.md) | Mobile resident computation, server handoff and synchronization (in Chinese) | ✅ | 2026-11-28 |

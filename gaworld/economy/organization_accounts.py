@@ -254,6 +254,7 @@ def checkpoint_organization_economy(context, day):
         {
             "day": int(day),
             "sectors": runtime["sectors"],
+            "education_projected": sorted(runtime.get("education_projected", ())),
             "accounts": accounts,
             "recipient_days": recipient_days,
             "funding_receipts": runtime.get("organization_funding_receipts", {}),
@@ -304,6 +305,7 @@ def restore_organization_economy(context, expected_day):
         raise ValueError(f"recovery_required: cannot reconcile organization economy: {exc}") from exc
     runtime = _runtime(context)
     runtime["sectors"] = sectors
+    runtime["education_projected"] = set(checkpoint.get("education_projected", []))
     runtime["organization_funding_receipts"] = checkpoint.get("funding_receipts", {})
     runtime["organization_checkpoint_accounts"] = checkpoint["accounts"]
     runtime["organization_checkpoint_recipient_days"] = checkpoint.get("recipient_days", {})

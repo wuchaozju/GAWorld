@@ -254,6 +254,13 @@ features = ["切换当前城市"]
 name = "人口构成"
 
 [[axis.group.feature]]
+name = "学校与大学"
+desc = "学籍、招生、大学课程、实习、研究生评审与毕业"
+entry = "`education.enabled` · 城市 / 智能体工作台"
+features = ["学校与大学"]
+doc = "docs/guides/SCHOOL_SYSTEM.md"
+
+[[axis.group.feature]]
 name = "参数化人口合成"
 desc = "按人口学旋钮生成小镇"
 entry = "`python -m gaworld.population --size 500`"

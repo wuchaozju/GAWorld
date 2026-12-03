@@ -173,6 +173,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function renderDetail() {
+    window.showEducationPanel?.("cityEducation", state.overview && (state.selected == null || state.selected === (state.overview.selected || ""))
+      ? "/api/education/schools" : null);
     var card = el("cityDetailCard");
     var hint = el("cityEmptyHint");
     var node = el("cityDetail");

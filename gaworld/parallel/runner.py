@@ -27,10 +27,12 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from gaworld.accounts import ownership
 from gaworld.core.comparability import CURRENT_EPOCH
+from gaworld.education.reporting import compare_worlds as compare_education
 from gaworld.logging_setup import get_logger
 from gaworld.parallel.analysis import (
     DEFAULT_SPLIT_THRESHOLD,
@@ -764,6 +766,8 @@ def analyze_experiment(
     report["seed"] = manifest.get("spec", {}).get("seed")
     report["comparability_epoch"] = manifest.get("comparability_epoch")
     report["summary"] = summarize_report(report)
+    directories = {wid: Path(repo_root) / entry["dir"] for wid, entry in resolved.items() if entry.get("dir")}
+    compare_education(report, directories)
     for world in report.get("worlds", []):
         entry = resolved.get(world["id"], manifest.get("worlds", {}).get(world["id"], {}))
         world["trace"] = entry.get("trace")
@@ -797,6 +801,13 @@ def write_report(repo_root: str, manifest: dict[str, Any], report: dict[str, Any
                 f"{row['delta_final']:.6f}", f"{row['baseline_mean']:.6f}",
                 f"{row['mean']:.6f}", f"{row['delta_mean']:.6f}",
             ])
+
+    education_rows = report.get("education_cohorts")
+    if education_rows:
+        with open(os.path.join(root, "education_cohorts.csv"), "w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(education_rows[0]))
+            writer.writeheader()
+            writer.writerows(education_rows)
 
     md_path = os.path.join(root, "divergence_summary.md")
     spec = manifest.get("spec", {})

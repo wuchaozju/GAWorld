@@ -2241,7 +2241,8 @@ def _save_agent_economy(context, agent, cfg):
     if not isinstance(payload, dict):
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    if context.get("config", {}).get("organizations", {}).get("enabled", False):
+    config = context.get("config", {})
+    if any(config.get(section, {}).get("enabled") for section in ("organizations", "education")):
         atomic_json(path, payload)
     else:
         with open(path, "w", encoding="utf-8") as f:

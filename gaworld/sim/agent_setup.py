@@ -57,7 +57,8 @@ def build_agent(
     runs; ``None`` means "ask the config".
     """
     row = df[df["id"] == agent_id].iloc[0]
-    text = parse_profile(load_profile_from_md(agent_id, md_path=md_path))
+    block = load_profile_from_md(agent_id, md_path=md_path)
+    text = parse_profile(block)
     agent = {
         "id": agent_id,
         **text,
@@ -90,6 +91,14 @@ def build_agent(
         "memory": [],
         "social_neighbors": [],
     }
+    if (CONFIG.get("education") or {}).get("enabled"):
+        from gaworld.population.education import education_attributes
+
+        evidence = {
+            k: row.get(k) if k in row and row.get(k) == row.get(k) else ""
+            for k in ("education", "student_status", "job")
+        }
+        agent.update(education_attributes(evidence, block))
     # The CSV figure is the synthesiser's own number; the profile prose is a
     # rendering of it, so prefer the column when the corpus has one.
     csv_income = str(row.get("monthly_income", "") or "").strip()

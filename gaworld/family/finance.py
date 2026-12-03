@@ -143,6 +143,23 @@ def charge_dependants(
     # economy's own categories keeps the family bill visible in the existing
     # expense breakdown instead of hiding in `misc`.
     education_daily = (monthly.get("children", 0.0) + monthly.get("preschool", 0.0)) / DAYS_PER_MONTH
+    # Tuition can replace only a named dependant's overlapping household estimate.
+    if any(agent.get("school_cost_covered") for agent in members_of_household):
+        family = family_config(config)
+        fees = family["finance"]
+        record_for_children = record if isinstance(record, dict) else record[0]
+        for member in record_for_children.get("members", []):
+            age = int(member.get("age", 0) or 0)
+            if (member.get("role") != "child" or not member.get("coresident")
+                    or age > family["fertility"]["coresident_child_max_age"]):
+                continue
+            estimate = fees.get("child_cost_monthly", 2200.0)
+            if age <= family["duties"].get("preschool_age_max", 6):
+                estimate += fees.get("preschool_extra_monthly", 1500.0)
+            coverage = sum(a.get("school_cost_covered", {}).get(member.get("agent_id"), 0.0)
+                           for a in members_of_household)
+            education_daily -= min(coverage, estimate / DAYS_PER_MONTH)
+        education_daily = max(0.0, education_daily)
     care_daily = (
         monthly.get("coresident_elders", 0.0) + monthly.get("elder_support", 0.0)
     ) / DAYS_PER_MONTH

@@ -38,6 +38,7 @@ class Download:
 
 
 GET_ROUTES = (
+    Route("education_api", "/api/education/"),
     Route("hbe_api", "/api/hbe/"),
     Route("organization_artifacts_api", "/api/collaboration/files/"),
     Route("community_api", "/api/community/"),

@@ -514,6 +514,8 @@ function startCreate() {
 
 /* ---------- subject rail ---------- */
 function renderSubject() {
+  window.showEducationPanel?.("residentEducation", !store.browsing && !store.creating && store.currentId
+    ? "/api/education/resident?id=" + encodeURIComponent(store.currentId) : null);
   if (store.browsing) {
     const agent = (store.browsed && store.browsed.agent) || null;
     const city = (store.browsed && store.browsed.city) || cityEntry(store.cityRef);
