@@ -84,6 +84,7 @@ the Chinese original.
 | Real work tasks | [Usage](guides/REAL_WORK_USAGE.md) · [Design](design/REAL_WORK_DESIGN.md) | Tutorial / design |
 | Persistent organizations and organization intelligence | [Organizations](guides/ORGANIZATIONS_TUTORIAL.md) · [Organization Intelligence](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | Tutorial |
 | External systems (money / environment / outward services) | [External Systems](guides/EXTERNAL_SYSTEMS_TUTORIAL.en.md) | Tutorial |
+| Follow residents through school and university | [City education system design](design/EDUCATION_SYSTEM.md) (Chinese) | 🚧 Awaiting implementation |
 | Population and education background | [Population & Education](guides/POPULATION_EDUCATION_TUTORIAL.md) | Tutorial |
 | Distil a real person into a resident | [Persona Distillation](guides/PERSONA_DISTILL_TUTORIAL.md) | Tutorial |
 | Import residents in bulk | [Bulk Import](guides/BULK_IMPORT_TUTORIAL.md) · [Enterprise Pack](guides/ENTERPRISE_PACK_TUTORIAL.md) | Tutorial |
@@ -140,7 +141,7 @@ the Chinese original.
 | Directory | Holds | Count |
 | --- | --- | --- |
 | [`guides/`](guides) | Usage tutorials: read these when you are about to do something | 24 |
-| [`design/`](design) | Subsystem design and architecture: read these to learn *why* it works this way | 10 |
+| [`design/`](design) | Subsystem design and architecture: read these to learn *why* it works this way | 11 |
 | [`reference/`](reference) | Reference manual: interfaces, configuration, code structure | 4 |
 | [`research/`](research) | Research methods and experimental design | 1 |
 | [`dev/`](dev) | Development, testing and implementation plans | 7 |
@@ -213,6 +214,7 @@ These stay at the root of `docs/` because code and scripts read them by a fixed 
 
 | Document | In one line | Status | Updated |
 | --- | --- | --- | --- |
+| [EDUCATION_SYSTEM.md](design/EDUCATION_SYSTEM.md) | School enrollment, university admissions, internships and graduation (in Chinese) | 🚧 | 2026-12-03 |
 | [LEGAL_SYSTEM.md](design/LEGAL_SYSTEM.md) | Resident claims, wage disputes and repayment tracking (in Chinese) | 📋 | 2026-12-03 |
 | [PUBLIC_MEDIA_DESIGN.md](design/PUBLIC_MEDIA_DESIGN.md) | The public-media layer: television, newspaper, radio and city-wide messages (in Chinese) | ✅ | 2026-12-02 |
 | [MOBILE_AGENT_COMPUTE.md](design/MOBILE_AGENT_COMPUTE.md) | Mobile resident computation, server handoff and synchronization (in Chinese) | ✅ | 2026-11-28 |

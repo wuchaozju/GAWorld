@@ -64,6 +64,7 @@
 | 真实工作任务 | [使用说明](guides/REAL_WORK_USAGE.md) · [设计](design/REAL_WORK_DESIGN.md) | 教程 / 设计 |
 | 持久组织与组织智能 | [持久组织](guides/ORGANIZATIONS_TUTORIAL.md) · [组织智能](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | 教程 |
 | 外部系统（货币 / 环境 / 对外服务） | [外部系统](guides/EXTERNAL_SYSTEMS_TUTORIAL.md) | 教程 |
+| 了解居民怎样上学、升大学和毕业 | [城市教育系统设计](design/EDUCATION_SYSTEM.md) | 🚧 实现未落地 |
 | 人口与教育背景 | [教育背景与大学生样本](guides/POPULATION_EDUCATION_TUTORIAL.md) | 教程 |
 | 真人蒸馏成居民 | [真人蒸馏](guides/PERSONA_DISTILL_TUTORIAL.md) | 教程 |
 | 批量导入居民 | [批量导入](guides/BULK_IMPORT_TUTORIAL.md) · [企业数据打包](guides/ENTERPRISE_PACK_TUTORIAL.md) | 教程 |
@@ -122,7 +123,7 @@
 | 目录 | 放什么 | 篇数 |
 | --- | --- | --- |
 | [`guides/`](guides) | 使用教程：读者要动手操作时看这里 | 25 |
-| [`design/`](design) | 子系统设计与架构：想知道「为什么这么做」看这里 | 10 |
+| [`design/`](design) | 子系统设计与架构：想知道「为什么这么做」看这里 | 11 |
 | [`reference/`](reference) | 参考手册：接口、配置、代码结构 | 4 |
 | [`research/`](research) | 研究方法与实验设计 | 1 |
 | [`dev/`](dev) | 开发、测试与实施计划 | 12 |
@@ -187,6 +188,7 @@
 
 | 文档 | 一句话 | 状态 | 更新 |
 | --- | --- | --- | --- |
+| [EDUCATION_SYSTEM.md](design/EDUCATION_SYSTEM.md) | 学籍、大学招生与培养、实习及毕业结算 | 🚧 | 2026-12-03 |
 | [LEGAL_SYSTEM.md](design/LEGAL_SYSTEM.md) | 居民维权、欠薪案件办理与到账核对 | 📋 | 2026-12-03 |
 | [PUBLIC_MEDIA_DESIGN.md](design/PUBLIC_MEDIA_DESIGN.md) | 公共媒体层：电视台、报纸、广播与全城可见的消息 | ✅ | 2026-12-02 |
 | [MOBILE_AGENT_COMPUTE.md](design/MOBILE_AGENT_COMPUTE.md) | 手机分担居民决策、与服务器同步及掉线接手 | ✅ | 2026-11-28 |
