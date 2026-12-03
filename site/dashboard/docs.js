@@ -529,6 +529,16 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       tags: ["design", "moral", "dark side", "道德", "设计"],
     },
     {
+      id: "resident-lifecycle-design",
+      path: "/docs/design/RESIDENT_LIFECYCLE.md",
+      title: "居民生命周期设计",
+      en: "Resident Lifecycle Design",
+      group: "设计文档",
+      summary: "拟议的出生登记、成长、疾病与死亡归档，以及跨期结算和续跑验收。",
+      en_summary: "Proposed birth registration, ageing, illness and death records, with settlement and restart checks.",
+      tags: ["design", "lifecycle", "family", "出生", "健康"],
+    },
+    {
       id: "city-legal-design",
       path: "/docs/design/LEGAL_SYSTEM.md",
       title: "城市法律系统设计",

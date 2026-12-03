@@ -85,6 +85,7 @@ the Chinese original.
 | Persistent organizations and organization intelligence | [Organizations](guides/ORGANIZATIONS_TUTORIAL.md) · [Organization Intelligence](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | Tutorial |
 | External systems (money / environment / outward services) | [External Systems](guides/EXTERNAL_SYSTEMS_TUTORIAL.en.md) | Tutorial |
 | Run school admissions and verify university graduation | [Running schools and universities](guides/SCHOOL_SYSTEM.en.md) · [中文](guides/SCHOOL_SYSTEM.md) | Tutorial |
+| Track a resident from birth to death | [Resident lifecycle design](design/RESIDENT_LIFECYCLE.md) (Chinese) | Proposed |
 | Follow residents through school and university | [City education system design](design/EDUCATION_SYSTEM.md) (Chinese) | ✅ Available |
 | Population and education background | [Population & Education](guides/POPULATION_EDUCATION_TUTORIAL.md) | Tutorial |
 | Distil a real person into a resident | [Persona Distillation](guides/PERSONA_DISTILL_TUTORIAL.md) | Tutorial |

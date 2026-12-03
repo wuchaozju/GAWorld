@@ -65,6 +65,7 @@
 | 持久组织与组织智能 | [持久组织](guides/ORGANIZATIONS_TUTORIAL.md) · [组织智能](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | 教程 |
 | 外部系统（货币 / 环境 / 对外服务） | [外部系统](guides/EXTERNAL_SYSTEMS_TUTORIAL.md) | 教程 |
 | 运行学校、招生并核对大学毕业情况 | [学校与大学教程](guides/SCHOOL_SYSTEM.md) · [English](guides/SCHOOL_SYSTEM.en.md) | 教程 |
+| 追踪居民从出生到离世 | [居民生命周期设计](design/RESIDENT_LIFECYCLE.md) | 🚧 实现未落地 |
 | 了解居民怎样上学、升大学和毕业 | [城市教育系统设计](design/EDUCATION_SYSTEM.md) | ✅ 可用 |
 | 人口与教育背景 | [教育背景与大学生样本](guides/POPULATION_EDUCATION_TUTORIAL.md) | 教程 |
 | 真人蒸馏成居民 | [真人蒸馏](guides/PERSONA_DISTILL_TUTORIAL.md) | 教程 |
