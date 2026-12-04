@@ -220,6 +220,44 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(0.0, ledger.gini_of([100.0, 100.0, 100.0]))
 
 
+class CommitmentGrammarTests(unittest.TestCase):
+    """承诺的资格条件只支持两种写法。"""
+
+    def test_the_predicate_only_speaks_two_languages(self):
+        from gaworld.public_sector import commitments
+
+        self.assertEqual(("all", 0), commitments.parse_eligible("all"))
+        self.assertEqual(("age", 60), commitments.parse_eligible("age>=60"))
+        self.assertEqual(("all", 0), commitments.parse_eligible(None))
+        with self.assertRaises(ValueError):
+            commitments.parse_eligible("income>20000")
+
+    def test_the_promise_holds_the_floor_for_the_eligible(self):
+        from gaworld.public_sector import commitments
+
+        row = {"lever": "pension_daily", "floor": 120.0, "eligible": "age>=60"}
+        self.assertTrue(commitments.eligible(row, {"age": 68}))
+        self.assertFalse(commitments.eligible(row, {"age": 40}))
+        self.assertEqual(120.0, commitments.floors_for([row], "pension_daily"))
+        # Per resident, the promise only speaks for the ones it names.
+        self.assertEqual(120.0, commitments.floors_for([row], "pension_daily", {"age": 68}))
+        self.assertIsNone(commitments.floors_for([row], "pension_daily", {"age": 40}))
+
+    def test_a_breached_promise_stops_holding(self):
+        from gaworld.public_sector import commitments
+
+        row = {"lever": "pension_daily", "floor": 120.0, "eligible": "all", "breached": True}
+        self.assertIsNone(commitments.floors_for([row], "pension_daily"))
+
+    def test_a_promise_without_a_floor_is_refused(self):
+        from gaworld.public_sector import commitments
+
+        with self.assertRaises(ValueError):
+            commitments.validate([{"lever": "pension_daily", "eligible": "all"}])
+        with self.assertRaises(ValueError):
+            commitments.validate([{"floor": 10.0, "eligible": "all"}])
+
+
 class GovernmentStateTests(unittest.TestCase):
     """跨插件的合法出口：其它插件读政府状态只能走这里。"""
 
@@ -434,6 +472,40 @@ class PluginRunTests(unittest.TestCase):
             ctx.controller.intervene(
                 "public_sector.decree", ctx, lever="min_hourly_wage", value=18
             )
+
+    def test_a_change_of_government_keeps_the_promise(self):
+        ctx, agents = self._world(
+            "welfare", schedule=[{"day": 2, "government": "minimal"}]
+        )
+        ctx.controller.intervene(
+            "public_sector.add_commitment",
+            ctx, lever="pension_daily", floor=120, eligible="age>=60", note="不削减养老金",
+        )
+        self._day(ctx, agents, 2)
+        row = self._records("public_sector.commitment")[-1]
+        self.assertEqual("inherited", row["event"])
+        self.assertEqual(120.0, row["floor"])
+        # The retiree is 68: the promise covers them, so the pension survives.
+        before = {a["id"]: a["economy"]["lifetime_income"] for a in agents}
+        self._day(ctx, agents, 3)
+        gained = {a["id"]: round(a["economy"]["lifetime_income"] - before[a["id"]], 2) for a in agents}
+        self.assertEqual(120.0, gained[3])
+
+    def test_a_breach_has_to_be_explicit(self):
+        ctx, _agents = self._world("welfare")
+        ctx.controller.intervene(
+            "public_sector.add_commitment", ctx, lever="pension_daily", floor=120, eligible="all"
+        )
+        with self.assertRaises(ValueError):
+            ctx.controller.intervene(
+                "public_sector.breach_commitment", ctx, lever="min_hourly_wage"
+            )
+        ctx.controller.intervene(
+            "public_sector.breach_commitment", ctx, lever="pension_daily", reason="财政不允许"
+        )
+        rows = self._records("public_sector.commitment")
+        self.assertEqual("breached", rows[-1]["event"])
+        self.assertEqual("财政不允许", rows[-1]["reason"])
 
     def test_the_government_rewrites_the_live_economy(self):
         ctx, _ = self._world("welfare")

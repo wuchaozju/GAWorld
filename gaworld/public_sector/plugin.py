@@ -57,6 +57,8 @@ class PublicSectorPlugin(Plugin):
         ctx.controller.register_intervention("public_sector.set_government", self.set_government)
         ctx.controller.register_intervention("public_sector.decree", self.decree)
         ctx.controller.register_intervention("public_sector.broadcast", self.broadcast)
+        ctx.controller.register_intervention("public_sector.add_commitment", self.add_commitment)
+        ctx.controller.register_intervention("public_sector.breach_commitment", self.breach_commitment)
         ctx.bus.on("on_simulation_start", self._start, priority=50)
         ctx.bus.on("on_day_start", self._day_start, priority=50)
         ctx.bus.on("on_day_end", self._pay_transfers, priority=5)
@@ -91,6 +93,7 @@ class PublicSectorPlugin(Plugin):
         state["government_profile"] = dict(government)
         state["government_name"] = str(government.get("name") or gid)
         state["term_days"] = int(government.get("term_days") or 365)
+        government = self._honour_promises(ctx, government, gid, day)
         # A new government re-registers the beneficiaries: the roll is redrawn.
         for agent in ctx.agents or []:
             if isinstance(agent, dict):
@@ -129,6 +132,46 @@ class PublicSectorPlugin(Plugin):
             rate = offices.registration_rate(state.get("government_profile") or {})
             roll[key] = bool(ctx.rng.random() < rate)
         return bool(roll[key])
+
+    def _honour_promises(self, ctx, government, gid, day) -> dict[str, Any]:
+        """Put the promises under the new government's feet.
+
+        A rule lever gets a floor under its value: the new government may
+        not go below what was promised. A transfer is floored per resident
+        at payment time instead — the promise names the people it covers,
+        and the others are not its business.
+        """
+        from gaworld.public_sector import commitments as ps_commitments
+
+        state = self._state(ctx)
+        rows = state.get("commitments") or []
+        if not rows:
+            return government
+        updated = dict(government)
+        policies = dict(self._policy.policies_of(updated))
+        for lever in self._policy.LEVERS:
+            floor = ps_commitments.floors_for(rows, lever)
+            if floor is None:
+                continue
+            current = policies.get(lever)
+            below = current is None or float(current) < floor
+            if below and ctx.recorder is not None:
+                ctx.recorder.record(
+                    "public_sector.commitment",
+                    {
+                        "run": state.get("run"), "day": day, "event": "inherited",
+                        "government": gid, "lever": lever, "floor": floor,
+                    },
+                )
+            if lever in self._policy.TRANSFERS:
+                # A transfer is floored per resident at payment time, so the
+                # new government's own number stays where it put it.
+                continue
+            if below:
+                policies[lever] = floor
+        if policies != self._policy.policies_of(updated):
+            updated["policies"] = policies
+        return updated
 
     def _government(self, ctx, gid) -> dict[str, Any]:
         """The profile of a government, read out of the config."""
@@ -286,6 +329,53 @@ class PublicSectorPlugin(Plugin):
             row["broadcast"] = True
         return row
 
+    def add_commitment(
+        self, ctx, lever: str = "", floor: float = 0.0, eligible: str = "all", note: str = ""
+    ) -> dict[str, Any]:
+        """Make a promise that the next government has to honour."""
+        from gaworld.public_sector import commitments as ps_commitments
+
+        if not lever:
+            raise ValueError("add_commitment requires `lever`")
+        row = {
+            "lever": str(lever),
+            "floor": float(floor or 0.0),
+            "eligible": str(eligible or "all"),
+            "since": ctx.clock.day,
+            "note": str(note or "")[:200],
+        }
+        ps_commitments.validate([row])
+        state = self._state(ctx)
+        state.setdefault("commitments", []).append(row)
+        if ctx.recorder is not None:
+            ctx.recorder.record(
+                "public_sector.commitment",
+                {"run": state.get("run"), "day": ctx.clock.day, "event": "made", **row},
+            )
+        return row
+
+    def breach_commitment(self, ctx, lever: str = "", reason: str = "") -> dict[str, Any]:
+        """Break a promise on the record, so the residents can hold it against
+        the government."""
+        state = self._state(ctx)
+        for row in state.get("commitments") or []:
+            if str(row.get("lever")) != str(lever) or row.get("breached"):
+                continue
+            row["breached"] = True
+            row["breached_on"] = ctx.clock.day
+            row["breach_reason"] = str(reason or "")[:200]
+            if ctx.recorder is not None:
+                ctx.recorder.record(
+                    "public_sector.commitment",
+                    {
+                        "run": state.get("run"), "day": ctx.clock.day, "event": "breached",
+                        "lever": row.get("lever"), "floor": row.get("floor"),
+                        "reason": row.get("breach_reason"),
+                    },
+                )
+            return row
+        raise ValueError(f"没有可违约的承诺：{lever}")
+
     def broadcast(self, ctx, message: str = "", note: str = "") -> dict[str, Any]:
         """Send one announcement to every resident.
 
@@ -365,6 +455,8 @@ class PublicSectorPlugin(Plugin):
         return groups
 
     def _pay_transfers(self, hook_ctx):
+        from gaworld.public_sector import commitments as ps_commitments
+
         ctx = hook_ctx["sim"]
         state = self._state(ctx)
         _gid, government = self._policy.resolve(ctx.config, state.get("government"))
@@ -372,7 +464,11 @@ class PublicSectorPlugin(Plugin):
         totals = dict.fromkeys(amounts, 0.0)
         counts = dict.fromkeys(amounts, 0)
         state["today"] = {"totals": totals, "recipients": counts}
-        if not any(amounts.values()):
+        promises = state.get("commitments") or []
+        # Nothing to pay — unless a promise still has a floor to honour.
+        if not any(amounts.values()) and not any(
+            ps_commitments.floors_for(promises, key) is not None for key in amounts
+        ):
             return
         # The deficit brake, decided by yesterday's books.
         factor = float(state.get("austerity_factor") or 1.0)
@@ -412,7 +508,16 @@ class PublicSectorPlugin(Plugin):
             groups = self._recipients(agent, econ)
             paid: dict[str, float] = {}
             for key, amount in amounts.items():
-                if amount <= 0 or self._policy.TRANSFERS[key][0] not in groups:
+                if self._policy.TRANSFERS[key][0] not in groups:
+                    continue
+                # A promise holds the floor for the residents it names — even
+                # when the government in office pays nothing at all.
+                floor = ps_commitments.floors_for(
+                    state.get("commitments") or [], key, agent
+                )
+                if floor is not None and floor > amount:
+                    amount = floor
+                if amount <= 0:
                     continue
                 if not self._registered(ctx, agent, key):
                     continue
