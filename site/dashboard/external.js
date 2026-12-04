@@ -165,7 +165,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     // 公共部门
     "basic_income_daily", "income_tax_exemption", "income_tax_rate_scale", "medical_reimbursement",
     "min_hourly_wage", "pension_daily", "pub.balance", "pub.brief", "pub.broadcast",
-    "pub.compare", "pub.decree", "pub.fiscal",
+    "pub.compare", "pub.decree", "pub.fiscal", "pub.effective", "pub.books",
     "pub.new", "pub.pick", "pub.switch", "public_sector", "public_sector.announce",
     "public_sector.enabled", "public_sector.government", "public_sector.governments",
     "public_sector.schedule", "social_insurance_rate_scale", "tab.public",
@@ -797,6 +797,78 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       }], { hiLabel: __("ext.axis_high"), loLabel: __("ext.axis_low") });
   }
 
+  /* What the government announced against what the residents actually bear:
+     the gap is the ministries' execution, and it is the point of the panel. */
+  function renderEffective(rt) {
+    var effective = rt.effective_policies || {};
+    var gov = findGovernment(rt.government) || { policies: {} };
+    var rows = leverList().filter(function (lever) {
+      var value = effective[lever.key];
+      return value !== undefined && value !== null;
+    }).map(function (lever) {
+      var announced = (gov.policies || {})[lever.key];
+      var actual = effective[lever.key];
+      var gap = 0;
+      if (typeof announced === "number" && typeof actual === "number") {
+        gap = Math.abs(announced - actual);
+      } else if (Array.isArray(announced) && Array.isArray(actual)) {
+        for (var i = 0; i < announced.length; i += 1) {
+          gap = Math.max(gap, Math.abs(Number(announced[i] || 0) - Number(actual[i] || 0)));
+        }
+      }
+      var pending = gap > 0.05;
+      return "<tr><td>" + esc(label(lever.key)) + "</td>" +
+        '<td class="num">' + esc(leverValue(lever.key, announced)) + "</td>" +
+        '<td class="num">' + esc(leverValue(lever.key, actual)) +
+        (pending ? ' <span class="ext-badge t-economic">' + esc(__("ext.pub_pending")) + "</span>" : "") +
+        "</td></tr>";
+    }).join("");
+    if (!rows) {
+      return '<p class="ext-hint">' + esc(__("ext.pub_no_effective")) + "</p>";
+    }
+    return '<div class="ext-scroll"><table class="ext-table"><thead><tr>' +
+      "<th>" + esc(__("ext.pub_col_policy")) + "</th>" +
+      "<th>" + esc(__("ext.pub_col_announced")) + "</th>" +
+      "<th>" + esc(__("ext.pub_col_effective")) + "</th>" +
+      "</tr></thead><tbody>" + rows + "</tbody></table></div>";
+  }
+
+  /* The government's books: what came in, what went out, what it owes, and
+     how the city is doing. */
+  function renderBooks(rt) {
+    var fiscal = rt.fiscal || [];
+    var metrics = rt.metrics || [];
+    var last = fiscal[fiscal.length - 1] || {};
+    var lastMetric = metrics[metrics.length - 1] || {};
+    var books = tiles([
+      { label: __("ext.pub_revenue"), value: money(last.revenue) },
+      { label: __("ext.pub_outlay"), value: money(last.outlay) },
+      { label: __("ext.pub_debt"), value: money(last.debt), warn: Number(last.debt) > 0 },
+    ]);
+    var chart = "";
+    if (fiscal.length > 1) {
+      chart = lineChart([
+        {
+          label: __("ext.pub_revenue_series"), color: "#0e7a58",
+          points: fiscal.map(function (row) { return Number(row.revenue); }),
+        },
+        {
+          label: __("ext.pub_outlay_series"), color: "#c04545",
+          points: fiscal.map(function (row) { return Number(row.outlay); }),
+        },
+      ], { hiLabel: __("ext.axis_high"), loLabel: __("ext.axis_low") });
+    }
+    var perf = "";
+    if (Object.keys(lastMetric).length) {
+      perf = "<h3>" + esc(__("ext.pub_metrics_title")) + "</h3>" + tiles([
+        { label: __("ext.pub_unemployment"), value: pct(lastMetric.unemployment_rate) },
+        { label: __("ext.pub_gini"), value: fixed(lastMetric.gini, 3) },
+        { label: __("ext.pub_median_income"), value: money(lastMetric.median_income) },
+      ]);
+    }
+    return books + chart + perf;
+  }
+
   /* What the government did while the city was running: the policies it
      promulgated and the announcements it sent, with the count of residents
      who have read each announcement. */
@@ -870,6 +942,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       '<p class="ext-hint">' + esc(__(liveNoteKey(rt.live || {}))) + "</p>" +
       "<h3>" + esc(__("ext.pub_brief_title")) + tip("pub.brief") + "</h3>" +
       '<blockquote class="ext-brief">' + esc(current.brief || "") + "</blockquote>" +
+      "<h3>" + esc(__("ext.pub_effective_title")) + tip("pub.effective") + "</h3>" +
+      renderEffective(rt) +
       "</div>" +
 
       '<div class="ext-card"><h2>' + esc(__("ext.pub_compare_title")) + tip("pub.compare") + "</h2>" +
@@ -878,6 +952,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
       '<div class="ext-card"><h2>' + esc(__("ext.pub_fiscal_title")) + tip("pub.fiscal") + "</h2>" +
       renderFiscal(rt) +
+      "<h3>" + esc(__("ext.pub_books_title")) + tip("pub.books") + "</h3>" +
+      renderBooks(rt) +
       "<h3>" + esc(__("ext.pub_changes_title")) + "</h3>" +
       (changes ? '<ul class="ext-queue">' + changes + "</ul>"
         : '<p class="ext-hint">' + esc(__("ext.pub_no_changes")) + "</p>") +

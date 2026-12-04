@@ -655,6 +655,9 @@ class PublicSectorPlugin(Plugin):
                 "recipients": today.get("recipients", {}),
                 "transfers_total": round(sum((today.get("totals") or {}).values()), 2),
                 "government_balance": sectors.get("government"),
+                # What the government announced, and what the residents bear.
+                "target_policies": dict(state.get("target_policies") or {}),
+                "effective_policies": dict(state.get("effective_policies") or {}),
             },
         )
 

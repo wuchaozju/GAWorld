@@ -5239,5 +5239,22 @@
   "set.fact_source_world": "this world",
   "set.fact_source_env": "env var",
   "set.fact_source_env_file": "env file",
-  "set.rail_count_title": "How many options in this section are overridden"
+  "set.rail_count_title": "How many options in this section are overridden",
+  "ext.pub_effective_title": "Announced and in force",
+  "ext.pub_col_announced": "Announced",
+  "ext.pub_col_effective": "In force",
+  "ext.pub_pending": "Not landed",
+  "ext.pub_no_effective": "No run recorded yet, so there is nothing in force to show.",
+  "ext.pub_books_title": "The government's books",
+  "ext.pub_revenue": "Revenue",
+  "ext.pub_outlay": "Outlay",
+  "ext.pub_debt": "Debt",
+  "ext.pub_revenue_series": "Revenue",
+  "ext.pub_outlay_series": "Outlay",
+  "ext.pub_metrics_title": "How the city is doing",
+  "ext.pub_unemployment": "Unemployment",
+  "ext.pub_gini": "Gini",
+  "ext.pub_median_income": "Median income",
+  "ext.help.pub.effective": "The gap between what the government announced and what the residents actually bear is how fast the ministries work. A gap still open means the policy has not landed.",
+  "ext.help.pub.books": "The government's books: tax and social insurance come in, transfers and medical reimbursement go out, and the administration costs what running the programs costs. Past the warning line the deficit policy takes over."
 }

@@ -5239,5 +5239,22 @@
   "set.fact_source_world": "当前世界",
   "set.fact_source_env": "环境变量",
   "set.fact_source_env_file": "环境文件",
-  "set.rail_count_title": "这一区有多少项被覆盖过"
+  "set.rail_count_title": "这一区有多少项被覆盖过",
+  "ext.pub_effective_title": "公告与实际生效",
+  "ext.pub_col_announced": "公告值",
+  "ext.pub_col_effective": "实际生效",
+  "ext.pub_pending": "尚未落地",
+  "ext.pub_no_effective": "还没有运行记录，所以看不到生效值。",
+  "ext.pub_books_title": "政府的账",
+  "ext.pub_revenue": "今日收入",
+  "ext.pub_outlay": "今日支出",
+  "ext.pub_debt": "欠款",
+  "ext.pub_revenue_series": "收入",
+  "ext.pub_outlay_series": "支出",
+  "ext.pub_metrics_title": "城市表现",
+  "ext.pub_unemployment": "失业率",
+  "ext.pub_gini": "基尼系数",
+  "ext.pub_median_income": "收入中位数",
+  "ext.help.pub.effective": "政府宣布的政策值和居民实际承受的值之间的差距，就是处室执行的速度。差距还在，就是还没落地。",
+  "ext.help.pub.books": "政府的账本：税收和社保进池，转移支付和医保报销出池，行政成本是运转这些项目的开销。欠款超过警戒线时，赤字政策接管。"
 }

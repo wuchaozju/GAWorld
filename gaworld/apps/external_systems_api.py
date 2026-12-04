@@ -578,11 +578,41 @@ def public_runtime(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         "broadcasts": _merged_broadcasts(broadcasts),
         "transfer_totals": totals,
         "latest_balance": daily[-1].get("government_balance") if daily else None,
+        # What the government announced against what the residents bear: the
+        # gap is the ministries' execution, and it is the point of the panel.
+        "effective_policies": dict(daily[-1].get("effective_policies") or {}) if daily else {},
+        "fiscal": public_fiscal()["rows"],
+        "metrics": public_metrics()["rows"],
+        "commitments": public_commitments()["rows"],
         "live": _live_run(),
         "records_path": os.path.relpath(
             os.path.join(str(world_paths.records_dir()), "public_sector.daily.jsonl"), world_paths.REPO_ROOT
         ),
     }
+
+
+def public_fiscal(limit: int = 120) -> dict[str, Any]:
+    """The government's daily books: revenue, outlay, debt."""
+    rows = _read_records("public_sector.fiscal")
+    return {"rows": rows[-max(1, int(limit or 120)):], "records_path": _records_path("public_sector.fiscal")}
+
+
+def public_metrics(limit: int = 120) -> dict[str, Any]:
+    """The day's performance numbers: unemployment, gini, median income."""
+    rows = _read_records("public_sector.metrics")
+    return {"rows": rows[-max(1, int(limit or 120)):], "records_path": _records_path("public_sector.metrics")}
+
+
+def public_commitments(limit: int = 120) -> dict[str, Any]:
+    """The promises in force, and the ones broken."""
+    rows = _read_records("public_sector.commitment")
+    return {"rows": rows[-max(1, int(limit or 120)):], "records_path": _records_path("public_sector.commitment")}
+
+
+def _records_path(table: str) -> str:
+    return os.path.relpath(
+        os.path.join(str(world_paths.records_dir()), f"{table}.jsonl"), world_paths.REPO_ROOT
+    )
 
 
 def _default_governments() -> dict[str, Any]:
@@ -1069,6 +1099,12 @@ def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str
         return service_health(), 200
     if path == "/api/external-systems/interventions":
         return _wire_safe(interventions()), 200
+    if path == "/api/external-systems/public/fiscal":
+        return _wire_safe(public_fiscal()), 200
+    if path == "/api/external-systems/public/metrics":
+        return _wire_safe(public_metrics()), 200
+    if path == "/api/external-systems/public/commitments":
+        return _wire_safe(public_commitments()), 200
     return {"error": "Unknown endpoint"}, 404
 
 

@@ -2794,6 +2794,24 @@ def spec() -> dict[str, Any]:
                 },
             },
         },
+        "/api/external-systems/public/fiscal": {
+            "get": _op(
+                "external-systems",
+                "The government's daily books: revenue, outlay, debt and the deficit rule",
+            )
+        },
+        "/api/external-systems/public/metrics": {
+            "get": _op(
+                "external-systems",
+                "The day's performance numbers: unemployment, gini, median income",
+            )
+        },
+        "/api/external-systems/public/commitments": {
+            "get": _op(
+                "external-systems",
+                "The promises in force, and the ones broken",
+            )
+        },
     }
 
 
