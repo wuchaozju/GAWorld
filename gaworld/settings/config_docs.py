@@ -821,6 +821,16 @@ LABELS_EN: dict[str, str] = {
     "public_sector.schedule": "Changes of government",
     "governments": "Governments",
     "policies": "Policies",
+    "public_sector.modules": "Optional subsystems",
+    "public_sector.options": "Options",
+    "public_sector.modules.opinion": "Public opinion",
+    "public_sector.modules.elections": "Elections",
+    "public_sector.modules.services": "Civic services",
+    "public_sector.options.deficit_policy": "Deficit policy",
+    "public_sector.options.deficit_limit": "Deficit warning line",
+    "public_sector.options.admin_cost_rate": "Administration cost rate",
+    "public_sector.options.execution_rate": "Policy progress rate",
+    "public_sector.options.execution_delay_days": "Policy delay (days)",
     "name": "Name",
     "income_tax_exemption": "Income-tax threshold (CNY/month)",
     "income_tax_rate_scale": "Income-tax burden (× baseline)",
@@ -2044,6 +2054,41 @@ MANUAL_HELP_EN: dict[str, str] = {
         "Each government's name, platform and policies. A policy left null, or a scale of 1, keeps "
         "the economy's own setting; a transfer of 0 is not paid."
     ),
+    "public_sector.modules": (
+        "Which optional subsystems are assembled. Each one is a separate plugin; the core does not "
+        "know they exist."
+    ),
+    "public_sector.modules.opinion": (
+        "Assemble the public-opinion module: each resident refreshes their support for the "
+        "government in office once a day, and writes it into their memory."
+    ),
+    "public_sector.modules.elections": (
+        "Assemble the elections module: who governs can be decided by the residents' votes."
+    ),
+    "public_sector.modules.services": (
+        "Assemble the civic-services module: schools, clinics and counters become places with a "
+        "quality, a capacity and a catchment."
+    ),
+    "public_sector.options": "The knobs of the government itself.",
+    "public_sector.options.deficit_policy": (
+        "What the government does when it runs out of money: \"debt\" borrows and pays interest "
+        "(the default), \"austerity\" brakes the adjustable spending, \"freeze\" refuses new decrees."
+    ),
+    "public_sector.options.deficit_limit": (
+        "The warning line: the debt as a share of the annualized revenue. Past it, the deficit "
+        "policy takes over (default 0.30)."
+    ),
+    "public_sector.options.admin_cost_rate": (
+        "Administration costs what running the programs costs, as a share of the spending "
+        "(default 2%)."
+    ),
+    "public_sector.options.execution_rate": (
+        "How far a policy moves toward its announced value each day (default 0.25, so about eight "
+        "days to ninety percent). The ministry's capacity multiplies it."
+    ),
+    "public_sector.options.execution_delay_days": (
+        "How many days pass before a policy starts moving at all (default 1)."
+    ),
     "economy.social_insurance.medical_reimbursement_range": (
         "The share of a medical emergency the insurance pays, drawn from this range per event. With "
         "the public sector on, the government's policy sets it."
@@ -2939,6 +2984,16 @@ MANUAL_HELP: dict[str, str] = {
     "public_sector.announce": "开着时每位居民每天第一次感知会读到一句现任政府和政策的简报（以及上次领到的补贴）；换届当刻会通知所有人。关掉则政策照样生效，只是居民不知道。",
     "public_sector.schedule": "仿真中途的换届，如 [{\"day\": 30, \"government\": \"welfare\", \"note\": \"换届选举\"}]。到那天的日开始生效；比较「换届前 / 换届后」用这里。",
     "public_sector.governments": "每个政府的名称、施政说明和政策。政策里留空（null）或倍数为 1 的项沿用经济系统的设置；三种转移支付填 0 就是不发。",
+    "public_sector.modules": "装配哪些可选子系统。每一个都是独立的插件包，核心不知道它们存在。",
+    "public_sector.modules.opinion": "装配民意模块：每位居民每天刷新一次对现任政府的支持度，并写进自己的记忆。",
+    "public_sector.modules.elections": "装配选举模块：执政者可以由居民的选票决定。",
+    "public_sector.modules.services": "装配公共服务模块：学校、诊所与政务窗口成为有质量、有容量、有片区的实体。",
+    "public_sector.options": "政府自己的那几个旋钮。",
+    "public_sector.options.deficit_policy": "财政吃紧时怎么办：debt 举债付息（默认）、austerity 自动削减可调支出、freeze 拒绝颁布新政策。",
+    "public_sector.options.deficit_limit": "赤字警戒线：欠款占年化收入的比例，超过就由赤字政策接管（默认 0.30）。",
+    "public_sector.options.admin_cost_rate": "行政成本：运转这些项目本身的开销，按支出比例计（默认 2%）。",
+    "public_sector.options.execution_rate": "政策推进速度：每天向公告值靠近多少（默认 0.25，约八天到九成）。处室能力再乘在上面。",
+    "public_sector.options.execution_delay_days": "政策生效的滞后天数：公布之后过几天才开始推进（默认 1 天）。",
     "economy.social_insurance.medical_reimbursement_range": "每次突发医疗时医保报销的比例，在这个区间里随机取。公共部门打开时由现任政府的政策决定。",
     # ---- 经济 ----
     "economy": "钱的全套规则。这里改的是下一次运行的初始条件；要动正在跑的那一轮，去「外部系统 → 货币系统」排一次干预。",
@@ -3397,6 +3452,15 @@ LABELS: dict[str, str] = {
     "economy": "经济 / 货币系统", "currency": "币种",
     "public_sector": "公共部门", "government": "现任政府", "announce": "每天告知居民",
     "public_sector.schedule": "换届安排", "governments": "政府档案", "policies": "政策",
+    "public_sector.modules": "可选子系统", "public_sector.options": "参数",
+    "public_sector.modules.opinion": "民意模块",
+    "public_sector.modules.elections": "选举模块",
+    "public_sector.modules.services": "公共服务模块",
+    "public_sector.options.deficit_policy": "赤字政策",
+    "public_sector.options.deficit_limit": "赤字警戒线",
+    "public_sector.options.admin_cost_rate": "行政成本比例",
+    "public_sector.options.execution_rate": "政策推进速度",
+    "public_sector.options.execution_delay_days": "政策生效滞后（天）",
     "name": "名称", "income_tax_exemption": "个税起征点（元/月）",
     "income_tax_rate_scale": "个税税负（基准的倍数）",
     "social_insurance_rate_scale": "社保个人缴费（基准的倍数）",
