@@ -105,10 +105,7 @@ def metrics(agents: list[dict[str, Any]]) -> dict[str, Any]:
     median = 0.0
     if incomes:
         middle = len(incomes) // 2
-        if len(incomes) % 2:
-            median = incomes[middle]
-        else:
-            median = (incomes[middle - 1] + incomes[middle]) / 2.0
+        median = incomes[middle] if len(incomes) % 2 else (incomes[middle - 1] + incomes[middle]) / 2.0
     return {
         "unemployment_rate": round(1.0 - (employed / total), 4) if total else 0.0,
         "gini": gini_of(incomes),

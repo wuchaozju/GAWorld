@@ -1494,8 +1494,9 @@ def move_sector_pool(runtime, name, delta, sectors=None):
     pool = sectors if isinstance(sectors, dict) else runtime.get("sectors")
     if not isinstance(pool, dict):
         return 0.0
-    amount = round(_to_float(delta, 0.0), 2)
-    pool[str(name)] = round(_to_float(pool.get(str(name)), 0.0) + amount, 2)
+    # The same arithmetic as ``_sector_add``, to the cent: the bookkeeping
+    # below must not change what the money does.
+    pool[str(name)] = round(_to_float(pool.get(str(name)), 0.0) + _to_float(delta, 0.0), 2)
     return pool[str(name)]
 
 

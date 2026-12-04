@@ -210,8 +210,12 @@ class LedgerTests(unittest.TestCase):
         from gaworld.public_sector import ledger
 
         self.assertEqual("", ledger.policy_response("debt", debt=9000.0, annualized=2000.0, limit=0.3))
-        self.assertEqual("austerity", ledger.policy_response("austerity", debt=9000.0, annualized=2000.0, limit=0.3))
-        self.assertEqual("freeze", ledger.policy_response("freeze", debt=9000.0, annualized=2000.0, limit=0.3))
+        self.assertEqual(
+            "austerity", ledger.policy_response("austerity", debt=9000.0, annualized=2000.0, limit=0.3)
+        )
+        self.assertEqual(
+            "freeze", ledger.policy_response("freeze", debt=9000.0, annualized=2000.0, limit=0.3)
+        )
         self.assertEqual("", ledger.policy_response("austerity", debt=100.0, annualized=2000.0, limit=0.3))
 
     def test_the_gini_of_equal_incomes_is_zero(self):
@@ -297,7 +301,9 @@ class GovernmentStateTests(unittest.TestCase):
         self.ext = {}
         self.ctx.bus.emit(
             "on_simulation_start",
-            config=self.ctx.config, agents=self.agents, extension_state=self.ext,
+            config=self.ctx.config,
+            agents=self.agents,
+            extension_state=self.ext,
         )
 
     def _day(self, day):
@@ -438,20 +444,14 @@ class PluginRunTests(unittest.TestCase):
             return [json.loads(line) for line in f if line.strip()]
 
     def test_a_policy_phases_in_over_several_days(self):
-        ctx, _agents = self._world(
-            "welfare", options={"execution_rate": 0.25, "execution_delay_days": 1}
-        )
+        ctx, _agents = self._world("welfare", options={"execution_rate": 0.25, "execution_delay_days": 1})
         self.assertEqual(8.0, ctx.config["economy"]["min_hourly_income"])
         ctx.clock.day = 1
-        ctx.bus.emit(
-            "on_day_start", config=ctx.config, day=1, agents=[], extension_state=self.ext
-        )
+        ctx.bus.emit("on_day_start", config=ctx.config, day=1, agents=[], extension_state=self.ext)
         self.assertAlmostEqual(9.0, ctx.config["economy"]["min_hourly_income"], places=3)
 
     def test_the_austerity_brace_cuts_the_next_day_s_benefits(self):
-        ctx, agents = self._world(
-            "welfare", options={"deficit_policy": "austerity", "deficit_limit": 0.0}
-        )
+        ctx, agents = self._world("welfare", options={"deficit_policy": "austerity", "deficit_limit": 0.0})
         # Day one: the benefits open a hole, and the books show it.
         self._day(ctx, agents, 1)
         self.assertEqual("austerity", ctx.plugin_state("public_sector")["deficit_response"])
@@ -463,23 +463,21 @@ class PluginRunTests(unittest.TestCase):
         self.assertGreater(gained[2], 0.0)
 
     def test_the_freeze_stops_new_decrees(self):
-        ctx, agents = self._world(
-            "welfare", options={"deficit_policy": "freeze", "deficit_limit": 0.0}
-        )
+        ctx, agents = self._world("welfare", options={"deficit_policy": "freeze", "deficit_limit": 0.0})
         self._day(ctx, agents, 1)
         self.assertEqual("freeze", ctx.plugin_state("public_sector")["deficit_response"])
         with self.assertRaisesRegex(ValueError, "财政冻结"):
-            ctx.controller.intervene(
-                "public_sector.decree", ctx, lever="min_hourly_wage", value=18
-            )
+            ctx.controller.intervene("public_sector.decree", ctx, lever="min_hourly_wage", value=18)
 
     def test_a_change_of_government_keeps_the_promise(self):
-        ctx, agents = self._world(
-            "welfare", schedule=[{"day": 2, "government": "minimal"}]
-        )
+        ctx, agents = self._world("welfare", schedule=[{"day": 2, "government": "minimal"}])
         ctx.controller.intervene(
             "public_sector.add_commitment",
-            ctx, lever="pension_daily", floor=120, eligible="age>=60", note="不削减养老金",
+            ctx,
+            lever="pension_daily",
+            floor=120,
+            eligible="age>=60",
+            note="不削减养老金",
         )
         self._day(ctx, agents, 2)
         row = self._records("public_sector.commitment")[-1]
@@ -497,9 +495,7 @@ class PluginRunTests(unittest.TestCase):
             "public_sector.add_commitment", ctx, lever="pension_daily", floor=120, eligible="all"
         )
         with self.assertRaises(ValueError):
-            ctx.controller.intervene(
-                "public_sector.breach_commitment", ctx, lever="min_hourly_wage"
-            )
+            ctx.controller.intervene("public_sector.breach_commitment", ctx, lever="min_hourly_wage")
         ctx.controller.intervene(
             "public_sector.breach_commitment", ctx, lever="pension_daily", reason="财政不允许"
         )
@@ -563,7 +559,9 @@ class PluginRunTests(unittest.TestCase):
         ctx.clock.day = 1
         sections = ctx.bus.collect(
             "fast_forward.perception.sections",
-            agent=agents[0], day=1, time_str="fast_forward",
+            agent=agents[0],
+            day=1,
+            time_str="fast_forward",
         )
         self.assertTrue(any("公共部门" in str(s) for s in sections))
 
@@ -573,7 +571,9 @@ class PluginRunTests(unittest.TestCase):
         ctx.controller.intervene("public_sector.broadcast", ctx, message="明日起停水。")
         sections = ctx.bus.collect(
             "fast_forward.perception.sections",
-            agent=agents[0], day=1, time_str="fast_forward",
+            agent=agents[0],
+            day=1,
+            time_str="fast_forward",
         )
         self.assertTrue(any("市政府公告" in str(s) for s in sections))
 
@@ -663,9 +663,7 @@ class PluginRunTests(unittest.TestCase):
         ctx, _agents = self._world("welfare")
         before = deepcopy(ctx.config["public_sector"]["governments"]["welfare"]["policies"])
         ctx.clock.day = 2
-        ctx.controller.intervene(
-            "public_sector.decree", ctx, lever="min_hourly_wage", value=18, note="上调"
-        )
+        ctx.controller.intervene("public_sector.decree", ctx, lever="min_hourly_wage", value=18, note="上调")
         after = ctx.config["public_sector"]["governments"]["welfare"]["policies"]
         self.assertEqual(before, after)
         row = self._records("public_sector.decree")[-1]

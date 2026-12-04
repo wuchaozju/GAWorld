@@ -159,8 +159,12 @@ class PublicSectorPlugin(Plugin):
                 ctx.recorder.record(
                     "public_sector.commitment",
                     {
-                        "run": state.get("run"), "day": day, "event": "inherited",
-                        "government": gid, "lever": lever, "floor": floor,
+                        "run": state.get("run"),
+                        "day": day,
+                        "event": "inherited",
+                        "government": gid,
+                        "lever": lever,
+                        "floor": floor,
                     },
                 )
             if lever in self._policy.TRANSFERS:
@@ -195,9 +199,7 @@ class PublicSectorPlugin(Plugin):
         state = self._state(ctx)
         gid = str(state.get("government") or "")
         government = self._government(ctx, gid)
-        target = self._policy.policies_with(
-            government, (state.get("overrides") or {}).get(gid)
-        )
+        target = self._policy.policies_with(government, (state.get("overrides") or {}).get(gid))
         previous = state.get("target_policies") or {}
         effective = state.setdefault("effective_policies", {})
         since = state.setdefault("policy_since", {})
@@ -368,8 +370,11 @@ class PublicSectorPlugin(Plugin):
                 ctx.recorder.record(
                     "public_sector.commitment",
                     {
-                        "run": state.get("run"), "day": ctx.clock.day, "event": "breached",
-                        "lever": row.get("lever"), "floor": row.get("floor"),
+                        "run": state.get("run"),
+                        "day": ctx.clock.day,
+                        "event": "breached",
+                        "lever": row.get("lever"),
+                        "floor": row.get("floor"),
                         "reason": row.get("breach_reason"),
                     },
                 )
@@ -477,23 +482,22 @@ class PublicSectorPlugin(Plugin):
             return
         sectors = economy.get("sectors")
         pool = round(float((sectors or {}).get("government", 0.0) or 0.0), 2)
-        if pool < 0:
-            # The government is in the hole. It still pays — that is what
-            # borrowing means — but the hole is on the record, and the
-            # deficit policy decides what happens to the spending. The
-            # negative balance is its liability; the money the residents
-            # hold is real, and the conservation audit still balances.
-            if ctx.recorder is not None:
-                ctx.recorder.record(
-                    "public_sector.deficit",
-                    {
-                        "run": state.get("run"),
-                        "day": hook_ctx.get("day"),
-                        "government": state.get("government"),
-                        "pool": pool,
-                        "reason": "in_debt",
-                    },
-                )
+        # The government is in the hole. It still pays — that is what
+        # borrowing means — but the hole is on the record, and the deficit
+        # policy decides what happens to the spending. The negative balance
+        # is its liability; the money the residents hold is real, and the
+        # conservation audit still balances.
+        if pool < 0 and ctx.recorder is not None:
+            ctx.recorder.record(
+                "public_sector.deficit",
+                {
+                    "run": state.get("run"),
+                    "day": hook_ctx.get("day"),
+                    "government": state.get("government"),
+                    "pool": pool,
+                    "reason": "in_debt",
+                },
+            )
         try:
             days = max(1, int(hook_ctx.get("period_days") or 1))
         except (TypeError, ValueError):
@@ -512,9 +516,7 @@ class PublicSectorPlugin(Plugin):
                     continue
                 # A promise holds the floor for the residents it names — even
                 # when the government in office pays nothing at all.
-                floor = ps_commitments.floors_for(
-                    state.get("commitments") or [], key, agent
-                )
+                floor = ps_commitments.floors_for(state.get("commitments") or [], key, agent)
                 if floor is not None and floor > amount:
                     amount = floor
                 if amount <= 0:
@@ -533,7 +535,10 @@ class PublicSectorPlugin(Plugin):
                 from gaworld.economy import finance
 
                 finance.move_government_pool(
-                    economy, -total, "transfers", day=hook_ctx.get("day"),
+                    economy,
+                    -total,
+                    "transfers",
+                    day=hook_ctx.get("day"),
                     sectors=sectors,
                 )
             for key, value in paid.items():
@@ -578,17 +583,19 @@ class PublicSectorPlugin(Plugin):
             program_out = round(program_out + interest, 2)
             pool = round(float(sectors.get("government", 0.0) or 0.0), 2)
         rows = state.setdefault("ledger_rows", [])
-        rows.append({
-            "day": day,
-            "revenue": revenue,
-            "outlay": program_out,
-            "net": round(revenue - program_out, 2),
-            "pool": pool,
-            "debt": round(debt, 2),
-            "interest": interest,
-            "admin_cost": admin_cost,
-            "by_reason": flow.get("by_reason") or {},
-        })
+        rows.append(
+            {
+                "day": day,
+                "revenue": revenue,
+                "outlay": program_out,
+                "net": round(revenue - program_out, 2),
+                "pool": pool,
+                "debt": round(debt, 2),
+                "interest": interest,
+                "admin_cost": admin_cost,
+                "by_reason": flow.get("by_reason") or {},
+            }
+        )
         annualized = ledger.annualized_revenue(rows)
         try:
             limit = float(options.get("deficit_limit", 0.30))
@@ -596,14 +603,15 @@ class PublicSectorPlugin(Plugin):
             limit = 0.30
         response = ledger.policy_response(
             str(options.get("deficit_policy") or "debt"),
-            debt=debt, annualized=annualized, limit=limit,
+            debt=debt,
+            annualized=annualized,
+            limit=limit,
         )
         transfers = state.get("today", {}).get("totals", {}) or {}
         adjustable = sum(float(value or 0.0) for value in transfers.values())
         state["deficit_response"] = response
         state["austerity_factor"] = (
-            ledger.austerity_factor(debt, annualized, limit, adjustable)
-            if response == "austerity" else 1.0
+            ledger.austerity_factor(debt, annualized, limit, adjustable) if response == "austerity" else 1.0
         )
         if ctx.recorder is not None:
             ctx.recorder.record(
@@ -682,9 +690,7 @@ class PublicSectorPlugin(Plugin):
         ext["brief_day"] = day
         _gid, government = self._policy.resolve(ctx.config, state.get("government"))
         lines.append(
-            self._policy.brief(
-                {**government, "policies": self._current_policies(ctx, _gid, government)}
-            )
+            self._policy.brief({**government, "policies": self._current_policies(ctx, _gid, government)})
         )
         last_paid = ext.pop("last_paid", None)
         if last_paid:

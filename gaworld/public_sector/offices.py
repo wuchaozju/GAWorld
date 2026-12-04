@@ -28,9 +28,7 @@ OFFICE_OF: dict[str, str] = {
 }
 
 #: 转移支付不打折，改用登记率。
-TRANSFER_LEVERS = frozenset(
-    {"unemployment_benefit_daily", "pension_daily", "basic_income_daily"}
-)
+TRANSFER_LEVERS = frozenset({"unemployment_benefit_daily", "pension_daily", "basic_income_daily"})
 
 
 def office_of(lever: str) -> str:
@@ -97,8 +95,7 @@ def advance(current: Any, target: Any, step: float) -> Any:
         if not isinstance(current, (list, tuple)) or len(current) != len(target):
             return [float(target[0]), float(target[1])]
         return [
-            round(float(c) + (float(t) - float(c)) * step, 4)
-            for c, t in zip(current, target)
+            round(float(c) + (float(t) - float(c)) * step, 4) for c, t in zip(current, target, strict=False)
         ]
     return round(float(current) + (float(target) - float(current)) * step, 4)
 
