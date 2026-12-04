@@ -274,6 +274,11 @@ class GovernmentStateTests(unittest.TestCase):
         self.ctx.bus.emit("on_day_start", **common)
         self.ctx.bus.emit("on_day_end", **common)
 
+    def _records(self, table):
+        path = os.path.join(self.tmp.name, "records", f"{table}.jsonl")
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
+
     def test_the_state_interface_exposes_the_government_in_office(self):
         from gaworld.public_sector import state
 
@@ -312,8 +317,9 @@ class GovernmentStateTests(unittest.TestCase):
         rows = self._records("public_sector.fiscal")
         self.assertTrue(rows)
         row = rows[-1]
-        # 200 of benefits, plus what running them costs.
-        self.assertEqual(200.0, row["outlay"] - row["admin_cost"])
+        # 200 of benefits, plus what running them costs, plus the interest on
+        # the hole the benefits opened.
+        self.assertEqual(200.0, row["outlay"] - row["admin_cost"] - row["interest"])
         self.assertEqual(4.0, row["admin_cost"])
         self.assertEqual(0.0, row["revenue"])
         self.assertEqual(1, row["day"])
@@ -404,6 +410,31 @@ class PluginRunTests(unittest.TestCase):
         )
         self.assertAlmostEqual(9.0, ctx.config["economy"]["min_hourly_income"], places=3)
 
+    def test_the_austerity_brace_cuts_the_next_day_s_benefits(self):
+        ctx, agents = self._world(
+            "welfare", options={"deficit_policy": "austerity", "deficit_limit": 0.0}
+        )
+        # Day one: the benefits open a hole, and the books show it.
+        self._day(ctx, agents, 1)
+        self.assertEqual("austerity", ctx.plugin_state("public_sector")["deficit_response"])
+        # Day two: the brake bites.
+        before = {a["id"]: a["economy"]["lifetime_income"] for a in agents}
+        self._day(ctx, agents, 2)
+        gained = {a["id"]: round(a["economy"]["lifetime_income"] - before[a["id"]], 2) for a in agents}
+        self.assertLess(gained[2], 80.0)
+        self.assertGreater(gained[2], 0.0)
+
+    def test_the_freeze_stops_new_decrees(self):
+        ctx, agents = self._world(
+            "welfare", options={"deficit_policy": "freeze", "deficit_limit": 0.0}
+        )
+        self._day(ctx, agents, 1)
+        self.assertEqual("freeze", ctx.plugin_state("public_sector")["deficit_response"])
+        with self.assertRaisesRegex(ValueError, "财政冻结"):
+            ctx.controller.intervene(
+                "public_sector.decree", ctx, lever="min_hourly_wage", value=18
+            )
+
     def test_the_government_rewrites_the_live_economy(self):
         ctx, _ = self._world("welfare")
         # The government announced these; the economy keeps running the old
@@ -438,18 +469,22 @@ class PluginRunTests(unittest.TestCase):
             {"unemployment_benefit_daily": 1, "pension_daily": 1, "basic_income_daily": 0}, row["recipients"]
         )
 
-    def test_an_empty_pool_stops_the_payout_and_says_so(self):
+    def test_a_government_in_the_hole_still_pays_but_the_hole_is_on_record(self):
         ctx, agents = self._world("welfare")
         self.ext["economy_module"]["sectors"]["government"] = -100.0
         before = {a["id"]: a["economy"]["lifetime_income"] for a in agents}
         self._day(ctx, agents, 1)
         gained = {a["id"]: round(a["economy"]["lifetime_income"] - before[a["id"]], 2) for a in agents}
-        self.assertEqual(0.0, gained[2])
-        self.assertEqual(0.0, gained[3])
+        # Borrowing is what a negative treasury means, so the benefits are
+        # still paid — but the hole is on the record, not hidden.
+        self.assertEqual(80.0, gained[2])
         deficits = self._records("public_sector.deficit")
         self.assertTrue(deficits)
         self.assertEqual(-100.0, deficits[-1]["pool"])
-        self.assertEqual("pool_empty", deficits[-1]["reason"])
+        self.assertEqual("in_debt", deficits[-1]["reason"])
+        # And the books show the debt it now owes.
+        fiscal = self._records("public_sector.fiscal")[-1]
+        self.assertGreater(fiscal["debt"], 0.0)
 
     def test_the_fast_forward_pipeline_also_reaches_residents(self):
         ctx, agents = self._world("welfare")

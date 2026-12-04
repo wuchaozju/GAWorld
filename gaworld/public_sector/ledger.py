@@ -39,7 +39,7 @@ def austerity_factor(debt: float, annualized: float, limit: float, adjustable: f
     limit nothing is cut, and a hole too big to close cuts as much as the
     brake allows — never less than half the adjustable budget in one step.
     """
-    if debt <= 0 or annualized <= 0 or adjustable <= 0:
+    if debt <= 0 or adjustable <= 0:
         return 1.0
     need = (debt - limit * annualized) / adjustable
     if need <= 0:

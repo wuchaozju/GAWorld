@@ -248,6 +248,8 @@ class PublicSectorPlugin(Plugin):
         gid = str(state.get("government") or "")
         if not gid:
             raise ValueError("还没有政府在任")
+        if str(state.get("deficit_response") or "") == "freeze":
+            raise ValueError("财政冻结中，不能颁布新政策")
         section = ctx.config.get("public_sector") or {}
         table = section.get("governments") if isinstance(section, dict) else None
         government = (table or {}).get(gid)
@@ -380,12 +382,11 @@ class PublicSectorPlugin(Plugin):
         sectors = economy.get("sectors")
         pool = round(float((sectors or {}).get("government", 0.0) or 0.0), 2)
         if pool < 0:
-            # Already in the hole: no more payouts. A treasury at exactly
-            # zero still pays — the economy collects today's tax at the end
-            # of the day — but a government that has overspent stops
-            # spending. The old code paid either way, and the two-sided
-            # booking made the conservation audit pass while the money was
-            # made up.
+            # The government is in the hole. It still pays — that is what
+            # borrowing means — but the hole is on the record, and the
+            # deficit policy decides what happens to the spending. The
+            # negative balance is its liability; the money the residents
+            # hold is real, and the conservation audit still balances.
             if ctx.recorder is not None:
                 ctx.recorder.record(
                     "public_sector.deficit",
@@ -394,10 +395,9 @@ class PublicSectorPlugin(Plugin):
                         "day": hook_ctx.get("day"),
                         "government": state.get("government"),
                         "pool": pool,
-                        "reason": "pool_empty",
+                        "reason": "in_debt",
                     },
                 )
-            return
         try:
             days = max(1, int(hook_ctx.get("period_days") or 1))
         except (TypeError, ValueError):
@@ -512,6 +512,8 @@ class PublicSectorPlugin(Plugin):
                     "net": round(revenue - program_out, 2),
                     "pool": pool,
                     "debt": round(debt, 2),
+                    "interest": interest,
+                    "admin_cost": admin_cost,
                     "deficit_ratio": ledger.deficit_ratio(debt, annualized),
                     "annualized_revenue": annualized,
                     "response": response,

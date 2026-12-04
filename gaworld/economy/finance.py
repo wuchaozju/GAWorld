@@ -1543,6 +1543,13 @@ def _agents_total(agents):
     return round(total, 2)
 
 
+def _audit_accounts(context):
+    registry = getattr(context.get("sim"), "resident_registry", None)
+    if registry is not None:
+        return registry.residents.values()
+    return context.get("agents", [])
+
+
 def _system_total(agents, sectors):
     """Total money in the system: agent accounts + sector pools."""
     sector_sum = sum(_to_float(v, 0) for v in (sectors or {}).values())
@@ -2267,8 +2274,8 @@ def _load_agent_economy(context, agent_id, cfg):
 # 13. AGENT ECONOMY INITIALIZATION
 # ---------------------------------------------------------------------------
 
-def _init_agent_economy(agent, cfg, context):
-    saved = _load_agent_economy(context, agent["id"], cfg)
+def _init_agent_economy(agent, cfg, context, *, new_adult=False):
+    saved = None if new_adult else _load_agent_economy(context, agent["id"], cfg)
     if saved:
         saved.setdefault("daily_expense_by_category", _empty_daily_categories())
         saved.setdefault("currency", cfg["currency"])
@@ -2322,6 +2329,8 @@ def _init_agent_economy(agent, cfg, context):
         _to_float(cfg.get("initial_savings_months_max", 6.0), 6.0))
     labor_savings = net_monthly * init_months * (0.7 + 0.6 * _to_float(state.get("econ_security", 0.5), 0.5))
     inheritance_assets = _infer_inheritance_amount(agent, cfg, baseline_monthly_income=gross_monthly)
+    if new_adult:
+        labor_savings = inheritance_assets = 0.0
     init_balance = labor_savings + inheritance_assets
 
     # Distribute initial balance across accounts
@@ -2334,6 +2343,9 @@ def _init_agent_economy(agent, cfg, context):
     age = int(_to_float(agent.get("age", 30), 30))
     work_years = max(0, age - 22)
     housing_fund_balance = hf_monthly * 12 * min(work_years, 15) * _rng.uniform(0.3, 0.7)
+
+    if new_adult:
+        housing_fund_balance = 0.0
 
     # Income target
     income_target_daily = max(40.0, base_hourly_income * _to_float(cfg.get("target_work_hours_per_day", 7.0), 7.0))
@@ -2570,6 +2582,11 @@ def on_simulation_start(context):
     os.makedirs(cfg.get("output_dir", "output/economy"), exist_ok=True)
     _step_hours(context, cfg)
 
+    # A lifecycle resume restores this world's ledger and each account together.
+    # Avoid replacing the restored period with a newer flat-file balance.
+    if context.get("resident_roster_restored") and "initial_system_total" in runtime:
+        return
+
     # Initialize macro economic state
     runtime["macro"] = _init_macro_state(cfg)
     runtime["sim_month_counter"] = 0
@@ -2659,6 +2676,8 @@ def _accrue_coarse_income(econ, cfg, days, sectors, *, agent=None, context=None)
     today's wage/leave is already booked. Organization arrears are income on
     receipt but do not replace the current day's labour obligation.
     """
+    if agent and agent.get("born_in_run") and _employment_status(agent) != EMPLOYED_STATUS:
+        return 0.0
     current_income = _to_float(econ.get("daily_income", 0.0), 0.0)
     if context is not None and (context.get("config", {}).get("organizations") or {}).get("enabled", False):
         day = int(context.get("day", 0))
@@ -2821,6 +2840,8 @@ def on_day_start(context):
     for agent in context.get("agents", []):
         if agent.get("family_dependant"):
             continue
+        if agent.get("born_in_run") and "economy" not in agent:
+            _init_agent_economy(agent, cfg, context, new_adult=True)
         econ = agent.get("economy", {})
         if not isinstance(econ, dict):
             continue
@@ -2967,6 +2988,8 @@ def on_agent_post_step(context):
         # Occasional bonus
         if _rng.random() < 0.10 + 0.20 * _to_float(econ.get("wealth_drive", 0.5), 0.5):
             income += _to_float(econ.get("hourly_income", 0.0), 0.0) * 0.5
+    if agent.get("born_in_run") and _employment_status(agent) != EMPLOYED_STATUS:
+        income = 0.0
     if income > 0:
         income = round(income, 2)
         income = _record_wage(agent, income, context)
@@ -3258,7 +3281,7 @@ def on_day_end(context):
 
     # --- Daily conservation audit ---
     if isinstance(sectors, dict):
-        agents = context.get("agents", [])
+        agents = _audit_accounts(context)
         system_total = _system_total(agents, sectors)
         initial_total = _to_float(
             runtime.get("initial_system_total", system_total), system_total)
@@ -3405,7 +3428,7 @@ def on_simulation_end(context):
                 # a deliberate injection is indistinguishable from a leak.
                 "initial_system_total": runtime.get("initial_system_total"),
                 "intervention_injected_total": runtime.get("intervention_injected_total", 0.0),
-                "final_system_total": _system_total(context.get("agents", []), sectors),
+                "final_system_total": _system_total(_audit_accounts(context), sectors),
             }, f, ensure_ascii=False, indent=2)
     audit_rows = runtime.get("audit_rows", [])
     if audit_rows:
