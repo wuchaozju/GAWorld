@@ -17,8 +17,7 @@ from unittest import mock
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from gaworld.apps import external_systems_api as api
-from gaworld.apps import openapi
-from gaworld.apps import world_paths
+from gaworld.apps import openapi, world_paths
 
 
 class PublicSectorRouteTests(unittest.TestCase):
@@ -46,26 +45,35 @@ class PublicSectorRouteTests(unittest.TestCase):
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     def test_the_fiscal_route_serves_the_books(self):
-        self._write("public_sector.fiscal", [
-            {"run": "r1", "day": 1, "revenue": 100.0, "outlay": 250.0, "debt": 150.0},
-        ])
+        self._write(
+            "public_sector.fiscal",
+            [
+                {"run": "r1", "day": 1, "revenue": 100.0, "outlay": 250.0, "debt": 150.0},
+            ],
+        )
         body, status = api.handle_get("/api/external-systems/public/fiscal")
         self.assertEqual(200, status)
         self.assertEqual(1, len(body["rows"]))
         self.assertEqual(250.0, body["rows"][0]["outlay"])
 
     def test_the_metrics_route_serves_the_performance_numbers(self):
-        self._write("public_sector.metrics", [
-            {"run": "r1", "day": 1, "gini": 0.31, "unemployment_rate": 0.05},
-        ])
+        self._write(
+            "public_sector.metrics",
+            [
+                {"run": "r1", "day": 1, "gini": 0.31, "unemployment_rate": 0.05},
+            ],
+        )
         body, status = api.handle_get("/api/external-systems/public/metrics")
         self.assertEqual(200, status)
         self.assertEqual(0.31, body["rows"][0]["gini"])
 
     def test_the_commitments_route_serves_the_promises(self):
-        self._write("public_sector.commitment", [
-            {"run": "r1", "day": 1, "event": "made", "lever": "pension_daily", "floor": 120.0},
-        ])
+        self._write(
+            "public_sector.commitment",
+            [
+                {"run": "r1", "day": 1, "event": "made", "lever": "pension_daily", "floor": 120.0},
+            ],
+        )
         body, status = api.handle_get("/api/external-systems/public/commitments")
         self.assertEqual(200, status)
         self.assertEqual("made", body["rows"][0]["event"])
