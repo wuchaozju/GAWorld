@@ -74,6 +74,7 @@ def resident_dossier(ctx, agent) -> dict[str, Any]:
     return {
         "paid": {str(key): float(value or 0.0) for key, value in paid.items()},
         "registered": {str(key): bool(value) for key, value in registered.items()},
+        "cut": {str(key): float(value or 0.0) for key, value in (ext.get("cut") or {}).items()},
         "grievance": str(ext.get("grievance") or ""),
     }
 

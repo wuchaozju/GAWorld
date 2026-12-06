@@ -65,6 +65,7 @@ def builtin_plugins(*, engine_mode="legacy"):
     from gaworld.personality.plugin import BigFivePlugin
     from gaworld.plugins.performance import PerformancePlugin
     from gaworld.policy.plugin import InterventionPlugin
+    from gaworld.public_opinion.plugin import PublicOpinionPlugin
     from gaworld.public_sector.plugin import PublicSectorPlugin
     from gaworld.skills.plugin import SkillsPlugin
     from gaworld.travel.plugin import TravelPlugin
@@ -112,6 +113,10 @@ def builtin_plugins(*, engine_mode="legacy"):
         # Rewrites the economy's config from the government in office and pays
         # its transfers; its hooks carry explicit priorities around Economy's.
         PublicSectorPlugin(),
+        # Reads what the government did for each resident, so it comes after
+        # the public sector and before anything that might ask how the city
+        # feels about its government.
+        PublicOpinionPlugin(),
         # Family sits after Economy so its day-end billing (priority -10)
         # lands on top of an already-settled day.
         FamilyPlugin(),

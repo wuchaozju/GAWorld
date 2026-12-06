@@ -27,6 +27,7 @@ WEIGHTS: dict[str, float] = {
     "pension_missed": -0.06,
     "basic_income_paid": 0.04,
     "not_registered": -0.07,
+    "benefit_cut": -0.09,
     "policy_change": 0.0,
     "disaster_loss": -0.10,
     "service_unmet": -0.04,
@@ -71,21 +72,31 @@ def facts_for(agent: dict[str, Any], dossier: dict[str, Any]) -> list[str]:
 
     ``dossier`` is :func:`gaworld.public_sector.state.resident_dossier` —
     what the government did for this resident.
+
+    A transfer is only "missed" when the resident was **on the roll** and
+    still got nothing: that is the government failing someone it had
+    promised. Being left off the roll is a different, sharper complaint.
+    Before the first settlement nobody is on the roll yet, so nobody is
+    being failed either — the facts are simply empty.
     """
     facts: list[str] = []
     paid = dossier.get("paid") or {}
     registered = dossier.get("registered") or {}
     employment = _employment_status(agent)
-    if paid.get("unemployment_benefit_daily"):
-        facts.append("unemployment_benefit_paid")
-    elif employment == "unemployed":
-        facts.append("unemployment_benefit_missed")
-    if paid.get("pension_daily"):
-        facts.append("pension_paid")
-    elif employment == "retired":
-        facts.append("pension_missed")
+    if employment == "unemployed":
+        if paid.get("unemployment_benefit_daily"):
+            facts.append("unemployment_benefit_paid")
+        elif registered.get("unemployment_benefit_daily"):
+            facts.append("unemployment_benefit_missed")
+    if employment == "retired":
+        if paid.get("pension_daily"):
+            facts.append("pension_paid")
+        elif registered.get("pension_daily"):
+            facts.append("pension_missed")
     if paid.get("basic_income_daily"):
         facts.append("basic_income_paid")
+    if dossier.get("cut"):
+        facts.append("benefit_cut")
     if registered and not any(bool(value) for value in registered.values()):
         facts.append("not_registered")
     security = float((agent.get("state") or {}).get("econ_security", NEUTRAL) or NEUTRAL)

@@ -89,6 +89,9 @@ class PublicSectorPlugin(Plugin):
         state = self._state(ctx)
         gid, government = self._policy.resolve(ctx.config, government_id)
         previous = state.get("government")
+        # What the outgoing government paid, so the residents can feel a cut.
+        if previous and previous != gid:
+            state["previous_transfers"] = dict(state.get("last_transfers") or {})
         state.update(government=gid, since_day=day, announce_seq=state.get("announce_seq", 0) + 1)
         state["government_profile"] = dict(government)
         state["government_name"] = str(government.get("name") or gid)
@@ -469,12 +472,12 @@ class PublicSectorPlugin(Plugin):
         totals = dict.fromkeys(amounts, 0.0)
         counts = dict.fromkeys(amounts, 0)
         state["today"] = {"totals": totals, "recipients": counts}
+        # What this government pays, so the next one can be compared with it.
+        state["last_transfers"] = dict(amounts)
         promises = state.get("commitments") or []
-        # Nothing to pay — unless a promise still has a floor to honour.
-        if not any(amounts.values()) and not any(
-            ps_commitments.floors_for(promises, key) is not None for key in amounts
-        ):
-            return
+        # Nothing to pay is not a reason to skip the residents: a promise may
+        # still hold a floor, and a cut has to be noticed even when the new
+        # government pays nothing at all.
         # The deficit brake, decided by yesterday's books.
         factor = float(state.get("austerity_factor") or 1.0)
         economy = (hook_ctx.get("extension_state") or {}).get("economy_module") or {}
@@ -511,6 +514,8 @@ class PublicSectorPlugin(Plugin):
                 continue
             groups = self._recipients(agent, econ)
             paid: dict[str, float] = {}
+            previous_transfers = state.get("previous_transfers") or {}
+            cut: dict[str, float] = {}
             for key, amount in amounts.items():
                 if self._policy.TRANSFERS[key][0] not in groups:
                     continue
@@ -519,11 +524,18 @@ class PublicSectorPlugin(Plugin):
                 floor = ps_commitments.floors_for(state.get("commitments") or [], key, agent)
                 if floor is not None and floor > amount:
                     amount = floor
-                if amount <= 0:
-                    continue
-                if not self._registered(ctx, agent, key):
-                    continue
-                paid[key] = round(amount * days * factor, 2)
+                got = 0.0
+                if amount > 0 and self._registered(ctx, agent, key):
+                    got = round(amount * days * factor, 2)
+                    paid[key] = got
+                # What the outgoing government paid for this program, and what
+                # this one pays: the difference is a cut, and the resident
+                # feels it.
+                before = float(previous_transfers.get(key, 0.0) or 0.0)
+                if before and got < before - 0.01:
+                    cut[key] = round(before - got, 2)
+            if cut:
+                ctx.agent_ext(agent, self.id).setdefault("cut", {}).update(cut)
             if not paid:
                 continue
             total = round(sum(paid.values()), 2)
@@ -692,12 +704,17 @@ class PublicSectorPlugin(Plugin):
         lines.append(
             self._policy.brief({**government, "policies": self._current_policies(ctx, _gid, government)})
         )
-        last_paid = ext.pop("last_paid", None)
-        if last_paid:
+        # The payment record is *read*, not consumed: the opinion module
+        # reads the same record to work out whether the government came
+        # through for this resident. The resident is told once per payment
+        # day, which is what the brief's own guard already does.
+        last_paid = ext.get("last_paid") or None
+        if last_paid and int(last_paid.get("day", -1)) != int(ext.get("brief_paid_day", -1)):
             items = "、".join(
                 f"{self._policy.TRANSFERS[key][1]} {value:g} 元" for key, value in last_paid["items"].items()
             )
             lines.append(f"你上次结算领到：{items}")
+            ext["brief_paid_day"] = last_paid.get("day")
         return ["公共部门：" + " ".join(lines)]
 
     def _announcement(self, hook_ctx):

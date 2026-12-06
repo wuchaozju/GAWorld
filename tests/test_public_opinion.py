@@ -13,11 +13,23 @@ from gaworld.public_opinion import model
 
 
 class FactsTests(unittest.TestCase):
-    def test_a_resident_without_the_benefit_gets_the_missed_fact(self):
+    def test_a_resident_on_the_roll_without_the_money_gets_the_missed_fact(self):
+        agent = {"id": 1, "age": 30, "economy": {"employment_status": "unemployed"}}
+        dossier = {
+            "paid": {},
+            "registered": {"unemployment_benefit_daily": True},
+            "grievance": "",
+        }
+        facts = model.facts_for(agent, dossier)
+        self.assertIn("unemployment_benefit_missed", facts)
+
+    def test_before_the_first_settlement_nobody_is_being_failed(self):
+        # Nobody is on the roll yet, so there is nothing to have missed.
         agent = {"id": 1, "age": 30, "economy": {"employment_status": "unemployed"}}
         dossier = {"paid": {}, "registered": {}, "grievance": ""}
         facts = model.facts_for(agent, dossier)
-        self.assertIn("unemployment_benefit_missed", facts)
+        self.assertNotIn("unemployment_benefit_missed", facts)
+        self.assertNotIn("not_registered", facts)
 
     def test_a_resident_on_the_roll_and_paid_is_a_paid_fact(self):
         agent = {"id": 1, "age": 30, "economy": {"employment_status": "unemployed"}}
@@ -116,7 +128,11 @@ class ParseTests(unittest.TestCase):
 
 
 class PluginOpinionTests(unittest.TestCase):
-    """插件：每天一次的态度刷新，以及它落下的记录与记忆。"""
+    """插件：每天一次的态度刷新，以及它落下的记录与记忆。
+
+    第一天先结算一次：居民先被登记进花名册、领到第一次补贴，态度才有事实
+    可依 —— 正是现实里的顺序。
+    """
 
     #: Which track the plugin is asked to use.
     source = "deterministic"
@@ -149,7 +165,9 @@ class PluginOpinionTests(unittest.TestCase):
             "public_sector": {
                 "enabled": True,
                 "government": "welfare",
-                "announce": False,
+                # The default: the brief runs, so the opinion update has to
+                # cope with the brief reading the same records.
+                "announce": True,
                 "schedule": [],
                 "modules": {"opinion": True},
                 "options": {"opinion_source": self.source},
@@ -162,14 +180,10 @@ class PluginOpinionTests(unittest.TestCase):
         PublicOpinionPlugin().setup(self.ctx)
         self.agents = [
             {
-                "id": 1,
-                "name": "A1",
-                "age": 40,
-                "job": "工人",
-                "personality": "务实",
-                "values": "稳定",
-                "daily_life": "规律",
-                "state": {"emotion": 0.5, "stress": 0.5, "econ_security": 0.5, "risk_preference": 0.5},
+                "id": 1, "name": "A1", "age": 40, "job": "工人", "personality": "务实",
+                "values": "稳定", "daily_life": "规律",
+                "state": {"emotion": 0.5, "stress": 0.5, "econ_security": 0.5,
+                          "risk_preference": 0.5},
                 "employment": "unemployed",
             },
         ]
@@ -177,10 +191,10 @@ class PluginOpinionTests(unittest.TestCase):
         self.ext = {}
         self.ctx.bus.emit(
             "on_simulation_start",
-            config=self.ctx.config,
-            agents=self.agents,
-            extension_state=self.ext,
+            config=self.ctx.config, agents=self.agents, extension_state=self.ext,
         )
+        # The first settlement: the roll is drawn and the benefit is paid.
+        self._settle(1)
 
     def _records(self, table):
         import json
@@ -190,12 +204,13 @@ class PluginOpinionTests(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             return [json.loads(line) for line in f if line.strip()]
 
-    def _perceive(self, day=1, time_str="08:00"):
+    def _perceive(self, day=2, time_str="08:00"):
         self.ctx.clock.day = day
         for agent in self.agents:
             self.ctx.bus.collect("perception.compose", agent=agent, day=day, time_str=time_str)
 
-    def _day_end(self, day=1):
+    def _settle(self, day=1):
+        """Run the day's settlement: the government pays what it owes."""
         self.ctx.clock.day = day
         self.ctx.bus.emit(
             "on_day_end",
@@ -205,21 +220,63 @@ class PluginOpinionTests(unittest.TestCase):
             extension_state=self.ext,
         )
 
+    def _day_end(self, day=1):
+        self._settle(day)
+
+    def test_the_brief_does_not_consume_the_payment_record(self):
+        # The brief runs before the opinion update on the same event, and the
+        # opinion needs the payment record the brief also reads. If the brief
+        # consumed it, every resident would look like they had missed out.
+        agent = self.agents[0]
+        self._perceive(2)
+        record = agent["ext"]["public_opinion"]
+        self.assertIn("unemployment_benefit_paid", record["facts"])
+        self.assertNotIn("unemployment_benefit_missed", record["facts"])
+
     def test_the_attitude_is_updated_once_a_day(self):
         agent = self.agents[0]
-        self._perceive(1, "08:00")
+        self._perceive(2, "08:00")
         first = agent["ext"]["public_opinion"]["support"]
-        self._perceive(1, "09:00")
+        self._perceive(2, "09:00")
         self.assertEqual(first, agent["ext"]["public_opinion"]["support"])
 
-    def test_a_missed_benefit_pushes_the_support_down(self):
+    def test_a_paid_benefit_lifts_the_support(self):
         agent = self.agents[0]
-        self._perceive(1)
-        self.assertLess(agent["ext"]["public_opinion"]["support"], 0.5)
+        self._perceive(2)
+        record = agent["ext"]["public_opinion"]
+        self.assertIn("unemployment_benefit_paid", record["facts"])
+        self.assertGreater(record["support"], 0.5)
+
+    def test_a_resident_left_off_the_roll_is_unhappy_about_it(self):
+        agent = self.agents[0]
+        # The welfare ministry's roll does not include this resident.
+        self.ctx.config["public_sector"]["governments"]["welfare"]["offices"] = {"welfare": 0.0}
+        self.ctx.controller.intervene(
+            "public_sector.set_government", self.ctx, government="welfare"
+        )
+        self._settle(2)
+        self._perceive(3)
+        record = agent["ext"]["public_opinion"]
+        self.assertIn("not_registered", record["facts"])
+        self.assertLess(record["support"], 0.5)
+
+    def test_a_cut_benefit_is_felt_by_the_resident(self):
+        agent = self.agents[0]
+        self._perceive(2)
+        self.assertIn("unemployment_benefit_paid", agent["ext"]["public_opinion"]["facts"])
+        # The new government does not pay it any more.
+        self.ctx.controller.intervene(
+            "public_sector.set_government", self.ctx, government="minimal"
+        )
+        self._settle(2)
+        self._perceive(3)
+        record = agent["ext"]["public_opinion"]
+        self.assertIn("benefit_cut", record["facts"])
+        self.assertLess(record["support"], 0.5)
 
     def test_the_day_is_aggregated_into_a_record(self):
-        self._perceive(1)
-        self._day_end(1)
+        self._perceive(2)
+        self._settle(2)
         rows = self._records("public_sector.opinion")
         self.assertTrue(rows)
         self.assertEqual(1, rows[-1]["residents"])
@@ -228,31 +285,34 @@ class PluginOpinionTests(unittest.TestCase):
 
     def test_a_moved_attitude_leaves_a_memory(self):
         agent = self.agents[0]
-        self._perceive(1)
+        self._perceive(2)
         memory = agent.get("memory") or []
         self.assertTrue(any("市政府" in line for line in memory))
 
     def test_the_fast_forward_pipeline_reaches_residents(self):
         agent = self.agents[0]
-        self.ctx.clock.day = 1
-        self.ctx.bus.collect("fast_forward.perception.sections", agent=agent, day=1, time_str="fast_forward")
+        self.ctx.clock.day = 2
+        self.ctx.bus.collect(
+            "fast_forward.perception.sections", agent=agent, day=2, time_str="fast_forward"
+        )
         self.assertIn("support", agent["ext"]["public_opinion"])
-        self.assertLess(agent["ext"]["public_opinion"]["support"], 0.5)
+        self.assertGreater(agent["ext"]["public_opinion"]["support"], 0.5)
 
     def test_a_change_of_government_resets_the_support_but_not_the_trust(self):
         agent = self.agents[0]
-        # Ten days of the same grievance, so the trust visibly drifts away
-        # from neutral.
-        for day in range(1, 11):
+        # Ten days of the same story, so the trust visibly drifts away from
+        # neutral.
+        for day in range(2, 12):
             self._perceive(day)
         before = agent["ext"]["public_opinion"]
-        self.assertLess(before["support"], 0.5)
         trust = before["trust"]
         self.assertNotAlmostEqual(model.NEUTRAL, trust, places=2)
         # A new government: nobody has an opinion about it yet, but the
         # habit of distrusting the institution survives.
-        self.ctx.controller.intervene("public_sector.set_government", self.ctx, government="minimal")
-        self._perceive(11)
+        self.ctx.controller.intervene(
+            "public_sector.set_government", self.ctx, government="minimal"
+        )
+        self._perceive(12)
         after = agent["ext"]["public_opinion"]
         # The support is judged from neutral again ...
         self.assertAlmostEqual(
@@ -273,15 +333,16 @@ class ModelOutageTests(PluginOpinionTests):
     def test_a_model_outage_costs_the_words_not_the_verdict(self):
         self.ctx.llm = lambda *a, **k: ""
         agent = self.agents[0]
-        self._perceive(1)
+        self._perceive(2)
         record = agent["ext"]["public_opinion"]
-        self.assertLess(record["support"], 0.5)
+        baseline = model.deterministic_update(model.NEUTRAL, record["facts"])
+        self.assertAlmostEqual(baseline, record["support"], places=3)
         self.assertEqual("", record.get("reason", ""))
 
     def test_a_raising_model_cannot_overturn_the_facts(self):
         self.ctx.llm = lambda *a, **k: "看法：很好。支持度：100"
         agent = self.agents[0]
-        self._perceive(1)
+        self._perceive(2)
         record = agent["ext"]["public_opinion"]
         baseline = model.deterministic_update(model.NEUTRAL, record["facts"])
         # The model may colour the verdict, not overturn it.
@@ -291,14 +352,14 @@ class ModelOutageTests(PluginOpinionTests):
     def test_a_model_that_raises_the_voice_is_heard(self):
         self.ctx.llm = lambda *a, **k: "看法：日子好过些了。支持度：60"
         agent = self.agents[0]
-        self._perceive(1)
+        self._perceive(2)
         record = agent["ext"]["public_opinion"]
         self.assertIn("日子好过", record.get("reason", ""))
 
     def test_a_raising_model_raises_the_verdict_a_little(self):
         self.ctx.llm = lambda *a, **k: "看法：还行。支持度：80"
         agent = self.agents[0]
-        self._perceive(1)
+        self._perceive(2)
         record = agent["ext"]["public_opinion"]
         # Above the deterministic conclusion, but only within the swing.
         baseline = model.deterministic_update(model.NEUTRAL, record["facts"])
@@ -311,9 +372,10 @@ class ModelOutageTests(PluginOpinionTests):
 
         self.ctx.llm = boom
         agent = self.agents[0]
-        self._perceive(1)
+        self._perceive(2)
         record = agent["ext"]["public_opinion"]
-        self.assertLess(record["support"], 0.5)
+        baseline = model.deterministic_update(model.NEUTRAL, record["facts"])
+        self.assertAlmostEqual(baseline, record["support"], places=3)
 
 
 class AggregateTests(unittest.TestCase):
