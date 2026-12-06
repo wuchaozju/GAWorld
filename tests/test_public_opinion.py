@@ -115,6 +115,207 @@ class ParseTests(unittest.TestCase):
         self.assertTrue(say)
 
 
+class PluginOpinionTests(unittest.TestCase):
+    """插件：每天一次的态度刷新，以及它落下的记录与记忆。"""
+
+    #: Which track the plugin is asked to use.
+    source = "deterministic"
+
+    def setUp(self):
+        import os
+        import tempfile
+        from copy import deepcopy
+
+        from gaworld.economy.plugin import EconomyPlugin
+        from gaworld.kernel import build_kernel
+        from gaworld.public_opinion.plugin import PublicOpinionPlugin
+        from gaworld.public_sector.plugin import PublicSectorPlugin
+        from gaworld.settings.public_sector import public_sector_settings
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = self.tmp.name
+        config = {
+            "stateful": False,
+            "random_seed": 3,
+            "memory_dir": os.path.join(root, "memory"),
+            "log_dir": os.path.join(root, "logs"),
+            "records": {"output_dir": os.path.join(root, "records")},
+            "economy": {
+                "enabled": True,
+                "output_dir": os.path.join(root, "economy"),
+                "shocks": {"enabled": False},
+            },
+            "public_sector": {
+                "enabled": True,
+                "government": "welfare",
+                "announce": False,
+                "schedule": [],
+                "modules": {"opinion": True},
+                "options": {"opinion_source": self.source},
+                "governments": deepcopy(public_sector_settings()["public_sector"]["governments"]),
+            },
+        }
+        self.ctx = build_kernel(config, load_entry_points=False)
+        EconomyPlugin().setup(self.ctx)
+        PublicSectorPlugin().setup(self.ctx)
+        PublicOpinionPlugin().setup(self.ctx)
+        self.agents = [
+            {
+                "id": 1,
+                "name": "A1",
+                "age": 40,
+                "job": "工人",
+                "personality": "务实",
+                "values": "稳定",
+                "daily_life": "规律",
+                "state": {"emotion": 0.5, "stress": 0.5, "econ_security": 0.5, "risk_preference": 0.5},
+                "employment": "unemployed",
+            },
+        ]
+        self.ctx.set_agents(self.agents)
+        self.ext = {}
+        self.ctx.bus.emit(
+            "on_simulation_start",
+            config=self.ctx.config,
+            agents=self.agents,
+            extension_state=self.ext,
+        )
+
+    def _records(self, table):
+        import json
+        import os
+
+        path = os.path.join(self.tmp.name, "records", f"{table}.jsonl")
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+    def _perceive(self, day=1, time_str="08:00"):
+        self.ctx.clock.day = day
+        for agent in self.agents:
+            self.ctx.bus.collect("perception.compose", agent=agent, day=day, time_str=time_str)
+
+    def _day_end(self, day=1):
+        self.ctx.clock.day = day
+        self.ctx.bus.emit(
+            "on_day_end",
+            config=self.ctx.config,
+            day=day,
+            agents=self.agents,
+            extension_state=self.ext,
+        )
+
+    def test_the_attitude_is_updated_once_a_day(self):
+        agent = self.agents[0]
+        self._perceive(1, "08:00")
+        first = agent["ext"]["public_opinion"]["support"]
+        self._perceive(1, "09:00")
+        self.assertEqual(first, agent["ext"]["public_opinion"]["support"])
+
+    def test_a_missed_benefit_pushes_the_support_down(self):
+        agent = self.agents[0]
+        self._perceive(1)
+        self.assertLess(agent["ext"]["public_opinion"]["support"], 0.5)
+
+    def test_the_day_is_aggregated_into_a_record(self):
+        self._perceive(1)
+        self._day_end(1)
+        rows = self._records("public_sector.opinion")
+        self.assertTrue(rows)
+        self.assertEqual(1, rows[-1]["residents"])
+        self.assertIn("mean_support", rows[-1])
+        self.assertIn("histogram", rows[-1])
+
+    def test_a_moved_attitude_leaves_a_memory(self):
+        agent = self.agents[0]
+        self._perceive(1)
+        memory = agent.get("memory") or []
+        self.assertTrue(any("市政府" in line for line in memory))
+
+    def test_the_fast_forward_pipeline_reaches_residents(self):
+        agent = self.agents[0]
+        self.ctx.clock.day = 1
+        self.ctx.bus.collect("fast_forward.perception.sections", agent=agent, day=1, time_str="fast_forward")
+        self.assertIn("support", agent["ext"]["public_opinion"])
+        self.assertLess(agent["ext"]["public_opinion"]["support"], 0.5)
+
+    def test_a_change_of_government_resets_the_support_but_not_the_trust(self):
+        agent = self.agents[0]
+        # Ten days of the same grievance, so the trust visibly drifts away
+        # from neutral.
+        for day in range(1, 11):
+            self._perceive(day)
+        before = agent["ext"]["public_opinion"]
+        self.assertLess(before["support"], 0.5)
+        trust = before["trust"]
+        self.assertNotAlmostEqual(model.NEUTRAL, trust, places=2)
+        # A new government: nobody has an opinion about it yet, but the
+        # habit of distrusting the institution survives.
+        self.ctx.controller.intervene("public_sector.set_government", self.ctx, government="minimal")
+        self._perceive(11)
+        after = agent["ext"]["public_opinion"]
+        # The support is judged from neutral again ...
+        self.assertAlmostEqual(
+            model.deterministic_update(model.NEUTRAL, after["facts"]),
+            after["support"],
+            places=3,
+        )
+        # ... and the trust is carried over, not restarted.
+        self.assertAlmostEqual(trust, after["trust"], delta=0.01)
+        self.assertNotAlmostEqual(model.NEUTRAL, after["trust"], places=2)
+
+
+class ModelOutageTests(PluginOpinionTests):
+    """模型挂了、或者模型太热情：结论都不能被掀翻。"""
+
+    source = "llm"
+
+    def test_a_model_outage_costs_the_words_not_the_verdict(self):
+        self.ctx.llm = lambda *a, **k: ""
+        agent = self.agents[0]
+        self._perceive(1)
+        record = agent["ext"]["public_opinion"]
+        self.assertLess(record["support"], 0.5)
+        self.assertEqual("", record.get("reason", ""))
+
+    def test_a_raising_model_cannot_overturn_the_facts(self):
+        self.ctx.llm = lambda *a, **k: "看法：很好。支持度：100"
+        agent = self.agents[0]
+        self._perceive(1)
+        record = agent["ext"]["public_opinion"]
+        baseline = model.deterministic_update(model.NEUTRAL, record["facts"])
+        # The model may colour the verdict, not overturn it.
+        self.assertLessEqual(record["support"], baseline + model.SWING)
+        self.assertLess(record["support"], 1.0)
+
+    def test_a_model_that_raises_the_voice_is_heard(self):
+        self.ctx.llm = lambda *a, **k: "看法：日子好过些了。支持度：60"
+        agent = self.agents[0]
+        self._perceive(1)
+        record = agent["ext"]["public_opinion"]
+        self.assertIn("日子好过", record.get("reason", ""))
+
+    def test_a_raising_model_raises_the_verdict_a_little(self):
+        self.ctx.llm = lambda *a, **k: "看法：还行。支持度：80"
+        agent = self.agents[0]
+        self._perceive(1)
+        record = agent["ext"]["public_opinion"]
+        # Above the deterministic conclusion, but only within the swing.
+        baseline = model.deterministic_update(model.NEUTRAL, record["facts"])
+        self.assertGreater(record["support"], baseline)
+        self.assertLessEqual(record["support"], baseline + model.SWING)
+
+    def test_an_exploding_model_is_survivable(self):
+        def boom(*a, **k):
+            raise RuntimeError("the provider is down")
+
+        self.ctx.llm = boom
+        agent = self.agents[0]
+        self._perceive(1)
+        record = agent["ext"]["public_opinion"]
+        self.assertLess(record["support"], 0.5)
+
+
 class AggregateTests(unittest.TestCase):
     def _agents(self):
         return [
