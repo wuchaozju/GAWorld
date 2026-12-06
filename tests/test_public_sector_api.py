@@ -83,12 +83,26 @@ class PublicSectorRouteTests(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertEqual([], body["rows"])
 
+    def test_the_opinion_route_serves_the_day_s_opinion(self):
+        self._write("public_sector.opinion", [
+            {
+                "run": "r1", "day": 1, "residents": 12, "mean_support": 0.42,
+                "mean_trust": 0.51, "top_grievances": ["失业没救济"],
+            },
+        ])
+        body, status = api.handle_get("/api/external-systems/public/opinion")
+        self.assertEqual(200, status)
+        self.assertEqual(1, len(body["rows"]))
+        self.assertEqual(0.42, body["rows"][0]["mean_support"])
+        self.assertEqual(["失业没救济"], body["rows"][0]["top_grievances"])
+
     def test_the_new_routes_are_documented(self):
         paths = openapi.spec()["paths"]
         for path in (
             "/api/external-systems/public/fiscal",
             "/api/external-systems/public/metrics",
             "/api/external-systems/public/commitments",
+            "/api/external-systems/public/opinion",
         ):
             with self.subTest(path=path):
                 self.assertIn(path, paths)

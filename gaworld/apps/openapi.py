@@ -2812,6 +2812,12 @@ def spec() -> dict[str, Any]:
                 "The promises in force, and the ones broken",
             )
         },
+        "/api/external-systems/public/opinion": {
+            "get": _op(
+                "external-systems",
+                "The day's opinion: support, trust, and the top grievances",
+            )
+        },
     }
 
 

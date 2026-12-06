@@ -831,6 +831,7 @@ LABELS_EN: dict[str, str] = {
     "public_sector.options.admin_cost_rate": "Administration cost rate",
     "public_sector.options.execution_rate": "Policy progress rate",
     "public_sector.options.execution_delay_days": "Policy delay (days)",
+    "public_sector.options.opinion_source": "Where the attitude comes from",
     "name": "Name",
     "income_tax_exemption": "Income-tax threshold (CNY/month)",
     "income_tax_rate_scale": "Income-tax burden (× baseline)",
@@ -2089,6 +2090,11 @@ MANUAL_HELP_EN: dict[str, str] = {
     "public_sector.options.execution_delay_days": (
         "How many days pass before a policy starts moving at all (default 1)."
     ),
+    "public_sector.options.opinion_source": (
+        "Where the residents' attitude comes from: \"llm\" asks the model — and falls back to the "
+        "deterministic conclusion when the model is unavailable (the default); \"deterministic\" "
+        "skips the model altogether, which is cheaper and exactly reproducible."
+    ),
     "economy.social_insurance.medical_reimbursement_range": (
         "The share of a medical emergency the insurance pays, drawn from this range per event. With "
         "the public sector on, the government's policy sets it."
@@ -2994,6 +3000,7 @@ MANUAL_HELP: dict[str, str] = {
     "public_sector.options.admin_cost_rate": "行政成本：运转这些项目本身的开销，按支出比例计（默认 2%）。",
     "public_sector.options.execution_rate": "政策推进速度：每天向公告值靠近多少（默认 0.25，约八天到九成）。处室能力再乘在上面。",
     "public_sector.options.execution_delay_days": "政策生效的滞后天数：公布之后过几天才开始推进（默认 1 天）。",
+    "public_sector.options.opinion_source": "态度从哪来：llm 让模型回答（模型不可用时自动回落到确定性结论，默认），deterministic 完全不用模型，零成本且完全可复现。",
     "economy.social_insurance.medical_reimbursement_range": "每次突发医疗时医保报销的比例，在这个区间里随机取。公共部门打开时由现任政府的政策决定。",
     # ---- 经济 ----
     "economy": "钱的全套规则。这里改的是下一次运行的初始条件；要动正在跑的那一轮，去「外部系统 → 货币系统」排一次干预。",
@@ -3461,6 +3468,7 @@ LABELS: dict[str, str] = {
     "public_sector.options.admin_cost_rate": "行政成本比例",
     "public_sector.options.execution_rate": "政策推进速度",
     "public_sector.options.execution_delay_days": "政策生效滞后（天）",
+    "public_sector.options.opinion_source": "态度从哪来",
     "name": "名称", "income_tax_exemption": "个税起征点（元/月）",
     "income_tax_rate_scale": "个税税负（基准的倍数）",
     "social_insurance_rate_scale": "社保个人缴费（基准的倍数）",

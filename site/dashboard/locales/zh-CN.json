@@ -5256,5 +5256,21 @@
   "ext.pub_gini": "基尼系数",
   "ext.pub_median_income": "收入中位数",
   "ext.help.pub.effective": "政府宣布的政策值和居民实际承受的值之间的差距，就是处室执行的速度。差距还在，就是还没落地。",
-  "ext.help.pub.books": "政府的账本：税收和社保进池，转移支付和医保报销出池，行政成本是运转这些项目的开销。欠款超过警戒线时，赤字政策接管。"
+  "ext.help.pub.books": "政府的账本：税收和社保进池，转移支付和医保报销出池，行政成本是运转这些项目的开销。欠款超过警戒线时，赤字政策接管。",
+  "ext.pub_opinion_title": "民意",
+  "ext.pub_no_opinion": "还没有民意的记录（民意模块默认关闭）。",
+  "ext.pub_support": "平均支持度",
+  "ext.pub_trust": "平均信任",
+  "ext.pub_heard": "表态人数",
+  "ext.pub_support_series": "支持度",
+  "ext.pub_trust_series": "信任",
+  "ext.pub_band_young": "30 岁以下",
+  "ext.pub_band_working": "30–59 岁",
+  "ext.pub_band_old": "60 岁以上",
+  "ext.pub_band_low": "低收入",
+  "ext.pub_band_middle": "中等收入",
+  "ext.pub_band_high": "高收入",
+  "ext.pub_grievances": "最不满的三件事",
+  "ext.pub_no_grievance": "还没有人说出不满。",
+  "ext.help.pub.opinion": "居民每天第一次感知时刷新一次对现任政府的支持度。方向由事实决定（领没领到补贴、失业、在不在花名册上），模型只解释和上色，所以模型挂了结论也不会变。"
 }

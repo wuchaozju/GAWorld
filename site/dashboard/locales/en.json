@@ -5256,5 +5256,21 @@
   "ext.pub_gini": "Gini",
   "ext.pub_median_income": "Median income",
   "ext.help.pub.effective": "The gap between what the government announced and what the residents actually bear is how fast the ministries work. A gap still open means the policy has not landed.",
-  "ext.help.pub.books": "The government's books: tax and social insurance come in, transfers and medical reimbursement go out, and the administration costs what running the programs costs. Past the warning line the deficit policy takes over."
+  "ext.help.pub.books": "The government's books: tax and social insurance come in, transfers and medical reimbursement go out, and the administration costs what running the programs costs. Past the warning line the deficit policy takes over.",
+  "ext.pub_opinion_title": "Public opinion",
+  "ext.pub_no_opinion": "No opinion recorded yet (the opinion module is off by default).",
+  "ext.pub_support": "Average support",
+  "ext.pub_trust": "Average trust",
+  "ext.pub_heard": "Residents heard",
+  "ext.pub_support_series": "Support",
+  "ext.pub_trust_series": "Trust",
+  "ext.pub_band_young": "Under 30",
+  "ext.pub_band_working": "30–59",
+  "ext.pub_band_old": "60 and over",
+  "ext.pub_band_low": "Low income",
+  "ext.pub_band_middle": "Middle income",
+  "ext.pub_band_high": "High income",
+  "ext.pub_grievances": "What they complain about most",
+  "ext.pub_no_grievance": "Nobody has complained yet.",
+  "ext.help.pub.opinion": "Each resident refreshes their support for the government in office at their first perception of the day. The direction comes from the facts — benefit paid or missed, unemployed, on the roll or not — and the model only explains and colours it, so a model outage does not change the verdict."
 }

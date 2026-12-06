@@ -51,6 +51,11 @@ def public_sector_settings() -> dict[str, Any]:
                 "execution_rate": 0.25,
                 # How many days pass before a policy starts moving.
                 "execution_delay_days": 1,
+                # Where the residents' attitude comes from: "llm" asks the
+                # model (and falls back to the deterministic conclusion when
+                # it is unavailable), "deterministic" skips the model
+                # altogether — cheaper, and exactly reproducible.
+                "opinion_source": "llm",
             },
             "governments": {
                 "baseline": {

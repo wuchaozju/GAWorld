@@ -165,7 +165,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     // 公共部门
     "basic_income_daily", "income_tax_exemption", "income_tax_rate_scale", "medical_reimbursement",
     "min_hourly_wage", "pension_daily", "pub.balance", "pub.brief", "pub.broadcast",
-    "pub.compare", "pub.decree", "pub.fiscal", "pub.effective", "pub.books",
+    "pub.compare", "pub.decree", "pub.fiscal", "pub.effective", "pub.books", "pub.opinion",
     "pub.new", "pub.pick", "pub.switch", "public_sector", "public_sector.announce",
     "public_sector.enabled", "public_sector.government", "public_sector.governments",
     "public_sector.schedule", "social_insurance_rate_scale", "tab.public",
@@ -869,6 +869,56 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return books + chart + perf;
   }
 
+  /* What the residents make of the government: the support and the trust,
+     who is happy and who is not, and the three things they complain about. */
+  function renderOpinion(rt) {
+    var opinion = rt.opinion || [];
+    if (!opinion.length) {
+      return '<p class="ext-hint">' + esc(__("ext.pub_no_opinion")) + "</p>";
+    }
+    var last = opinion[opinion.length - 1] || {};
+    var chart = lineChart([
+      {
+        label: __("ext.pub_support_series"), color: "#0e7a58",
+        points: opinion.map(function (row) { return Number(row.mean_support); }),
+      },
+      {
+        label: __("ext.pub_trust_series"), color: "#3c5a68",
+        points: opinion.map(function (row) { return Number(row.mean_trust); }),
+      },
+    ], { hiLabel: __("ext.axis_high"), loLabel: __("ext.axis_low") });
+    var bandLabels = {
+      young: "ext.pub_band_young",
+      working: "ext.pub_band_working",
+      old: "ext.pub_band_old",
+      low: "ext.pub_band_low",
+      middle: "ext.pub_band_middle",
+      high: "ext.pub_band_high",
+    };
+    var bands = [];
+    ["by_age", "by_income"].forEach(function (group) {
+      var values = last[group] || {};
+      Object.keys(values).forEach(function (key) {
+        bands.push({
+          label: __(bandLabels[key] || key),
+          value: pct(values[key], 0),
+        });
+      });
+    });
+    var grievances = (last.top_grievances || []);
+    var list = grievances.length
+      ? '<ul class="ext-queue">' + grievances.map(function (text) {
+        return "<li>" + esc(text) + "</li>";
+      }).join("") + "</ul>"
+      : '<p class="ext-hint">' + esc(__("ext.pub_no_grievance")) + "</p>";
+    return tiles([
+      { label: __("ext.pub_support"), value: pct(last.mean_support, 0) },
+      { label: __("ext.pub_trust"), value: pct(last.mean_trust, 0) },
+      { label: __("ext.pub_heard"), value: String(last.residents || 0) },
+    ]) + chart + (bands.length ? tiles(bands) : "") +
+      "<h3>" + esc(__("ext.pub_grievances")) + "</h3>" + list;
+  }
+
   /* What the government did while the city was running: the policies it
      promulgated and the announcements it sent, with the count of residents
      who have read each announcement. */
@@ -957,6 +1007,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       "<h3>" + esc(__("ext.pub_changes_title")) + "</h3>" +
       (changes ? '<ul class="ext-queue">' + changes + "</ul>"
         : '<p class="ext-hint">' + esc(__("ext.pub_no_changes")) + "</p>") +
+      "</div>" +
+
+      '<div class="ext-card"><h2>' + esc(__("ext.pub_opinion_title")) + tip("pub.opinion") + "</h2>" +
+      renderOpinion(rt) +
       "</div>" +
 
       '<div class="ext-card"><h2>' + esc(__("ext.pub_actions_title")) + tip("pub.decree") + "</h2>" +
