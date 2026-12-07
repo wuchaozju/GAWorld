@@ -236,6 +236,19 @@ class ElectionRunTests(unittest.TestCase):
         state = self.ctx.plugin_state("public_sector")
         self.assertEqual(winner, state["government"])
 
+    def test_the_winner_s_promises_become_commitments(self):
+        self.ctx.clock.day = 3
+        self.ctx.controller.intervene("public_sector.hold_election", ctx=self.ctx, note="")
+        rows = self._records("public_sector.election")
+        winner = rows[-1]["winner"]
+        from gaworld.public_sector import policy
+
+        promises = policy.governments(self.ctx.config).get(winner, {}).get("promises") or []
+        if not promises:
+            self.skipTest("the winning government made no promises")
+        state = self.ctx.plugin_state("public_sector")
+        self.assertTrue(state.get("commitments"))
+
     def test_the_ballot_is_private_before_it_is_public(self):
         self.ctx.clock.day = 3
         self.ctx.controller.intervene("public_sector.hold_election", self.ctx, note="")

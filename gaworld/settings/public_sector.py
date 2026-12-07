@@ -56,6 +56,9 @@ def public_sector_settings() -> dict[str, Any]:
                 # it is unavailable), "deterministic" skips the model
                 # altogether — cheaper, and exactly reproducible.
                 "opinion_source": "llm",
+                # How an election happens: "off" never, "scheduled" when the
+                # term is up, "event" only when the intervention asks for one.
+                "elections_mode": "off",
             },
             "governments": {
                 "baseline": {
@@ -75,6 +78,16 @@ def public_sector_settings() -> dict[str, Any]:
                         unemployment_benefit_daily=80.0,
                         pension_daily=120.0,
                     ),
+                    # What this government promises on the stump. Winning an
+                    # election turns these into commitments it is held to.
+                    "promises": [
+                        {
+                            "lever": "pension_daily",
+                            "floor": 120.0,
+                            "eligible": "age>=60",
+                            "note": "不削减老年人养老金",
+                        },
+                    ],
                 },
                 "minimal": {
                     "name": "小政府",
@@ -95,6 +108,14 @@ def public_sector_settings() -> dict[str, Any]:
                         unemployment_benefit_daily=40.0,
                         pension_daily=60.0,
                     ),
+                    "promises": [
+                        {
+                            "lever": "min_hourly_wage",
+                            "floor": 10.0,
+                            "eligible": "all",
+                            "note": "最低时薪不低于 10 元",
+                        },
+                    ],
                 },
                 "austerity": {
                     "name": "紧缩型政府",
@@ -115,6 +136,14 @@ def public_sector_settings() -> dict[str, Any]:
                         income_tax_rate_scale=1.4,
                         basic_income_daily=50.0,
                     ),
+                    "promises": [
+                        {
+                            "lever": "basic_income_daily",
+                            "floor": 50.0,
+                            "eligible": "all",
+                            "note": "基本收入试点不撤销",
+                        },
+                    ],
                 },
             },
         },

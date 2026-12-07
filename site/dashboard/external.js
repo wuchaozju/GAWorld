@@ -166,6 +166,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     "basic_income_daily", "income_tax_exemption", "income_tax_rate_scale", "medical_reimbursement",
     "min_hourly_wage", "pension_daily", "pub.balance", "pub.brief", "pub.broadcast",
     "pub.compare", "pub.decree", "pub.fiscal", "pub.effective", "pub.books", "pub.opinion",
+    "pub.elections",
     "pub.new", "pub.pick", "pub.switch", "public_sector", "public_sector.announce",
     "public_sector.enabled", "public_sector.government", "public_sector.governments",
     "public_sector.schedule", "social_insurance_rate_scale", "tab.public",
@@ -919,6 +920,28 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       "<h3>" + esc(__("ext.pub_grievances")) + "</h3>" + list;
   }
 
+  /* Every election held in this world: the candidates, the counts, who won. */
+  function renderElections(rt) {
+    var elections = rt.elections || [];
+    if (!elections.length) {
+      return '<p class="ext-hint">' + esc(__("ext.pub_no_election")) + "</p>";
+    }
+    var rows = elections.slice().reverse().map(function (row) {
+      var names = row.names || {};
+      var candidates = (row.candidates || []).map(function (gid) {
+        return names[gid] || gid;
+      }).join("、");
+      var winner = row.winner ? (names[row.winner] || row.winner) : "";
+      return "<li><b>" + esc(__f("ext.env_day", { day: row.day })) + "</b> · " +
+        esc(candidates) +
+        (winner ? " · " + esc(__("ext.pub_election_winner")) + esc(winner) : "") +
+        (row.note ? " · " + esc(row.note) : "") +
+        " · " + esc(__f("ext.pub_election_turnout", { count: row.cast || 0 })) +
+        "</li>";
+    }).join("");
+    return '<ul class="ext-queue">' + rows + "</ul>";
+  }
+
   /* What the government did while the city was running: the policies it
      promulgated and the announcements it sent, with the count of residents
      who have read each announcement. */
@@ -1011,6 +1034,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
       '<div class="ext-card"><h2>' + esc(__("ext.pub_opinion_title")) + tip("pub.opinion") + "</h2>" +
       renderOpinion(rt) +
+      "</div>" +
+
+      '<div class="ext-card"><h2>' + esc(__("ext.pub_elections_title")) + tip("pub.elections") + "</h2>" +
+      renderElections(rt) +
       "</div>" +
 
       '<div class="ext-card"><h2>' + esc(__("ext.pub_actions_title")) + tip("pub.decree") + "</h2>" +

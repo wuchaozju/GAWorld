@@ -5272,5 +5272,10 @@
   "ext.pub_band_high": "高收入",
   "ext.pub_grievances": "最不满的三件事",
   "ext.pub_no_grievance": "还没有人说出不满。",
-  "ext.help.pub.opinion": "居民每天第一次感知时刷新一次对现任政府的支持度。方向由事实决定（领没领到补贴、失业、在不在花名册上），模型只解释和上色，所以模型挂了结论也不会变。"
+  "ext.help.pub.opinion": "居民每天第一次感知时刷新一次对现任政府的支持度。方向由事实决定（领没领到补贴、失业、在不在花名册上），模型只解释和上色，所以模型挂了结论也不会变。",
+  "ext.pub_elections_title": "选举",
+  "ext.pub_no_election": "还没有选举记录（选举模块默认关闭）。",
+  "ext.pub_election_winner": "当选：",
+  "ext.pub_election_turnout": "{count} 人投票",
+  "ext.help.pub.elections": "每次选举的候选人与票数。选票先私投再公开，避免从众把结果压平；当选者的竞选承诺会变成可被追究的承诺。"
 }

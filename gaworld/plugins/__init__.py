@@ -48,6 +48,7 @@ def builtin_plugins(*, engine_mode="legacy"):
     from gaworld.crowdsourcing.plugin import CrowdsourcingPlugin
     from gaworld.economy.plugin import EconomyPlugin
     from gaworld.education.plugin import EducationPlugin
+    from gaworld.elections.plugin import ElectionsPlugin
     from gaworld.events.impact_plugin import EventImpactPlugin
     from gaworld.events.plugin import LifeEventsPlugin
     from gaworld.family.plugin import FamilyPlugin
@@ -117,6 +118,9 @@ def builtin_plugins(*, engine_mode="legacy"):
         # the public sector and before anything that might ask how the city
         # feels about its government.
         PublicOpinionPlugin(),
+        # Reads the residents' support for the government in office, so it
+        # comes after the public opinion module.
+        ElectionsPlugin(),
         # Family sits after Economy so its day-end billing (priority -10)
         # lands on top of an already-settled day.
         FamilyPlugin(),

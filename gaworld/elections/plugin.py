@@ -123,10 +123,14 @@ class ElectionsPlugin(Plugin):
         }
         if ctx.recorder is not None:
             ctx.recorder.record("public_sector.election", row)
-        if won and won != incumbent:
-            ctx.controller.intervene(
-                "public_sector.set_government", ctx, government=won, note="选举", source="election"
-            )
+        if won:
+            if won != incumbent:
+                ctx.controller.intervene(
+                    "public_sector.set_government", ctx, government=won, note="选举",
+                    source="election",
+                )
+            # A re-elected incumbent made the same promises again; they are
+            # still promises.
             self._adopt_promises(ctx, won)
         return row
 

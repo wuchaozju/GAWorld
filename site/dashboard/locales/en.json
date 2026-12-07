@@ -5272,5 +5272,10 @@
   "ext.pub_band_high": "High income",
   "ext.pub_grievances": "What they complain about most",
   "ext.pub_no_grievance": "Nobody has complained yet.",
-  "ext.help.pub.opinion": "Each resident refreshes their support for the government in office at their first perception of the day. The direction comes from the facts — benefit paid or missed, unemployed, on the roll or not — and the model only explains and colours it, so a model outage does not change the verdict."
+  "ext.help.pub.opinion": "Each resident refreshes their support for the government in office at their first perception of the day. The direction comes from the facts — benefit paid or missed, unemployed, on the roll or not — and the model only explains and colours it, so a model outage does not change the verdict.",
+  "ext.pub_elections_title": "Elections",
+  "ext.pub_no_election": "No election yet (the elections module is off by default).",
+  "ext.pub_election_winner": "Winner: ",
+  "ext.pub_election_turnout": "{count} votes",
+  "ext.help.pub.elections": "The candidates and the counts of every election. The ballot is private first and public second, so nobody copies their neighbour; the winner's campaign promises become commitments they can be held to."
 }

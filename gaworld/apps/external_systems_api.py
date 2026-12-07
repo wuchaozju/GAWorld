@@ -585,6 +585,7 @@ def public_runtime(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         "metrics": public_metrics()["rows"],
         "commitments": public_commitments()["rows"],
         "opinion": public_opinion()["rows"],
+        "elections": public_elections()["rows"],
         "live": _live_run(),
         "records_path": os.path.relpath(
             os.path.join(str(world_paths.records_dir()), "public_sector.daily.jsonl"), world_paths.REPO_ROOT
@@ -614,6 +615,12 @@ def public_opinion(limit: int = 120) -> dict[str, Any]:
     """The day's opinion: support, trust, and what the residents complain about."""
     rows = _read_records("public_sector.opinion")
     return {"rows": rows[-max(1, int(limit or 120)):], "records_path": _records_path("public_sector.opinion")}
+
+
+def public_elections(limit: int = 50) -> dict[str, Any]:
+    """Every election held in this world, and who won."""
+    rows = _read_records("public_sector.election")
+    return {"rows": rows[-max(1, int(limit or 50)):], "records_path": _records_path("public_sector.election")}
 
 
 def _records_path(table: str) -> str:
@@ -1114,6 +1121,8 @@ def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str
         return _wire_safe(public_commitments()), 200
     if path == "/api/external-systems/public/opinion":
         return _wire_safe(public_opinion()), 200
+    if path == "/api/external-systems/public/elections":
+        return _wire_safe(public_elections()), 200
     return {"error": "Unknown endpoint"}, 404
 
 
