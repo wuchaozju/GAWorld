@@ -76,10 +76,10 @@ def parse_ballot(raw: str, options: list[str], coerce=None) -> dict[str, Any]:
 
 def tally_ballots(votes: list[dict[str, Any]], options: list[str]) -> dict[str, Any]:
     """Counts per option, plus the weight each side carries."""
-    counts = {option: 0 for option in options}
+    counts = dict.fromkeys(options, 0)
     counts[OTHER] = 0
     counts[ABSTAIN] = 0
-    weighted = {option: 0.0 for option in options}
+    weighted = dict.fromkeys(options, 0.0)
     for vote in votes or []:
         choice = str(vote.get("choice") or OTHER)
         if choice not in counts:

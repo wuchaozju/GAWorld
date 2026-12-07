@@ -267,11 +267,21 @@ class PublicSectorPlugin(Plugin):
         live.clear()
         live.update(economy)
 
-    def set_government(self, ctx, government: str = "", note: str = "") -> dict[str, Any]:
+    def set_government(
+        self, ctx, government: str = "", note: str = "", source: str = "intervention"
+    ) -> dict[str, Any]:
+        """Put a government in office.
+
+        ``source`` says who did it: the dashboard's switch, a scheduled
+        change of office, or an election. It is on the record, so a reader
+        can tell a rerun from a political change.
+        """
         if not government:
             raise ValueError("set_government requires `government`")
         try:
-            return self._apply(ctx, str(government), day=ctx.clock.day, note=note, source="intervention")
+            return self._apply(
+                ctx, str(government), day=ctx.clock.day, note=note, source=str(source or "intervention")
+            )
         except KeyError:
             raise ValueError(f"unknown government `{government}`") from None
 
