@@ -268,20 +268,18 @@ def parse_vote(raw: str) -> dict[str, Any]:
 
     An unreadable reply becomes ``其他`` with zero strength: it is counted as
     cast but it never lands on either side of the margin.
+
+    The parsing itself is shared with the elections module — a ballot is a
+    ballot — so it lives in ``gaworld/core/ballot.py`` and this function
+    only maps its ``choice`` onto the referendum's ``stance``.
     """
-    text = str(raw or "").strip()
-    payload = first_json_object(text)
-    if not payload:
-        return {"stance": OTHER_STANCE, "strength": 0, "say": text[:120]}
-    try:
-        strength = int(float(payload.get("strength", 50)))
-    except (TypeError, ValueError):
-        strength = 50
-    return {
-        "stance": _coerce_stance(payload.get("stance")),
-        "strength": max(0, min(100, strength)),
-        "say": str(payload.get("say") or "").strip()[:200],
-    }
+    from gaworld.core import ballot
+
+    vote = ballot.parse_ballot(raw, list(STANCES), coerce=_coerce_stance)
+    stance = vote["choice"]
+    if stance not in STANCES:
+        stance = OTHER_STANCE
+    return {"stance": stance, "strength": vote["strength"], "say": vote["say"]}
 
 
 # ---------------------------------------------------------------------------
@@ -291,10 +289,16 @@ def parse_vote(raw: str) -> dict[str, Any]:
 
 def tally(votes: list[dict[str, Any]]) -> dict[str, Any]:
     """Counts per stance, plus the two numbers that describe the room."""
-    counts = dict.fromkeys(STANCES, 0)
-    counts[OTHER_STANCE] = 0
-    for vote in votes:
-        counts[vote["stance"]] = counts.get(vote["stance"], 0) + 1
+    from gaworld.core import ballot
+
+    counts = ballot.tally_ballots(
+        [{"choice": vote.get("stance"), "strength": vote.get("strength", 0)} for vote in votes or []],
+        list(STANCES),
+    )["counts"]
+    # The shared tally keeps its fallback buckets in English; a referendum
+    # reads them in its own vocabulary.
+    counts[OTHER_STANCE] = counts.pop(ballot.OTHER, 0)
+    counts.pop(ballot.ABSTAIN, None)
     strengths = [v["strength"] for v in votes if v["stance"] in ("支持", "反对")]
     counts["avg_strength"] = round(statistics.mean(strengths), 1) if strengths else 0.0
     counts["polarised"] = sum(1 for v in votes if v["strength"] >= POLARISED_AT)
