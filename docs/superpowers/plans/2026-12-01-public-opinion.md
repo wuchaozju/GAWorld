@@ -10,6 +10,12 @@
 
 **Spec:** `docs/proposals/2026-12-01-public-sector-v2.md`（第 2 期）
 
+> **已实施。** 第 2 期已落地（2026-12-06），落地时有四处语义被测试和一次端到端跑逼着
+> 改过 —— 简报把支付记录吃掉、「没领到」与「没被登记」的区分、待遇被砍这一事实、
+> 以及第一天还没有事实 —— 全部记在
+> [设计文档 §15](../../proposals/2026-12-01-public-sector-v2.md) 里。
+> 本计划下面的步骤是**当时的写法**，与最终行为不一致的地方以那一节为准。
+
 **前置：** `docs/superpowers/plans/2026-12-01-public-sector-core-finance.md` 必须先完成 —— 本计划要用它定义的 `gaworld/public_sector/state.py`（尤其 `resident_dossier`）。
 
 ---
