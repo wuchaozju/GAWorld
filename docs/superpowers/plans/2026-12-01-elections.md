@@ -10,6 +10,10 @@
 
 **Spec:** `docs/proposals/2026-12-01-public-sector-v2.md`（第 3 期）
 
+> **已实施。** 第 3 期已落地（2026-12-08），落地时有五处语义被改过 —— 选票的词汇归领域、投票权重不再乘支持度、确定性回退按「谁给得多」选、候选人的名字与键名都算一票、平票与连任的承诺 —— 全部记在
+> [设计文档 §16](../../proposals/2026-12-01-public-sector-v2.md) 里。
+> 本计划下面的步骤是**当时的写法**，与最终行为不一致的地方以那一节为准。
+
 **前置：**
 - `docs/superpowers/plans/2026-12-01-public-sector-core-finance.md`（`state.py`、承诺、干预队列）
 - `docs/superpowers/plans/2026-12-01-public-opinion.md`（支持度；没有它时选举退化为「按意见模块的默认值投票」，仍可运行）
