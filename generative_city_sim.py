@@ -2283,6 +2283,31 @@ def run_simulation():
                 state.setdefault("time_pressure", 0.25)
                 agent.setdefault("last_activity", "")
                 agent.setdefault("last_action", "")
+    elif _resume_completed_day is not None:
+        # Preserve checkpoint-restored memory & experience instead of wiping
+        # them; materialize each agent's memory file into this world's
+        # isolated output dir and index it into this world's vector_db.
+        for agent in agents:
+            agent.setdefault("memory", [])
+            save_agent_memory(agent)
+            seed_vector_db_from_memory(agent)
+            if HUMAN_REALISM_ENABLED:
+                agent.setdefault("episodes", [])
+                agent.setdefault("habits", {})
+                agent.setdefault("intentions", {})
+                agent.setdefault("relationships", {})
+                save_agent_habits(agent["id"], agent["habits"])
+                save_agent_intentions(agent["id"], agent["intentions"])
+                save_agent_relationships(agent["id"], agent["relationships"])
+                state = agent.setdefault("state", {})
+                state.setdefault("energy", 0.75)
+                state.setdefault("hunger", 0.25)
+                state.setdefault("social_need", 0.40)
+                state.setdefault("fatigue_debt", 0.20)
+                state.setdefault("self_control", 0.60)
+                state.setdefault("time_pressure", 0.25)
+                agent.setdefault("last_activity", "")
+                agent.setdefault("last_action", "")
     else:
         for agent in agents:
             agent["memory"] = []

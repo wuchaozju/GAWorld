@@ -385,3 +385,90 @@ class TestResumeInterface:
         mgr.restore_checkpoint(fresh, ref=None, config_overrides={"sim_days": 99})
         assert fresh.config["sim_days"] == 99, "override must apply"
         assert fresh.completed_day == 1, "state must not be affected by overrides"
+
+    def test_checkpoint_resume_preserves_and_materializes_memory(self, tmp_path, monkeypatch):
+        """Regression test: resuming from a checkpoint must preserve restored
+        memory/experience and materialize memory/agent_<id>.json into the
+        isolated target directory instead of calling reset_agent_memory."""
+        import pathlib
+
+        repo_root = pathlib.Path(__file__).resolve().parent.parent
+        sim_source = (repo_root / "generative_city_sim.py").read_text("utf-8")
+        assert "elif _resume_completed_day is not None:" in sim_source
+        branch_block = sim_source.split("elif _resume_completed_day is not None:", 1)[1].split(
+            "    else:", 1
+        )[0]
+        assert "save_agent_memory(agent)" in branch_block
+        assert "seed_vector_db_from_memory(agent)" in branch_block
+        assert "reset_agent_memory" not in branch_block
+
+        from gaworld.memory import store as memory_store
+
+        src_dir = tmp_path / "source_world"
+        fork_dir = tmp_path / "fork_world"
+        src_mem_dir = src_dir / "memory"
+        fork_mem_dir = fork_dir / "memory"
+        src_mem_dir.mkdir(parents=True)
+        fork_mem_dir.mkdir(parents=True)
+
+        mgr = CheckpointManager(run_dir=src_dir, run_id="run-m6")
+        carrier_out = {
+            "completed_day": 182,
+            "agents": [
+                {
+                    "id": 5,
+                    "name": "居民5",
+                    "memory": ["第180天：桥东施工绕行增加了通勤时间。"],
+                    "episodes": [{"day": 180, "note": "bridge_detour"}],
+                    "habits": {"morning": "walk"},
+                    "intentions": {"avoid": "east_bridge"},
+                    "relationships": {"2": {"closeness": 0.7}},
+                    "state": {"stress": 0.61},
+                }
+            ],
+            "plugin_state": {},
+            "extension_state": {},
+            "agent_day_cursor": {"5": 182},
+            "routing": {"default_provider": "mock"},
+        }
+
+        class _CarrierWrapper:
+            def __init__(self, payload):
+                self.completed_day = payload["completed_day"]
+                self.agents = payload["agents"]
+                self.config = {"sim_months": 6, "city": "wuzhen"}
+                self.rng_python = random.Random(42)
+                self.rng_numpy = np.random.default_rng(42)
+                self.routing = payload["routing"]
+                self.plugin_state = {}
+                self.extension_state = {}
+                self.agent_day_cursor = payload["agent_day_cursor"]
+
+        mgr.save_checkpoint(_CarrierWrapper(carrier_out), completed_day=182)
+        ckpt_day_dir = src_dir / "checkpoints" / "day_0182"
+        src_snapshot_before = {
+            p.name: p.read_bytes() for p in sorted(ckpt_day_dir.rglob("*")) if p.is_file()
+        }
+        assert src_snapshot_before
+
+        fork_mgr = CheckpointManager(run_dir=src_dir, run_id="run-m6")
+        restored = _CarrierWrapper(
+            {"completed_day": 0, "agents": [], "routing": {}, "agent_day_cursor": {}}
+        )
+        fork_mgr.restore_checkpoint(restored, ref="run-m6:day_0182")
+        monkeypatch.setattr(memory_store, "MEMORY_DIR", str(fork_mem_dir))
+
+        for ag in restored.agents:
+            ag.setdefault("memory", [])
+            memory_store.save_agent_memory(ag)
+
+        fork_mem_file = fork_mem_dir / "agent_5.json"
+        assert fork_mem_file.is_file()
+        assert json.loads(fork_mem_file.read_text("utf-8")) == [
+            "第180天：桥东施工绕行增加了通勤时间。"
+        ]
+        src_snapshot_after = {
+            p.name: p.read_bytes() for p in sorted(ckpt_day_dir.rglob("*")) if p.is_file()
+        }
+        assert src_snapshot_after == src_snapshot_before
+        assert not (src_mem_dir / "agent_5.json").exists()
