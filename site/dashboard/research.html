@@ -25,10 +25,9 @@
         <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <div class="brand-copy">
           <p class="kicker" data-i18n="research.kicker">GAWorld 研究工作台</p>
-          <h1 class="rw-default-intro" data-i18n="research.headline">把研究想法变成可执行的仿真方案</h1>
+          <h1 class="rw-default-intro" data-i18n="research.headline">设计仿真方案</h1>
           <p class="sub rw-default-intro" data-i18n="research.sub">
-            写下一个研究想法，或上传一篇社会科学论文（先解读论文，你审阅修改后再设计实验）→ 选一个模型 →
-            它对照 GAWorld 的功能目录做分析，给出研究问题、功能映射、几种可选的实验设计、实施步骤与局限 → 下载成 Markdown。
+            写下研究问题，或上传论文，生成可比较的实验方案。
           </p>
           <h1 class="rw-organization-intro" data-i18n="oi3.headline">哪种组织方式，更适合解决这类问题？</h1>
           <p class="sub rw-organization-intro" data-i18n="oi3.sub">从论文或组织描述出发，与基本组织方式做对照实验，再将规则用于合作任务。</p>
@@ -39,6 +38,9 @@
       <div class="rw-topmeta" id="rwTopMeta"></div>
     </header>
 
+    <label class="rw-mobile-tools"><span data-i18n="research.tools_label">研究工具</span>
+      <select id="rwToolSelect"></select>
+    </label>
     <nav class="rw-tabs" role="tablist" data-i18n-aria="research.tabs_label" aria-label="工作台分区">
       <button type="button" class="rw-tab is-active" role="tab" id="rwTabPlan" data-tab="plan" aria-selected="true" aria-controls="rwPanePlan" data-i18n="research.tab_plan">实施方案</button>
       <button type="button" class="rw-tab" role="tab" id="rwTabGame" data-tab="game" aria-selected="false" aria-controls="rwPaneGame" data-i18n="research.tab_game">严肃游戏</button>
@@ -211,8 +213,11 @@
           <div id="rwStudies" class="rw-history"></div>
         </div>
         <div class="rw-side-card">
-          <h3 data-i18n="research.how_title">它是怎么工作的</h3>
+          <details>
+            <summary data-i18n="research.workflow">查看流程</summary>
+            <p class="rw-hint" data-i18n="research.workflow_steps">核对材料后选择模型，比较实验设计，最后可下载 Markdown 方案。</p>
           <p class="rw-hint" data-i18n="research.how_body">每次分析是一次模型调用：提示词里带着仓库 docs/FEATURES.md 的功能目录和你的材料，模型只能在目录范围内做映射。改了目录，下一次分析就跟着变。</p>
+          </details>
           <p class="rw-hint" id="rwCatalogue"></p>
         </div>
       </aside>
@@ -289,6 +294,23 @@
           <button class="btn" type="submit" id="epRun" data-i18n="econtest.run">运行对照实验</button>
           <p class="rw-progress" id="epProgress" aria-live="polite"></p>
           <div id="epReport" hidden></div>
+        </form>
+        <form class="rw-card" id="housingForm">
+          <h3 data-i18n="housing.title">家庭续租与搬迁</h3>
+          <p class="rw-hint" data-i18n="housing.how">同一批 8 户合成家庭在中心社区涨租后选房。比较无补贴和中心社区低收入租户获得补贴时的首月结果。</p>
+          <div class="rw-row">
+            <label class="rw-field"><span data-i18n="housing.rise">中心社区月租涨幅（元）</span><input name="rent_increase" type="number" min="0" max="10000" value="1000" required></label>
+            <label class="rw-field"><span data-i18n="housing.grant">每户每月补贴（元）</span><input name="subsidy" type="number" min="0" max="10000" value="900" required></label>
+            <label class="rw-field"><span data-i18n="housing.vacancies">西部社区初始空房（套）</span><input name="vacancies" type="number" min="0" max="8" value="3" required></label>
+            <label class="rw-field"><span data-i18n="housing.seed">选房顺序种子</span><input name="seed" type="number" min="0" max="2147483647" value="42" required></label>
+          </div>
+          <p class="rw-hint" data-i18n="housing.rules">中心社区原月租 2,200 元，西部 1,900 元。家庭月收入不超过 9,000 元且住在中心社区可领补贴。搬家需预付 650 元。家庭比较首月支出以及通勤、照护往返的时间成本。</p>
+          <button type="submit" class="btn" data-i18n="econtest.run">运行对照实验</button>
+          <p id="housingStatus" class="rw-progress" aria-live="polite"></p>
+          <div id="housingResult" hidden>
+            <table class="rw-table"><thead><tr><th data-i18n="econtest.metric">指标</th><th data-i18n="housing.control">无补贴</th><th data-i18n="housing.candidate">有补贴</th></tr></thead><tbody id="housingSummary"></tbody></table>
+            <details><summary data-i18n="housing.details">逐户比较住址、支出和通勤</summary><table class="rw-table"><thead><tr><th data-i18n="housing.family">家庭</th><th data-i18n="housing.control">无补贴</th><th data-i18n="housing.candidate">有补贴</th></tr></thead><tbody id="housingFamilies"></tbody></table></details>
+          </div>
         </form>
         <div class="rw-card" id="psForm">
           <h3 data-i18n="research.ps_form_title">1 · 选城市，写政策</h3>
@@ -490,6 +512,26 @@
 
         <!-- ============ 右：观测与推断 ============ -->
         <section class="pw-observe">
+          <section class="pw-card" id="pwWageCard" hidden>
+            <h2 data-i18n="pw.wage.title">欠薪救济结果</h2>
+            <p data-i18n="pw.wage.method" class="pw-hint">申请率以发薪日已有欠薪的全体居民为分母。两组均可申请，每天按提交顺序受理两件，随后按各组清偿顺序使用相同资金补发。</p>
+            <div id="pwWageMetrics" class="pw-table"></div>
+            <p data-i18n="pw.wage.wait_note" class="pw-hint">等待时间按模拟日之差计算，均值仅含达到该阶段者。截止日尚在排队、尚无到账和未足额到账的人数分别列出。</p>
+            <label for="pwWagePick" data-i18n="pw.wage.pick">核对同一居民的工资通知、申请与到账</label>
+            <select id="pwWagePick"></select>
+            <div id="pwWageEvents" class="pw-civic-timelines"></div>
+          </section>
+          <section class="pw-card" id="pwCivicCard" hidden>
+            <h2 data-i18n="pw.civic.title">政务窗口办理结果</h2>
+            <p class="pw-hint" data-i18n="pw.civic.design">每位入组居民申办一份证明。一个窗口，每件 20 分钟，最多跟踪三天。班次、可出门时段、路程和耐心由种子生成，各方案共用。</p>
+            <div id="pwCivicSeeds" hidden></div>
+            <h3 id="pwCivicSeedTitle" hidden></h3>
+            <div class="pw-table" id="pwCivicMetrics"></div>
+            <p id="pwCivicComparison"></p>
+            <label for="pwCivicPick" data-i18n="pw.civic.pick">查看同一居民在各方案下的经历</label>
+            <select id="pwCivicPick"></select>
+            <div id="pwCivicTimeline" class="pw-civic-timelines"></div>
+          </section>
           <div class="pw-card">
             <div class="pw-card-head">
               <h2><span data-i18n="worlds.branch">分叉图</span><span class="help-tip" data-i18n-help="worlds.branch_hint" data-help="横轴是仿真天数。所有世界从同一条主干出发，在各自的第一个事件处分叉；分叉后的粗细代表它离基准世界有多远。"></span></h2>
@@ -746,6 +788,7 @@
   <script src="/site/dashboard/identity-checks.js"></script>
   <script src="/site/dashboard/research-assessment.js"></script>
   <script src="/site/dashboard/research-admission.js"></script>
+  <script src="/site/dashboard/research-links.js"></script>
   <script src="/site/dashboard/research.js"></script>
   <script src="/site/dashboard/research-batches.js"></script>
   <script src="/site/dashboard/organization-intelligence.js"></script>

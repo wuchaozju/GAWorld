@@ -89,31 +89,30 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return new URLSearchParams(window.location.search);
   }
 
-  function setUrl(updates) {
-    var query = params();
-    Object.keys(updates).forEach(function (key) {
-      if (updates[key]) query.set(key, updates[key]);
-      else query.delete(key);
-    });
-    var text = query.toString();
-    window.history.replaceState(null, "", gwURL(window.location.pathname + (text ? "?" + text : "")));
-  }
-
   /* Each tab names its pane through aria-controls, so a new tab needs no
      change here. */
   function showTab(name) {
     document.querySelectorAll(".rw-tab").forEach(function (tab) {
       var on = tab.getAttribute("data-tab") === name;
+      tab.tabIndex = on ? 0 : -1;
       tab.classList.toggle("is-active", on);
+      if (on) {
+        $("rwToolSelect").value = name;
+        var heading = document.querySelector("h1.rw-default-intro");
+        var sub = document.querySelector("p.rw-default-intro");
+        heading.dataset.i18n = name === "plan" ? "research.headline" : tab.dataset.i18n;
+        heading.textContent = name === "plan" ? t("headline", "设计仿真方案") : tab.textContent;
+        if (name !== "forecast" && name !== "organization-intelligence") {
+          var key = name === "plan" ? "sub" : "intro_" + name;
+          sub.dataset.i18n = "research." + key;
+          sub.textContent = t(key, name === "plan" ? "写下研究问题，或上传论文，生成可比较的实验方案。" : tab.textContent);
+        }
+      }
       tab.setAttribute("aria-selected", on ? "true" : "false");
       var pane = $(tab.getAttribute("aria-controls"));
       if (pane) pane.hidden = !on;
     });
-    setUrl({
-      tab: name === "plan" ? "" : name,
-      run: name === "policy" ? params().get("run") : "",
-      rep: name === "replication" ? params().get("rep") : "",
-    });
+    window.GAWorldResearchLinks.select(name);
   }
 
   /* ----------------------------------------------------------------- setup */
@@ -236,7 +235,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     stopPolling();
     state.session = null;
     $("sgSession").hidden = true;
-    setUrl({ session: "", seat: "" });
+    window.GAWorldResearchLinks.update({ session: "", seat: "" });
     return api("GET", "/api/research/games/" + encodeURIComponent(gameId))
       .then(function (game) {
         state.game = game;
@@ -526,7 +525,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   function openSession(sessionId, seat) {
     stopPolling();
     state.seat = seat || "";
-    setUrl({ tab: "game", session: sessionId, seat: state.seat });
+    window.GAWorldResearchLinks.update({ session: sessionId, seat: state.seat });
     if (!seat) {
       state.game = null;
       $("sgGame").hidden = true;
@@ -861,7 +860,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         stopPolling();
         state.session = null;
         renderSession();
-        setUrl({ session: "", seat: "" });
+        window.GAWorldResearchLinks.update({ session: "", seat: "" });
         refreshLists();
       })
       .catch(function (err) {
@@ -900,10 +899,28 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   function init() {
     if (!$("rwPaneGame")) return;
-    document.querySelectorAll(".rw-tab").forEach(function (tab) {
+    var tabs = Array.from(document.querySelectorAll(".rw-tab"));
+    var select = $("rwToolSelect");
+    tabs.forEach(function (tab, index) {
+      var option = new Option(tab.textContent, tab.dataset.tab);
+      option.dataset.i18n = tab.dataset.i18n;
+      select.add(option);
+      tab.tabIndex = index === 0 ? 0 : -1;
       tab.addEventListener("click", function () {
-        showTab(tab.getAttribute("data-tab"));
+        showTab(tab.dataset.tab);
       });
+      tab.addEventListener("keydown", function (event) {
+        var indexByKey = {ArrowRight: (index + 1) % tabs.length,
+          ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1};
+        if (!Object.hasOwn(indexByKey, event.key)) return;
+        event.preventDefault();
+        var next = tabs[indexByKey[event.key]];
+        next.focus();
+        next.click();
+      });
+    });
+    select.addEventListener("change", function () {
+      tabs[select.selectedIndex].click();
     });
     var range = [];
     for (var n = 2; n <= 8; n += 1) range.push(n);
@@ -927,7 +944,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     var query = params();
     var seat = query.get("seat") || "";
     var sessionId = query.get("session") || "";
-    if (query.get("tab") === "game" || sessionId) showTab("game");
+    if (query.get("tab") === "game" || (sessionId && (!query.get("tab") || seat))) showTab("game");
     else if (["policy", "replication", "worlds", "organization-intelligence", "forecast"].indexOf(query.get("tab")) >= 0) showTab(query.get("tab"));
 
     if (sessionId && seat) {

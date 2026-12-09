@@ -583,10 +583,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       .then(function (plan) {
         state.plan = plan;
         state.designIndex = plan.recommended_design || 0;
-        var selectedURL = new URL(location.href);
-        selectedURL.searchParams.set("plan_id", plan.id);
-        selectedURL.searchParams.delete("study_id");
-        history.replaceState(null, "", selectedURL);
+        window.GAWorldResearchLinks.update({plan_id: plan.id, study_id: null});
         renderPlan();
         renderHistory();
         $("rwResult").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -863,10 +860,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       .then(function (study) {
         if (request !== state.studyRequest) return;
         state.study = study;
-        var selectedURL = new URL(location.href);
-        selectedURL.searchParams.set("study_id", study.id);
-        selectedURL.searchParams.delete("plan_id");
-        history.replaceState(null, "", selectedURL);
+        window.GAWorldResearchLinks.update({study_id: study.id, plan_id: null});
         state.logSource = "";
         logStream.activate(study.id, study.attempt || 1, study.live);
         renderStudy();
@@ -952,6 +946,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     api("POST", "/api/research/studies/" + encodeURIComponent(state.study.id) + "/delete", {})
       .then(function () {
         state.study = null;
+        window.GAWorldResearchLinks.update({study_id: null});
         logStream.stop();
         ++state.studyRequest;
         clearTimeout(state.studyPollTimer);
@@ -1312,7 +1307,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         if (!window.confirm(t("delete_study_ask", "删除这项研究？平行世界的运行产物不会删除。"))) return;
         var id = button.dataset.deleteStudy;
         api("POST", "/api/research/studies/" + encodeURIComponent(id) + "/delete", {}).then(function () {
-          if (state.study && state.study.id === id) { ++state.studyRequest; state.study = null; logStream.stop(); renderStudy(); }
+          if (state.study && state.study.id === id) {
+            ++state.studyRequest;
+            state.study = null;
+            window.GAWorldResearchLinks.update({study_id: null});
+            logStream.stop();
+            renderStudy();
+          }
           return refreshStudies();
         }).catch(function (err) { setProgress(err.message, "error"); });
       });
@@ -1482,7 +1483,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     if (wanted && select.value !== wanted && studies.some(function (item) { return item.id === wanted; })) {
       select.value = wanted;
     }
-    state.manuscript.studyId = select.value || "";
+    if (studies.length) state.manuscript.studyId = select.value || "";
   }
 
   function renderAudit(audit) {
@@ -1659,6 +1660,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   function exportSubmission() {
     var studyId = state.manuscript.studyId;
+    if (studyId) window.GAWorldResearchLinks.update({manuscript_study: studyId});
     if (!studyId) return;
     setManuscriptProgress(t("manuscript_exporting", "正在导出…"), "live");
     api("GET", "/api/research/studies/" + encodeURIComponent(studyId) + "/submission")
@@ -1675,6 +1677,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function openManuscriptPane() {
     renderManuscriptStudies();
     var studyId = state.manuscript.studyId;
+    if (studyId) window.GAWorldResearchLinks.update({manuscript_study: studyId});
     if (!studyId) {
       loadManuscriptPane("");
       return Promise.resolve();
@@ -1697,6 +1700,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     api("POST", "/api/research/delete", { plan_id: state.plan.id })
       .then(function () {
         state.plan = null;
+        window.GAWorldResearchLinks.update({plan_id: null});
         $("rwResult").hidden = true;
         $("rwResult").innerHTML = gwHTML("");
         setProgress(t("deleted", "方案已删除。"), "");
@@ -1940,7 +1944,11 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         if (!window.confirm(t("delete_ask", "删除这份方案？"))) return;
         var id = button.dataset.deletePlan;
         api("POST", "/api/research/delete", { plan_id: id }).then(function () {
-          if (state.plan && state.plan.id === id) { state.plan = null; renderPlan(); }
+          if (state.plan && state.plan.id === id) {
+            state.plan = null;
+            window.GAWorldResearchLinks.update({plan_id: null});
+            renderPlan();
+          }
           return refreshHistory();
         }).catch(function (err) { setProgress(err.message, "error"); });
       });
@@ -2000,6 +2008,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     if ($("rwManuscriptStudy")) {
       $("rwManuscriptStudy").addEventListener("change", function () {
         state.manuscript.studyId = this.value;
+        window.GAWorldResearchLinks.update({manuscript_study: this.value});
         loadManuscriptPane(this.value);
       });
     }
@@ -2043,6 +2052,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         setTimeout(pollHistory, 5000);
         setupTrackers();
         var initial = new URLSearchParams(location.search);
+        if (initial.get("tab") === "manuscript") {
+          state.manuscript.studyId = initial.get("manuscript_study") || initial.get("study_id") || state.manuscript.studyId;
+          return openManuscriptPane();
+        }
         if (initial.get("study_id")) return openStudy(initial.get("study_id"));
         if (initial.get("plan_id")) return openPlan(initial.get("plan_id"));
       })

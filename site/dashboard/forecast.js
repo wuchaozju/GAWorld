@@ -89,15 +89,6 @@
     }
   }
 
-  function setUrl(runId) {
-    if (typeof window === "undefined" || !window.history || !window.location) return;
-    var query = new URLSearchParams(window.location.search || "");
-    if (runId) query.set("fc", runId);
-    else query.delete("fc");
-    var text = query.toString();
-    window.history.replaceState(null, "", window.location.pathname + (text ? "?" + text : ""));
-  }
-
   function selectedHorizon() {
     var overview = state.overview;
     if (!overview) return null;
@@ -461,7 +452,7 @@
     renderTracks(run);
     renderImpact(run);
     renderResidents(run);
-    setUrl(run ? run.id : "");
+    window.GAWorldResearchLinks.update({fc: run?.id});
   }
 
   function setProgress(text, mode) {

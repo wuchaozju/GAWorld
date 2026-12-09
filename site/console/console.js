@@ -19,6 +19,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     { id: "simviz", src: "/site/dashboard/analytics.html" },
     { id: "studio", src: "/site/dashboard/studio.html" },
     { id: "organizations", src: "/site/dashboard/organizations.html" },
+    { id: "background", src: "/site/dashboard/background.html" },
     { id: "population", src: "/site/dashboard/population.html" },
     { id: "play", src: "/site/dashboard/play.html" },
     { id: "survey", src: "/site/dashboard/survey.html" },
@@ -193,7 +194,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     activeId = tab.id;
     var existing = frames[tab.id];
     // Preserve loaded views unless this hash requests a different page or query.
-    if (existing && existing.getAttribute('src') !== gwURL(tab.src)) {
+    if (existing && (existing.dataset.route || existing.getAttribute('src')) !== gwURL(tab.src)) {
+      delete existing.dataset.route;
+      delete existing.dataset.hash;
       loaded[tab.id] = false; existing.src = gwURL(tab.src);
     }
     ensureFrame(tab);
@@ -206,10 +209,23 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       btn.setAttribute("aria-selected", on ? "true" : "false");
       btn.tabIndex = on ? 0 : -1; // roving tabindex: one tab stop for the list
     });
-    openNewEl.setAttribute("href", gwURL(frames[tab.id].getAttribute("src")));
+    openNewEl.setAttribute("href", frames[tab.id].dataset.route || gwURL(frames[tab.id].getAttribute("src")));
     syncLoading();
     if (phone.matches) closeDrawer(); else syncChrome();
   }
+
+  window.addEventListener("message", function (event) {
+    var frame = frames.research;
+    if (event.origin !== location.origin || !frame ||
+        event.source !== frame.contentWindow || event.data?.type !== "gaworld-research-tool") return;
+    if (typeof event.data.query !== "string") return;
+    var route = "research" + (event.data.query ? "?" + event.data.query : "");
+    frame.dataset.hash = route;
+    frame.dataset.route = gwURL(navigation.resolve(route, TABS).src);
+    if (activeId !== "research") return;
+    openNewEl.href = frame.dataset.route;
+    if (location.hash !== "#" + route) history.replaceState(history.state, "", "#" + route);
+  });
 
   function currentTabId() {
     var hash = (location.hash || "").replace(/^#/, "");
@@ -226,6 +242,8 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   tabButtons.forEach(function (btn) {
     btn.addEventListener("click", function () {
       var id = btn.dataset.tab;
+      var remembered = frames[id] && frames[id].dataset.hash;
+      if (remembered) id = remembered;
       if (("#" + id) === location.hash) {
         activate(id); // same hash: no hashchange event, activate directly
       } else {

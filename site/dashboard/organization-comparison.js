@@ -121,7 +121,7 @@
     // with the settings it was frozen with, and the edit only affects the
     // next study. The notice says so instead of dropping the link.
     if (state.study) { state.dirty = true; }
-    else { const url=new URL(location.href);url.searchParams.delete('comparison');window.history.replaceState(null,'',url); }
+    else { window.GAWorldResearchLinks.update({comparison:null}); }
     update();
   }
   function chooseStep(step) { if (C.canVisit(step,state)) {state.step=step; update(); if(step===3)refreshPlan();} }
@@ -197,7 +197,7 @@
     $('ocNext').disabled=Boolean(busy)||!C.canVisit(state.step+1,state);
     $('ocRun').hidden=!state.study || state.study.status!=='draft';
     const record=state.study, spec=record && record.protocol;
-    if(record){const url=new URL(location.href);if(url.searchParams.get('comparison')!==record.id){url.searchParams.set('comparison',record.id);window.history.replaceState(null,'',url);}}
+    if(record) window.GAWorldResearchLinks.update({comparison:record.id});
     $('ocSave').disabled=Boolean(busy)||(Boolean(record)&&!state.dirty)||!C.canVisit(3,state)||$('ocMembers').selectedOptions.length!==state.method?.roles.length;
     $('ocSave').innerHTML=record?(state.dirty?L('保存为新实验','Save as a new experiment'):L('设置已保存','Settings saved')):L('保存实验设置','Save experiment settings');
     $('ocRun').innerHTML=record?.recovery?L('从保存进度继续','Continue from saved progress'):L('开始实验','Start experiment');
@@ -273,7 +273,7 @@
     Array.from($('ocMembers').options).forEach(o=>o.selected=fields.ids.includes(Number(o.value)));
     preview(p.benchmark); renderCandidates();
     state.step=record.status==='draft'?3:4;
-    const url=new URL(location.href);url.searchParams.set('comparison',record.id);window.history.replaceState(null,'',url);
+    window.GAWorldResearchLinks.update({comparison:record.id});
     error();update();
   }
   function renderStudy(r) {
@@ -378,9 +378,9 @@
   act('ocBuiltin',async()=>{const rev=state.revision;const r=await api(P+'/benchmark',{problem:$('ocProblem').value,count:Number($('ocCount').value),slots:state.method.roles.length});if(rev!==state.revision)return;invalidate();preview(r.benchmark);});
   act('ocImport',async()=>{const file=$('ocBenchmarkFile').files[0];if(!file)throw new Error(T('请选择题库文件','Choose a benchmark file'));if(file.size>2_000_000)throw new Error(T('题库不能超过2MB','Benchmark limit: 2MB'));const rev=state.revision;const text=await file.text();const r=await api(P+'/benchmark',{text,format:/\.csv$/i.test(file.name)?'csv':'jsonl',mapping:JSON.parse($('ocMapping').value),scorer:$('ocScorer').value,name:file.name});if(rev!==state.revision)return;invalidate();preview(r.benchmark);});
   ['ocRepeats','ocDelta','ocSeed','ocCalls','ocTokens','ocMembers'].forEach(id=>$(id).addEventListener('input',()=>{invalidate();refreshPlan();}));
-  act('ocSave',async()=>{state.ids=Array.from($('ocMembers').selectedOptions,x=>Number(x.value));if(state.ids.length!==state.method.roles.length)throw new Error(T('居民人数必须与角色数量相同','Resident count must match role count'));const rev=state.revision;const record=await api(P,C.settings(state,{repeats:Number($('ocRepeats').value),delta:Number($('ocDelta').value),seed:Number($('ocSeed').value),limits:{calls:Number($('ocCalls').value)},max_tokens:Number($('ocTokens').value)}));if(rev!==state.revision)return;state.study=record;state.dirty=false;state.ids=record.protocol.members.map(m=>m.id);const url=new URL(location.href);url.searchParams.set('comparison',record.id);window.history.replaceState(null,'',url);await history();});
+  act('ocSave',async()=>{state.ids=Array.from($('ocMembers').selectedOptions,x=>Number(x.value));if(state.ids.length!==state.method.roles.length)throw new Error(T('居民人数必须与角色数量相同','Resident count must match role count'));const rev=state.revision;const record=await api(P,C.settings(state,{repeats:Number($('ocRepeats').value),delta:Number($('ocDelta').value),seed:Number($('ocSeed').value),limits:{calls:Number($('ocCalls').value)},max_tokens:Number($('ocTokens').value)}));if(rev!==state.revision)return;state.study=record;state.dirty=false;state.ids=record.protocol.members.map(m=>m.id);window.GAWorldResearchLinks.update({comparison:record.id});await history();});
   act('ocDuplicate',async()=>{const r=await api(P+'/'+state.study.id+'/duplicate',{});state.revision++;loadStudy(r);await history();});
-  act('ocDelete',async()=>{if(!window.confirm(T('删除这条实验记录？已保存的证据会一并删除，无法恢复。','Delete this experiment record? Its saved evidence goes with it and cannot be recovered.')))return;await api(P+'/'+state.study.id+'/delete',{});state.study=null;state.dirty=false;state.step=3;const url=new URL(location.href);url.searchParams.delete('comparison');window.history.replaceState(null,'',url);await history();});
+  act('ocDelete',async()=>{if(!window.confirm(T('删除这条实验记录？已保存的证据会一并删除，无法恢复。','Delete this experiment record? Its saved evidence goes with it and cannot be recovered.')))return;await api(P+'/'+state.study.id+'/delete',{});state.study=null;state.dirty=false;state.step=3;window.GAWorldResearchLinks.update({comparison:null});await history();});
   act('ocRun',async()=>{if(state.study.resume_requires_recovery)return continueStudy();await api(P+'/'+state.study.id+'/run',{});state.step=4;await refresh();await history();});
   for(const [id,action] of [['ocPause','pause'],['ocStop','stop']])act(id,async()=>{await api(P+'/'+state.study.id+'/'+action,{});await refresh();});
   async function continueStudy(){if(state.study.resume_requires_recovery){const r=await api(P+'/'+state.study.id+'/recover',{});state.revision++;loadStudy(r);}await api(P+'/'+state.study.id+'/resume',{});state.step=4;await refresh();await history();}
@@ -388,7 +388,7 @@
   act('ocRefresh',refresh);
   for(const [id,route,key,type] of [['ocReport','export','markdown','text/markdown'],['ocCsv','csv','csv','text/csv'],['ocSettings','protocol','protocol','application/json'],['ocAudit','audit','record','application/json']])act(id,async()=>{const r=await api(P+'/'+state.study.id+'/'+route);download(r.filename,typeof r[key]==='string'?r[key]:JSON.stringify(r[key],null,2),type);});
   act('ocSaveMethod',async()=>{const r=await api(P+'/'+state.study.id+'/save-method',{name:$('ocLibraryName').value});$('ocSavedMethod').textContent=T(`已保存「${r.name}」版本${r.version}。在合作任务中选择相同人数即可使用。`,`Saved “${r.name}”, version ${r.version}. Select it in Cooperation with the matching team size.`);});
-  $('ocNew').onclick=()=>{if(busy)return;clearTimeout(timer);state.revision++;state.study=null;state.dirty=false;state.plan=null;state.step=0;const url=new URL(location.href);url.searchParams.delete('comparison');window.history.replaceState(null,'',url);error();update();};
+  $('ocNew').onclick=()=>{if(busy)return;clearTimeout(timer);state.revision++;state.study=null;state.dirty=false;state.plan=null;state.step=0;window.GAWorldResearchLinks.update({comparison:null});error();update();};
   $('ocHistory').onclick=async event=>{const b=event.target.closest('[data-oc-study]');if(!b||busy)return;busy='history';$('ocHistoryStatus').textContent=T('正在打开实验…','Opening experiment…');update();try{clearTimeout(timer);state.revision++;const revision=state.revision;const record=await api(P+'/'+b.dataset.ocStudy);if(revision!==state.revision)return;loadStudy(record);if(C.shouldPoll(state.study))await refresh();}catch(e){error(e.message);}finally{busy=false;$('ocHistoryStatus').textContent='';update();}};
   document.addEventListener('locale-changed',()=>{mount.querySelectorAll('[data-oc-en]').forEach(el=>el.textContent=en()?el.dataset.ocEn:el.dataset.ocZh);update();});
   act('ocAddCandidate',()=>{const saved=state.savedMethods.find(m=>String(m.id)===$('ocSavedMethod').value);if(!saved)throw new Error(T('请选择已保存的组织方式','Choose a saved organization'));if(state.candidates.length>=3)throw new Error(T('一次最多比较4个组织','At most 4 arms per comparison'));const method=saved.method||saved;if(state.method&&method.roles.length!==state.method.roles.length)throw new Error(T('候选的角色数量必须与第一个候选相同','A candidate needs the same number of roles as the first one'));state.candidates.push({label:saved.name||method.name,method:method});invalidate();refreshPlan();renderCandidates();});

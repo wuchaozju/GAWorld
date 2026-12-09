@@ -19,6 +19,26 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
      Chinese-language files. */
   var DOCS = [
     {
+      id: "cohort",
+      path: "/docs/guides/COHORT_TUTORIAL.md",
+      title: "按群体生成",
+      en: "Generate from a group",
+      group: "功能与玩法",
+      summary: "一句话描述一个群体（职业、年龄段、地区），检索出带依据的特征分布，复核后按分布批量生成居民并追加进当前世界。",
+      en_summary: "Describe a group in one line, research a distribution with its basis attached, then generate a batch of residents from it.",
+      tags: ["按群体生成", "群体", "分布", "外卖员", "大学生", "cohort", "批量", "检索"],
+    },
+    {
+      id: "cohort-en",
+      path: "/docs/guides/COHORT_TUTORIAL.en.md",
+      title: "Generate from a group",
+      en: "Generate from a group",
+      group: "功能与玩法",
+      summary: "英文版：按群体生成。一句话描述一个群体，检索出带依据的特征分布，复核后按分布批量生成居民。",
+      en_summary: "Describe a group in one line, research a distribution with its basis attached, then generate a batch of residents from it.",
+      tags: ["english", "en", "cohort", "group", "按群体生成", "群体", "分布", "外卖员", "大学生"],
+    },
+    {
       id: "api-reference-en",
       path: "/docs/reference/API_REFERENCE.en.md",
       title: "API Reference",
@@ -54,9 +74,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "Cities",
       en: "Cities",
       group: "功能与玩法",
-      summary: "英文版：Cities。给一个地名造一座城：真实 OSM 地图、环境、居民，以及怎么在多座城市之间切换。",
-      en_summary: "Build a city from a place name: real OSM maps, environment, residents, and switching between cities.",
-      tags: ["english", "en", "city", "城市", "地名", "osm", "造城", "迁入"],
+      summary: "英文版：Cities。给一个地名造一座城：配置城市地图、环境和居民，切换城市，准备离线路网并开启真实路线回放。",
+      en_summary: "Build a city, switch between residents and environments, and prepare offline streets for real-route simulation and replay.",
+      tags: ["english", "en", "city", "城市", "地名", "osm", "造城", "迁入", "知识通道", "knowledge channel"],
     },
     {
       id: "tutorial-en",
@@ -76,7 +96,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       group: "专题教程",
       summary: "英文版：Parallel Worlds。同一批人换一件事：多分支反事实实验怎么设计、怎么读分叉图、为什么先跑安慰剂，以及效应估计、异质性与跨种子重复（研究工作台页签）。",
       en_summary: "Same people, one different event: designing multi-branch counterfactuals, reading the fork diagram, why to run a placebo first, and effect estimates, heterogeneity and seed replication (a research-workbench tab).",
-      tags: ["english", "en", "parallel", "counterfactual", "平行世界", "对照", "反事实", "causal", "ATE", "因果推断"],
+      tags: ["english", "en", "parallel", "counterfactual", "平行世界", "对照", "反事实", "办公工具", "technology", "政务窗口", "civic window", "causal", "ATE", "因果推断"],
     },
     {
       id: "plugin-authoring-en",
@@ -174,9 +194,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "城市教程",
       en: "Cities",
       group: "功能与玩法",
-      summary: "给一个地名造一座城：真实 OSM 地图、环境、居民，以及怎么在多座城市之间切换。",
-      en_summary: "Build a city from a place name: real OSM maps, environment, residents, and switching between cities.",
-      tags: ["city", "城市", "地名", "osm", "造城", "迁入"],
+      summary: "给一个地名造一座城：配置城市地图、环境和居民，切换城市，准备离线路网并开启真实路线回放。",
+      en_summary: "Build a city, switch between residents and environments, and prepare offline streets for real-route simulation and replay.",
+      tags: ["city", "城市", "地名", "osm", "造城", "迁入", "知识通道", "knowledge channel"],
     },
     {
       id: "map-modes",
@@ -266,7 +286,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       group: "专题教程",
       summary: "同一批人换一件事：多分支反事实实验怎么设计、怎么读分叉图、为什么先跑安慰剂，以及效应估计、异质性与跨种子重复（研究工作台页签）。",
       en_summary: "Same people, one different event: designing multi-branch counterfactuals, reading the fork diagram, why to run a placebo first, and effect estimates, heterogeneity and seed replication (a research-workbench tab).",
-      tags: ["parallel", "counterfactual", "平行世界", "对照", "反事实", "causal", "ATE", "因果推断"],
+      tags: ["parallel", "counterfactual", "平行世界", "对照", "反事实", "办公工具", "technology", "政务窗口", "civic window", "causal", "ATE", "因果推断"],
     },
     {
       id: "playground",
@@ -534,8 +554,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "居民生命周期设计",
       en: "Resident Lifecycle Design",
       group: "设计文档",
-      summary: "拟议的出生登记、成长、疾病与死亡归档，以及跨期结算和续跑验收。",
-      en_summary: "Proposed birth registration, ageing, illness and death records, with settlement and restart checks.",
+      summary: "启用出生登记，按居民 ID 查看成长、健康与离世记录。",
+      en_summary: "Enable birth registration and follow a resident’s age, health and death record by ID.",
       tags: ["design", "lifecycle", "family", "出生", "健康"],
     },
     {

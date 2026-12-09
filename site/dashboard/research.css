@@ -675,3 +675,14 @@
 .sg-proposal p { white-space:pre-wrap; }
 .sg-negotiation details { margin:12px 0; }
 @media(max-width:640px) { .sg-config-grid { grid-template-columns:minmax(0,1fr); } .sg-seat-table { display:block; overflow-x:auto; } }
+
+.rw-mobile-tools { display: none; }
+@media (max-width: 700px) {
+  .studio-shell > .rw-tabs { display: none; }
+  .rw-mobile-tools { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+  .rw-mobile-tools select { flex: 1; min-width: 0; min-height: 44px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .studio-top:has(#rwTopMeta) { display: block; }
+  .rw-topmeta { margin-top: 8px; }
+  .rw-main .rw-hint, .studio-top .brand-copy .sub, #rwPanePlan textarea { font-size: 15px; line-height: 1.6; }
+  .sg-player .rw-mobile-tools { display: none; }
+}

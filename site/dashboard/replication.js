@@ -160,14 +160,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     }, 250);
   }
 
-  function setUrl(runId) {
-    var query = new URLSearchParams(window.location.search);
-    if (runId) query.set("rep", runId);
-    else query.delete("rep");
-    var text = query.toString();
-    window.history.replaceState(null, "", gwURL(window.location.pathname + (text ? "?" + text : "")));
-  }
-
   function setProgress(id, text, mode) {
     var el = $(id);
     el.textContent = text || "";
@@ -875,7 +867,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return api("GET", "/api/research/replication/" + encodeURIComponent(runId))
       .then(function (run) {
         state.run = run;
-        setUrl(run.id);
+        window.GAWorldResearchLinks.update({rep: run.id});
         render();
         renderRuns();
         $("rpResult").scrollIntoView({ behavior: "smooth" });
@@ -1317,7 +1309,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     api("POST", "/api/research/replication/" + encodeURIComponent(state.run.id) + "/delete", {})
       .then(function () {
         state.run = null;
-        setUrl("");
+        window.GAWorldResearchLinks.update({rep: null});
         render();
         refreshRuns();
       })

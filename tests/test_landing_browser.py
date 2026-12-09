@@ -457,3 +457,129 @@ def test_workspace_uses_one_shell_in_every_mode(landing_browser, mode, width):
         assert not errors
     finally:
         page.close()
+
+
+def test_research_tool_link_keyboard_and_mobile_picker(landing_browser):
+    browser, base = landing_browser
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.set_default_timeout(5000)
+    page.route("**/api/**", lambda route: route.fulfill(json={}))
+    try:
+        page.goto(base + "/console#research")
+        research = page.frame_locator('iframe[title="research"]')
+        research.locator("#rwTabGame").focus()
+        page.keyboard.press("ArrowRight")
+        page.wait_for_function("location.hash === '#research?tab=policy'")
+        assert research.locator("#rwTabPolicy").evaluate("el => el === document.activeElement")
+        policy = research.locator("#rwPanePolicy")
+        draft = policy.locator("textarea:visible").first
+        draft.fill("修改后的政策草案")
+        page.locator('#tabs [data-tab="city"]').click()
+        page.locator('#tabs [data-tab="research"]').click()
+        assert draft.input_value() == "修改后的政策草案"
+        assert page.url.endswith("#research?tab=policy")
+        page.set_viewport_size({"width": 390, "height": 844})
+        research.locator("#rwToolSelect").select_option("worlds")
+        page.wait_for_function("location.hash === '#research?tab=worlds'")
+        page.reload()
+        research.locator("#rwPaneWorlds").wait_for()
+        assert research.locator("#rwToolSelect").input_value() == "worlds"
+        assert research.locator("h1:visible").inner_text() == research.locator("#rwTabWorlds").text_content()
+        assert research.locator(".rw-tabs").is_hidden()
+    finally:
+        page.close()
+
+
+def test_mobile_studio_toolbar_and_dark_city_fields(landing_browser):
+    browser, base = landing_browser
+    page = browser.new_page(viewport={"width": 375, "height": 812}, color_scheme="dark")
+    page.route("**/api/**", lambda route: route.fulfill(json={}))
+    try:
+        page.goto(base + "/site/dashboard/studio.html")
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        box = page.locator("#saveBtn").bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= 375
+        assert box["y"] >= 0 and box["y"] + box["height"] <= 812
+        page.locator(".studio-more summary").click()
+        assert page.locator("#bulkImportBtn").is_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.goto(base + "/site/dashboard/city.html")
+        for selector in ["#cityName", "#cityScale", "#citySize", ".city-mode.is-active"]:
+            contrast = page.locator(selector).evaluate("""el => {
+              function luminance(color) {
+                const rgb = color.match(/\\d+/g).slice(0, 3).map(n => Number(n) / 255)
+                  .map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+                return .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2];
+              }
+              const style = getComputedStyle(el);
+              const levels = [luminance(style.color), luminance(style.backgroundColor)].sort((a,b) => a-b);
+              return (levels[1] + .05) / (levels[0] + .05);
+            }""")
+            assert contrast >= 4.5, selector
+    finally:
+        page.close()
+
+
+def test_selected_research_record_reopens_in_a_new_console(landing_browser):
+    browser, base = landing_browser
+    context = browser.new_context()
+    plan = {"id": "plan-example", "title": "通勤实验", "kind": "idea"}
+    opened = []
+
+    def api(route):
+        path = urlsplit(route.request.url).path
+        if path == "/api/research/context":
+            return route.fulfill(json={"plans": [plan]})
+        if path == "/api/research/plans/plan-example":
+            opened.append(path)
+            return route.fulfill(json=plan)
+        return route.fulfill(json={})
+
+    try:
+        context.route("**/api/**", api)
+        page = context.new_page()
+        page.goto(base + "/console#research")
+        view = page.frame_locator('iframe[title="research"]')
+        view.locator('#rwHistory [data-id="plan-example"]').click()
+        page.wait_for_function("location.hash === '#research?plan_id=plan-example'")
+        shared = page.url
+        view.locator("#rwTabPolicy").click()
+        page.wait_for_function("location.hash === '#research?tab=policy'")
+        view.locator("#rwTabPlan").click()
+        page.wait_for_url(shared)
+        fresh = context.new_page()
+        fresh.goto(shared)
+        fresh.frame_locator('iframe[title="research"]').locator("#rwResult").wait_for()
+        assert len(opened) == 2
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize(("width", "language"), [(375, "zh-CN"), (320, "en")])
+def test_studio_scrolled_field_stays_above_mobile_actions(landing_browser, width, language):
+    browser, base = landing_browser
+    page = browser.new_page(viewport={"width": width, "height": 812})
+    page.add_init_script(f"localStorage.setItem('gaworld-lang', '{language}')")
+    resident = {"id": 1, "name": "林青"}
+
+    def api(route):
+        path = urlsplit(route.request.url).path
+        data = {
+            "/api/worlds": {"mode": "single"},
+            "/api/agents": {"agents": [resident]},
+            "/api/agents/1/detail": {"identity": resident, "state": {}},
+            "/api/city/catalogue": {"cities": [], "selected": ""},
+        }
+        route.fulfill(json=data.get(path, {}))
+
+    try:
+        page.route("**/api/**", api)
+        page.goto(base + "/site/dashboard/studio.html")
+        page.locator('[data-idt="name"]').wait_for()
+        page.locator('#stepRail [data-step="2"]').click()
+        field = page.locator("#stepBody input:visible").last
+        field.evaluate("el => { el.focus(); el.scrollIntoView({block:'end'}); }")
+        assert field.evaluate("""el => el.getBoundingClientRect().bottom <=
+            document.querySelector('.top-actions').getBoundingClientRect().top""")
+    finally:
+        page.close()

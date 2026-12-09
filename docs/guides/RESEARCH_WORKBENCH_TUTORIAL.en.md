@@ -1,6 +1,6 @@
 # Research Workbench Tutorial (Research Workbench)
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-02 | [Documentation Index](../README.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-08 | [Documentation Index](../README.en.md)
 > English | [中文](RESEARCH_WORKBENCH_TUTORIAL.en.md)
 
 ## Multi-model, multi-city, and repeated experiment batches
@@ -639,6 +639,10 @@ A seat link only distinguishes identities; it is not authentication—it is suit
 - Implementation: `gaworld/research/serious_game.py` (designs, prompts, and rules; no threads or HTTP) + `gaworld/apps/serious_game_api.py` (background progression and routing, forwarded via `research_api`).
 
 ## 14. Policy Simulation and Optimization
+
+**Household lease renewal and relocation.** Open this card under Policy Simulation to compare eight synthetic rental households in two neighborhoods on the example city map. Set Central Block’s monthly rent increase, its subsidy per household, initial West Block vacancies and the seed for the order of choice. Rent rises in both worlds. In the subsidy world, households earning up to CNY 9,000 per month qualify while living in Central Block, with a payment capped at contract rent.
+
+A household can renew or take a vacant unit. Its previous home then becomes available. Households compare the first month’s net rent, an upfront moving expense and travel time for work (22 round trips per month) and family care (20 round trips). Time is valued at CNY 0.6 per person-minute in the choice calculation. Ties favor renewal. The results show moving rates, income after rent, first-month income after moving expenses, one-way commute per worker and subsidy expenditure. Expand the household table to compare homes and costs. The incomes, initial housing, care destinations and value of time are scenario assumptions.
 
 **Economic policy experiment.** Choose a resident roster, one tax or transfer parameter and a 30-day additional net spending limit. Select **Run paired experiment**. For example, increasing unemployment benefits from zero to 20 yuan per day raises each eligible resident’s income by 600 yuan. With six unemployed residents in the included roster, additional spending equals 3,600 yuan and meets a 3,600-yuan limit.
 
