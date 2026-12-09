@@ -170,6 +170,8 @@ def design_prompt(description: str, *, rounds: int = 0, roles: int = 0) -> str:
         "协商型回合只是预算，不预写危机、妥协、签约或和解的结局；第一轮事件给出初始问题即可。"
         '各角色增加 eligibility（[{"field":"job","op":"contains","value":"工程师"}]），'
         "preferences（同结构的软偏好）、required_facts（缺少证据须研究者补充的字段名）。"
+        f"每项必须有 field、op、value；op 只能是 {', '.join(sorted(game_casting.OPS))}。"
+        "in 的 value 必须是数组，gte/lte 用于数值上下界。没有必要条件时 eligibility 写 []，不要编造门槛。"
         "资格必须由议题必要性决定；不要把年龄当住房或业主资格，不推断未知事实。"
         '角色可增加 private_state（{"cost":{"value":10,"unit":"万元","source":"模型建议，待研究者确认"}}），'
         'private_facts（[{"id":"f1","text":"某条私有信息","disclosable":false}]），goal_public。'
@@ -304,8 +306,8 @@ def normalize_spec(data: dict[str, Any]) -> dict[str, Any]:
         raw_by_id = {r["id"]: raw for r, raw in zip(roles, valid_raw, strict=False)}
         for role in roles:
             raw = raw_by_id[role["id"]]
-            role["eligibility"] = game_casting.validate_conditions(raw.get("eligibility", []))
-            role["preferences"] = game_casting.validate_conditions(raw.get("preferences", []))
+            for key in ("eligibility", "preferences"):
+                role[key] = game_casting.validate_conditions(raw.get(key, []), path=f"{role['id']}.{key}")
             role["required_facts"] = _texts(raw.get("required_facts", []), chars=60)
             role["private_state"] = game_rules.private_state(raw.get("private_state", {}))
             role["goal_public"] = bool(raw.get("goal_public", False))
