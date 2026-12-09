@@ -73,10 +73,12 @@ def builtin_plugins(*, engine_mode="legacy"):
     from gaworld.policy.plugin import InterventionPlugin
     from gaworld.population.lifecycle import ResidentLifecyclePlugin
     from gaworld.public_opinion.plugin import PublicOpinionPlugin
+    from gaworld.public_sector.civic_window import CivicWindowPlugin
     from gaworld.public_sector.plugin import PublicSectorPlugin
     from gaworld.skills.plugin import SkillsPlugin
     from gaworld.travel.plugin import TravelPlugin
     from gaworld.work.plugin import RealWorkPlugin
+    from gaworld.work.technology import WorkTechnologyPlugin
     from gaworld.world.home_plugin import HomeEnvironmentPlugin
     from gaworld.world.plugin import (
         LocalPhysicalPlugin,
@@ -120,6 +122,7 @@ def builtin_plugins(*, engine_mode="legacy"):
         # Rewrites the economy's config from the government in office and pays
         # its transfers; its hooks carry explicit priorities around Economy's.
         PublicSectorPlugin(),
+        CivicWindowPlugin(),
         # Reads what the government did for each resident, so it comes after
         # the public sector and before anything that might ask how the city
         # feels about its government.
@@ -152,6 +155,7 @@ def builtin_plugins(*, engine_mode="legacy"):
         # already have picked the room for a trip).
         RoomsPlugin(),
         RealWorkPlugin(),
+        WorkTechnologyPlugin(),
         DynamicBehaviorPlugin(),
         SpatialPreferencesPlugin(),
         # P5: per-agent home design + at-home perception. Comes after local-

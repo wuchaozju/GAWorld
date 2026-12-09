@@ -221,7 +221,7 @@ class OrganizationService:
             self._mark_open(day)
             self._sync_pending_employment_exits(day)
 
-    def process_day(self, day):
+    def process_day(self, day, *, priority_wage_obligations=frozenset()):
         with self._lock:
             self.prepare_day(day)
             day = int(day)
@@ -238,7 +238,7 @@ class OrganizationService:
                     if proposal and day < proposal.get("execute_not_before_day", 0):
                         continue
                 try:
-                    result = self._apply_command(command, day)
+                    result = self._apply_command(command, day, priority_wage_obligations)
                 except OrganizationValidationError as exc:
                     result, status = {"reason": str(exc)}, "rejected"
                 else:
@@ -259,7 +259,7 @@ class OrganizationService:
             self.governance.resolve(day)
             # All decisions observe the same cash/skill snapshot before any aid.
             for org in self.store.list_organizations():
-                self._settle_arrears(org["organization_id"], f"day-{day}", day)
+                self._settle_arrears(org["organization_id"], f"day-{day}", day, priority_wage_obligations)
             frozen = {number: self._freeze(person) for number, person in self.agents.items()}
             for org in self.store.list_organizations():
                 if org["status"] != "open" or (day - org["created_day"]) % org["decision_interval"]:
@@ -285,7 +285,7 @@ class OrganizationService:
             raise OrganizationValidationError("resident is inactive in this run")
         return person
 
-    def _apply_command(self, command, day):
+    def _apply_command(self, command, day, priority_wage_obligations=frozenset()):
         p = command["payload"]
         oid, kind = p["organization_id"], p["type"]
         if kind in GOVERNANCE_COMMANDS:
@@ -303,7 +303,7 @@ class OrganizationService:
                 f"fund-{command['command_id']}",
                 day,
             )
-            self._settle_arrears(oid, command["command_id"], day)
+            self._settle_arrears(oid, command["command_id"], day, priority_wage_obligations)
             return receipt
         if kind == "add_member":
             if p.get("role", "member") not in {"member", "employee"}:
@@ -809,7 +809,17 @@ class OrganizationService:
         return receipt
 
     def _transfer(
-        self, oid, person, amount, transaction_id, purpose, day, *, new_obligation=True, payment_context=None
+        self,
+        oid,
+        person,
+        amount,
+        transaction_id,
+        purpose,
+        day,
+        *,
+        new_obligation=True,
+        payment_context=None,
+        original_transaction_id=None,
     ):
         cents(amount)
         existing = self.store.get("transactions", transaction_id)
@@ -836,6 +846,8 @@ class OrganizationService:
             "balance_before_cents": org["balance_cents"],
             "new_obligation": new_obligation,
         }
+        if original_transaction_id is not None:
+            row["original_transaction_id"] = original_transaction_id
         self.store.put("transactions", transaction_id, row)
         try:
             receipt = finance.organization_transfer(
@@ -877,8 +889,16 @@ class OrganizationService:
         self._event("transaction", row)
         return receipt
 
-    def _settle_arrears(self, oid, funding_id, day):
-        for debt in self.store.rows("transactions", oid):
+    def _settle_arrears(self, oid, funding_id, day, priority_wage_obligations=frozenset()):
+        debts = self.store.rows("transactions", oid)
+        if priority_wage_obligations:
+            # A stable partition preserves the ordinary settlement order within each tier.
+            debts.sort(
+                key=lambda debt: (
+                    not (debt["purpose"] == "wage" and debt["transaction_id"] in priority_wage_obligations)
+                )
+            )
+        for debt in debts:
             outstanding = debt.get("arrears_remaining_cents", 0)
             org = self._organization(oid)
             if not outstanding or not org["balance_cents"]:
@@ -890,7 +910,14 @@ class OrganizationService:
                 f"{debt['transaction_id']}:arrears:{funding_id}".encode()
             ).hexdigest()
             receipt = self._transfer(
-                oid, person, outstanding, transaction_id, debt["purpose"], day, new_obligation=False
+                oid,
+                person,
+                outstanding,
+                transaction_id,
+                debt["purpose"],
+                day,
+                new_obligation=False,
+                original_transaction_id=debt["transaction_id"],
             )
             paid = receipt["paid_cents"]
             debt["arrears_remaining_cents"] -= paid

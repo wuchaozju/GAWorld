@@ -24,6 +24,7 @@ from typing import Any
 
 from gaworld.city.config import run_root_overrides
 from gaworld.settings.overrides import deep_update
+from gaworld.settings.work_technology import technology_config
 from gaworld.worldrun.config import RESERVED_CONFIG_KEYS
 
 #: Authoritative definition lives in ``gaworld.worldrun`` (Phase 9): this
@@ -170,6 +171,12 @@ def sanitize_world_config(raw: Any, *, where: str) -> dict[str, Any]:
         raise ValueError(
             f"{where}：config 不能覆盖实验级设置 {', '.join(conflicts)}（它们是各世界之间的对照基准）"
         )
+    if "civic_window" in raw:
+        from gaworld.public_sector.civic_window import opening_periods
+
+        opening_periods(raw["civic_window"])
+    if "work_technology" in raw:
+        technology_config(raw["work_technology"])
     return dict(raw)
 
 
@@ -248,14 +255,41 @@ def normalize_experiment(payload: Any) -> ExperimentSpec:
             agent_ids.append(number)
 
     execution_mode = str(payload.get("execution_mode") or "")
-    if execution_mode not in ("", "tick", "lean_tick", "daily_brief"):
+    if execution_mode not in ("", "tick", "lean_tick", "daily_brief", "civic_window", "wage_relief"):
         raise ValueError("未知 execution_mode")
+    sim_days = _int_or_none(payload.get("sim_days"), "sim_days", minimum=1)
+    if execution_mode == "civic_window":
+        from gaworld.public_sector.civic_window import FOLLOWUP_DAYS
+
+        sim_days = sim_days or FOLLOWUP_DAYS
+        if sim_days > FOLLOWUP_DAYS:
+            raise ValueError(f"窗口实验观察期为 1 至 {FOLLOWUP_DAYS} 天")
+        if any(set(w.config) != {"civic_window"} or not w.config["civic_window"].get("enabled")
+               or w.events or w.seed_from_checkpoint for w in worlds):
+            raise ValueError("窗口专项实验只接受已启用的窗口配置，各世界从同一份居民名单开始")
+    if execution_mode == "wage_relief":
+        from gaworld.legal.wage_relief import DAYS
+
+        sim_days = sim_days or DAYS
+        if sim_days > DAYS or len(worlds) != 2:
+            raise ValueError("欠薪实验需要两个世界，随访 1 至 14 天")
+        flags = []
+        for world in worlds:
+            option = world.config.get("wage_relief")
+            if (set(world.config) != {"wage_relief"} or not isinstance(option, dict)
+                    or "direct_link" not in option or set(option) - {"direct_link", "accepted_first"}
+                    or any(type(value) is not bool for value in option.values())
+                    or world.events or world.seed_from_checkpoint):
+                raise ValueError("欠薪实验只支持通知直达入口和已受理优先两项设置")
+            flags.append((option["direct_link"], option.get("accepted_first", False)))
+        if set(flags) not in ({(False, False), (True, False)}, {(True, False), (True, True)}):
+            raise ValueError("请仅比较通知入口，或在两组均有入口时比较已受理优先清偿")
     return ExperimentSpec(
         name=str(payload.get("name", "")).strip() or "平行世界实验",
         note=str(payload.get("note", "")).strip(),
         worlds=worlds,
         baseline_id=baseline_id,
-        sim_days=_int_or_none(payload.get("sim_days"), "sim_days", minimum=1),
+        sim_days=sim_days,
         agent_ids=agent_ids,
         seed=_int_or_none(payload.get("seed"), "seed") or 42,
         llm_provider=(str(payload.get("llm_provider")).strip() or None)

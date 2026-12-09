@@ -1511,6 +1511,36 @@ def _panels() -> dict[str, Any]:
                 errors={"400": "Empty announcement", "409": "No run, or the run has the public sector off"},
             )
         },
+        "/api/external-systems/public/fiscal": {
+            "get": _op(
+                "external-systems",
+                "The government's daily books: revenue, outlay, debt and the deficit rule",
+            )
+        },
+        "/api/external-systems/public/metrics": {
+            "get": _op(
+                "external-systems",
+                "The day's performance numbers: unemployment, gini, median income",
+            )
+        },
+        "/api/external-systems/public/commitments": {
+            "get": _op(
+                "external-systems",
+                "The promises in force, and the ones broken",
+            )
+        },
+        "/api/external-systems/public/opinion": {
+            "get": _op(
+                "external-systems",
+                "The day's opinion: support, trust, and the top grievances",
+            )
+        },
+        "/api/external-systems/public/elections": {
+            "get": _op(
+                "external-systems",
+                "Every election held in this world, and who won",
+            )
+        },
     }
 
 
@@ -2054,6 +2084,11 @@ def _studies() -> dict[str, Any]:
         "/api/research/games/{game_id}/delete": {"post": _op("serious-games", "Delete a game design")},
         "/api/research/policy": {"get": _op("policy-sim", "Policy simulation runs and sample limits")},
         "/api/research/policy/jobs/{job_id}": _job("policy-sim"),
+        "/api/research/policy/housing-renewal": {
+            "post": _op("policy-sim", "Compare paired rental renewals in two synthetic neighborhoods",
+                        body=_obj(seed=INT, vacancies=INT, rent_increase=INT, subsidy=INT),
+                        errors={"400": "Invalid housing scenario parameters"}),
+        },
         "/api/research/policy/economic-test": {
             "post": _op(
                 "policy-sim", "Compare a candidate economic rule against the configured baseline for 30 days",
@@ -2221,6 +2256,7 @@ def _parallel() -> dict[str, Any]:
     experiment = _obj(
         ("worlds",),
         worlds=_d(_arr(OBJ), "2–8 worlds: id, label, role, events, config, dose"),
+        execution_mode=_d(STR, "tick, lean_tick, daily_brief, or civic_window (paired counter-only experiment)"),
         baseline_id=STR,
         note=STR,
         seeds=_d(INT_LIST, "One grouped experiment per seed"),
@@ -2800,36 +2836,6 @@ def spec() -> dict[str, Any]:
                     "description": "A distributed-world node token, <world>.<node>.<secret>",
                 },
             },
-        },
-        "/api/external-systems/public/fiscal": {
-            "get": _op(
-                "external-systems",
-                "The government's daily books: revenue, outlay, debt and the deficit rule",
-            )
-        },
-        "/api/external-systems/public/metrics": {
-            "get": _op(
-                "external-systems",
-                "The day's performance numbers: unemployment, gini, median income",
-            )
-        },
-        "/api/external-systems/public/commitments": {
-            "get": _op(
-                "external-systems",
-                "The promises in force, and the ones broken",
-            )
-        },
-        "/api/external-systems/public/opinion": {
-            "get": _op(
-                "external-systems",
-                "The day's opinion: support, trust, and the top grievances",
-            )
-        },
-        "/api/external-systems/public/elections": {
-            "get": _op(
-                "external-systems",
-                "Every election held in this world, and who won",
-            )
         },
     }
 

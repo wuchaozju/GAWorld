@@ -110,6 +110,10 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
     payload = payload if isinstance(payload, dict) else {}
     parts = _parts(path)
     try:
+        if parts == ["housing-renewal"]:
+            from gaworld.research.housing import experiment as housing_experiment
+
+            return housing_experiment(payload), 200
         if parts == ["economic-test"]:
             from gaworld.research.economic_policy import experiment
 

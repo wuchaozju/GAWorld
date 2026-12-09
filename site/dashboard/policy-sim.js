@@ -66,14 +66,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   var state = { providers: [], cities: [], runs: [], run: null, busy: false };
 
-  function setUrl(runId) {
-    var query = new URLSearchParams(window.location.search);
-    if (runId) query.set("run", runId);
-    else query.delete("run");
-    var text = query.toString();
-    window.history.replaceState(null, "", gwURL(window.location.pathname + (text ? "?" + text : "")));
-  }
-
   function setProgress(text, mode) {
     var el = $("psProgress");
     el.textContent = text || "";
@@ -198,7 +190,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return api("GET", "/api/research/policy/" + encodeURIComponent(runId))
       .then(function (run) {
         state.run = run;
-        setUrl(run.id);
+        window.GAWorldResearchLinks.update({run: run.id});
         render();
         renderRuns();
       })
@@ -418,7 +410,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     api("POST", "/api/research/policy/" + encodeURIComponent(state.run.id) + "/delete", {})
       .then(function () {
         state.run = null;
-        setUrl("");
+        window.GAWorldResearchLinks.update({run: null});
         render();
         refreshRuns();
       })
@@ -512,6 +504,54 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     }
   }
 
+  let housingResult = null;
+
+  function renderHousing() {
+    $("housingResult").hidden = !housingResult;
+    if (!housingResult) return;
+    const {control, candidate} = housingResult;
+    const format = value => value.toLocaleString(window.getLocale(), {maximumFractionDigits: 2});
+    function rows(id, values) {
+      const body = $(id);
+      body.replaceChildren();
+      for (const cells of values) {
+        const row = body.insertRow();
+        for (const text of cells) row.insertCell().textContent = text;
+      }
+    }
+    const metrics = ["move_rate_pct", "mean_after_rent", "mean_after_move", "mean_commute", "subsidies_paid"];
+    rows("housingSummary", metrics.map(key => [window.__("housing." + key), format(control[key]), format(candidate[key])]));
+    const describe = row => window.__f("housing.outcome", {
+      home: window.__(row.home === "Central Block" ? "housing.center" : "housing.west"),
+      rent: format(row.rent_paid), moving: format(row.moving_cost), commute: format(row.commute_minutes / row.workers),
+    });
+    const byFamily = new Map(candidate.households.map(row => [row.household, row]));
+    rows("housingFamilies", control.households.map(row => [row.household, describe(row), describe(byFamily.get(row.household))]));
+  }
+
+  async function runHousing(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const controls = Array.from(form.querySelectorAll("input,button"));
+    const body = Object.fromEntries(Array.from(form.querySelectorAll("input"), input => [input.name, input.valueAsNumber]));
+    const status = $("housingStatus");
+    housingResult = null;
+    renderHousing();
+    controls.forEach(input => { input.disabled = true; });
+    status.classList.remove("is-error");
+    status.textContent = window.__("econtest.working");
+    try {
+      housingResult = await api("POST", gwURL("/api/research/policy/housing-renewal"), body);
+      renderHousing();
+      status.textContent = t("ps_done", "仿真完成。");
+    } catch (err) {
+      status.classList.add("is-error");
+      status.textContent = err.message;
+    } finally {
+      controls.forEach(input => { input.disabled = false; });
+    }
+  }
+
   /* ------------------------------------------------------------------ init */
 
   function init() {
@@ -521,6 +561,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     $("psSample").innerHTML = gwHTML(SAMPLES.map(function (n) {
       return '<option value="' + n + '"' + (n === 12 ? " selected" : "") + ">" + n + "</option>";
     }).join(""));
+    $("housingForm").addEventListener("submit", runHousing);
+    $("housingForm").addEventListener("input", () => {
+      housingResult = null;
+      renderHousing();
+      $("housingStatus").textContent = "";
+    });
     $("epForm").addEventListener("submit", runEconomicTest);
     $("epLever").addEventListener("change", () => {
       const key = $("epLever").value;
@@ -537,6 +583,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       if (item) openRun(item.getAttribute("data-run"));
     });
     document.addEventListener("locale-changed", function () {
+      renderHousing();
       renderEconomicResult();
       renderRuns();
       render();

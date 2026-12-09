@@ -57,6 +57,7 @@ QUOTA_GATED_EXACT = {
     "/api/research/digest",
     "/api/persona/distill",
     "/api/research/policy/run",
+    "/api/research/policy/housing-renewal",
     "/api/research/forecast/run",
     "/api/research/replication/extract",
     "/api/research/replication/run",

@@ -52,7 +52,7 @@ _LOG = get_logger("gaworld.dashboard.external")
 #: this map is rejected: the panel edits external systems, not the whole config.
 CONFIG_SECTIONS: dict[str, tuple[str, ...]] = {
     "currency": ("economy",),
-    "environment": ("external_environment", "environment", "policy_events"),
+    "environment": ("external_environment", "environment", "policy_events", "work_technology"),
     "services": (
         "external_environment_service",
         "environment_server",

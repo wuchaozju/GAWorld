@@ -41,7 +41,9 @@ from gaworld.parallel.analysis import (
     summarize_report,
 )
 from gaworld.parallel.causal import estimate_effects, summarize_effects
+from gaworld.parallel.civic_window import compare_civic_windows, write_counter_summary
 from gaworld.parallel.spec import ExperimentSpec, world_overrides
+from gaworld.parallel.technology import compare_work
 
 _LOG = get_logger("gaworld.parallel.runner")
 
@@ -137,7 +139,14 @@ def prepare_experiment(
     exp_id = experiment_id or f"{stamp}_{spec.slug}"
     root_rel = os.path.join(output_root, exp_id)
     root_abs = os.path.join(repo_root, root_rel)
-    os.makedirs(root_abs, exist_ok=True)
+    os.makedirs(root_abs, exist_ok=spec.execution_mode not in ("civic_window", "wage_relief"))
+
+    if spec.execution_mode in ("civic_window", "wage_relief"):
+        from gaworld.parallel.civic_worker import freeze_roster
+        from gaworld.worlds import paths
+
+        source = (base_config or {}).get("csv_path") or paths.state_csv_path()
+        freeze_roster(Path(repo_root) / source, spec.agent_ids, Path(root_abs) / "applicants.json")
 
     worlds: dict[str, Any] = {}
     from gaworld.worldrun.run import seed_from_dir
@@ -398,7 +407,7 @@ class ExperimentRunner:
         env = self._env(world_id)
         self._set(world_id, status="running", started_at=time.time())
 
-        if self.reset and not entry.get("seeded_from"):
+        if self.reset and not entry.get("seeded_from") and self.manifest["spec"].get("execution_mode") not in ("civic_window", "wage_relief"):
             # A seeded world's dir was materialized from its checkpoint at
             # prepare time; resetting it would wipe the seed.
             reset_log = self._abs(entry["reset_log"])
@@ -545,6 +554,33 @@ class ExperimentRunner:
         """
         from gaworld.worldrun.run import launch_subprocess as worldrun_launch_subprocess
 
+        command = [self.python_bin, self.script_path, "run"]
+        spec = self.manifest["spec"]
+        if spec.get("execution_mode") == "civic_window":
+            entry = self.manifest["worlds"][world_id]
+            config = entry["overrides"]["civic_window"]
+            command = [
+                self.python_bin, "-m", "gaworld.parallel.civic_worker",
+                self._abs(os.path.join(self.manifest["root"], "applicants.json")),
+                self._abs(entry["dir"]), str(spec["seed"]), str(config.get("opening_hour", 9)), str(self.sim_days),
+            ]
+            if config.get("evening_rebooking"):
+                command.append("--evening-rebooking")
+            if config.get("daily_rebooking_limit") is not None:
+                command.extend(["--daily-rebooking-limit", str(config["daily_rebooking_limit"])])
+            if "opening_hours" in config:
+                command.extend(["--opening-hours", json.dumps(config["opening_hours"])])
+        if spec.get("execution_mode") == "wage_relief":
+            entry = self.manifest["worlds"][world_id]
+            command = [
+                self.python_bin, "-m", "gaworld.legal.wage_relief",
+                self._abs(os.path.join(self.manifest["root"], "applicants.json")),
+                self._abs(entry["dir"]), str(spec["seed"]), str(self.sim_days),
+            ]
+            if entry["overrides"]["wage_relief"]["direct_link"]:
+                command.append("--direct")
+            if entry["overrides"]["wage_relief"].get("accepted_first"):
+                command.append("--accepted-first")
         waiting = False
         try:
             while not self._stop.is_set():
@@ -563,7 +599,7 @@ class ExperimentRunner:
                         # additively. Registration in self._procs happens in
                         # the caller under the same lock as before.
                         wr_handle = worldrun_launch_subprocess(
-                            [self.python_bin, self.script_path, "run"],
+                            command,
                             world_id=world_id,
                             cwd=self.repo_root,
                             env=env,
@@ -765,8 +801,15 @@ def analyze_experiment(
     report["group"] = manifest.get("group")
     report["seed"] = manifest.get("spec", {}).get("seed")
     report["comparability_epoch"] = manifest.get("comparability_epoch")
-    report["summary"] = summarize_report(report)
+    report["summary"] = [] if manifest["spec"].get("execution_mode") in ("civic_window", "wage_relief") else summarize_report(report)
     directories = {wid: Path(repo_root) / entry["dir"] for wid, entry in resolved.items() if entry.get("dir")}
+    compare_civic_windows(report, directories, required_days=manifest["spec"].get("sim_days")
+                         if manifest["spec"].get("execution_mode") == "civic_window" else None)
+    if manifest["spec"].get("execution_mode") == "wage_relief":
+        from gaworld.parallel.wage_relief import compare
+
+        compare(report, manifest, directories)
+    compare_work(report, directories)
     compare_education(report, directories)
     for world in report.get("worlds", []):
         entry = resolved.get(world["id"], manifest.get("worlds", {}).get(world["id"], {}))
@@ -785,6 +828,15 @@ def write_report(repo_root: str, manifest: dict[str, Any], report: dict[str, Any
     json_path = os.path.join(root, "report.json")
     with open(json_path, "w", encoding="utf-8") as handle:
         json.dump(report, handle, ensure_ascii=False, indent=2)
+
+    if manifest["spec"].get("execution_mode") == "wage_relief":
+        from gaworld.parallel.wage_relief import export
+
+        export(Path(root), report)
+        return json_path
+    if manifest["spec"].get("execution_mode") == "civic_window":
+        write_counter_summary(Path(root), report)
+        return json_path
 
     csv_path = os.path.join(root, "divergence_metrics.csv")
     with open(csv_path, "w", newline="", encoding="utf-8") as handle:
@@ -808,6 +860,12 @@ def write_report(repo_root: str, manifest: dict[str, Any], report: dict[str, Any
             writer = csv.DictWriter(handle, fieldnames=list(education_rows[0]))
             writer.writeheader()
             writer.writerows(education_rows)
+    technology_rows = report.get("technology_daily")
+    if technology_rows:
+        with open(os.path.join(root, "technology_daily.csv"), "w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(technology_rows[0]))
+            writer.writeheader()
+            writer.writerows(technology_rows)
 
     md_path = os.path.join(root, "divergence_summary.md")
     spec = manifest.get("spec", {})
@@ -825,7 +883,7 @@ def write_report(repo_root: str, manifest: dict[str, Any], report: dict[str, Any
         events = "；".join(
             f"Day {item['day']} {item['time']} {item['name']}"
             for item in world.get("events", [])
-        ) or "（无事件 · 基准）"
+        ) or ("按世界配置运行" if world.get("config") else "（无事件）")
         lines.append(f"- **{world['label']}**：{events}")
     lines += ["", "## 结论", ""]
     lines += [f"- {line}" for line in report.get("summary", [])]

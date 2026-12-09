@@ -1,7 +1,7 @@
 # Parallel Worlds Tutorial (Parallel Worlds)
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-10-05 | [Documentation Index](../README.en.md)
-> English | [中文](PARALLEL_WORLDS_TUTORIAL.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-08 | [Documentation Index](../README.en.md)
+> English | [中文](PARALLEL_WORLDS_TUTORIAL.md)
 
 > Same people, a different event—see how history forks.
 >
@@ -213,6 +213,17 @@ When `--spec` is provided at the same time, the spec supplies shared settings (n
 Whether the values fall within a reasonable range (for example, probabilities between 0–1) is not checked; every item in the configuration tab has an explanation. Sweep only one parameter at a time: the number of worlds in a multi-parameter grid grows multiplicatively, so 8 worlds are not enough and the results are difficult to read. If necessary, perform several separate sweeps or fix the other parameter.
 
 ---
+
+### Compare office tool rollout dates
+
+Choose **AI 办公工具上线** in Parallel Worlds and run at least three simulated days in tick or lean-tick mode. Both worlds time their work tasks. The tool becomes available on day 2 in one world and day 30 in the other. Edit the launch day on each world card. Daily-brief mode has no task observations.
+
+Use External Systems → External Environment → Workplace technology rollout for shared settings, or set `config.work_technology` in each world's patch. The feature defaults off. Set the tool's `name` and first available day (`launch_day`). The probability `workplace_coverage` applies to workplaces, with a per-resident draw when the location is missing. An empty `industry` includes all industries. A nonempty value must match the resident's industry. Coverage is stable across worlds with the same seed and workplaces.
+
+An eligible resident starting a task uses the tool with probability `adoption_probability`. The choice is stable for that day and can change the next day. Each new work action requires `task_minutes` working minutes. Adoption reduces this by the fraction `time_saving`, rounding up to at least one minute. These parameters are scenario assumptions. Outside work the task pauses. Unfinished tasks carry their original duration into the next working slot or day. A task can finish within a slot, and another can start at the next work decision. RealWork tracks background artifact generation separately in wall-clock seconds.
+
+The observation summary shows adoption on the last observed day, total starts and completions, unfinished tasks, and mean working minutes per completed task. In the experiment directory, `technology_daily.csv` lists observations and differences from the baseline for matching days. The adoption rate divides actual users by eligible residents that day. An empty rate means no eligible residents. Each world's `records/technology.daily.jsonl` holds the daily counts. In `records/technology.tasks.jsonl`, follow a task by resident ID, start day and start time.
+
 
 ## 5. A complete experiment: dose-response of traffic restriction intensity
 
@@ -527,6 +538,28 @@ The “model interpretation” card gives a model the estimate table (the first 
 Results are cached by control world under `interpretation.json` in the experiment directory: reopening them costs no calls, and switching to another control world produces a different interpretation. Research (“Convert to research”) also uses these estimates: resident pairwise tests for each seed are the second gate in hypothesis adjudication; see [Research Workbench Tutorial §6](RESEARCH_WORKBENCH_TUTORIAL.en.md#6-how-hypotheses-are-determined).
 
 ---
+
+## 14. Later opening hours at a municipal counter
+
+In the research workbench, open **Parallel Worlds**, choose **政务窗口延时开放**, review the resident IDs and run the experiment. The preset selects the first 24 residents in the current world, or everyone if fewer are available. You can edit the selection. The runner freezes the roster before launching both branches. By default every selected resident needs one certificate, six seeds (42–47) are used and follow-up lasts three days.
+
+Each counter has one clerk, an eight-hour day and a 20-minute service time. Compare 09:00–17:00, 12:00–20:00 and a split shift of 08:00–12:00 plus 16:00–20:00. Each resident chooses the first feasible interval that day. Service must finish within the same interval. The seed assigns the same shift stratum, daily availability, one-way travel time and patience to each resident across branches. These are experimental assumptions. This counter-only run uses minute-level queue events and requires no model calls.
+
+By default, residents attempt at most one visit per day. They check whether a visit and return are feasible before leaving. Arrivals are served in order, with seeded tie-breaking. Waiting ends when patience expires or the resident must start service to finish before closing and return in time. Unresolved cases can try again the next day. Completion rates include every applicant. Minutes per completion include round trips, waiting and service for all attempts divided by successful completions. An empty denominator displays as a dash.
+
+For a two-interval schedule, set `civic_window.evening_rebooking` to `true` to allow a same-day second visit. Residents who leave the morning queue and return home can book the earliest evening slot that allows another round trip and 20 minutes of service. The counter assigns appointments in order of return home. Evening walk-ins use the time left between bookings. Set `civic_window.daily_rebooking_limit` to cap confirmed bookings per day. Zero disables bookings. Omitting the limit allows all feasible bookings. Unused bookings do not carry over. The resident timeline records both trips.
+
+The cross-seed table averages the lower of the two shift completion rates within each seed, weighting seeds equally. Expand it to inspect individual seeds. The single-seed results include shift-specific counts. Select a resident to compare departures, arrivals, service starts, abandoned visits, completions and returns across both worlds. Days without a feasible trip appear on the timeline. Residents with different outcomes appear first. Reopen a run from experiment history. The experiment directory contains the frozen `applicants.json`, a `records/civic_window.json` inside each branch and the combined `report.json`.
+
+## Wage claims and the direct link on a payslip
+
+Choose the wage-relief preset under Parallel Worlds, select residents and run the experiment. The default freezes 24 identities from the active roster and follows synthetic wage debts for 14 days. Both arms receive the same pay details and have access to the service directory. Only the treatment notice also links directly to filing. Matched draws determine notice reading, availability, willingness to file, directory search time and same-day queue order.
+
+The office verifies at most two claims per day before payroll settlement. Employer funding on days 3, 7 and 12 equals 25%, 20% and 20% of opening arrears, respectively. Both arms use the organization's existing repayment order. Filing never alters available funds or repayment priority. Recoveries count actual wage-arrears credits to resident accounts, including payments to nonfilers. Payday wages are excluded.
+
+The results card shows filing rates for the entire opening cohort, credited and outstanding principal, time to filing, intake wait and time to first or full repayment. Means use only observed events. Pending cases and residents without a first or final credit are reported separately. Select a resident to compare timelines. The experiment directory includes `wage_outcomes.csv` (money in cents) and `report.json` with original wage transaction and repayment receipt IDs.
+
+Choose **欠薪救济：已受理优先清偿** to keep direct filing links in both notices and change only the settlement order. The preset uses six consecutive seeds. At each disbursement, accepted wage claims receive priority, preserving ledger order within each tier. The results pair first payments among residents who filed in both worlds, show one-sided payments at cutoff, and total the difference in credits to residents who never filed in either world. Receiving full repayment early can remove the need to file. `wage_priority_pairs.csv` records each resident’s filing, acceptance, first and full payment dates and credited principal in cents, leaving unobserved dates blank.
 
 ## Related documentation
 
