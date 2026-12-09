@@ -107,10 +107,7 @@ const els = {
   familyOverview: document.getElementById("familyOverview"),
   familyDetail: document.getElementById("familyDetail"),
   refreshFamilyBtn: document.getElementById("refreshFamilyBtn"),
-  interviewContext: document.getElementById("interviewContext"),
-  interviewQuestions: document.getElementById("interviewQuestions"),
   interviewBtn: document.getElementById("interviewBtn"),
-  interviewOutput: document.getElementById("interviewOutput"),
   lifeEventTemplateSelect: document.getElementById("lifeEventTemplateSelect"),
   lifeEventAgentInput: document.getElementById("lifeEventAgentInput"),
   lifeEventModeSelect: document.getElementById("lifeEventModeSelect"),
@@ -217,6 +214,7 @@ function loadAvatar(path) {
 }
 
 function renderSelectedAgentAvatar() {
+  els.interviewBtn.disabled = state.browsing || !state.residentScope || !state.agents.some(a => Number(a.id) === Number(state.selectedAgentId));
   if (!state.selectedAgentId) {
     els.selectedAgentAvatar.removeAttribute("src");
     els.selectedAgentAvatar.alt = "";
@@ -677,6 +675,7 @@ function renderRunningAgentOptions() {
 
 async function loadAgents() {
   const payload = await api("/api/agents");
+  state.residentScope = payload.scope;
   state.agents = payload.agents || [];
   if (!state.selectedAgentId && state.agents.length) {
     const configured = state.agents.find((agent) => agent.configured);
@@ -714,6 +713,7 @@ async function handleCitySelectionChange() {
 }
 
 async function enterCityBrowse(slug) {
+  els.interviewBtn.disabled = true;
   state.browsing = true;
   if (els.toggleSimBtn) els.toggleSimBtn.disabled = true;
   els.profileView.innerHTML = gwHTML(`<p class="muted-line">${__("sd.loading")}</p>`);
@@ -1953,31 +1953,10 @@ async function fosExport() {
   els.fosOutputBox.textContent = output;
 }
 
-async function interview() {
-  if (!state.selectedAgentId) return;
-  els.interviewOutput.textContent = __("interview.running");
-  const questions = els.interviewQuestions.value.split("\n").map((line) => line.trim()).filter(Boolean);
-  if (!questions.length) {
-    els.interviewOutput.textContent = __("interview.need_question");
-    return;
-  }
-  const payload = {
-    agent_id: state.selectedAgentId,
-    context: els.interviewContext.value.trim(),
-    questions,
-  };
-  const startedAt = Date.now();
-  els.interviewOutput.textContent = __f("interview.running", {seconds: 0});
-  const timer = window.setInterval(() => {
-    const elapsed = Math.round((Date.now() - startedAt) / 1000);
-    els.interviewOutput.textContent = __f("interview.running_hint", {seconds: elapsed});
-  }, 1000);
-  try {
-    const result = await api("/api/interview", { method: "POST", body: JSON.stringify(payload) });
-    els.interviewOutput.textContent = [result.stdout, result.stderr].filter(Boolean).join("\n") || __f("interview.no_result", {code: result.returncode});
-  } finally {
-    window.clearInterval(timer);
-  }
+function openResidentInterview() {
+  if (!state.selectedAgentId || state.browsing || !state.residentScope) return;
+  const query = new URLSearchParams({ ...state.residentScope, agent: state.selectedAgentId, view: "interview" });
+  window.top.location.href = gwURL("/console#studio?" + query);
 }
 
 let collapsibleSeq = 0;
@@ -2163,9 +2142,7 @@ function bindEvents() {
     downloadText(source.filename, source.text, source.mime);
     message(`${source.filename} ${__("raw.downloaded")}`);
   });
-  els.interviewBtn.addEventListener("click", withBusy(els.interviewBtn, () => interview().catch((error) => {
-    els.interviewOutput.textContent = __f("interview.failed", {error: error.message});
-  }), "btn.starting", "启动中…"));
+  els.interviewBtn.addEventListener("click", openResidentInterview);
   els.lifeEventTemplateSelect.addEventListener("change", () => {
     els.lifeEventTitleInput.value = "";
     els.lifeEventDescriptionInput.value = "";

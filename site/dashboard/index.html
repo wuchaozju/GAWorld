@@ -188,6 +188,7 @@
           </div>
           <div id="profileView" class="profile-view md-body" data-i18n-empty="profile.empty" data-empty="选择居民以查看人物设定。"></div>
           <div class="button-row end">
+            <button id="interviewBtn" class="button" disabled data-i18n="depth.open">采访这位居民</button>
             <button id="toggleSimBtn" class="button" data-i18n="btn.join_sim">加入仿真</button>
             <button id="refreshAgentBtn" class="button" data-i18n="btn.refresh">刷新</button>
           </div>
@@ -206,24 +207,6 @@
           </div>
           <div id="familyOverview" class="family-overview"></div>
           <div id="familyDetail" class="family-detail" data-i18n-empty="family.empty" data-empty="尚无家庭数据，完整跑过一轮仿真后，这里会显示每位居民的家庭。"></div>
-        </section>
-
-        <section class="panel collapsible is-collapsed">
-          <div class="section-head">
-            <div>
-              <p class="kicker" data-i18n="interview.kicker">Interview</p>
-              <h2 data-i18n="interview.title">采访</h2>
-            </div>
-            <div class="head-actions">
-              <span class="help-tip" data-i18n-help="interview.title_hint" data-help="向选中的居民提问，模型会以其人物设定与记忆为背景作答。每行一个问题，可选填背景上下文。"></span>
-            </div>
-          </div>
-          <textarea id="interviewContext" class="compact-editor" data-i18n-placeholder="interview.context_placeholder" placeholder="可选背景上下文"></textarea>
-          <textarea id="interviewQuestions" class="compact-editor" data-i18n-placeholder="interview.questions_placeholder" placeholder="每行一个问题"></textarea>
-          <div class="button-row end">
-            <button id="interviewBtn" class="button primary" data-i18n="btn.start_interview">开始采访</button>
-          </div>
-          <pre id="interviewOutput" class="codebox" data-i18n="interview.no_output">采访结果会显示在这里。</pre>
         </section>
 
         <section id="collaborationPanel" class="panel collaboration-panel collapsible is-collapsed">

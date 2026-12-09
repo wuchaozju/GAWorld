@@ -207,12 +207,6 @@ label.field, .field-row { margin-bottom: 12px; }
 .review-list .k { color: var(--muted); }
 .review-list .v { font-weight: 600; }
 .deploy-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
-.interview-out {
-  margin-top: 12px; max-height: 220px; overflow: auto; white-space: pre-wrap;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px;
-  font-size: 12.5px; line-height: 1.55;
-}
-
 /* ---- footer message (the .studio-foot bar lives in page-shell.css) ---- */
 .foot-msg { margin-left: auto; font-weight: 600; }
 .foot-msg.ok { color: var(--green); }
@@ -494,3 +488,107 @@ label.field, .field-row { margin-bottom: 12px; }
 :root[data-theme="dark"] .imp-drop { background: #232927; }
 :root[data-theme="dark"] .imp-table th { background: #2a302d; }
 :root[data-theme="dark"] .imp-progress .bar { background: #2a302d; }
+
+/* ---- 按群体生成 modal (cohort.js) ----
+   Reuses the .pd-* shell from 真人蒸馏; the distribution editor is the only
+   new surface, so it gets its own small block. Inputs inherit the card
+   surface (var(--card)) rather than a literal colour, so the dark theme does
+   not leave white boxes behind. */
+.coh-form { flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.coh-field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; font-size: 12px; color: var(--muted); }
+.coh-field input, .coh-field textarea, .coh-field select,
+.coh-shares input, .coh-add input, .coh-add select, .coh-inline input {
+  padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px;
+  font: inherit; font-size: 13px; background: var(--card); color: var(--ink);
+}
+.coh-field textarea { resize: vertical; line-height: 1.6; }
+.coh-dim-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.coh-dim-head h4 { margin: 0; }
+.coh-key { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+.coh-shares th { width: auto; }
+.coh-shares td { padding: 3px 6px 3px 0; }
+.coh-shares input { width: 100%; }
+.coh-shares input[readonly] { color: var(--muted); background: var(--sunken, transparent); }
+.coh-shares .coh-del { float: none; }
+.coh-add { display: flex; gap: 6px; margin-top: 6px; }
+.coh-add input, .coh-add select { flex: 1 1 auto; }
+.coh-sources { margin: 4px 0 0; font-size: 11.5px; }
+.coh-actions { align-items: center; }
+.coh-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.coh-inline input[type="number"] { width: 76px; }
+.coh-inline input[type="checkbox"] { width: auto; }
+.coh-preview-table { font-size: 12px; }
+.coh-preview-table th, .coh-preview-table td { white-space: nowrap; padding: 4px 8px 4px 0; }
+.coh-preview-table td:last-child { white-space: normal; color: var(--muted); }
+:root[data-theme="dark"] .coh-field input, :root[data-theme="dark"] .coh-field textarea,
+:root[data-theme="dark"] .coh-field select, :root[data-theme="dark"] .coh-shares input,
+:root[data-theme="dark"] .coh-add input, :root[data-theme="dark"] .coh-add select,
+:root[data-theme="dark"] .coh-inline input { background: var(--panel, #1a1f1c); }
+
+.resident-project {
+  width: min(640px, 92vw);
+  max-height: 86vh;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 22px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.resident-project::backdrop { background: rgb(0 0 0 / 45%); }
+.resident-project header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.resident-project .field { margin-block: 12px; }
+.resident-project details { padding-block: 8px; border-top: 1px solid var(--line); }
+.resident-project summary { cursor: pointer; overflow-wrap: anywhere; }
+.resident-project pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; }
+
+/* Single-resident interview */
+#openDepthInterview { margin: 4px 0 4px 6px; }
+#depthDialog {
+  width: min(44rem, calc(100% - 2rem)); max-height: 88dvh; padding: 0;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 14px; overscroll-behavior: contain;
+}
+#depthDialog::backdrop { background: rgb(12 23 24 / 55%); }
+.depth-header, .depth-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; }
+.depth-header { border-bottom: 1px solid var(--line); }
+.depth-header h2 { margin: 0; font-size: 21px; overflow-wrap: anywhere; }
+.depth-body { padding: 16px 20px 0; }
+.depth-body .field { display: grid; gap: 5px; }
+.depth-body textarea { min-height: 0; }
+.depth-turns { padding-inline-start: 2rem; margin-block: 18px; }
+.depth-turns li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.depth-turns h3 { font-size: 1rem; margin: 0; }
+.depth-answer { line-height: 1.65; white-space: pre-wrap; }
+.depth-status, .depth-footer small, .depth-header small { color: var(--muted); }
+.depth-footer { flex-wrap: wrap; border-top: 1px solid var(--line); }
+.depth-body > .button + .field { margin-top: 16px; }
+
+.top-actions { flex-wrap: wrap; }
+.studio-more { position: relative; }
+.studio-more summary { cursor: pointer; }
+.studio-more-list {
+  position: absolute; top: 100%; left: 0; z-index: 8; display: grid;
+  gap: 4px; min-width: max-content; padding: 8px; background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+@media (max-width: 700px) {
+  html:has(.top-actions) { scroll-padding-bottom: calc(var(--studio-actions-height, 64px) + 8px); }
+  .studio-shell:has(.top-actions) { padding-bottom: calc(var(--studio-actions-height, 64px) + 16px); }
+  .studio-top:has(.top-actions) { display: block; }
+  .top-actions {
+    position: fixed; z-index: 8; bottom: 0; inset-inline: 0; justify-content: center;
+    padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); gap: 4px;
+    background: var(--card); border-top: 1px solid var(--line);
+  }
+  .top-actions > .button, .studio-more summary { min-height: 44px; padding-inline: 9px; }
+  .studio-more-list { top: auto; bottom: 100%; }
+  .studio-grid { grid-template-columns: minmax(0, 1fr); }
+  .subject { position: static; }
+}
+
+@media (min-width: 1100px) {
+  .studio-more, .studio-more-list { display: contents; }
+  .studio-more summary { display: none; }
+}

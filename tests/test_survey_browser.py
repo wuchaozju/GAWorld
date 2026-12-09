@@ -136,3 +136,42 @@ def test_lost_submission_response_recovers_without_replaying_post(survey_page):
     assert page.locator("#svRun").is_disabled()
     assert page.evaluate("window.__gaworldSurvey.state.busy")
     assert state["errors"] == []
+
+
+def test_mobile_selection_advances_from_collapsed_city(survey_page):
+    page, state = survey_page
+    group = {"slug": "town", "name": "小城", "agents": [{"ref": "1", "name": "林青"}]}
+    page.route("**/api/interview/roster*", lambda route: route.fulfill(json={"groups": [group]}))
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto("http://gaworld.test/site/dashboard/survey.html")
+    city = page.locator(".sv-city")
+    city.locator("summary").wait_for()
+    assert not city.evaluate("el => el.open")
+    city.locator("summary").click()
+    city.locator("input[data-uid]").check()
+    assert "1 人" in page.locator("#svSelectedCount").inner_text()
+    page.locator("#svSelectedCount").click()
+    assert page.evaluate("document.activeElement.id") == "svBasket"
+    page.locator("#svWriteQuestions").click()
+    assert page.locator("#svPanel h3").first.inner_text().startswith("2")
+    assert state["posts"] == 0
+
+
+def test_expanding_one_city_respects_other_city_selection_limit(survey_page):
+    page, _ = survey_page
+    groups = [
+        {"slug": slug, "name": slug, "agents": [{"name": str(i), "ref": str(i)} for i in range(41)]}
+        for slug in ("east", "west")
+    ]
+    page.route("**/api/interview/roster*", lambda route: route.fulfill(json={"groups": groups}))
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto("http://gaworld.test/site/dashboard/survey.html")
+    east, west = (page.locator(f'.sv-city[data-slug="{slug}"]') for slug in ("east", "west"))
+    east.locator("summary").click()
+    east.locator("[data-sv-more]").click()
+    assert east.locator(".sv-person").count() == 41
+    assert west.locator(".sv-person").count() == 30
+    assert east.locator(".sv-person input").nth(30).evaluate("el => el === document.activeElement")
+    west.locator("summary").click()
+    west.locator("[data-pick-all]").click()
+    assert "30 人" in page.locator("#svSelectedCount").inner_text()

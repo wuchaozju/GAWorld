@@ -1,7 +1,7 @@
 # City Tutorial (Cities)
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-11-11 | [Document Index](../README.en.md)
-> English | [中文](CITY_TUTORIAL.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-08 | [Document Index](../README.en.md)
+> English | [中文](CITY_TUTORIAL.md)
 
 > Give it a place name, and it builds a city that can run simulations.
 >
@@ -473,6 +473,23 @@ A few things to know:
 
 ---
 
+### 4.1 Travel on real streets
+
+In the simulation console, select **Real routes** under run options, or run `python generative_city_sim.py run --real-routes`. The default Hangzhou map includes its offline street network. This option requires tick-level simulation because fast-forward skips individual journeys.
+
+Residents walk, cycle or drive along streets permitted for their mode and direction. The simulation approximates access from each place with a straight connector to a reachable street within 250 metres and uses the full distance, including both access legs, to estimate trip duration. A resident who would normally take a bus or metro drives if they own a car and takes a taxi otherwise. A resident with no available route stays at the origin and the trace records `unreachable`. The model covers street access and direction. Turn restrictions, transit services and live traffic are outside its scope. Enabling simulated congestion applies the modelled street loads to later journeys.
+
+Play or scrub the run in the results workbench to see residents move along the recorded bends. Routing and replay use local data throughout.
+
+For another real city, obtain a regional OpenStreetMap extract covering the city. Install `osmium` in the preparation environment and run the command below. Include the resulting `map.streets.json.gz` alongside `map.geojson` when copying the city.
+
+```bash
+python -m pip install osmium
+python -m gaworld.city.prepare_streets data/cities/绍兴/map.geojson /path/to/zhejiang.osm.pbf
+```
+
+The included Hangzhou streets come from Geofabrik’s `zhejiang-261202.osm.pbf`, cropped to the map’s places with a 0.02-degree margin. Data © OpenStreetMap contributors, ODbL 1.0. [Regional extracts](https://download.geofabrik.de/asia/china/zhejiang.html) · [Licence](https://www.openstreetmap.org/copyright)
+
 ## 5. City package directory structure
 
 ```
@@ -538,6 +555,16 @@ When entering from the city panel via “View in Workbench” (`?city=<slug>&age
 Online creation takes 20–60 seconds (depending on the Overpass mirror’s status); the form is disabled and displays progress text during the process.
 
 ---
+
+### Send knowledge to residents
+
+Open **Agent Studio → Knowledge channel**. Search for keywords and select the excerpts to deliver, enter a web link to read the full page, or upload a TXT, Markdown, text-based PDF or DOCX file. Send up to 100 sources per delivery. Searches request up to 20 results by default. The provider may return fewer. Run successive searches, select multiple files or enter one link per line to append previews to the same list. Identical sources appear once. Each file may be up to 5 MiB and each source may contain up to 80,000 characters of extracted text.
+
+Preview the text and source. Select individual residents across populations, one entire city or world, or all residents you manage. Check the count for each population before sending. People who join later need a separate delivery. The receipt shows how many residents have the material and how many received new material. If some destinations fail, retrying skips identical material already delivered.
+
+Delivery history lists sends and retries starting with the most recent. Expand a receipt to see its sources, recipients in each population, newly reached residents and any failures. Receipts survive reloads and server restarts. Earlier material lists the retained recipient IDs by source and population.
+
+Each population stores its own `knowledge.sqlite` in its memory directory. Resetting memory clears these deliveries. Normal simulation steps, fast-forward periods and interviews retrieve a sourced passage. Interviews use the question as the query. When no terms match, residents see the opening passage from the most recent delivery. The receipt confirms the material is available for recall. Residents choose how to use it in context.
 
 ## 7. CLI Quick Reference
 

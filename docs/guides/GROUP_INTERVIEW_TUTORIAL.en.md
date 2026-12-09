@@ -1,6 +1,6 @@
 # Group Interview Tutorial (Group Interview)
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-09-26 | [Documentation Index](../README.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-08 | [Documentation Index](../README.en.md)
 > English | [中文](GROUP_INTERVIEW_TUTORIAL.en.md)
 
 > Select a group of agents across cities, ask them the same set of questions, aggregate their responses into analyzable results, and export a Markdown document with citations.
@@ -29,7 +29,9 @@
 
 ## 0. How it differs from an individual interview
 
-The repository already includes individual interviews (`python generative_city_sim.py interview --agent-id 31 --question "…"`, as well as the interview box in Agent Studio). They answer the question, “What does resident 31 think?”
+Select a resident in Agent Studio and click **Interview this resident** beside their name. Add background and an outline (one question per line), or ask a question directly. Each answer draws on the recent conversation. Click **Follow up on this answer** to revisit an earlier turn. The same button on a dashboard resident profile opens their interview. You can switch residents and return to a conversation. Export the Markdown transcript before refreshing or leaving Studio.
+
+The CLI also accepts individual questions with `python generative_city_sim.py interview --agent-id 31 --question "…"`.
 
 A group interview answers a different question: “What does this group think, and will the answers vary by city, age, or household registration?” This is not simply individual interviews wrapped in a loop; the difference is structural:
 
@@ -38,8 +40,8 @@ A group interview answers a different question: “What does this group think, a
 | Respondents | One resident | Multiple residents **＋** cohort group agents, **across cities** |
 | Question types | Free-form Q&A | Open-ended, multiple-choice, and yes/no questions (the latter two are **aggregated**) |
 | Materials | Plain text | **Images** and **URLs** can be attached |
-| Continuity | One batch of questions | Questions are answered one at a time, **with earlier answers visible while answering later ones**; multiple rounds of follow-up questions are supported |
-| Output | JSON on stdout | Session persisted to disk + statistics + group distributions + a complete Markdown document |
+| Continuity | Ask one question at a time and follow up on any answer in Studio | Questions are answered one at a time, **with earlier answers visible while answering later ones**; multiple rounds of follow-up questions are supported |
+| Output | Markdown export in Studio, JSON on stdout in the CLI | Session persisted to disk + statistics + group distributions + a complete Markdown document |
 | Execution | One synchronous call | Background task, with processes split by city and progress tracking |
 
 Interviews are not written to agents’ long-term memory. An interview is an observation of the population, not an intervention— a run in which “the resident remembers being surveyed” and a run in which they do not are two different experiments, and this should not happen as a side effect of asking questions.
@@ -196,8 +198,7 @@ Limits: at most 500 respondents per run and at most 20 questions per round.
 | GET | `/api/interview/sessions/<id>/export` | Markdown document + suggested filename |
 | POST | `/api/interview/delete` | Delete one session |
 
-> All paths have a trailing segment. The original single-person interview endpoint `POST /api/interview` has not changed,
-> and the Agent Studio interview window still uses it.
+> Studio sends each individual question to `POST /api/interview` with the resident ID, world and city, up to six recent turns, and any earlier answer selected for follow-up.
 
 Only one interview round is allowed at a time: two concurrent rounds appending to the same session file would corrupt the records, while two rounds hitting the same model backend would only slow both down.
 

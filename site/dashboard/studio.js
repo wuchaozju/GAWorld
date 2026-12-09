@@ -188,6 +188,7 @@ function radarSVG(stateObj, withLabels) {
 /* ---------- data ---------- */
 async function loadAgents() {
   const payload = await api("/api/agents");
+  store.residentScope = payload.scope;
   store.agents = payload.agents || [];
   renderAgentOptions();
   if (store.agents.length && store.currentId == null) {
@@ -278,11 +279,17 @@ function blankDraft() {
   };
 }
 
+let residentSelection = 0;
+
 async function selectAgent(id) {
+  const selection = ++residentSelection;
+  window.StudioInterview?.detach();
   store.creating = false;
   store.currentId = Number(id);
   $("#saveHint").textContent = __("sd.loading");
   const d = await api(`/api/agents/${id}/detail`);
+  if (selection !== residentSelection) return;
+  $("#agentSelect").value = String(id);
   store.detail = d;
   store.draft = draftFromDetail(d);
   store.goalsDraft = cloneGoals(d.goals);
@@ -303,6 +310,7 @@ async function selectAgent(id) {
   // not inherit the previous one's 人生大致走向.
   store.predictDraft = { direction: "", randomness: 50, turbulence: 50 };
   $("#saveHint").textContent = __("sd.loaded");
+  window.StudioInterview?.attach(store.residentScope, store.currentId, d.identity.name);
   renderSubject();
   renderStep();
   // The family preview is a second request; render once without it so the
@@ -351,12 +359,15 @@ function cityEntry(slug) {
 /** Edit `slug`, making it the running city first when it is not. A failed
  * switch puts the picker back on the city still being shown. */
 async function pickCity(slug, wantedId = null) {
+  ++residentSelection;
+  window.StudioInterview?.detach();
   const ref = String(slug || "");
   if (ref !== store.runningCity) {
     try {
       await makeRunningCity(ref);
     } catch (err) {
       $("#citySelect").value = store.cityRef;
+      if (!store.creating && !store.browsing && store.detail) window.StudioInterview?.attach(store.residentScope, store.currentId, store.detail.identity.name);
       throw err;
     }
   }
@@ -433,7 +444,7 @@ function setEditingChrome(editable) {
   const filters = $("#studioFilters");
   if (filters) filters.closest("details").hidden = !editable;
   if ($("#studioFilterCount")) $("#studioFilterCount").hidden = !editable;
-  ["saveBtn", "runBtn", "newAgentBtn", "distillBtn"].forEach((id) => {
+  ["saveBtn", "runBtn", "newAgentBtn", "distillBtn", "cohortBtn"].forEach((id) => {
     const btn = document.getElementById(id);
     if (btn) btn.disabled = !editable;
   });
@@ -490,6 +501,8 @@ function useBrowsedCity() {
 }
 
 function startCreate() {
+  ++residentSelection;
+  window.StudioInterview?.detach();
   store.creating = true;
   store.personaSlug = null;
   store.currentId = null;
@@ -666,7 +679,9 @@ function stepIdentity() {
       </div>`
     : profileCard();
   return `
-    <h2 class="section-title">${esc(__("sd.identity"))}</h2>
+    <h2 class="section-title">${esc(__("sd.identity"))}
+      ${!store.creating && store.currentId ? `<button type="button" class="button mini" id="assignProject">${esc(__("project.open"))}</button>` : ""}
+    </h2>
     <p class="section-note">${esc(__("sd.identity_note"))}</p>
     <div class="cols side">
       <div>
@@ -2052,13 +2067,6 @@ function stepReview() {
     </div>
     ${finCard}
     ${moltbookCard()}
-    <div class="card">
-      <h3>${esc(__("sd.interview"))}</h3>
-      <label class="field"><span>${esc(__("sd.interview_label"))}</span>
-        <input id="interviewQ" placeholder="${esc(__("sd.interview_ph"))}"></label>
-      <button id="interviewBtn" class="button" ${store.creating ? "disabled" : ""}>${esc(__("sd.interview_start"))}</button>
-      <div class="interview-out" id="interviewOut" hidden></div>
-    </div>
     <div class="deploy-actions">
       <button id="saveBtn2" class="button primary">${esc(store.creating ? __("sd.create_resident") : __("sd.save_changes"))}</button>
       <button id="runBtn2" class="button steel" ${store.creating ? "disabled" : ""}>${esc(__("sd.run_with_resident"))}</button>
@@ -2090,6 +2098,10 @@ function agentCardBlock(detail) {
 
 /* ---------- step event binding ---------- */
 function bindStep() {
+  const assign = $("#assignProject");
+  if (assign) assign.onclick = () => window.openResidentProject(
+    store.detail.identity.id, store.detail.identity.name, store.cityRef
+  );
   $("#stepBody").querySelectorAll("[data-idt]").forEach((el) => {
     const update = () => {
       const key = el.dataset.idt;
@@ -2184,7 +2196,6 @@ function bindStep() {
   bindSocialStep();
   bindFinanceStep();
   bindMoltbookStep();
-  const iBtn = $("#interviewBtn"); if (iBtn) iBtn.addEventListener("click", withBusy(iBtn, runInterview, "sd.interview_running", "采访中…"));
   const aBtn = $("#autobioBtn"); if (aBtn) aBtn.addEventListener("click", withBusy(aBtn, runAutobiography, "sd.autobio_running", "自传生成中…"));
   const pDir = $("#predictDirection");
   if (pDir) pDir.addEventListener("input", () => { ensurePredictDraft().direction = pDir.value; });
@@ -2428,6 +2439,7 @@ async function save() {
     // refresh options label in case name changed
     await loadAgents();
     $("#agentSelect").value = String(store.currentId);
+    window.StudioInterview?.attach(store.residentScope, store.currentId, store.detail.identity.name);
     return true;
   } catch (err) {
     foot(__("sd.save_failed") + err.message, "err");
@@ -2459,17 +2471,6 @@ async function runSim() {
     await api("/api/run/start", { method: "POST", body: JSON.stringify({ config: { agent_ids: [store.currentId] } }) });
     foot(__f("sd.run_started", { id: store.currentId }), "ok");
   } catch (err) { foot(__("sd.run_failed") + err.message, "err"); }
-}
-
-async function runInterview() {
-  const q = ($("#interviewQ") && $("#interviewQ").value || "").trim();
-  const out = $("#interviewOut");
-  if (!q) { foot(__("sd.interview_q_required"), "err"); return; }
-  out.hidden = false; out.textContent = __("sd.interview_running");
-  try {
-    const res = await api("/api/interview", { method: "POST", body: JSON.stringify({ agent_id: store.currentId, questions: [q] }) });
-    out.textContent = (res.stdout || res.stderr || __("sd.no_output")).trim();
-  } catch (err) { out.textContent = __("sd.interview_failed") + err.message; }
 }
 
 /* Compose ~20k-character autobiographical Markdown from the panel's own
@@ -2671,6 +2672,33 @@ function finishLifePrediction(result) {
 
 /* ---------- wire up ---------- */
 function init() {
+  const toolbar = $(".top-actions");
+  // The translated actions can wrap to two rows. Reserve their measured height
+  // for keyboard focus, browser validation and scrollIntoView in the editor.
+  const barSize = new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--studio-actions-height", toolbar.offsetHeight + "px");
+  });
+  barSize.observe(toolbar);
+  document.addEventListener("focusin", (event) => {
+    if (!window.matchMedia("(max-width: 700px)").matches || !event.target.closest(".studio-grid")) return;
+    if (event.target.getBoundingClientRect().bottom > toolbar.getBoundingClientRect().top) {
+      event.target.scrollIntoView({block: "nearest"});
+    }
+  });
+  const more = $(".studio-more");
+  const wide = window.matchMedia("(min-width: 1100px)");
+  const syncTools = () => { more.open = wide.matches; };
+  syncTools();
+  wide.addEventListener("change", syncTools);
+  more.addEventListener("keydown", (event) => {
+    if (!wide.matches && event.key === "Escape") {
+      more.open = false;
+      more.querySelector("summary").focus();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (!wide.matches && !more.querySelector("summary").contains(event.target)) more.open = false;
+  });
   document.querySelectorAll(".step").forEach((b) => b.addEventListener("click", () => {
     if (store.browsing) return; // the steps edit; browsing does not
     store.step = Number(b.dataset.step); renderStep();
@@ -2685,13 +2713,21 @@ function init() {
   $("#saveBtn").addEventListener("click", withBusy($("#saveBtn"), save, "sd.saving", "保存中…"));
   $("#runBtn").addEventListener("click", withBusy($("#runBtn"), runSim, "studio.run", "运行中…"));
   document.addEventListener("persona:fill", (ev) => applyPersona(ev.detail));
-  $("#generatePersonaBtn").addEventListener("click", () => {
+  $("#generatePersonaBtn")?.addEventListener("click", () => {
     generateWithLLM().catch((err) => foot(err.message, "err"));
   });
   // Deploying straight from the panel skips the form, so the list it was
   // opened over is now one resident short of the truth.
   document.addEventListener("persona:deployed", (ev) => {
     loadAgents().then(() => selectAgent(ev.detail.agent_id)).catch((err) => foot(err.message, "err"));
+  });
+  // 按群体生成 writes a whole batch into the running world; reload the list and
+  // land on the first new resident so the operator sees what was created.
+  document.addEventListener("cohort:generated", (ev) => {
+    const ids = (ev.detail || {}).agent_ids || [];
+    loadAgents()
+      .then(() => (ids.length ? selectAgent(ids[0]) : null))
+      .catch((err) => foot(err.message, "err"));
   });
 
   /* `?city=&agent=` is how the 城市 page hands a resident over. The id alone
@@ -2704,20 +2740,27 @@ function init() {
   Promise.all([loadCities(), api("/api/population/schema").then(schema => {
     store.educationSchema = schema;
     const host = $("#studioFilters");
+    if (!host) return;
     host.innerHTML = gwHTML(GAWorldResidentFilters.controls(schema, store.filters, "studio"));
     ["input", "change"].forEach(event => host.addEventListener(event, () => { store.filters = GAWorldResidentFilters.read(host); renderAgentOptions(); }));
   })])
     .then(() => {
-      if (wantedCity != null && wantedCity !== store.runningCity) {
+      if (params.get("view") !== "interview" && wantedCity != null && wantedCity !== store.runningCity) {
         store.cityRef = wantedCity;
         store.browsing = true;
         $("#citySelect").value = wantedCity;
         setEditingChrome(false);
         return browseCity(wantedCity, wantedAgent);
       }
-      return loadAgents().then(() => {
+      return loadAgents().then(async () => {
         const start = wantedAgent != null ? Number(wantedAgent) : store.currentId;
-        return start != null ? selectAgent(start) : renderStep();
+        if (params.get("view") === "interview" && (wantedCity !== store.residentScope?.city ||
+            params.get("world") !== store.residentScope?.world || !store.agents.some(a => Number(a.id) === start))) {
+          throw new Error(__("depth.changed"));
+        }
+        if (start == null) return renderStep();
+        await selectAgent(start);
+        if (params.get("view") === "interview" && store.currentId === start) window.StudioInterview?.open();
       });
     })
     .catch((err) => foot(__("sd.load_failed") + err.message, "err"));

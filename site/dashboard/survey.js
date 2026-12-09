@@ -46,6 +46,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return text;
   }
 
+  var cityExpansion = new Map();
+  var cityLimits = new Map();
   var state = {
     step: 1,
     roster: null,
@@ -54,7 +56,6 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     picked: {},
     cityFilter: ALL_CITIES,
     query: "",
-    limit: ROSTER_PAGE,
     axes: [],
     draft: newDraft(),
     title: "",
@@ -293,7 +294,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
     var blocks = visibleGroups().map(function (group) {
       var rows = (group.agents || []).filter(matches);
-      var shown = rows.slice(0, state.limit);
+      var shown = rows.slice(0, cityLimits.get(group.slug) || ROSTER_PAGE);
       var agentRows = shown.map(function (row) {
         var respondent = agentRespondent(group, row);
         var on = !!state.picked[respondent.uid];
@@ -323,11 +324,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         );
       });
       var hidden = rows.length - shown.length;
+      var expanded = state.cityFilter !== ALL_CITIES || (state.query.trim() && rows.length)
+        || !window.matchMedia("(max-width: 700px)").matches;
+      if (cityExpansion.has(group.slug)) expanded = cityExpansion.get(group.slug);
       return (
-        '<section class="sv-city" data-slug="' + esc(group.slug) + '">'
-        + "<h4>" + esc(cityName(group))
+        '<details class="sv-city" data-slug="' + esc(group.slug) + '"' + (expanded ? " open" : "") + ">"
+        + "<summary>" + esc(cityName(group))
         + '<span class="sv-tag">'
-        + esc(tf("n_selectable", "{n} 人可选", { n: rows.length })) + "</span></h4>"
+        + esc(tf("n_selectable", "{n} 人可选", { n: rows.length })) + "</span></summary>"
         + '<div class="sv-city-actions">'
         + '<button class="btn tiny" data-pick-all="' + esc(group.slug) + '">'
         + esc(t("pick_page", "全选本页个体")) + "</button>"
@@ -346,10 +350,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         + (agentRows.join("") || hint(t("no_match", "没有匹配的居民。")))
         + "</div>"
         + (hidden > 0
-          ? '<button class="btn tiny ghost" id="svMore">'
+          ? '<button class="btn tiny ghost" data-sv-more>'
             + esc(tf("show_more", "还有 {n} 人，展开更多", { n: hidden })) + "</button>"
           : "")
-        + "</section>"
+        + "</details>"
       );
     });
 
@@ -601,18 +605,23 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var el = $("svBasket");
     if (!el) return;
     var picked = pickedList();
+    var groups = picked.filter(function (item) { return item.kind === "cohort"; }).length;
+    $("svSelectedCount").textContent = tf("selected_total", "已选 {a} 人 · {b} 组", { a: picked.length - groups, b: groups });
+    $("svWriteQuestions").disabled = !picked.length;
     if (!picked.length) {
       el.innerHTML = gwHTML(hint(t("nobody_picked", "还没选人。")));
       return;
     }
-    var rows = picked.slice(0, 12).map(function (item) {
+    var rows = picked.map(function (item) {
       return (
         '<div class="sv-basket-row"><span>' + esc(item.label) + "</span>"
         + '<button class="btn tiny ghost" data-unpick="' + esc(item.uid) + '">×</button></div>'
       );
     });
     if (picked.length > 12) {
-      rows.push(hint(tf("and_n_more", "…以及另外 {n} 位", { n: picked.length - 12 })));
+      var rest = rows.splice(12);
+      rows.push("<details><summary>" + esc(tf("and_n_more", "…以及另外 {n} 位", { n: rest.length }))
+        + "</summary>" + rest.join("") + "</details>");
     }
     rows.push('<button class="btn tiny ghost" id="svClearAll">' + esc(t("clear_all", "清空全部")) + "</button>");
     el.innerHTML = gwHTML(rows.join(""));
@@ -681,6 +690,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var panel = $("svPanel");
     if (!panel) return;
     syncChartLabels();
+    $("svMobileActions").hidden = state.step !== 1;
     if (state.step === 1) panel.innerHTML = gwHTML(renderStep1());
     else if (state.step === 2) panel.innerHTML = gwHTML(renderStep2());
     else panel.innerHTML = gwHTML(renderStep3());
@@ -713,11 +723,16 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function bindPanel() {
+    on(".sv-city > summary", "click", function (event) {
+      var city = event.currentTarget.parentElement;
+      cityExpansion.set(city.dataset.slug, !city.open);
+    });
     var city = $("svCity");
     if (city) {
       city.addEventListener("change", function () {
         state.cityFilter = city.value;
-        state.limit = ROSTER_PAGE;
+        cityExpansion.delete(city.value);
+        cityLimits.clear();
         render();
       });
     }
@@ -731,7 +746,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         var end = query.selectionEnd;
         var direction = query.selectionDirection;
         state.query = query.value;
-        state.limit = ROSTER_PAGE;
+        cityExpansion.clear();
+        cityLimits.clear();
         render();
         var again = $("svQuery");
         if (again) {
@@ -749,17 +765,21 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       });
     }
 
-    var more = $("svMore");
-    if (more) {
-      more.addEventListener("click", function () {
-        state.limit += ROSTER_PAGE;
-        render();
-      });
-    }
+    on("[data-sv-more]", "click", function (event) {
+      var slug = event.currentTarget.closest(".sv-city").dataset.slug;
+      var limit = cityLimits.get(slug) || ROSTER_PAGE;
+      cityLimits.set(slug, limit + ROSTER_PAGE);
+      render();
+      var city = document.querySelector('.sv-city[data-slug="' + CSS.escape(slug) + '"]');
+      city.querySelectorAll(".sv-person input")[limit]?.focus();
+    });
 
     on("[data-uid]", "change", function (event) {
       var found = findRespondent(attr(event.currentTarget, "data-uid"));
-      if (found) toggle(found);
+      if (found) {
+        toggle(found);
+        document.querySelector('[data-uid="' + CSS.escape(found.uid) + '"]')?.focus({preventScroll: true});
+      }
     });
 
     on("[data-axis]", "change", function (event) {
@@ -784,7 +804,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     on("[data-pick-all]", "click", function (event) {
       var group = findGroup(attr(event.currentTarget, "data-pick-all"));
       if (!group) return;
-      (group.agents || []).filter(matches).slice(0, state.limit).forEach(function (row) {
+      (group.agents || []).filter(matches).slice(0, cityLimits.get(group.slug) || ROSTER_PAGE).forEach(function (row) {
         var respondent = agentRespondent(group, row);
         state.picked[respondent.uid] = respondent;
       });
@@ -1108,6 +1128,15 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function init() {
+    $("svWriteQuestions").addEventListener("click", function () {
+      document.querySelector('#svSteps [data-step="2"]').click();
+      $("svSteps").scrollIntoView({block: "start"});
+      document.querySelector('#svSteps [data-step="2"]').focus();
+    });
+    $("svSelectedCount").addEventListener("click", function () {
+      $("svBasket").scrollIntoView({block: "center"});
+      $("svBasket").focus({preventScroll: true});
+    });
     Array.prototype.forEach.call(document.querySelectorAll("#svSteps .step"), function (btn) {
       btn.addEventListener("click", function () {
         state.step = Number(btn.getAttribute("data-step"));

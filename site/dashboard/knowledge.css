@@ -1,0 +1,24 @@
+.knowledge-grid { display:grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap:16px; margin-top:16px; align-items:start }
+.knowledge-grid .panel { padding:clamp(16px, 2vw, 30px); min-width:0 }
+.knowledge-grid h2 { margin:0 0 18px }
+.knowledge-grid fieldset { display:grid; gap:14px; border:0; padding:0; margin:0; min-width:0 }
+.knowledge-grid label { display:grid; gap:5px }
+.knowledge-grid [hidden] { display:none }
+.knowledge-grid select,.knowledge-grid textarea,.knowledge-grid input:not([type=checkbox]) { padding:8px; width:100%; box-sizing:border-box; color:var(--ink); border:1px solid var(--line); background:var(--card); border-radius:var(--radius-sm) }
+.knowledge-grid .button { justify-self:start }
+#residents { display:grid; gap:4px; max-height:250px; overflow:auto }
+.knowledge-grid .check { display:flex; align-items:baseline; gap:8px; padding:4px 0 }
+#importStatus { white-space:pre-line; overflow-wrap:anywhere }
+#materials article { border-top:1px solid var(--line); padding:10px 0; overflow-wrap:anywhere }
+#materials pre { font:inherit; white-space:pre-wrap; max-height:240px; overflow:auto }
+#materials small,#breakdown { color:var(--muted); overflow-wrap:anywhere }
+#breakdown { margin-bottom:14px }
+@media(max-width:720px){ .knowledge-grid { grid-template-columns:1fr } }
+
+#historyPanel { margin-top:16px; padding:clamp(16px,2vw,30px); overflow-wrap:anywhere }
+#historyPanel h2 { margin-top:0 }
+#historyPanel details { padding:9px 0 }
+#historyPanel summary { cursor:pointer }
+#historyRows > details, #legacyHistory { border-top:1px solid var(--line) }
+#historyPanel ul { padding-inline-start:24px }
+#historyPanel [hidden] { display:none }

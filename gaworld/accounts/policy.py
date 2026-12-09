@@ -59,6 +59,7 @@ QUOTA_GATED_EXACT = {
     "/api/research/analyze",
     "/api/research/digest",
     "/api/persona/distill",
+    "/api/cohort/research",
     "/api/research/policy/run",
     "/api/research/policy/housing-renewal",
     "/api/research/forecast/run",
@@ -112,6 +113,9 @@ def quota_gated(path: str) -> bool:
 
 MEMBER_WRITES_EXACT = {
     "/api/resident-projects",
+    # Cross-world destinations are checked individually by knowledge_api.
+    "/api/knowledge/preview",
+    "/api/knowledge/send",
     "/api/auth/tokens",
     "/api/auth/tokens/revoke",
     "/api/population/preview",
@@ -130,6 +134,7 @@ MEMBER_WRITES_EXACT = {
     "/api/research/extract",
     "/api/research/studies",
     "/api/persona/distill",
+    "/api/cohort/preview",
 }
 MEMBER_WRITES_PREFIX = (
     "/api/collaboration/organization-methods",
@@ -145,7 +150,7 @@ MEMBER_WRITES_PREFIX = (
 )
 
 #: Deletes whose handler only removes the caller's own record.
-OWNER_DELETES = {"/api/interview/delete", "/api/research/delete", "/api/persona/delete"}
+OWNER_DELETES = {"/api/interview/delete", "/api/research/delete", "/api/persona/delete", "/api/cohort/delete"}
 
 #: Writes that land in the active world. Each was checked to resolve its path
 #: through the world-aware config (the Big Five table is the world's own copy
@@ -173,6 +178,12 @@ WORLD_WRITES_EXACT = {
     "/api/agents",
     "/api/population/students/preview",
     "/api/population/students/append",
+    # The cohort archive lives inside the active world's directory, so
+    # researching and editing a distribution are world writes too — a member
+    # may not fill another owner's world with their own cohorts.
+    "/api/cohort/research",
+    "/api/cohort/save",
+    "/api/cohort/generate",
 }
 WORLD_WRITES_PREFIX = ("/api/interventions/", "/api/organizations/")
 WORLD_AGENT_WRITES = ("profile", "state", "goals", "memory", "finance", "relationships", "big5")

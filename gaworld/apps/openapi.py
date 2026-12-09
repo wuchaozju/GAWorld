@@ -651,7 +651,7 @@ def _simulation() -> dict[str, Any]:
             ),
         },
         "/api/agents": {
-            "get": _op("agents", "All residents of the active world", ok=_obj(agents=_arr(OBJ))),
+            "get": _op("agents", "All residents of the active world", ok=_obj(agents=_arr(OBJ), scope=OBJ)),
             "post": _op("agents", "Create a resident", body=_obj(("name",), **AGENT_FIELDS)),
         },
         "/api/agents/{agent_id}/avatar": {
@@ -780,7 +780,11 @@ def _simulation() -> dict[str, Any]:
                     questions={"oneOf": [STR, STR_LIST]},
                     context=STR,
                     timeout=_d(INT, "Seconds, default 300"),
+                    scope=_obj(world=STR, city=STR),
+                    history=_arr(_obj(question=STR, answer=STR)),
+                    follow_up=_obj(question=STR, answer=STR),
                 ),
+                ok=_obj(returncode=INT, stdout=STR, stderr=STR, answers=_arr(_obj(question=STR, answer=STR))),
             )
         },
         # Isolated synthetic HBE workers share the normal run admission limits.
@@ -1785,6 +1789,42 @@ def _import_body(**extra: dict[str, Any]) -> dict[str, Any]:
 # -- interviews, research, personas ---------------------------------------------------
 
 
+def _knowledge_channel() -> dict[str, Any]:
+    from gaworld.knowledge.store import MAX_ITEMS
+
+    material = _obj(("title", "source", "text"), title=STR, source=STR, text=STR)
+    receipt = _obj(("delivered", "added", "failed"), delivered=INT, added=INT, failed=STR_LIST)
+    send = _op(
+        "knowledge", "Deliver reviewed material to a fixed resident roster",
+        body=_obj(
+            ("materials", "recipients"), mode={"enum": ["selected", "city", "all"]},
+            materials={**_arr(material), "minItems": 1, "maxItems": MAX_ITEMS}, recipients={"type": "object", "additionalProperties": INT_LIST},
+        ),
+        ok=receipt, errors={"400": "Invalid or stale roster", "403": "Unmanageable population"},
+    )
+    send["responses"]["207"] = _json(receipt, "Some destinations failed; retry the same delivery")
+    population = _obj(id=STR, label=STR, agents=_arr(_obj(id=INT, name=STR)))
+    return {
+        "/api/knowledge/history": {"get": _op(
+            "knowledge", "Delivery receipts for currently manageable populations, newest first",
+            query=[_q("before", "Return batches older than this receipt ID", INT)],
+            ok=_obj(items=_arr(OBJ), next_before={"type": ["integer", "null"]}),
+        )},
+        "/api/knowledge/legacy": {"get": _op(
+            "knowledge", "Sources and recipients retained from before receipt tracking", ok=_obj(items=_arr(OBJ)),
+        )},
+        "/api/knowledge/targets": {"get": _op(
+            "knowledge", "Manageable populations and their residents", ok=_obj(active=STR, scopes=_arr(population), max_materials=INT)
+        )},
+        "/api/knowledge/preview": {"post": _op(
+            "knowledge", "Preview search excerpts, an uploaded file or a public URL",
+            body=_obj(("kind",), kind={"enum": ["search", "file", "url"]}, query=STR, url=STR, name=STR, data=STR),
+            ok=_obj(("materials",), materials=_arr(material), engine=STR),
+        )},
+        "/api/knowledge/send": {"post": send},
+    }
+
+
 def _studies() -> dict[str, Any]:
     study_actions = {
         "update": ("Change a study's protocol (before approval)", OBJ, "200"),
@@ -2298,6 +2338,64 @@ def _studies() -> dict[str, Any]:
             )
         },
         "/api/persona-generate/jobs/{job_id}": _job("persona"),
+        **_knowledge_channel(),
+        "/api/cohort/list": {"get": _op("cohort", "Researched group distributions")},
+        "/api/cohort/jobs/{job_id}": _job("cohort"),
+        "/api/cohort/detail/{cohort_id}": {
+            "get": _op("cohort", "One cohort distribution with its sources", errors={"404": "Unknown cohort"})
+        },
+        "/api/cohort/research": {
+            "post": _started(
+                "cohort",
+                "Research a described group's characteristics and distil a labelled distribution",
+                _obj(
+                    ("description",),
+                    description=_d(STR, "The group, as a researcher would describe it"),
+                    group=_d(STR, "Short label for the group (also gates search relevance)"),
+                    region=_d(STR, "Where the group is"),
+                    keywords=_d(STR_LIST, "Terms a genuine source must contain"),
+                    provider=_d(STR, "Explicit provider (beats task routing)"),
+                ),
+            )
+        },
+        "/api/cohort/preview": {
+            "post": _op(
+                "cohort",
+                "Who would be created — same seed and sampler, nothing written",
+                body=_obj(
+                    ("cohort_id",),
+                    cohort_id=STR,
+                    size=_d(INT, "How many (at most 10)"),
+                    seed=INT,
+                    distribution=_d(OBJ, "Edited shares, same shape as the stored cohort"),
+                ),
+            )
+        },
+        "/api/cohort/generate": {
+            "post": _started(
+                "cohort",
+                "Create residents in the active world from a cohort distribution",
+                _obj(
+                    ("cohort_id",),
+                    cohort_id=STR,
+                    size=_d(INT, "How many residents"),
+                    seed=INT,
+                    enrich=_d(BOOL, "Write each narrative with one model call (structural facts locked)"),
+                    distribution=_d(OBJ, "Edited shares, same shape as the stored cohort"),
+                    provider=_d(STR, "Explicit provider (beats task routing)"),
+                ),
+            )
+        },
+        "/api/cohort/save": {
+            "post": _op(
+                "cohort",
+                "Save edited shares without creating anybody",
+                body=_obj(("cohort_id",), cohort_id=STR, distribution=OBJ),
+            )
+        },
+        "/api/cohort/delete": {
+            "post": _op("cohort", "Delete a cohort archive", body=_obj(("cohort_id",), cohort_id=STR))
+        },
     }
 
 

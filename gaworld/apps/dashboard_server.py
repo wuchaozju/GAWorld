@@ -4,7 +4,6 @@ import json
 import mimetypes
 import os
 import re
-import subprocess
 import sys
 import threading
 import time
@@ -28,6 +27,8 @@ from gaworld.accounts import policy as access_policy
 from gaworld.apps import accounts_api, analytics, community_pages, replay_runs, residents, routes, runs
 from gaworld.apps import world_paths as paths
 from gaworld.apps.public_media import PublicMediaMixin
+from gaworld.apps.resident_interview import interview_agent as _interview_agent
+from gaworld.apps.resident_interview import resident_scope
 from gaworld.apps.subpath import SubpathMixin, configured_prefix
 from gaworld.events import candidates as candidate_events
 from gaworld.events.life import add_life_event, list_life_event_templates, list_life_events
@@ -35,7 +36,7 @@ from gaworld.family.lifecycle import family_facts
 from gaworld.integrations.fos_prompt import generate_fos_prompt
 from gaworld.io.avatar import build_agent_avatar_svg
 from gaworld.logging_setup import get_logger
-from gaworld.settings import CONFIG
+from gaworld.settings import CONFIG as CONFIG  # Re-exported for dashboard API delegates.
 
 _LOG = get_logger("gaworld.dashboard")
 
@@ -884,35 +885,6 @@ def _run_log_markdown():
     ]
     stamp = time.strftime("%Y%m%d-%H%M%S")
     return "\n".join(lines), f"gaworld-run-log-{stamp}.md"
-
-
-def _interview_agent(payload):
-    agent_id = int(payload.get("agent_id"))
-    questions = payload.get("questions") or []
-    if isinstance(questions, str):
-        questions = [questions]
-    questions = [str(item).strip() for item in questions if str(item).strip()]
-    if not questions:
-        raise ValueError("At least one question is required")
-    script = os.path.join(paths.REPO_ROOT, "generative_city_sim.py")
-    command = [sys.executable, script, "interview", "--agent-id", str(agent_id)]
-    for question in questions:
-        command.extend(["--question", question])
-    if payload.get("context"):
-        command.extend(["--context", str(payload["context"])])
-    result = subprocess.run(
-        command,
-        cwd=paths.REPO_ROOT,
-        env=os.environ.copy(),
-        capture_output=True,
-        text=True,
-        timeout=int(payload.get("timeout", 300)),
-    )
-    return {
-        "returncode": result.returncode,
-        "stdout": result.stdout,
-        "stderr": result.stderr,
-    }
 
 
 def _trace_payload():
@@ -1923,7 +1895,7 @@ class DashboardHandler(SubpathMixin, PublicMediaMixin, SimpleHTTPRequestHandler)
         if path == "/api/config":
             return self._json_response(_config_summary())
         if path == "/api/agents":
-            return self._json_response({"agents": residents.agents_summary()})
+            return self._json_response({"agents": residents.agents_summary(), "scope": resident_scope()})
         if path.startswith("/api/agents/") and path.endswith("/avatar"):
             agent = residents.agent_state(path.split("/")[3])
             if agent is None:

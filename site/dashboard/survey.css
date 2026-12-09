@@ -190,13 +190,6 @@
 
 .sv-city { margin-bottom: 20px; }
 
-.sv-city h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 6px;
-  font-size: 15px;
-}
 
 .sv-tag {
   padding: 1px 7px;
@@ -465,4 +458,18 @@
   .sv-question-head { flex-wrap: wrap; }
   .sv-attach-add { grid-template-columns: minmax(0, 1fr); }
   .sv-breakdowns { grid-template-columns: minmax(0, 1fr); }
+}
+
+.sv-city > summary { cursor: pointer; font-size: 15px; font-weight: 650; padding-block: 8px; }
+.sv-city > summary .sv-tag { margin-inline-start: 8px; }
+.sv-mobile-actions { display: none; }
+@media (max-width: 700px) {
+  .sv-mobile-actions:not([hidden]) {
+    position: fixed; z-index: 5; inset-inline: 0; bottom: 0; display: flex;
+    align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: var(--card);
+    border-top: 1px solid var(--line);
+  }
+  .sv-mobile-actions button { min-height: 44px; }
+  .studio-shell:has(.sv-mobile-actions:not([hidden])) { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
 }

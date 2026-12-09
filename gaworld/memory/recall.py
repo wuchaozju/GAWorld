@@ -243,6 +243,12 @@ def evoke_memory(
     )
     recall_cfg = recall_config()
     hint = _format_memory_hint(hits, max_chars=max(120, int(recall_cfg.get("hint_chars", 240))))
+    if stage == "interview":
+        from gaworld.knowledge.store import database, recall
+
+        knowledge = recall(database(CONFIG), int(agent["id"]), query)
+        if knowledge:
+            hint = f"{hint}\n{knowledge}"
     top_score = float(hits[0].get("score", 0.0)) if hits and isinstance(hits[0], dict) else 0.0
     min_score = float(recall_cfg.get("surface_min_score", 0.08))
     recollection = ""

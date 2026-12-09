@@ -16,9 +16,11 @@ def validate_runtime_config(config):
     """Run built-in preflight checks outside warning-only plugin setup."""
     if (config.get("background_population") or {}).get("enabled"):
         from gaworld.background.plugin import configured
+
         configured(config)
     if config.get("real_routes"):
         from gaworld.world.street_routes import validate as validate_streets
+
         validate_streets(config)
     if config.get("human_behavior", {}).get("enabled", False):
         raise ValueError(
@@ -35,8 +37,10 @@ def validate_runtime_config(config):
         validate(config["education"])
     if (config.get("implicit_learning") or {}).get("enabled"):
         from gaworld.cognition.implicit_learning import learning_config
+
         learning_config(config["implicit_learning"])
     from gaworld.population.lifecycle import validate as validate_lifecycle
+
     validate_lifecycle(config)
     validate_config(config)
     validate_group_config(config)
@@ -72,6 +76,7 @@ def builtin_plugins(*, engine_mode="legacy"):
     from gaworld.holiday.plugin import HolidayPlugin
     from gaworld.infosources.plugin import InfoSourcesPlugin
     from gaworld.interests_plugin import InterestsPlugin
+    from gaworld.knowledge.plugin import KnowledgeChannelPlugin
     from gaworld.media.plugin import MediaPlugin
     from gaworld.moltbook.plugin import MoltbookPlugin
     from gaworld.moral.plugin import MoralPlugin
@@ -113,6 +118,7 @@ def builtin_plugins(*, engine_mode="legacy"):
         # Media diets read Big Five openness, so they are built after traits
         # are seeded and before the simulator's own news bootstrap runs.
         InfoSourcesPlugin(),
+        KnowledgeChannelPlugin(),
         # The city's own press: the daily broadcast, and what it does to the
         # residents it reaches. Sits next to the media diets because both
         # answer the same question — what does this person read.

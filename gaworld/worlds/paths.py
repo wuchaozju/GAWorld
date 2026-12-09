@@ -139,6 +139,11 @@ def life_event_queue_config() -> dict[str, Any]:
     return {"life_events": life, "resident_lifecycle": cfg.get("resident_lifecycle") or {}}
 
 
+def knowledge_history_path():
+    """Cross-population dispatch journal, outside resettable resident memories."""
+    return os.path.join(REPO_ROOT, "output", "dashboard", "knowledge_history.sqlite")
+
+
 def run_log_path() -> str:
     return world_file("run.log") if current_world() else RUN_LOG_PATH
 

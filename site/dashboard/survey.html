@@ -43,7 +43,7 @@
       <aside class="sv-side">
         <div class="sv-side-card">
           <h3><span data-i18n="survey.basket">已选受访者</span> <span class="sv-q" data-i18n-title="survey.basket_hint" title="一位群体智能体代表它整群成员发言，比逐个采访便宜得多，代价是拿不到个人原话。">?</span></h3>
-          <div id="svBasket" class="sv-basket"></div>
+          <div id="svBasket" tabindex="-1" class="sv-basket"></div>
         </div>
         <div class="sv-side-card">
           <h3><span data-i18n="survey.cost">这次要问多少</span> <span class="sv-q" data-i18n-title="survey.cost_hint" title="每个受访者的每个问题都是一次模型调用，连续记忆就是这么来的：他回答第 4 问时看得见自己第 1 问的回答。">?</span></h3>
@@ -56,6 +56,10 @@
       </aside>
     </section>
 
+    <div id="svMobileActions" class="sv-mobile-actions" hidden>
+      <button type="button" class="btn ghost" id="svSelectedCount" aria-controls="svBasket"></button>
+      <button type="button" class="btn" id="svWriteQuestions" data-i18n="survey.go_questions">去出题</button>
+    </div>
     <footer class="studio-foot">
       <div class="sv-progress" id="svProgress"></div>
       <div class="sv-actions">

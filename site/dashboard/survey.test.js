@@ -11,11 +11,12 @@ const jobs = require("./survey-jobs.js");
 function boot() {
   let query;
   let panelHTML = "";
+  const mobileActions = {};
   const document = {
     readyState: "loading",
     addEventListener() {},
     querySelectorAll() { return []; },
-    getElementById(id) { return id === "svPanel" ? panel : id === "svQuery" ? query : null; },
+    getElementById(id) { return id === "svPanel" ? panel : id === "svQuery" ? query : id === "svMobileActions" ? mobileActions : null; },
   };
   const panel = {
     get innerHTML() { return panelHTML; },

@@ -72,7 +72,16 @@ def _child_env(slug: str) -> dict[str, str]:
         existing = {}
     if not isinstance(existing, dict):
         existing = {}
+    from gaworld import worlds
+    from gaworld.worlds import paths
+
+    world = paths.current_world()
     existing["city"] = slug
+    if world and (not slug or slug == paths.effective_config().get("city")):
+        # The recruitment picker for the current city uses the world's seed copy.
+        # Its interview must use the same residents and private recall store.
+        existing["city"] = paths.effective_config().get("city") or ""
+        paths.deep_update(existing, worlds.overrides(world["id"]))
     env["GAWORLD_CONFIG_OVERRIDES"] = json.dumps(existing, ensure_ascii=False)
     # The child's model calls count against whoever started the interview.
     from gaworld.accounts import usage

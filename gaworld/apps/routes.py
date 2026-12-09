@@ -60,7 +60,10 @@ GET_ROUTES = (
     Route("import_api", "/api/import"),
     # LLM persona authoring/enrichment (Agent Studio / population panel).
     Route("persona_generate_api", "/api/persona-generate", bare=True),
+    # 按群体生成：检索群体特征分布 → 复核 → 批量建人 (Agent Studio).
     Route("resident_project_api", "/api/resident-projects/", bare=True),
+    Route("knowledge_api", "/api/knowledge/"),
+    Route("cohort_api", "/api/cohort/"),
     # 游戏场 (playground). The arena keeps its own older namespace; every other
     # game hangs off /api/games/<game>/.
     Route("arena_api", "/api/arena"),
@@ -97,6 +100,8 @@ POST_ROUTES = (
     Route("import_api", "/api/import"),
     Route("persona_generate_api", "/api/persona-generate", bare=True),
     Route("resident_project_api", "/api/resident-projects/", bare=True),
+    Route("knowledge_api", "/api/knowledge/"),
+    Route("cohort_api", "/api/cohort/"),
     Route("arena_api", "/api/arena"),
     Route("games_api", "/api/games/"),
     Route("family_api", "/api/family"),

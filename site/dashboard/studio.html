@@ -27,11 +27,18 @@
         </div>
       </div>
       <div class="top-actions">
-        <a class="button" href="../../../../../..#dashboard" target="_top" data-i18n="studio.back">← 返回控制台</a>
         <button id="newAgentBtn" class="button" data-i18n="studio.new">＋ 新建</button>
-        <button id="bulkImportBtn" class="button" data-i18n="studio.bulk_import">＋ 批量导入</button>
-        <button id="distillBtn" class="button" data-i18n="studio.distill">＋ 从真人蒸馏</button>
-        <button id="generatePersonaBtn" class="button" data-i18n="studio.generate">＋ AI 生成画像</button>
+        <details class="studio-more">
+          <summary class="button" data-i18n="studio.more_tools">更多工具</summary>
+          <div class="studio-more-list">
+            <a class="button" href="../../../../../..#dashboard" target="_top" data-i18n="studio.back">← 返回控制台</a>
+            <button id="bulkImportBtn" class="button" data-i18n="studio.bulk_import">＋ 批量导入</button>
+            <button id="distillBtn" class="button" data-i18n="studio.distill">＋ 从真人蒸馏</button>
+            <a class="button" href="knowledge.html" data-i18n="knowledge.title">知识通道</a>
+            <button id="cohortBtn" class="button" data-i18n="studio.cohort">＋ 按群体生成</button>
+            <button id="generatePersonaBtn" class="button" data-i18n="studio.generate">＋ AI 生成画像</button>
+          </div>
+        </details>
         <button id="saveBtn" class="button primary" data-i18n="studio.save">保存</button>
         <button id="runBtn" class="button steel" data-i18n="studio.run">运行仿真</button>
       </div>
@@ -69,6 +76,7 @@
         </div>
         <div class="subject-id">
           <strong id="subjectName">—</strong>
+          <button type="button" id="openDepthInterview" class="button" disabled data-i18n="depth.open">采访这位居民</button>
           <span id="subjectMeta" class="muted-line"></span>
         </div>
         <details class="city-card" id="residentEducation" hidden><summary data-i18n="edu.resident">学籍与培养进度</summary><div role="status"></div></details>
@@ -106,8 +114,12 @@
   <script src="/site/dashboard/city-agents.js"></script>
   <script src="/site/dashboard/persona-view.js"></script>
   <script src="/site/dashboard/persona.js"></script>
+  <script src="/site/dashboard/cohort.js"></script>
   <script src="/site/dashboard/resident-filters.js"></script>
   <script src="/site/dashboard/education.js"></script>
+  <script src="/site/dashboard/resident-project.js"></script>
+  <dialog id="depthDialog" aria-labelledby="depthTitle"></dialog>
+  <script src="/site/dashboard/studio-interview.js"></script>
   <script src="/site/dashboard/studio.js"></script>
   <script src="/site/dashboard/import.js"></script>
 </body>
