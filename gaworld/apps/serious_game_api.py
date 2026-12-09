@@ -96,7 +96,7 @@ def start_design(payload: dict[str, Any]) -> dict[str, Any]:
         progress(0.1, "正在设计游戏…")
         game = sg.design_game(
             description,
-            _llm(provider, "design", temperature=0.6, max_tokens=4000),
+            _llm(provider, "design", temperature=0.4, max_tokens=6400),
             rounds=rounds,
             roles=roles,
             provider=provider,

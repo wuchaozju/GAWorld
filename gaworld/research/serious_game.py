@@ -170,6 +170,8 @@ def design_prompt(description: str, *, rounds: int = 0, roles: int = 0) -> str:
         "协商型回合只是预算，不预写危机、妥协、签约或和解的结局；第一轮事件给出初始问题即可。"
         '各角色增加 eligibility（[{"field":"job","op":"contains","value":"工程师"}]），'
         "preferences（同结构的软偏好）、required_facts（缺少证据须研究者补充的字段名）。"
+        f"每项必须有 field、op、value；op 只能是 {', '.join(sorted(game_casting.OPS))}。"
+        "in 的 value 必须是数组，gte/lte 用于数值上下界。没有必要条件时 eligibility 写 []，不要编造门槛。"
         "资格必须由议题必要性决定；不要把年龄当住房或业主资格，不推断未知事实。"
         '角色可增加 private_state（{"cost":{"value":10,"unit":"万元","source":"模型建议，待研究者确认"}}），'
         'private_facts（[{"id":"f1","text":"某条私有信息","disclosable":false}]），goal_public。'
@@ -180,6 +182,10 @@ def design_prompt(description: str, *, rounds: int = 0, roles: int = 0) -> str:
         '"delta":1,"op":"add","source":"模型建议，待确认","once":true}]。'
         "私人目标、退出选项与风险可先写在private中，数值无依据时留空，不编造真实参数。"
         "学习目标和评分允许合理拒绝、延期、搁置与协商破裂，不以签约为默认优秀。"
+        "\n输出要紧凑：roles 和 rounds 必须直接放在最外层对象，不要套在 game 或 spec 下。"
+        "优先写全每个角色和回合，每个文本字段一两句。不要求额外机制的情景，"
+        "不虚构数值收益或准入门槛：省略无依据的 private_state、rules 和资格条件，"
+        "把尚待协商的岗位门槛写进回合议题，不要当作参与协商者本人的筛选条件。"
     )
 
 
@@ -304,8 +310,8 @@ def normalize_spec(data: dict[str, Any]) -> dict[str, Any]:
         raw_by_id = {r["id"]: raw for r, raw in zip(roles, valid_raw, strict=False)}
         for role in roles:
             raw = raw_by_id[role["id"]]
-            role["eligibility"] = game_casting.validate_conditions(raw.get("eligibility", []))
-            role["preferences"] = game_casting.validate_conditions(raw.get("preferences", []))
+            for key in ("eligibility", "preferences"):
+                role[key] = game_casting.validate_conditions(raw.get(key, []), path=f"{role['id']}.{key}")
             role["required_facts"] = _texts(raw.get("required_facts", []), chars=60)
             role["private_state"] = game_rules.private_state(raw.get("private_state", {}))
             role["goal_public"] = bool(raw.get("goal_public", False))
@@ -367,15 +373,23 @@ def design_game(
     # One retry: a long JSON answer goes wrong now and then (cut short, a
     # section renamed), and a second sample usually does not.
     for _attempt in range(2):
-        payload = parse_json(
-            llm_fn(
-                prompt
-                if not problem
-                else f"{prompt}\n\n上一次的输出不能用：{problem}。请严格按结构重新输出。"
-            )
+        raw = llm_fn(
+            prompt
+            if not problem
+            else f"{prompt}\n\n上一次的输出不能用：{problem}。请简短、完整地重新输出最外层设计。"
         )
-        if not payload:
-            problem = "没有返回可解析的 JSON"
+        # A complete nested role card is not a design if the outer JSON was truncated.
+        try:
+            payload, _ = json.JSONDecoder().raw_decode(raw[raw.index("{") :])
+        except (ValueError, AttributeError):
+            problem = "没有返回完整的顶层 JSON 设计（请缩短各字段并闭合整个对象）"
+            continue
+        if "roles" not in payload and "rounds" not in payload:
+            wrapped = [payload[k] for k in ("game", "spec") if isinstance(payload.get(k), dict)]
+            if len(wrapped) == 1 and {"roles", "rounds"} <= wrapped[0].keys():
+                payload = wrapped[0]
+        if "roles" not in payload:
+            problem = "顶层缺少 roles 角色列表"
             continue
         try:
             spec = normalize_spec({**payload, "schema_version": 2})

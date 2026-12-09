@@ -46,11 +46,25 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   }
 
   function api(method, path, body) {
-    return fetch(path, {
+    var options = {
       method: method,
       headers: { "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
-    })
+    };
+    // A preview is read-only even though its seat configuration requires a POST.
+    var repeatable = (method === "GET" && path.indexOf("/api/research/games/jobs/") === 0) ||
+      (method === "POST" && /^\/api\/research\/games\/[^/]+\/preview$/.test(path));
+    function request(attempt) {
+      return fetch(path, options).then(function (res) {
+        if (repeatable && attempt < 2 && [502, 503, 504].indexOf(res.status) >= 0) {
+          return new Promise(function (resolve) {
+            setTimeout(resolve, 750 * (attempt + 1));
+          }).then(function () { return request(attempt + 1); });
+        }
+        return res;
+      });
+    }
+    return request(0)
       .then(function (res) {
         return res
           .json()

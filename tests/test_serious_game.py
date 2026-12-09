@@ -155,6 +155,43 @@ class _StoreCase(unittest.TestCase):
 
 
 class DesignRetryTest(_StoreCase):
+    def test_truncated_design_is_not_mistaken_for_a_role_card(self) -> None:
+        prompts = []
+
+        def model(prompt: str) -> str:
+            prompts.append(prompt)
+            if len(prompts) == 1:
+                return '{"roles":[{"name":"村民"}'
+            return json.dumps({"spec": DESIGN})
+
+        game = sg.design_game("共富工坊", model)
+        self.assertIn("完整的顶层 JSON", prompts[1])
+        self.assertEqual(len(game["spec"]["roles"]), 3)
+
+    def test_casting_error_guides_retry_without_weakening_condition(self) -> None:
+        def model(prompt: str) -> str:
+            retry = "上一次的输出不能用" in prompt
+            if retry:
+                self.assertIn("committee.eligibility[0].op", prompt)
+            condition = {"field": "age", "op": ">=" if retry else {"min": True}, "value": 60}
+            roles = [{**DESIGN["roles"][0], "eligibility": [condition]}, *DESIGN["roles"][1:]]
+            return json.dumps({**DESIGN, "roles": roles})
+
+        spec = sg.design_game("共富工坊", model)["spec"]
+        self.assertEqual(spec["roles"][0]["eligibility"], [{"field": "age", "op": "gte", "value": 60}])
+
+    def test_invalid_comparison_never_becomes_an_unrestricted_role(self) -> None:
+        for condition in ({"op": ">", "value": 60}, {"op": "eq"}, {"op": "in", "value": "a"}):
+            with (
+                self.subTest(condition=condition),
+                self.assertRaisesRegex(ValueError, "resident.preferences"),
+            ):
+                roles = [
+                    *DESIGN["roles"][:2],
+                    {**DESIGN["roles"][2], "preferences": [{"field": "age", **condition}]},
+                ]
+                sg.design_game("共富工坊", mock.Mock(return_value=json.dumps({**DESIGN, "roles": roles})))
+
     def test_an_unplayable_first_answer_is_retried_once(self) -> None:
         answers = iter(['{"roles": [], "rounds": []}', json.dumps(DESIGN, ensure_ascii=False)])
         game = sg.design_game("小区", lambda p: next(answers))
