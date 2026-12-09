@@ -7,22 +7,28 @@ import re
 from typing import Any
 
 OPS = {"eq", "ne", "in", "contains", "gte", "lte"}
+_SYMBOLS = {"==": "eq", "=": "eq", "!=": "ne", ">=": "gte", "<=": "lte"}
 
 
-def validate_conditions(value: Any) -> list[dict[str, Any]]:
+def validate_conditions(value: Any, *, path: str = "conditions") -> list[dict[str, Any]]:
     if not isinstance(value, list) or len(value) > 20:
         raise ValueError("资格条件须为不超过20项的列表")
     result = []
-    for item in value:
+    for index, item in enumerate(value):
+        location = f"{path}[{index}]"
         if not isinstance(item, dict) or not re.fullmatch(
             r"[a-z][a-z0-9_]{0,59}", str(item.get("field", ""))
         ):
-            raise ValueError("资格字段须为英文标识")
-        if item.get("op") not in OPS or "value" not in item:
-            raise ValueError("资格条件的操作或比较值无效")
-        if item["op"] == "in" and not isinstance(item["value"], list):
-            raise ValueError("in 条件需要列表")
-        result.append({k: item[k] for k in ("field", "op", "value")})
+            raise ValueError(f"{location}.field 须为英文标识")
+        raw_op = item.get("op")
+        op = _SYMBOLS.get(raw_op, raw_op) if isinstance(raw_op, str) else None
+        if op not in OPS:
+            raise ValueError(f"{location}.op 不支持；可选：{', '.join(sorted(OPS))}")
+        if "value" not in item:
+            raise ValueError(f"{location} 缺少 value 比较值")
+        if op == "in" and not isinstance(item["value"], list):
+            raise ValueError(f"{location}.value：in 条件需要列表")
+        result.append({"field": item["field"], "op": op, "value": item["value"]})
     return result
 
 
