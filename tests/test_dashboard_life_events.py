@@ -198,7 +198,17 @@ class PanelHeadingTest(unittest.TestCase):
         )
 
     def test_the_page_still_has_panel_headers(self):
-        self.assertGreaterEqual(len(self.pairs), 9, "header regex stopped matching")
+        expected = {
+            "trace.not_loaded",
+            "agent.profile_title",
+            "family.title",
+            "collaboration.title",
+            "life_event.title",
+            "fos_export.title",
+            "memory.title",
+            "run_log.title",
+        }
+        self.assertLessEqual(expected, {title for _, title in self.pairs})
 
     def test_no_kicker_shares_its_key_with_its_heading(self):
         same = [k for k, h2 in self.pairs if k == h2]
