@@ -449,8 +449,11 @@ def daily_update(
         phys_target = min(phys_target, clip01(1.0 - float(cfg.get("illness_phys_drag", 0.55)) * severity))
 
     # --- 松弛：向目标回归（跨度越大，回归越彻底） -----------------------
-    phys_rate = float(cfg.get("phys_recovery_rate", 0.025))
-    mental_rate = float(cfg.get("mental_recovery_rate", 0.012))
+    # A clinic the resident actually used and liked heals them faster; one
+    # they never used leaves the ordinary rate alone.
+    service_factor = float(store.get("service_factor") or 1.0) or 1.0
+    phys_rate = float(cfg.get("phys_recovery_rate", 0.025)) * service_factor
+    mental_rate = float(cfg.get("mental_recovery_rate", 0.012)) * service_factor
     phys_before = _current(agent, PHYS_KEY, phys_target)
     mental_before = _current(agent, MENTAL_KEY, mental_target)
     phys_after = phys_before + (phys_target - phys_before) * (1.0 - (1.0 - phys_rate) ** span)

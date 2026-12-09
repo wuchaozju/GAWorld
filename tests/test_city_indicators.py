@@ -86,9 +86,10 @@ def test_settlement_reaches_live_and_archived_replay_without_cross_run_data(tmp_
     CityIndicatorsPlugin().setup(sim)
     agent = _build_agent()
     agent["ext"] = {"family": {"household_id": "home-a"}}
-    agent["locations"] = {"workplace": "Hospital"}
+    agent["locations"] = {"workplace": "Hospital", "home": "Flat"}
     visual = SimulationVisualizer(str(tmp_path / "viz"), {}, [agent])
     context = {"config": config, "agents": [agent], "extension_state": {}, "daily_logs": {1: ""}}
+    context["city_map"] = {"nodes": {"Flat": {"district": "East"}, "Hospital": {"category": "medical"}}}
     sim.bus.emit("on_simulation_start", visualizer=visual, **context)
     boundary = DayBoundary.intra_day(1)
     emit_day_start(sim.bus, boundary, **context)
@@ -101,7 +102,7 @@ def test_settlement_reaches_live_and_archived_replay_without_cross_run_data(tmp_
             "target_location": "Hospital",
             "travel": {"status": "arrived", "minutes": 20, "free_flow_minutes": 10},
         },
-        city_map={"nodes": {"Hospital": {"category": "medical"}}},
+        city_map=context["city_map"],
     )
     emit_day_end(sim.bus, boundary, **context)
     visual.finalize()
@@ -119,6 +120,13 @@ def test_settlement_reaches_live_and_archived_replay_without_cross_run_data(tmp_
     assert row["economy"]["value"] == 100 and row["housing"]["value"] > 0
     assert row["aid"] == {"requests": 0, "helped": 0, "value": None}
     assert row["services"]["medical"]["value"] == 100
+    assert row["fairness"]["value"] is None
+    assert row["fairness"]["services"]["medical"]["districts"] == {
+        "East": {"people": 1, "within": 1, "rate": 100}
+    }
+    income = row["fairness"]["income"]
+    assert income["population"] == {"low": 1, "other": 0}
+    assert income["services"]["medical"]["low"] == {"within": 1, "people": 1, "rate": 100}
     assert row["traffic"]["delay"] == 10 and row["happiness"]["residents"] == 1
     stored = json.loads((tmp_path / "records" / "city.indicators.jsonl").read_text())
     assert stored["run_id"] == visual.run_id
@@ -175,3 +183,94 @@ def test_staying_at_clinic_after_long_trip_does_not_erase_travel_time():
             }
         )
     assert plugin.services["medical"] == {1: False}
+
+
+def test_fairness_compares_the_same_service_by_home_district():
+    from gaworld.city.indicators import service_equity
+
+    homes = {1: "East", 2: "East", 3: "West", 4: "West"}
+    services = {
+        "medical": {1: True, 2: True, 3: True, 4: False, 5: True},
+        "education": {1: False, 3: False},
+        "government": {2: True},
+    }
+    result = service_equity(services, homes)
+    assert result["value"] == 50 and result["widest"] == "medical"
+    assert result["services"]["medical"]["districts"]["West"] == {"within": 1, "people": 2, "rate": 50}
+    assert result["services"]["medical"]["unknown"] == 1
+    assert result["services"]["education"]["gap"] == 0
+    assert result["services"]["government"]["gap"] is None
+    assert service_equity({"medical": {1: True}, "education": {3: False}}, homes)["value"] is None
+    assert service_equity({}, homes)["value"] is None
+
+
+def test_income_access_uses_citywide_ranks_and_service_specific_demand():
+    from gaworld.city.indicators import income_service_equity
+
+    data = income_service_equity(
+        {
+            "medical": {1: False, 3: True, 5: True, 6: False},
+            "education": {2: True, 4: False},
+            "government": {3: False},
+        },
+        {1: -5, 2: 0, 3: 0, 4: 50, 5: 100, 6: float("nan")},
+    )
+    assert data["population"] == {"low": 3, "other": 2}
+    medical = data["services"]["medical"]
+    assert medical["low"] == {"within": 1, "people": 2, "rate": 50}
+    assert medical["other"] == {"within": 1, "people": 1, "rate": 100}
+    assert medical["gap"] == 50 and medical["unknown"] == 1
+    assert data["services"]["education"]["gap"] == -100
+    assert data["services"]["government"]["other"]["rate"] is None
+    assert data["services"]["government"]["gap"] is None
+    unknown = income_service_equity({"medical": {1: True}}, {})
+    assert unknown["services"]["medical"]["unknown"] == 1
+    assert unknown["services"]["medical"]["gap"] is None
+
+
+def test_income_groups_follow_window_but_demand_is_daily(tmp_path):
+    import json
+
+    from gaworld.city.indicators_plugin import CityIndicatorsPlugin
+    from gaworld.kernel import build_kernel
+
+    ctx = build_kernel({"records": {"output_dir": str(tmp_path)}}, load_entry_points=False)
+    plugin = CityIndicatorsPlugin()
+    plugin.setup(ctx)
+    agents = [{"id": i, "economy": {"daily_expense": 1}} for i in range(1, 4)]
+    for day, amounts in [(1, [0, 10, 100]), (2, [20, 10, 0]), (31, [20, 10, 0]), (32, [])]:
+        paid = {}
+        for agent, income in zip(agents, amounts, strict=False):
+            agent["economy"]["daily_income"] = income
+            paid[agent["id"]] = {"withheld": 0, "rent": 0, "aid": None}
+        for agent in agents:
+            for minutes in (45, 15 if agent["id"] == 3 else 45):
+                plugin.moved(
+                    {
+                        "agent": agent,
+                        "activity": "看病",
+                        "city_map": {"nodes": {"h": {"category": "medical"}}},
+                        "movement": {
+                            "target_location": "h",
+                            "travel": {"status": "arrived", "minutes": minutes},
+                        },
+                    }
+                )
+        plugin.settle(
+            {
+                "sim": ctx,
+                "day": day,
+                "agents": agents,
+                "extension_state": {
+                    "economy_module": {"city_settlement": {"day": day, "price": 1, "residents": paid}}
+                },
+            }
+        )
+    ctx.recorder.close()
+    outcomes = [
+        json.loads(line)["fairness"]["income"]["services"]["medical"]
+        for line in (tmp_path / "city.indicators.jsonl").read_text().splitlines()
+    ]
+    assert [row["gap"] for row in outcomes] == [100, 100, -50, None]
+    assert outcomes[1]["low"]["people"] == 2
+    assert outcomes[-1]["unknown"] == 3

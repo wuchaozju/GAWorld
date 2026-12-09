@@ -29,6 +29,67 @@ def happiness(states):
     }
 
 
+def _access_by_group(residents, membership):
+    groups = {}
+    unknown = 0
+    for resident, reached in residents.items():
+        group = membership.get(resident)
+        if not group:
+            unknown += 1
+            continue
+        counts = groups.setdefault(group, {"within": 0, "people": 0})
+        counts["people"] += 1
+        counts["within"] += int(reached)
+    for counts in groups.values():
+        counts["rate"] = percent(counts["within"], counts["people"])
+    return groups, unknown
+
+
+def income_service_equity(services, incomes):
+    """Compare today's observed access using the whole settled city's income distribution."""
+    incomes = {aid: round(value, 2) for aid, value in incomes.items() if _number(value)}
+    membership = {}
+    if incomes:
+        ordered = sorted(incomes.values())
+        # Nearest-rank 40th percentile. Keep equal monetary amounts together.
+        cutoff = ordered[(2 * len(ordered) - 1) // 5]
+        membership = {aid: "low" if income <= cutoff else "other" for aid, income in incomes.items()}
+    low_count = sum(group == "low" for group in membership.values())
+    comparisons = {}
+    for service, residents in services.items():
+        groups, unknown = _access_by_group(residents, membership)
+        low = groups.get("low", {"within": 0, "people": 0, "rate": None})
+        other = groups.get("other", {"within": 0, "people": 0, "rate": None})
+        gap = None
+        if low["people"] and other["people"]:
+            gap = round(100 * (other["within"] / other["people"] - low["within"] / low["people"]), 2)
+        comparisons[service] = {"low": low, "other": other, "gap": gap, "unknown": unknown}
+    return {"population": {"low": low_count, "other": len(incomes) - low_count}, "services": comparisons}
+
+
+def service_equity(services, home_districts):
+    """Largest within-service gap in observed access rates, in percentage points."""
+    comparisons = {}
+    widest = None
+    largest_gap = None
+    for service, residents in sorted(services.items()):
+        districts, unknown = _access_by_group(residents, home_districts)
+        rates = [100 * c["within"] / c["people"] for c in districts.values()]
+        gap = max(rates) - min(rates) if len(rates) >= 2 else None
+        comparisons[service] = {
+            "gap": round(gap, 2) if gap is not None else None,
+            "districts": districts,
+            "unknown": unknown,
+        }
+        if gap is not None and (largest_gap is None or gap > largest_gap):
+            largest_gap, widest = gap, service
+    return {
+        "value": round(largest_gap, 2) if largest_gap is not None else None,
+        "widest": widest,
+        "services": comparisons,
+    }
+
+
 class Trips:
     def __init__(self):
         self.seen = self.trips = self.measured = 0

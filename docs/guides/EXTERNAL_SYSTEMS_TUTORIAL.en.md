@@ -1,6 +1,6 @@
 # External Systems Tutorial (External Systems)
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-01 | [Documentation Index](../README.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-04 | [Documentation Index](../README.en.md)
 > English | [中文](EXTERNAL_SYSTEMS_TUTORIAL.md)
 
 > Look after the world itself, not just the people living in it: monetary systems, external environment generators, external service connections—
@@ -527,6 +527,8 @@ Open **Replay & Analysis → Detailed analysis → City indicators**, choose a r
 | Rent burden | Median household ratio of paid rent to disposable income among identified renters. Households with non-positive income are counted separately. |
 | Community aid | Share of residents requesting a friend loan who received a payment at settlement, including partial payments. |
 | Income distribution | Share of recorded disposable income received by the bottom 40% of residents with accounts. A fractional boundary resident preserves the 40% cutoff in small populations. |
+| Social equity (district access gap) | For each service, compare 30-minute access rates among home districts with observed demand. Report the largest within-service gap in percentage points. Expand the counts to distinguish equally low access from equally high access. Each resident counts once per service per day. At least two known districts must be represented for the same service. |
+| Social equity (income groups) | Rank all residents with a current settlement by cumulative personal disposable income in the current economic window. Residents at or below the nearest-rank 40th percentile form the low-income group, including ties. For each service, compare the share of residents with observed demand who can reach it in 30 minutes. The gap is the other group’s rate minus the low-income rate in percentage points. Missing income is counted separately. A gap requires demand in both groups. |
 
 Economic, rent and income distribution measures accumulate within windows of up to 30 consecutive simulated days from the first settlement. Each weekly trend row shows the last available economic observation in that week. The world’s records directory also contains `city.indicators.jsonl`, with each observation tagged by run ID.
 

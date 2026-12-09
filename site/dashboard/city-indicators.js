@@ -54,9 +54,66 @@
         return message("rent_detail", {start:row.window_start, count:item.households, zero:item.zero_income});
       case "aid":
         return item.requests ? message("aid_detail", {requests:item.requests, helped:item.helped}) : text("no_requests");
+      case "fairness":
+        if (!Object.keys(item.services).length) return text("fair_no_need");
+        return item.widest ? message("fair_detail", {service:text(item.widest)}) : text("fair_few");
       case "inequality":
         return message("share_detail", {start:row.window_start, count:item.residents});
     }
+  }
+
+  function fairnessDetails(services) {
+    const details = document.createElement("details");
+    details.append(element("summary", "", text("fair_districts")));
+    for (const [service, comparison] of Object.entries(services)) {
+      details.append(element("strong", "", text(service)));
+      const list = document.createElement("ul");
+      for (const district of Object.keys(comparison.districts).sort()) {
+        const counts = comparison.districts[district];
+        list.append(element("li", "", district + " · " + message("service_count", {
+          within:counts.within, total:counts.people, rate:number(counts.rate),
+        })));
+      }
+      if (comparison.unknown) list.append(element("li", "", message("fair_unknown", {count:comparison.unknown})));
+      details.append(list);
+    }
+    return details;
+  }
+
+  function incomeAccessDetails(income, start) {
+    const details = document.createElement("details");
+    details.append(element("summary", "", text("income_access")));
+    if (!income) {
+      details.append(element("p", "", text("income_access_missing")));
+      return details;
+    }
+    if (income.population.low + income.population.other) {
+      details.append(element("p", "", message("income_access_groups", {
+        start, low:income.population.low, other:income.population.other,
+      })));
+    } else {
+      details.append(element("p", "", text("income_access_no_ledger")));
+    }
+    for (const service of ["medical", "education", "government"]) {
+      details.append(element("strong", "", text(service)));
+      const comparison = income.services[service];
+      if (!comparison) {
+        details.append(element("p", "", text("no_need")));
+        continue;
+      }
+      const list = document.createElement("ul");
+      for (const group of ["low", "other"]) {
+        const counts = comparison[group];
+        const result = counts.people ? message("service_count", {
+          within:counts.within, total:counts.people, rate:number(counts.rate),
+        }) : text("income_access_no_demand");
+        list.append(element("li", "", text("income_access_" + group) + " · " + result));
+      }
+      if (comparison.unknown) list.append(element("li", "", message("income_access_unknown", {count:comparison.unknown})));
+      details.append(list, element("p", "", comparison.gap == null ? text("income_access_no_gap")
+        : message("income_access_gap", {gap:number(comparison.gap)})));
+    }
+    return details;
   }
 
   function draw() {
@@ -65,15 +122,20 @@
     const previous = rows[index - 1] || {};
     const panel = byId("cityObservations");
     panel.replaceChildren();
-    for (const key of ["traffic", "happiness", "economy", "housing", "aid", "inequality"]) {
+    for (const key of ["traffic", "happiness", "economy", "housing", "aid", "inequality", "fairness"]) {
       const item = row[key];
       const value = item?.value;
       const pct = ["housing", "aid", "inequality"].includes(key);
       const card = element("article", "an-kpi", "");
       card.append(element("span", "an-kpi-label", text(key)),
-        element("strong", "an-kpi-value", number(value) + (pct && value != null ? "%" : "")),
+        element("strong", "an-kpi-value", key === "fairness" && value != null
+          ? message("fair_points", {value:number(value)}) : number(value) + (pct && value != null ? "%" : "")),
         element("span", "an-kpi-hint", detail(key, item, row)));
-      if (Number.isFinite(value) && Number.isFinite(previous[key]?.value)) {
+      if (key === "fairness" && item && Object.keys(item.services).length) {
+        card.append(fairnessDetails(item.services));
+      }
+      if (key === "fairness") card.append(incomeAccessDetails(item?.income, row.window_start));
+      if (key !== "fairness" && Number.isFinite(value) && Number.isFinite(previous[key]?.value)) {
         const delta = value - previous[key].value;
         card.append(element("span", "an-kpi-hint", message(pct ? "delta_pct" : "delta",
           {day:previous.day, delta:(delta > 0 ? "+" : "") + number(delta)})));

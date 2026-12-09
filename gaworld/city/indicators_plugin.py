@@ -6,7 +6,14 @@ from collections import defaultdict
 from threading import Lock
 from uuid import uuid4
 
-from gaworld.city.indicators import FinanceWindow, Trips, happiness, percent
+from gaworld.city.indicators import (
+    FinanceWindow,
+    Trips,
+    happiness,
+    income_service_equity,
+    percent,
+    service_equity,
+)
 from gaworld.economy import finance
 from gaworld.kernel import Plugin
 
@@ -98,7 +105,12 @@ class CityIndicatorsPlugin(Plugin):
                 }
                 for key, people in self.services.items()
             }
-        self.reset_trips()
+            nodes = (hook.get("city_map") or {}).get("nodes", {})
+            home_districts = {
+                a["id"]: nodes.get((a.get("locations") or {}).get("home"), {}).get("district") for a in agents
+            }
+            row["fairness"] = service_equity(self.services, home_districts)
+        incomes = {}
         settlement = hook.get("extension_state", {}).get("economy_module", {}).get("city_settlement", {})
         if settlement.get("day") == day:
             accounts = []
@@ -128,6 +140,11 @@ class CityIndicatorsPlugin(Plugin):
             working = [a["employed"] for a in accounts if a["employed"] is not None]
             row["employment"] = percent(sum(working), len(working))
             row.update(self.window.observe(day, span, accounts, settlement["price"]))
+            if not hook.get("coarse"):
+                incomes = {a["agent_id"]: self.window.incomes[a["agent_id"]] for a in accounts}
+        if "fairness" in row:
+            row["fairness"]["income"] = income_service_equity(self.services, incomes)
+        self.reset_trips()
         if self.visualizer is not None:
             self.visualizer.record_city_period(row)
         hook["sim"].recorder.record("city.indicators", {"run_id": self.run_id, **row})
