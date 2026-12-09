@@ -673,6 +673,23 @@ def _simulation() -> dict[str, Any]:
                 errors={"400": "Bad values"},
             ),
         },
+        "/api/resident-projects": {
+            "get": _op("agents", "List the resident's recent assigned projects",
+                       query=[_q("agent_id", "Resident id", INT, required=True)], ok=_obj(jobs=_arr(OBJ))),
+            "post": _started("agents", "Assign a project with a frozen Python unittest suite",
+                             _obj(("agent_id", "brief", "tests"), agent_id=INT, brief=STR,
+                                  files={"type": "object", "additionalProperties": STR},
+                                  tests={"type": "object", "additionalProperties": STR}),
+                             errors={"404": "Unknown resident", "429": "Workers busy"}),
+        },
+        "/api/resident-projects/{job_id}": {
+            "get": _op("agents", "Read project status and per-attempt test output", ok=OBJ),
+        },
+        "/api/resident-projects/{job_id}/download": {
+            "get": _op("agents", "Download project, frozen tests and report",
+                       response={"description": "ZIP archive", "content": {"application/zip": {
+                           "schema": {"type": "string", "format": "binary"}}}}),
+        },
         "/api/agents/{agent_id}/detail": {
             "get": _op("agents", "Everything about one resident", errors=agent_404)
         },

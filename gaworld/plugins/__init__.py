@@ -30,6 +30,9 @@ def validate_runtime_config(config):
         from gaworld.education.catalog import validate
 
         validate(config["education"])
+    if (config.get("implicit_learning") or {}).get("enabled"):
+        from gaworld.cognition.implicit_learning import learning_config
+        learning_config(config["implicit_learning"])
     from gaworld.population.lifecycle import validate as validate_lifecycle
     validate_lifecycle(config)
     validate_config(config)
@@ -49,7 +52,9 @@ def builtin_plugins(*, engine_mode="legacy"):
     from gaworld.behavior.plugin import DynamicBehaviorPlugin
     from gaworld.city.indicators_plugin import CityIndicatorsPlugin
     from gaworld.cluster.plugin import ClusterSyncPlugin
+    from gaworld.cognition.implicit_learning import ImplicitLearningPlugin
     from gaworld.collaboration.plugin import CollaborationPlugin
+    from gaworld.creativity.plugin import CabinetCreativityPlugin
     from gaworld.crowdsourcing.plugin import CrowdsourcingPlugin
     from gaworld.economy.plugin import EconomyPlugin
     from gaworld.education.plugin import EducationPlugin
@@ -158,6 +163,8 @@ def builtin_plugins(*, engine_mode="legacy"):
         WorkTechnologyPlugin(),
         DynamicBehaviorPlugin(),
         SpatialPreferencesPlugin(),
+        ImplicitLearningPlugin(),
+        CabinetCreativityPlugin(),
         # P5: per-agent home design + at-home perception. Comes after local-
         # physical so the at-home snippet layers on top of the crowd / open
         # snapshot when both fire.

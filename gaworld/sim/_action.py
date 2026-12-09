@@ -690,7 +690,7 @@ def choose_action(
     activity_growth_matches = match_growth_items(growth_profile, activity) if growth_profile else []
 
     for act in options:
-        components: dict[str, float] = {}
+        components: dict[str, float] = dict(refs.get("score_components", {}).get(act, {}))
         styles = _action_style_tags(act)
         avoidant = "avoidant" in styles
         social = "social" in styles

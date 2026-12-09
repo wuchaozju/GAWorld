@@ -46,6 +46,7 @@ ADMIN_READS = (
 #: up (the dashboard checks; admins are exempt). Saving config, stopping a run
 #: or deleting something never is.
 QUOTA_GATED_EXACT = {
+    "/api/resident-projects",
     "/api/parallel-worlds/start",
     "/api/parallel-worlds/interpret",
     "/api/settings/llm/test",
@@ -108,6 +109,7 @@ def quota_gated(path: str) -> bool:
 
 
 MEMBER_WRITES_EXACT = {
+    "/api/resident-projects",
     "/api/auth/tokens",
     "/api/auth/tokens/revoke",
     "/api/population/preview",

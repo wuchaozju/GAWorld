@@ -139,6 +139,15 @@ def intervention_settings() -> dict[str, Any]:
 
 def human_realism_settings() -> dict[str, Any]:
     return {
+        "creativity": {"enabled": False},
+        # Opt-in tick-level social learning. Interruption probability describes
+        # the simulated chair; apply_bias can be disabled for frozen-state replay.
+        "implicit_learning": {
+            "enabled": False,
+            "version": 1,
+            "apply_bias": True,
+            "interruption_probability": 0.5,
+        },
         # Agent interests and skill-growth profiles.
         "interests": {
             "enabled": True,

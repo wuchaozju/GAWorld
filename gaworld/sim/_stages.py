@@ -721,6 +721,14 @@ def _stage_select_action(agent, step, sim, *, scope):
         action_refs["memory_hint"] = action_recall.get("hint", "")
         action_refs["recollection"] = action_recall.get("recollection", "")
         action_refs["transient_thought"] = step.get("_transient_thought")
+        action_refs["score_components"] = scope.hook_bus.filter(
+            "action.score_components",
+            {},
+            agent=agent,
+            activity=activity,
+            day=scope.day,
+            time_str=scope.time_str,
+        )
         act, action_meta = choose_action(
             agent,
             activity,
@@ -760,8 +768,10 @@ def _stage_select_action(agent, step, sim, *, scope):
             agent=agent,
             activity=activity,
             action=act,
+            action_scores=action_meta.get("scores", {}),
             day=scope.day,
             time_str=scope.time_str,
+            step_minutes=scope.step_minutes,
             location=resolved_location,
         )
     step["_effective_activity"] = effective_activity
