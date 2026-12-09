@@ -1,5 +1,5 @@
 # HBE P4 时间日记校准与基准比较
-> **类型**：开发与验收说明 ｜ **状态**：✅ 可用 ｜ **更新**：2026-11-30 ｜ [文档索引](../README.md)
+> **类型**：开发与验收说明 ｜ **状态**：✅ 可用 ｜ **更新**：2026-12-08 ｜ [文档索引](../README.md)
 
 P4 把时间日记处理、参数选择、留出评估和仿真对照接入同一个命令行。示例使用完全合成的家庭日记，在本机离线运行。[规格 §15–16](../proposals/2026-11-16-human-behavior-engine-spec-v1.1.md)
 
@@ -23,6 +23,12 @@ study=output/hbe-p4-example
 | `fit/protocol.json`、`fit/trials.json`、`fit/parameters.json` | 搜索范围、每次试验的种子和损失、耗时、失败原因、最终分层均值 |
 | `fit/evaluation_gate.json`、`holdout/heldout.json` | 睡眠预测的对照、误差单位、区间算法、留出评估 |
 | `benchmark/evaluation_gate.json`、`benchmark/comparison.json` | 每组开关、共同输入、冻结种子、活动和时长分布、相对参照误差、配对差值与未评估项 |
+
+## 查看一次运行的全国时间利用对照
+
+运行 `./tools/hbe run --agents 4 --days 7 --seed 21 --provider none --output output/hbe-week-example`。运行报告 `report.md` 及 `time_use.json` 列出三类主活动的参与率、参与者日均分钟和全体日均分钟。控制台的行为引擎运行详情也能下载这些产物。
+
+报告使用实际活动片段，并以完整居民日为分母。工作日和周末分别占 5/7、2/7。仅有一种日型时，报告保留观测值，暂不计算全国差值。全国调查包含 6 岁及以上人口；引擎当前接入的居民为成年人。报告按模型年龄分组，已有来源档案提供性别时也可分性别查看。没有公报值的单元格留空。模拟与调查在活动覆盖、记录精度和人口构成上存在差异，结果用于定位需要复查的行为参数。全国值与分组值分别取自[第二号公报](https://www.stats.gov.cn/sj/zxfb/202410/t20241031_1957216.html)和[第三号公报](https://www.stats.gov.cn/sj/zxfb/202410/t20241031_1957215.html)。
 
 ## 准入、划分与撤回
 

@@ -30,6 +30,9 @@ def test_ledger_and_projection_conserve_actual_intervals(tmp_path):
     assert dict(total) == {"a0000": 172800, "a0001": 172800}
     assert manifest["artifacts"]["ledger"] == "ledger.jsonl"
     assert manifest["artifacts"]["trajectory"] == "trajectory_15min.csv"
+    comparison = json.loads((path / manifest["artifacts"]["time_use"]).read_text())
+    assert all(row["weekend_days"] == 0 for row in comparison["rows"])
+    assert "全国时间利用调查" in (path / "report.md").read_text()
     assert not list(path.glob("*.tmp"))
 
 
@@ -93,5 +96,5 @@ run(sys.argv[1], agents=2, days=2, seed=21)
     with Store(recovered / "state.sqlite") as a, Store(reference / "state.sqlite") as b:
         assert a.snapshot() == b.snapshot()
         assert normalized_events(a.events()) == normalized_events(b.events())
-    for name in ("ledger.jsonl", "episodes.jsonl", "trajectory_15min.csv"):
+    for name in ("ledger.jsonl", "episodes.jsonl", "trajectory_15min.csv", "time_use.json"):
         assert (recovered / name).read_bytes() == (reference / name).read_bytes()

@@ -233,10 +233,15 @@ def publish(
     manifest["status"] = "completed" if result["valid"] and result["quality_passed"] else "failed"
     manifest["empirical_status"] = "pending"
     manifest["model_requests"] = store.get("meta:model")["requests"] if store.contains("meta:model") else 0
-    write_text(
-        directory / "report.md",
-        run_report(result, manifest, resolved["llm"]["provider"], routing_report, community_report),
-    )
+    report = run_report(result, manifest, resolved["llm"]["provider"], routing_report, community_report)
+    if result["valid"]:
+        from . import time_use
+
+        comparison = time_use.from_run(store, directory)
+        atomic_json(directory / "time_use.json", comparison)
+        manifest["artifacts"]["time_use"] = "time_use.json"
+        report += "\n" + time_use.markdown(comparison)
+    write_text(directory / "report.md", report)
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     atomic_json(
         directory / "performance.json",

@@ -61,7 +61,40 @@
       }
     } catch (_) { /* Standalone or cross-origin embed. */ }
   }
+  let streetAnimation = null;
+  function cancelStreetAnimation() {
+    if (streetAnimation !== null) window.cancelAnimationFrame(streetAnimation);
+    streetAnimation = null;
+  }
+  function animateStreetTrips() {
+    cancelStreetAnimation();
+    const frames = state.trace && state.trace.frames;
+    if (!state.timer || !frames || state.index >= frames.length - 1 || state.view !== 'replay') return;
+    const frame = frames[state.index];
+    const moving = a => a.travel && a.travel.street_path && a.travel.progress < 1 && a.travel.minutes > 0;
+    if (!(frame.agents || []).some(moving)) return;
+    const next = frames[state.index + 1];
+    const duration = Number($('speedSelect').value);
+    const history = frames.slice(Math.max(0, state.index - 96), state.index);
+    const start = performance.now();
+    let last = start;
+    function animate(now) {
+      if (now - last >= 60) {
+        last = now;
+        const fraction = (now - start) / duration;
+        const agents = frame.agents.map(a => {
+          if (!moving(a)) return a;
+          const progress = window.GAStreet.progressAt(a.travel, frame, next, fraction);
+          return {...a, travel:{...a.travel, progress}};
+        });
+        map.render([...history, {...frame, agents}]);
+      }
+      streetAnimation = window.requestAnimationFrame(animate);
+    }
+    streetAnimation = window.requestAnimationFrame(animate);
+  }
   function stop() {
+    cancelStreetAnimation();
     clearInterval(state.timer); state.timer = null;
     $('playBtn').textContent = t('play');
     $('playBtn').setAttribute('aria-pressed','false');
@@ -83,6 +116,7 @@
       seek(next.index);
       if (next.done) stop();
     },Number($('speedSelect').value));
+    animateStreetTrips();
   }
   function selectedSeries(metric, id) {
     const key = JSON.stringify([metric,id]);
@@ -214,6 +248,7 @@
     $('frameContext').textContent = frame && frame.env_context || t('no_context');
     if (frame) map.render(frames.slice(Math.max(0,state.index-96),state.index+1));
     else map.renderEmpty(t(state.loading ? 'loading' : 'no_frames'));
+    animateStreetTrips();
     if (indoor) indoor.render(frame);
     renderDetail(frame); renderCharts();
     // Preserve event-list scroll and focused element while playing/scrubbing.

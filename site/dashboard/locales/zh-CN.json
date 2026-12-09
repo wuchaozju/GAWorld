@@ -217,6 +217,7 @@
   "hbe.reason.IN_TRANSIT": "尚未到达可重排的地点",
   "hbe.reason.HABIT": "日常习惯",
   "hbe.reason.NO_FEASIBLE_ACTION": "没有可执行的行动",
+  "hbe.file.time_use": "全国时间利用调查对照（JSON）",
   "hbe.file.report": "运行报告（Markdown）",
   "hbe.file.episodes": "实际活动（JSONL）",
   "hbe.file.decisions": "决策记录（JSONL）",

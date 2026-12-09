@@ -217,6 +217,7 @@
   "hbe.reason.IN_TRANSIT": "Travel still in progress",
   "hbe.reason.HABIT": "Routine habit",
   "hbe.reason.NO_FEASIBLE_ACTION": "No feasible action",
+  "hbe.file.time_use": "Time-use survey comparison (JSON)",
   "hbe.file.report": "Run report (Markdown)",
   "hbe.file.episodes": "Actual activities (JSONL)",
   "hbe.file.decisions": "Decisions (JSONL)",

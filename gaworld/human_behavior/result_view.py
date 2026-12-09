@@ -19,6 +19,7 @@ ARTIFACTS = {
     "model_requests": ("model_requests.json", "application/json"),
     "model_responses": ("model_responses.json", "application/json"),
     "manifest": ("manifest.json", "application/json"),
+    "time_use": ("time_use.json", "application/json"),
     "metrics": ("metrics.json", "application/json"),
     "validation": ("validation.json", "application/json"),
     "performance": ("performance.json", "application/json"),
