@@ -14,6 +14,9 @@ from __future__ import annotations
 
 def validate_runtime_config(config):
     """Run built-in preflight checks outside warning-only plugin setup."""
+    if (config.get("background_population") or {}).get("enabled"):
+        from gaworld.background.plugin import configured
+        configured(config)
     if config.get("real_routes"):
         from gaworld.world.street_routes import validate as validate_streets
         validate_streets(config)
@@ -49,6 +52,7 @@ def builtin_plugins(*, engine_mode="legacy"):
         return [HumanBehaviorPlugin()]
     if engine_mode != "legacy":
         raise ValueError(f"Unknown engine mode: {engine_mode}")
+    from gaworld.background.plugin import BackgroundPopulationPlugin
     from gaworld.behavior.plugin import DynamicBehaviorPlugin
     from gaworld.city.indicators_plugin import CityIndicatorsPlugin
     from gaworld.cluster.plugin import ClusterSyncPlugin
@@ -186,6 +190,7 @@ def builtin_plugins(*, engine_mode="legacy"):
         # Last: it only observes (post_step buffer, day-end post) and must see
         # the step after every filter above has had its say.
         MoltbookPlugin(),
+        BackgroundPopulationPlugin(),
         # Inert unless `simulation_mode: "group"` (or `group.enabled` telemetry).
         # Its day-end handler carries its own priority, so position here only
         # orders its day-start cohort shift after the others' day start.

@@ -57,6 +57,14 @@ def _obj(required: tuple[str, ...] = (), /, **props: dict[str, Any]) -> dict[str
     return schema
 
 
+BACKGROUND_INDICATOR = _obj(
+    ("metric", "unit", "baseline", "rules"),
+    metric=STR, unit=STR, baseline=INT,
+    rules=_arr(_obj(("start", "end", "district", "group", "change"),
+                    start=INT, end=INT, district=INT, group=STR, change=INT)),
+)
+
+
 def _json(schema: dict[str, Any] | None = None, description: str = "OK") -> dict[str, Any]:
     return {
         "description": description,
@@ -1194,6 +1202,33 @@ def _panels() -> dict[str, Any]:
                     _q("limit", "Max rows", {"type": "integer", "default": 100}),
                 ],
             )
+        },
+        "/api/background/draft": {
+            "post": _op("agents", "Generate an editable multi-indicator proposal without running a scenario",
+                        body=_obj(("description","provider"), description=STR,provider=STR,size=INT,seed=INT)),
+        },
+        "/api/background/scenarios": {
+            "get": _op("agents", "List visible background scenarios and interview providers"),
+            "post": _op("agents", "Run a bus scenario or an additive daily indicator experiment", status="201",
+                        body=_obj(size=INT, seed=INT, kind={"type":"string","enum":["bus","event"]}, day=INT,
+                                  event=_obj(("title",), title=STR, indicators=_arr(BACKGROUND_INDICATOR),
+                                             **BACKGROUND_INDICATOR["properties"]),
+                                  closure_line=INT, closure_start=INT, closure_end=INT, paired=BOOL)),
+        },
+        "/api/background/view": {
+            "get": _op("agents", "Read district impacts and individual commute or custom indicator history",
+                       query=[_q("scenario", "Scenario ID or active", required=True), _q("district", "Home district", INT),
+                              _q("indicator", "Zero-based event indicator index", INT),
+                              _q("offset", "Resident page offset", INT), _q("resident", "Selected resident number", INT)]),
+        },
+        "/api/background/advance": {
+            "post": _op("agents", "Advance a console scenario to the given absolute day",
+                        body=_obj(("scenario", "day"), scenario=STR, day=INT)),
+        },
+        "/api/background/interview": {
+            "post": _op("agents", "Interview a resident and save their commute decision or their matched bus or indicator scenario answers",
+                        body=_obj(("scenario", "day", "resident", "provider", "request_id"), scenario=STR,
+                                  day=INT, resident=INT, provider=STR, request_id=STR, question=STR)),
         },
         "/api/resident-lifecycle": {
             "get": _op(

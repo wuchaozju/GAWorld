@@ -81,6 +81,14 @@ def simulation_settings() -> dict[str, Any]:
         # needs day-step fast-forward (long_run.enabled, unit "day") and is not
         # for network-diffusion questions. See gaworld/group/plugin.py.
         "simulation_mode": "individual",
+        "background_population": {
+            "enabled": False,
+            "size": 50_000,
+            "seed": 42,
+            "closure_line": 1,
+            "closure_start": 8,
+            "closure_end": 12,
+        },
         # The cohort tier. ``enabled`` alone, in an individual run, only
         # records cohort statistics each day and changes nothing.
         "group": {

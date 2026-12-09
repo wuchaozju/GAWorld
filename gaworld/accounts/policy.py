@@ -46,6 +46,8 @@ ADMIN_READS = (
 #: up (the dashboard checks; admins are exempt). Saving config, stopping a run
 #: or deleting something never is.
 QUOTA_GATED_EXACT = {
+    "/api/background/interview",
+    "/api/background/draft",
     "/api/resident-projects",
     "/api/parallel-worlds/start",
     "/api/parallel-worlds/interpret",
@@ -149,6 +151,10 @@ OWNER_DELETES = {"/api/interview/delete", "/api/research/delete", "/api/persona/
 #: through the world-aware config (the Big Five table is the world's own copy
 #: under ``seed/``). Life events still read global files and so stay admin-only.
 WORLD_WRITES_EXACT = {
+    "/api/background/scenarios",
+    "/api/background/advance",
+    "/api/background/interview",
+    "/api/background/draft",
     "/api/hbe/mobile/invite",
     "/api/hbe/mobile/revoke",
     "/api/hbe/mobile/devices",
