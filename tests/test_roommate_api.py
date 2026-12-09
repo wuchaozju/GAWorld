@@ -170,12 +170,6 @@ class RoommateApiTests(unittest.TestCase):
             calls["n"] += 1
             return _reply()
 
-        s = roommate_api.start_session(
-            city="wuzhen", agent_ids=[1, 2],
-            reaction_fn=reaction_fn,
-            rng=random.Random(0),
-        )
-        sess = roommate_api._require(s["id"])
         # "看窗外" is a private activity, and the room follows the activity:
         # each resident ends the tick in their own bedroom, so the two never
         # share a room and an interaction is impossible rather than unlikely.
@@ -186,6 +180,12 @@ class RoommateApiTests(unittest.TestCase):
             "gaworld.apps.roommate_api._activity_for_hour",
             return_value="看窗外",
         ):
+            s = roommate_api.start_session(
+                city="wuzhen", agent_ids=[1, 2],
+                reaction_fn=reaction_fn,
+                rng=random.Random(0),
+            )
+            sess = roommate_api._require(s["id"])
             roommate_api.tick(s["id"], steps=2)
         self.assertNotEqual(
             sess.residents[0].room,

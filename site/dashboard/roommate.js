@@ -162,7 +162,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     let kind = {cooking: "stove", sleeping: "bed", reading: "chair",
       phone: "sofa", eating: "sofa_table"}[pose];
     if (/洗澡|泡澡/.test(activity)) kind = "tub";
-    if (/洗衣|洗碗/.test(activity)) kind = "sink";
+    if (/洗衣|洗碗|洗手/.test(activity)) kind = "sink";
+    if (activity === "拿饮料") kind = "fridge";
+    if (activity === "帮忙备菜") kind = "counter";
     const peers = (state.session?.residents || []).filter(r => r.room === roomId &&
       pickPose(r, false, false) === pose).sort((a,b) => a.agent_id-b.agent_id);
     const peerIndex = peers.findIndex(r => r.agent_id === agentId);
@@ -731,7 +733,8 @@ function play() {
     const roomId = hit.room.id;
     // The natural room for the chosen activity — the table knows, not
     // the click. Falls back to the room the furniture lives in.
-    const activities = action.activities;
+    const activities = action.activities.filter(a => a !== "帮忙备菜" ||
+      state.session.residents.some(r => r.activity === "做晚餐" && r.room === "kitchen"));
     // Default activity: first in the list (most likely what the player
     // wants). For multi-purpose pieces (books / sofa_table / fridge)
     // we still default to the first.
@@ -837,7 +840,7 @@ function play() {
       agent_id: agentId,
         activity: dlg.activity,
         note: "玩家让 " + (state.session.residents.find((r) => r.agent_id === agentId) || {}).name + " "
-          + dlg.label,
+          + dlg.activity,
       };
     if (dlg.room) payload.room = dlg.room;
     // Hide the dialog immediately so the user sees their click "took".
@@ -1835,8 +1838,8 @@ function play() {
     tv_stand:  { label: "路过电视柜",    activities: ["看电视", "追剧"],      room: "living" },
     stove:     { label: "做顿饭",        activities: ["做早餐", "做午餐", "做晚餐"], room: "kitchen" },
     sink:      { label: "洗东西",        activities: ["洗衣服"],              room: "bath" },
-    fridge:    { label: "拿点吃的",      activities: ["吃早餐", "吃午餐", "吃晚餐"], room: "kitchen" },
-    counter:   { label: "做饭",          activities: ["做早餐", "做午餐", "做晚餐"], room: "kitchen" },
+    fridge:    { label: "拿点吃的",      activities: ["拿饮料", "吃早餐", "吃午餐", "吃晚餐"], room: "kitchen" },
+    counter:   { label: "做饭",          activities: ["做早餐", "做午餐", "做晚餐", "帮忙备菜"], room: "kitchen" },
     bed:       { label: "休息",          activities: ["午睡", "睡前阅读"],     room: null /* wherever the bed is */ },
     tub:       { label: "洗澡",          activities: ["洗澡"],                room: "bath" },
     toilet:    { label: "上厕所",        activities: ["发呆"],                room: "bath" },
@@ -2622,10 +2625,11 @@ function play() {
       });
     const who = residentNames.join(" & ");
     const roomLabel = roomLabelById(state.session, e.room);
-    if (e.kind === "move") {
+    if (["move", "activity", "direct"].includes(e.kind)) {
       return '<li class="event-move">'
-        + '<header><b>' + esc(who) + '</b> → ' + esc(roomLabel) + ' · <span class="muted">第' + e.tick + '刻</span></header>'
+        + '<header><b>' + esc(who) + '</b> · ' + esc(roomLabel) + ' · <span class="muted">' + esc(e.virtual_clock || '') + ' · 第' + e.tick + '刻</span></header>'
         + '<p>' + esc(e.note) + '</p>'
+        + (e.kind === "direct" && e.dialogue ? '<pre class="event-dialogue">' + esc(e.dialogue) + '</pre>' : "")
         + '</li>';
     }
     if (e.kind === "interact") {
@@ -2745,10 +2749,27 @@ function play() {
     $("#rTally").textContent = "互动 " + interactions + " 次 · 移动 " + moves + " 次 · 共 " + total + " 事件" + (truncated ? " (已截断)" : "");
   }
 
+  function dishPromiseText(session, promise) {
+    const resident = session.residents.find(r => r.agent_id === promise.owner_id);
+    const day = Math.floor(promise.promised_at / 1440) + 1;
+    const status = {pending: "待洗", washing: "正在洗", paused: "暂停", done: "已兑现"}[promise.status];
+    const time = ["paused", "washing"].includes(promise.status) ? "，还需" + promise.remaining + "分钟" : "";
+    return "第" + day + "天 · " + (resident?.name || "#" + promise.owner_id) + "约定洗碗（" + status + time + "）";
+  }
+
   function renderActivityLine() {
     const line = $("#rActivityLine");
     if (!state.session) return;
-    const items = state.session.residents.map((r) => r.name + " " + r.activity);
+    const items = state.session.residents.map((r) => {
+      const remaining = r.dinner_remaining;
+      const dinner = remaining > 0 ? (r.activity === "做晚餐" ? "（还需" : "（晚餐暂停，还需") + remaining + "分钟）" : "";
+      return r.name + " " + r.activity + dinner;
+    });
+    const today = Math.floor(state.session.virtual_clock_minutes / 1440);
+    for (const promise of state.session.dish_promises || []) {
+      if (promise.status !== "done" || Math.floor(promise.promised_at / 1440) === today)
+        items.push(dishPromiseText(state.session, promise));
+    }
     const phase = state.session.day_phase || "";
     const clock = state.session.virtual_clock || "";
     const prefix = clock ? clock + " · " + phase : phase;
@@ -2795,17 +2816,20 @@ function play() {
       const cells = residents.map((col) => {
         if (row.agent_id === col.agent_id) return "—";
         const v = (((s.relationships || {})[row.agent_id] || {})[col.agent_id] || 0);
-        return v.toFixed(0);
+        return typeof v === "object" ? v.stage || "好感 " + Number(v.affinity || 0).toFixed(0) : v.toFixed(0);
       });
       relTable.push("| " + row.name + " |" + cells.map((c) => " " + c + " ").join("|") + "|");
     });
     const events = (s.events || []).map((e) => {
-      const head = "**第" + e.tick + "刻 · " + roomLabelById(s, e.room) + " · " + (e.actor_ids || []).map((aid) => {
+      const head = "**" + (e.virtual_clock ? e.virtual_clock + " · " : "") + "第" + e.tick + "刻 · " + roomLabelById(s, e.room) + " · " + (e.actor_ids || []).map((aid) => {
         const r = residents.find((x) => x.agent_id === aid);
         return r ? r.name : "#" + aid;
       }).join(" & ") + "**";
       if (e.kind === "move") {
         return "- 🚶 " + head + "\n  " + e.note;
+      }
+      if (e.kind === "activity" || e.kind === "direct") {
+        return "- " + head + "\n  " + e.note + (e.dialogue ? "\n  > " + e.dialogue : "");
       }
       if (e.kind === "interact") {
         const d = (e.dialogue || "").split("\n").map((l) => "  > " + l).join("\n");
@@ -2817,11 +2841,14 @@ function play() {
     return [
       ...head,
       ...residentLines,
+      ...(s.dish_promises?.length ? ["", "## 洗碗约定", ...s.dish_promises.map(p =>
+        "- " + dishPromiseText(s, p) + " · " + (p.request ? "「" + p.request + "」 " : "") + "「" + p.evidence + "」"
+      )] : []),
       "",
       "## 关系",
       ...relTable,
       "",
-      "## 事件流 (新→旧)",
+      "## 事件流",
       ...events,
     ].join("\n");
   }

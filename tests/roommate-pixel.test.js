@@ -16,7 +16,7 @@ function load() {
     createElement:()=>({getContext:()=>ctx})},window:{addEventListener(){}},performance:{now:()=>1000},console};
   const file=path.join(__dirname,'../site/dashboard/roommate.js');
   const source=fs.readFileSync(file,'utf8').replace(/\}\)\(\);\s*$/,`window.testApi={CANVAS_W,CANVAS_H,ROOMS,ROOM_DOORS,ROOM_SPOTS,SPRITES,state,
-    pickRoomSpot,computePath,pickPose,drawResident,getCtx,paintApartmentOnce,retargetSprites,paintNightOverlay,renderConversation,eventItemHtml,
+    pickRoomSpot,computePath,pickPose,drawResident,getCtx,paintApartmentOnce,retargetSprites,paintNightOverlay,renderConversation,eventItemHtml,renderMarkdown,renderActivityLine,
     hitTestFurniture,_refreshGeometry,bubbleAnchor,
     roomWalkPath,SOLID_FURNITURE,paintApartment,SPRITE_DRAW,positionBubble,appearance:typeof residentAppearance==='function'?residentAppearance:null};})();`);
   vm.runInNewContext(source,sandbox);
@@ -188,4 +188,27 @@ test('three-dimensional relationship events never render NaN',()=>{
     const html=api.eventItemHtml({kind:'interact',actor_ids:[],relationship_delta:delta});
     assert.ok(!html.includes('NaN'));
   }
+});
+
+test('kitchen milestones are readable in the timeline and exported diary',()=>{
+  const {api}=load();
+  const event={kind:'activity',actor_ids:[1],room:'kitchen',tick:6,virtual_clock:'18:30',note:'小林做好了晚餐'};
+  const people=[1,2].map(agent_id=>({agent_id,name:agent_id===1?'小林':'小陈',mood:0}));
+  api.state.session={residents:people,rooms:api.ROOMS,events:[event],relationships:{1:{2:{affinity:3}}}};
+  for(const text of [api.eventItemHtml(event), api.renderMarkdown(api.state.session)]){
+    assert.ok(text.includes('18:30') && text.includes(event.note));
+    assert.ok(!text.includes('actor_ids'));
+  }
+});
+
+test('a paused dish promise keeps its owner and remaining minutes on screen and in the diary',()=>{
+  const {api,canvas}=load();
+  api.state.session={residents:[{agent_id:2,name:'小陈',activity:'打电话',mood:0}],rooms:api.ROOMS,
+    virtual_clock_minutes:1135, dish_promises:[{owner_id:2,promised_at:1085,evidence:'今晚我来洗碗。',
+      status:'paused',remaining:10}]};
+  api.renderActivityLine();
+  for(const text of [canvas.textContent,api.renderMarkdown(api.state.session)]){
+    assert.match(text,/小陈.*洗碗.*暂停.*10分钟/);
+  }
+  assert.match(api.renderMarkdown(api.state.session),/今晚我来洗碗。/);
 });
