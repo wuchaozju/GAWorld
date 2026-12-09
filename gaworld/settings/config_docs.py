@@ -39,6 +39,7 @@ from .family import family_settings
 from .health import health_settings
 from .integrations import integration_settings
 from .llm import llm_settings
+from .media import media_settings
 from .moral import moral_settings
 from .organizations import organizations_settings
 from .personality import personality_settings
@@ -61,6 +62,7 @@ _MAX_HELP_CHARS = 420
 #: ``(id, module, factory, title, help)``. ``factory`` is called to learn which
 #: top-level CONFIG keys belong to the section.
 SECTIONS: tuple[tuple[str, str, Any, str, str], ...] = (
+    ("media", "media", media_settings, "公共媒体", "设置媒体机构、每日摘要、传播范围和阅读对居民的影响。"),
     (
         "simulation",
         "runtime",
@@ -221,6 +223,7 @@ SECTION_GROUP: dict[str, str] = {
     # 居民住在什么样的世界里
     "environment": "world",
     "news": "world",
+    "media": "world",
     "intervention": "world",
     # 他们像什么样的人
     "human_realism": "people",
@@ -248,6 +251,7 @@ SECTION_GROUPS: dict[str, tuple[str, str]] = {
 
 #: ``section id -> (title, help)``.
 SECTION_EN: dict[str, tuple[str, str]] = {
+    "media": ("Public media", "Configure outlets, daily digests, message reach and effects on readers."),
     "organizations": ("Persistent organizations", "Finite community aid and company hiring with durable identities, rules, budgets and history. Requires economy; supports single-machine ticks and daily fast-forward."),
     "simulation": (
         "Simulation run",
@@ -813,6 +817,36 @@ LABELS_EN: dict[str, str] = {
     "include_x_api_key": "Send x-api-key",
     "economy": "Economy / money system",
     "public_sector": "Public sector",
+    "public_sector.modules": "Public service modules",
+    "public_sector.modules.opinion": "Public opinion module",
+    "public_sector.modules.elections": "Elections module",
+    "public_sector.modules.services": "Public services switch",
+    "public_sector.options": "Government options",
+    "public_sector.options.deficit_policy": "Deficit policy",
+    "public_sector.options.deficit_limit": "Deficit limit",
+    "public_sector.options.admin_cost_rate": "Administrative cost rate",
+    "public_sector.options.execution_rate": "Policy implementation rate",
+    "public_sector.options.execution_delay_days": "Policy implementation delay (days)",
+    "media": "Public media",
+    "media.outlets": "Media outlets",
+    "media.auto_digest": "Daily digests",
+    "media.reach": "Message reach",
+    "media.reach.attention_floor": "Attention floor",
+    "media.reach.attention_weight": "Attention weight",
+    "media.reach.interest_bonus": "Interest bonus",
+    "media.reach.broadcast_bonus": "Broadcast bonus",
+    "media.effects": "Exposure effects",
+    "media.effects.base_scale": "Base effect size",
+    "media.effects.stress_cap": "Stress cap per message",
+    "media.effects.emotion_cap": "Emotion cap per message",
+    "media.effects.econ_cap": "Economic security cap per message",
+    "media.effects.identity_cap": "City identity cap per message",
+    "media.effects.daily_stress_cap": "Daily stress cap",
+    "media.effects.daily_emotion_cap": "Daily emotion cap",
+    "media.effects.daily_econ_security_cap": "Daily economic security cap",
+    "media.effects.daily_city_identity_cap": "Daily city identity cap",
+    "media.effects.credibility_floor": "Credibility floor",
+    "media.effects.credibility_weight": "Credibility weight",
     "government": "Government in office",
     "announce": "Tell residents daily",
     "public_sector.schedule": "Changes of government",
@@ -3393,6 +3427,36 @@ LABELS: dict[str, str] = {
     # 经济（与 site/dashboard/external.js 的标签表保持一致）
     "economy": "经济 / 货币系统", "currency": "币种",
     "public_sector": "公共部门", "government": "现任政府", "announce": "每天告知居民",
+    "public_sector.modules": "公共服务模块",
+    "public_sector.modules.opinion": "舆情模块",
+    "public_sector.modules.elections": "选举模块",
+    "public_sector.modules.services": "公共服务模块开关",
+    "public_sector.options": "施政参数",
+    "public_sector.options.deficit_policy": "财政赤字处理方式",
+    "public_sector.options.deficit_limit": "赤字上限",
+    "public_sector.options.admin_cost_rate": "行政成本比例",
+    "public_sector.options.execution_rate": "政策执行速率",
+    "public_sector.options.execution_delay_days": "政策执行延迟（天）",
+    "media": "公共媒体",
+    "media.outlets": "媒体机构",
+    "media.auto_digest": "每日摘要",
+    "media.reach": "消息传播范围",
+    "media.reach.attention_floor": "基础关注度",
+    "media.reach.attention_weight": "关注度权重",
+    "media.reach.interest_bonus": "兴趣匹配加成",
+    "media.reach.broadcast_bonus": "全城广播加成",
+    "media.effects": "阅读影响",
+    "media.effects.base_scale": "基础影响强度",
+    "media.effects.stress_cap": "单条压力影响上限",
+    "media.effects.emotion_cap": "单条情绪影响上限",
+    "media.effects.econ_cap": "单条经济安全感影响上限",
+    "media.effects.identity_cap": "单条城市认同影响上限",
+    "media.effects.daily_stress_cap": "每日压力影响上限",
+    "media.effects.daily_emotion_cap": "每日情绪影响上限",
+    "media.effects.daily_econ_security_cap": "每日经济安全感影响上限",
+    "media.effects.daily_city_identity_cap": "每日城市认同影响上限",
+    "media.effects.credibility_floor": "可信度基础影响",
+    "media.effects.credibility_weight": "可信度权重",
     "public_sector.schedule": "换届安排", "governments": "政府档案", "policies": "政策",
     "name": "名称", "income_tax_exemption": "个税起征点（元/月）",
     "income_tax_rate_scale": "个税税负（基准的倍数）",

@@ -210,8 +210,12 @@ class LedgerTests(unittest.TestCase):
         from gaworld.public_sector import ledger
 
         self.assertEqual("", ledger.policy_response("debt", debt=9000.0, annualized=2000.0, limit=0.3))
-        self.assertEqual("austerity", ledger.policy_response("austerity", debt=9000.0, annualized=2000.0, limit=0.3))
-        self.assertEqual("freeze", ledger.policy_response("freeze", debt=9000.0, annualized=2000.0, limit=0.3))
+        self.assertEqual(
+            "austerity", ledger.policy_response("austerity", debt=9000.0, annualized=2000.0, limit=0.3)
+        )
+        self.assertEqual(
+            "freeze", ledger.policy_response("freeze", debt=9000.0, annualized=2000.0, limit=0.3)
+        )
         self.assertEqual("", ledger.policy_response("austerity", debt=100.0, annualized=2000.0, limit=0.3))
 
     def test_the_gini_of_equal_incomes_is_zero(self):
@@ -220,7 +224,14 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(0.0, ledger.gini_of([100.0, 100.0, 100.0]))
 
 
-class GovernmentStateTests(unittest.TestCase):
+class _FiscalRecords:
+    def _records(self, table):
+        path = os.path.join(self.tmp.name, "records", f"{table}.jsonl")
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+
+class GovernmentStateTests(_FiscalRecords, unittest.TestCase):
     """跨插件的合法出口：其它插件读政府状态只能走这里。"""
 
     def setUp(self):
@@ -259,7 +270,9 @@ class GovernmentStateTests(unittest.TestCase):
         self.ext = {}
         self.ctx.bus.emit(
             "on_simulation_start",
-            config=self.ctx.config, agents=self.agents, extension_state=self.ext,
+            config=self.ctx.config,
+            agents=self.agents,
+            extension_state=self.ext,
         )
 
     def _day(self, day):
@@ -312,8 +325,9 @@ class GovernmentStateTests(unittest.TestCase):
         rows = self._records("public_sector.fiscal")
         self.assertTrue(rows)
         row = rows[-1]
-        # 200 of benefits, plus what running them costs.
-        self.assertEqual(200.0, row["outlay"] - row["admin_cost"])
+        # Benefits, administration, and the interest on today's borrowing.
+        self.assertEqual(0.02, row["interest"])
+        self.assertAlmostEqual(200.0 + row["admin_cost"] + row["interest"], row["outlay"])
         self.assertEqual(4.0, row["admin_cost"])
         self.assertEqual(0.0, row["revenue"])
         self.assertEqual(1, row["day"])
@@ -333,7 +347,7 @@ class GovernmentStateTests(unittest.TestCase):
         self.assertEqual(120.0, retired["paid"].get("pension_daily"))
 
 
-class PluginRunTests(unittest.TestCase):
+class PluginRunTests(_FiscalRecords, unittest.TestCase):
     """The plugin against the real economy, driven through the kernel bus."""
 
     def setUp(self):
@@ -388,20 +402,11 @@ class PluginRunTests(unittest.TestCase):
         ctx.bus.emit("on_day_start", **common)
         ctx.bus.emit("on_day_end", **common)
 
-    def _records(self, table):
-        path = os.path.join(self.tmp.name, "records", f"{table}.jsonl")
-        with open(path, encoding="utf-8") as f:
-            return [json.loads(line) for line in f if line.strip()]
-
     def test_a_policy_phases_in_over_several_days(self):
-        ctx, _agents = self._world(
-            "welfare", options={"execution_rate": 0.25, "execution_delay_days": 1}
-        )
+        ctx, _agents = self._world("welfare", options={"execution_rate": 0.25, "execution_delay_days": 1})
         self.assertEqual(8.0, ctx.config["economy"]["min_hourly_income"])
         ctx.clock.day = 1
-        ctx.bus.emit(
-            "on_day_start", config=ctx.config, day=1, agents=[], extension_state=self.ext
-        )
+        ctx.bus.emit("on_day_start", config=ctx.config, day=1, agents=[], extension_state=self.ext)
         self.assertAlmostEqual(9.0, ctx.config["economy"]["min_hourly_income"], places=3)
 
     def test_the_government_rewrites_the_live_economy(self):
@@ -456,7 +461,9 @@ class PluginRunTests(unittest.TestCase):
         ctx.clock.day = 1
         sections = ctx.bus.collect(
             "fast_forward.perception.sections",
-            agent=agents[0], day=1, time_str="fast_forward",
+            agent=agents[0],
+            day=1,
+            time_str="fast_forward",
         )
         self.assertTrue(any("公共部门" in str(s) for s in sections))
 
@@ -466,7 +473,9 @@ class PluginRunTests(unittest.TestCase):
         ctx.controller.intervene("public_sector.broadcast", ctx, message="明日起停水。")
         sections = ctx.bus.collect(
             "fast_forward.perception.sections",
-            agent=agents[0], day=1, time_str="fast_forward",
+            agent=agents[0],
+            day=1,
+            time_str="fast_forward",
         )
         self.assertTrue(any("市政府公告" in str(s) for s in sections))
 
@@ -556,9 +565,7 @@ class PluginRunTests(unittest.TestCase):
         ctx, _agents = self._world("welfare")
         before = deepcopy(ctx.config["public_sector"]["governments"]["welfare"]["policies"])
         ctx.clock.day = 2
-        ctx.controller.intervene(
-            "public_sector.decree", ctx, lever="min_hourly_wage", value=18, note="上调"
-        )
+        ctx.controller.intervene("public_sector.decree", ctx, lever="min_hourly_wage", value=18, note="上调")
         after = ctx.config["public_sector"]["governments"]["welfare"]["policies"]
         self.assertEqual(before, after)
         row = self._records("public_sector.decree")[-1]

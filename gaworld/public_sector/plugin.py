@@ -152,9 +152,7 @@ class PublicSectorPlugin(Plugin):
         state = self._state(ctx)
         gid = str(state.get("government") or "")
         government = self._government(ctx, gid)
-        target = self._policy.policies_with(
-            government, (state.get("overrides") or {}).get(gid)
-        )
+        target = self._policy.policies_with(government, (state.get("overrides") or {}).get(gid))
         previous = state.get("target_policies") or {}
         effective = state.setdefault("effective_policies", {})
         since = state.setdefault("policy_since", {})
@@ -428,7 +426,10 @@ class PublicSectorPlugin(Plugin):
                 from gaworld.economy import finance
 
                 finance.move_government_pool(
-                    economy, -total, "transfers", day=hook_ctx.get("day"),
+                    economy,
+                    -total,
+                    "transfers",
+                    day=hook_ctx.get("day"),
                     sectors=sectors,
                 )
             for key, value in paid.items():
@@ -473,17 +474,19 @@ class PublicSectorPlugin(Plugin):
             program_out = round(program_out + interest, 2)
             pool = round(float(sectors.get("government", 0.0) or 0.0), 2)
         rows = state.setdefault("ledger_rows", [])
-        rows.append({
-            "day": day,
-            "revenue": revenue,
-            "outlay": program_out,
-            "net": round(revenue - program_out, 2),
-            "pool": pool,
-            "debt": round(debt, 2),
-            "interest": interest,
-            "admin_cost": admin_cost,
-            "by_reason": flow.get("by_reason") or {},
-        })
+        rows.append(
+            {
+                "day": day,
+                "revenue": revenue,
+                "outlay": program_out,
+                "net": round(revenue - program_out, 2),
+                "pool": pool,
+                "debt": round(debt, 2),
+                "interest": interest,
+                "admin_cost": admin_cost,
+                "by_reason": flow.get("by_reason") or {},
+            }
+        )
         annualized = ledger.annualized_revenue(rows)
         try:
             limit = float(options.get("deficit_limit", 0.30))
@@ -491,31 +494,26 @@ class PublicSectorPlugin(Plugin):
             limit = 0.30
         response = ledger.policy_response(
             str(options.get("deficit_policy") or "debt"),
-            debt=debt, annualized=annualized, limit=limit,
+            debt=debt,
+            annualized=annualized,
+            limit=limit,
         )
         transfers = state.get("today", {}).get("totals", {}) or {}
         adjustable = sum(float(value or 0.0) for value in transfers.values())
         state["deficit_response"] = response
         state["austerity_factor"] = (
-            ledger.austerity_factor(debt, annualized, limit, adjustable)
-            if response == "austerity" else 1.0
+            ledger.austerity_factor(debt, annualized, limit, adjustable) if response == "austerity" else 1.0
         )
         if ctx.recorder is not None:
             ctx.recorder.record(
                 "public_sector.fiscal",
                 {
+                    **rows[-1],
                     "run": state.get("run"),
-                    "day": day,
                     "government": state.get("government"),
-                    "revenue": revenue,
-                    "outlay": program_out,
-                    "net": round(revenue - program_out, 2),
-                    "pool": pool,
-                    "debt": round(debt, 2),
                     "deficit_ratio": ledger.deficit_ratio(debt, annualized),
                     "annualized_revenue": annualized,
                     "response": response,
-                    "by_reason": flow.get("by_reason") or {},
                 },
             )
             ctx.recorder.record(
@@ -572,9 +570,7 @@ class PublicSectorPlugin(Plugin):
         ext["brief_day"] = day
         _gid, government = self._policy.resolve(ctx.config, state.get("government"))
         lines.append(
-            self._policy.brief(
-                {**government, "policies": self._current_policies(ctx, _gid, government)}
-            )
+            self._policy.brief({**government, "policies": self._current_policies(ctx, _gid, government)})
         )
         last_paid = ext.pop("last_paid", None)
         if last_paid:
