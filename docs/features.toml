@@ -33,8 +33,9 @@ doc = "docs/guides/GROUP_INTERVIEW_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "RAG 外部知识注入"
-desc = "向某 agent 注入外部信息改变认知"
-entry = "`rag-add --agent-id 31 --text ...`"
+desc = "按居民、城市或所有可管理居民投递搜索摘要、文档与网页，并在仿真与采访中召回"
+entry = "Agent Studio → 知识通道 / `rag-add --agent-id 31 --text ...`"
+doc = "docs/guides/CITY_TUTORIAL.md"
 features = ["RAG 外部知识注入"]
 
 [[axis.group.feature]]
@@ -57,6 +58,20 @@ name = "平行世界实验"
 desc = "最多 8 个世界共用居民/种子"
 entry = "`parallel-worlds --spec worlds.json`"
 features = ["平行世界实验"]
+doc = "docs/guides/PARALLEL_WORLDS_TUTORIAL.md"
+
+[[axis.group.feature]]
+name = "政务窗口延时开放"
+desc = "比较办成率、等候与往返成本，查看同一居民在不同窗口时段的办理记录"
+entry = "研究工作台 → 平行世界 → 政务窗口延时开放"
+features = ["政务窗口延时开放"]
+doc = "docs/guides/PARALLEL_WORLDS_TUTORIAL.md"
+
+[[axis.group.feature]]
+name = "办公工具上线对照"
+desc = "比较不同上线日期下的采用率、任务工时和完成件数"
+entry = "研究工作台 → 平行世界 → AI 办公工具上线"
+features = ["办公工具上线对照"]
 doc = "docs/guides/PARALLEL_WORLDS_TUTORIAL.md"
 
 [[axis.group.feature]]
@@ -370,10 +385,23 @@ entry = "`/site/dashboard/studio.html`"
 features = ["Agent Studio"]
 
 [[axis.group.feature]]
+name = "居民项目任务"
+desc = "让指定居民依据自身技能与经历完成项目，在隔离容器中测试并返工，下载作品和实测日志"
+entry = "Agent Studio → 身份 → 交给 TA 做"
+features = ["居民项目任务"]
+
+[[axis.group.feature]]
 name = "LLM 画像撰写/丰富"
 desc = "快生成＝合成结构+模板叙述（零 LLM）；丰富＝LLM 只写叙述，结构事实锁定，失败逐人可见"
 entry = "`POST /api/persona-generate`"
 features = ["LLM 画像撰写/丰富"]
+
+[[axis.group.feature]]
+name = "按群体生成"
+desc = "描述一个群体 → 检索带依据的分布 → 复核后批量建人；无证据的维度不编"
+entry = "Agent Studio → 「＋ 按群体生成」"
+features = ["按群体生成"]
+doc = "docs/guides/COHORT_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "九维状态雷达"
@@ -424,6 +452,13 @@ features = ["记忆系统"]
 name = "社交网络"
 desc = "关系衰减、Dunbar 分层、off-screen ghost 事件"
 features = ["社交网络"]
+
+[[axis.group.feature]]
+name = "居民生命周期"
+desc = "出生当天取得居民编号，按天成长与结算健康，离世后保留档案"
+entry = "城市 → 居民生命周期"
+features = ["居民生命周期"]
+doc = "docs/design/RESIDENT_LIFECYCLE.md"
 
 [[axis.group.feature]]
 name = "家庭与户"
@@ -764,6 +799,12 @@ name = "当日反应式重规划（P3）"
 desc = "持续异常时只重排受影响区间"
 entry = "`CONFIG[\"environment\"][\"replan\"][\"enabled\"]`"
 features = ["当日反应式重规划（P3）"]
+
+[[axis.group.feature]]
+name = "例会发言的内隐学习"
+desc = "习得的发言倾向随共享线索迁移，配对实验检验跨场景影响与正向反馈后的恢复"
+entry = "`implicit_learning.enabled`；第二版实验 `python -m gaworld.sim.meeting_experiment --protocol social-v2`"
+features = ["例会发言的内隐学习"]
 
 [[axis.group.feature]]
 name = "结构化空间学习（P4）"

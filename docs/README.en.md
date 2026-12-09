@@ -70,6 +70,10 @@ the Chinese original.
 | Test whether residents behave like real people | [HumanLike Bench](guides/HUMANLIKE_BENCH_TUTORIAL.md) 🚧 |
 | Use the workbench with a regular account | [Research Workbench Access](guides/RESEARCH_MEMBER_ACCESS.md) |
 | Run a demand-estimation prompt experiment | [Demand Experiment](research/DEMAND_EXPERIMENT.md) |
+| Test when speech tendencies transfer and recover | [Paired social speech experiments (in Chinese)](research/IMPLICIT_LEARNING.md) |
+| Follow a resident’s invention through two trials | [Community tool cabinet and three paired creativity conditions (in Chinese)](research/RESIDENT_CREATIVITY.md) |
+
+Send sourced knowledge to residents in one or more cities. [City tutorial](guides/CITY_TUTORIAL.en.md#send-knowledge-to-residents)
 
 ### I want to plug in a subsystem
 
@@ -85,10 +89,12 @@ the Chinese original.
 | Persistent organizations and organization intelligence | [Organizations](guides/ORGANIZATIONS_TUTORIAL.md) · [Organization Intelligence](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | Tutorial |
 | External systems (money / environment / outward services) | [External Systems](guides/EXTERNAL_SYSTEMS_TUTORIAL.en.md) | Tutorial |
 | Run school admissions and verify university graduation | [Running schools and universities](guides/SCHOOL_SYSTEM.en.md) · [中文](guides/SCHOOL_SYSTEM.md) | Tutorial |
-| Track a resident from birth to death | [Resident lifecycle design](design/RESIDENT_LIFECYCLE.md) (Chinese) | Proposed |
+| Build background scenarios, compare custom daily indicators or bus service, and interview residents | [Background resident scenario editor](design/BACKGROUND_POPULATION.md) (Chinese) | Available |
+| Track a resident from birth to death | [Resident lifecycle design and usage](design/RESIDENT_LIFECYCLE.md) (Chinese) | Available |
 | Follow residents through school and university | [City education system design](design/EDUCATION_SYSTEM.md) (Chinese) | ✅ Available |
 | Population and education background | [Population & Education](guides/POPULATION_EDUCATION_TUTORIAL.md) | Tutorial |
 | Distil a real person into a resident | [Persona Distillation](guides/PERSONA_DISTILL_TUTORIAL.md) | Tutorial |
+| Generate a whole group of residents from one description | [Generate from a group](guides/COHORT_TUTORIAL.en.md) · [中文](guides/COHORT_TUTORIAL.md) | Tutorial |
 | Import residents in bulk | [Bulk Import](guides/BULK_IMPORT_TUTORIAL.md) · [Enterprise Pack](guides/ENTERPRISE_PACK_TUTORIAL.md) | Tutorial |
 
 ### I want to play / take part
@@ -106,6 +112,7 @@ the Chinese original.
 | --- | --- |
 | Add a new subsystem | [Plugin Authoring Guide](dev/PLUGIN_AUTHORING.en.md) ✅ |
 | See how the code is organised | [Project Structure](reference/PROJECT_STRUCTURE.md) |
+| Verify the resident lifecycle | [Birth, death and settlement implementation plan](dev/2026-12-04-resident-lifecycle.md) (Chinese) |
 | Implement and verify the city education system | [Schools and universities implementation plan](dev/2026-12-03-education-implementation.md) (Chinese) |
 | Write tests / know what to test | [Test Cases](dev/TEST_CASES.md) |
 | Work on the mobile digital twin | [Mobile Digital Twin](dev/TWIN_MOBILE.md) |
@@ -146,7 +153,7 @@ the Chinese original.
 | [`guides/`](guides) | Usage tutorials: read these when you are about to do something | 24 |
 | [`design/`](design) | Subsystem design and architecture: read these to learn *why* it works this way | 11 |
 | [`reference/`](reference) | Reference manual: interfaces, configuration, code structure | 4 |
-| [`research/`](research) | Research methods and experimental design | 1 |
+| [`research/`](research) | Research methods and experimental design | 3 |
 | [`dev/`](dev) | Development, testing and implementation plans | 7 |
 | [`ops/`](ops) | Deployment and operations | 1 |
 | [`integrations/`](integrations) | Wiring to external systems | 4 |
@@ -184,12 +191,12 @@ These stay at the root of `docs/` because code and scripts read them by a fixed 
 | [TUTORIAL.en.md](guides/TUTORIAL.en.md) | Tutorial (English edition) | ✅ | 2026-10-05 |
 | [PROJECT_GUIDE.en.md](guides/PROJECT_GUIDE.en.md) | The complete guide, in English | ✅ | 2026-10-13 |
 | [PROJECT_GUIDE.zh-CN.md](guides/PROJECT_GUIDE.zh-CN.md) | The complete guide, in Chinese | ✅ | 2026-10-13 |
-| [CITY_TUTORIAL.md](guides/CITY_TUTORIAL.md) | Build a runnable city from a place name | ✅ | 2026-11-11 |
-| [CITY_TUTORIAL.en.md](guides/CITY_TUTORIAL.en.md) | Cities (English edition) | ✅ | 2026-11-11 |
+| [CITY_TUTORIAL.md](guides/CITY_TUTORIAL.md) | Build a city and prepare real streets for commuting and replay | ✅ | 2026-12-04 |
+| [CITY_TUTORIAL.en.md](guides/CITY_TUTORIAL.en.md) | Cities (English edition) | ✅ | 2026-12-04 |
 | [RESEARCH_WORKBENCH_TUTORIAL.md](guides/RESEARCH_WORKBENCH_TUTORIAL.md) | Paper → pre-registered protocol → parallel worlds → code-scored results, plus paired economic policy experiments | ✅ | 2026-12-02 |
 | [RESEARCH_WORKBENCH_TUTORIAL.en.md](guides/RESEARCH_WORKBENCH_TUTORIAL.en.md) | Research Workbench (English edition) | ✅ | 2026-12-02 |
-| [PARALLEL_WORLDS_TUTORIAL.md](guides/PARALLEL_WORLDS_TUTORIAL.md) | Counterfactual inference: ATE, bootstrap CI, placebo controls | ✅ | 2026-10-05 |
-| [PARALLEL_WORLDS_TUTORIAL.en.md](guides/PARALLEL_WORLDS_TUTORIAL.en.md) | Parallel Worlds (English edition) | ✅ | 2026-10-05 |
+| [PARALLEL_WORLDS_TUTORIAL.md](guides/PARALLEL_WORLDS_TUTORIAL.md) | Counterfactual inference: ATE, bootstrap CI, placebo controls, office tool rollout, municipal counter hours and paired resident records | ✅ | 2026-12-08 |
+| [PARALLEL_WORLDS_TUTORIAL.en.md](guides/PARALLEL_WORLDS_TUTORIAL.en.md) | Parallel Worlds (English edition), office tool rollout, municipal counter hours and paired resident records | ✅ | 2026-12-08 |
 | [PLAYGROUND_TUTORIAL.md](guides/PLAYGROUND_TUTORIAL.md) | The Playground: how each of the 14 games runs, how it is scored, its API | ✅ | 2026-11-11 |
 | [PLAYGROUND_TUTORIAL.en.md](guides/PLAYGROUND_TUTORIAL.en.md) | Playground (English edition) | ✅ | 2026-11-11 |
 | [GAMES_OVERVIEW.md](guides/GAMES_OVERVIEW.md) | Playground catalogue: grouped by play family, reverse-indexed by research question | ✅ | 2026-10-17 |
@@ -203,6 +210,8 @@ These stay at the root of `docs/` because code and scripts read them by a fixed 
 | [ORGANIZATION_INTELLIGENCE_TUTORIAL.md](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | Compare ways of organising and use them for collaborative tasks | ✅ | 2026-11-09 |
 | [ORGANIZATIONS_TUTORIAL.md](guides/ORGANIZATIONS_TUTORIAL.md) | Persistent organizations: community funding and enterprise hiring | ✅ | 2026-10-05 |
 | [PERSONA_DISTILL_TUTORIAL.md](guides/PERSONA_DISTILL_TUTORIAL.md) | A name or a URL → a sourced portrait → a resident in the city | ✅ | 2026-10-22 |
+| [COHORT_TUTORIAL.md](guides/COHORT_TUTORIAL.md) | One sentence about a group → a researched distribution with its basis → a batch of residents | ✅ | 2026-12-05 |
+| [COHORT_TUTORIAL.en.md](guides/COHORT_TUTORIAL.en.md) | Generate from a group (English edition) | ✅ | 2026-12-05 |
 | [SOCIAL_NETWORK_TUTORIAL.md](guides/SOCIAL_NETWORK_TUTORIAL.md) | Off-stage acquaintances: family, partners, friends, classmates, colleagues | ✅ | 2026-09-26 |
 | [ENTERPRISE_PACK_TUTORIAL.md](guides/ENTERPRISE_PACK_TUTORIAL.md) | Anonymise enterprise user data → a multi-agent pack (zip download) | ✅ | 2026-10-02 |
 | [BULK_IMPORT_TUTORIAL.md](guides/BULK_IMPORT_TUTORIAL.md) | Turn an external user table into residents in bulk | ✅ | 2026-09-26 |
@@ -244,6 +253,8 @@ These stay at the root of `docs/` because code and scripts read them by a fixed 
 | Document | In one line | Status | Updated |
 | --- | --- | --- | --- |
 | [research/DEMAND_EXPERIMENT.md](research/DEMAND_EXPERIMENT.md) | The demand-estimation prompt experiment | ✅ | 2026-09-15 |
+| [research/IMPLICIT_LEARNING.md](research/IMPLICIT_LEARNING.md) | Social speech, context transfer and recovery from interruptions | ✅ | 2026-12-04 |
+| [research/RESIDENT_CREATIVITY.md](research/RESIDENT_CREATIVITY.md) | Resident invention, cabinet trials and three paired conditions | ✅ | 2026-12-10 |
 | [dev/PLUGIN_AUTHORING.md](dev/PLUGIN_AUTHORING.md) | Writing a `gaworld.kernel.Plugin` subclass | ✅ | 2026-11-16 |
 | [PLUGIN_AUTHORING.en.md](dev/PLUGIN_AUTHORING.en.md) | Plugin Authoring (English edition) | ✅ | 2026-11-16 |
 | [dev/TEST_CASES.md](dev/TEST_CASES.md) | Test case design: what the core suite and the full suite each cover | ✅ | 2026-10-17 |

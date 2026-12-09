@@ -50,12 +50,15 @@
 | 检验居民像不像真人 | [人类相似度基准](guides/HUMANLIKE_BENCH_TUTORIAL.md) 🚧 |
 | 普通账号怎么用研究工作台 | [研究工作台权限](guides/RESEARCH_MEMBER_ACCESS.md) |
 | 需求估计的提示词实验 | [需求估计实验](research/DEMAND_EXPERIMENT.md) |
+| 验证发言倾向的跨场景迁移与恢复 | [居民内隐学习配对实验](research/IMPLICIT_LEARNING.md) |
+| 看居民怎样提出、试用和改进一项做法 | [居民创造力 · 社区工具柜三组对照](research/RESIDENT_CREATIVITY.md) |
 
 ### 我要接入一个子系统
 
 | 子系统 | 文档 | 类型 |
 | --- | --- | --- |
 | 城市与地图 | [城市教程](guides/CITY_TUTORIAL.md) · [地图模式](design/MAP_MODES.md) | 教程 / 设计 |
+| 给指定居民、一座城或所有可管理居民发送知识 | [城市教程 · 知识通道](guides/CITY_TUTORIAL.md#给居民发送知识) | 教程 |
 | 家庭与户 | [家庭系统设计](design/FAMILY_DESIGN.md) | 设计 |
 | 社交网络 | [社交网络教程](guides/SOCIAL_NETWORK_TUTORIAL.md) · [设计](design/SOCIAL_NETWORK_DESIGN.md) | 教程 / 设计 |
 | 技能系统 | [Skill 系统](design/SKILL_SYSTEM.md) | 设计 + 使用 |
@@ -65,10 +68,12 @@
 | 持久组织与组织智能 | [持久组织](guides/ORGANIZATIONS_TUTORIAL.md) · [组织智能](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | 教程 |
 | 外部系统（货币 / 环境 / 对外服务） | [外部系统](guides/EXTERNAL_SYSTEMS_TUTORIAL.md) | 教程 |
 | 运行学校、招生并核对大学毕业情况 | [学校与大学教程](guides/SCHOOL_SYSTEM.md) · [English](guides/SCHOOL_SYSTEM.en.md) | 教程 |
-| 追踪居民从出生到离世 | [居民生命周期设计](design/RESIDENT_LIFECYCLE.md) | 🚧 实现未落地 |
+| 自建背景居民事件，比较教育、补助或公交停运影响并采访居民 | [背景居民场景编辑器](design/BACKGROUND_POPULATION.md) | ✅ 可用 |
+| 追踪居民从出生到离世 | [居民生命周期设计与操作](design/RESIDENT_LIFECYCLE.md) | ✅ 可用 |
 | 了解居民怎样上学、升大学和毕业 | [城市教育系统设计](design/EDUCATION_SYSTEM.md) | ✅ 可用 |
 | 人口与教育背景 | [教育背景与大学生样本](guides/POPULATION_EDUCATION_TUTORIAL.md) | 教程 |
 | 真人蒸馏成居民 | [真人蒸馏](guides/PERSONA_DISTILL_TUTORIAL.md) | 教程 |
+| 按一句描述批量生成一群居民 | [按群体生成](guides/COHORT_TUTORIAL.md) · [English](guides/COHORT_TUTORIAL.en.md) | 教程 |
 | 批量导入居民 | [批量导入](guides/BULK_IMPORT_TUTORIAL.md) · [企业数据打包](guides/ENTERPRISE_PACK_TUTORIAL.md) | 教程 |
 
 ### 我想玩 / 参与
@@ -86,6 +91,7 @@
 | --- | --- |
 | 加一个新子系统 | [插件作者指南](dev/PLUGIN_AUTHORING.md) ✅ |
 | 看代码怎么组织 | [项目结构](reference/PROJECT_STRUCTURE.md) |
+| 实现并验收居民生命周期 | [出生、死亡与跨期结算的实施计划](dev/2026-12-04-resident-lifecycle.md) |
 | 实现并验收城市教育系统 | [从基础教育到大学的实施计划](dev/2026-12-03-education-implementation.md) |
 | 写测试 / 知道该测什么 | [测试用例设计](dev/TEST_CASES.md) |
 | 让文档和界面文案别那么像机器写的 | [可读性工具](dev/PROSE_QUALITY.md) |
@@ -128,7 +134,7 @@
 | [`guides/`](guides) | 使用教程：读者要动手操作时看这里 | 25 |
 | [`design/`](design) | 子系统设计与架构：想知道「为什么这么做」看这里 | 11 |
 | [`reference/`](reference) | 参考手册：接口、配置、代码结构 | 4 |
-| [`research/`](research) | 研究方法与实验设计 | 1 |
+| [`research/`](research) | 研究方法与实验设计 | 3 |
 | [`dev/`](dev) | 开发、测试与实施计划 | 12 |
 | [`ops/`](ops) | 部署与运维 | 1 |
 | [`integrations/`](integrations) | 与外部系统的对接 | 4 |
@@ -165,9 +171,9 @@
 | [TUTORIAL.md](guides/TUTORIAL.md) | 完整教程：装依赖 → 配 LLM → 跑通仿真 → 理解核心概念 | ✅ | 2026-10-05 |
 | [PROJECT_GUIDE.zh-CN.md](guides/PROJECT_GUIDE.zh-CN.md) | 中文完整使用指南 | ✅ | 2026-10-13 |
 | [PROJECT_GUIDE.en.md](guides/PROJECT_GUIDE.en.md) | English full guide | ✅ | 2026-10-13 |
-| [CITY_TUTORIAL.md](guides/CITY_TUTORIAL.md) | 给一个地名造一座能跑仿真的城 | ✅ | 2026-11-11 |
+| [CITY_TUTORIAL.md](guides/CITY_TUTORIAL.md) | 从地名建城，为通勤和回放准备真实街道路网 | ✅ | 2026-12-04 |
 | [RESEARCH_WORKBENCH_TUTORIAL.md](guides/RESEARCH_WORKBENCH_TUTORIAL.md) | 论文 → 预注册方案 → 并行世界 → 代码打分，经济政策对照检验 | ✅ | 2026-12-02 |
-| [PARALLEL_WORLDS_TUTORIAL.md](guides/PARALLEL_WORLDS_TUTORIAL.md) | 反事实推断：ATE、bootstrap CI、安慰剂对照 | ✅ | 2026-10-05 |
+| [PARALLEL_WORLDS_TUTORIAL.md](guides/PARALLEL_WORLDS_TUTORIAL.md) | 反事实推断：ATE、bootstrap CI、安慰剂对照、办公工具上线、政务窗口延时与居民配对记录 | ✅ | 2026-12-08 |
 | [PLAYGROUND_TUTORIAL.md](guides/PLAYGROUND_TUTORIAL.md) | 游戏场：14 个游戏的跑通、算法与 API | ✅ | 2026-11-11 |
 | [GAMES_OVERVIEW.md](guides/GAMES_OVERVIEW.md) | 游戏场目录：按玩法家族与研究问题反查 | ✅ | 2026-10-17 |
 | [EXTERNAL_SYSTEMS_TUTORIAL.md](guides/EXTERNAL_SYSTEMS_TUTORIAL.md) | 货币系统、外部环境、对外服务：观察并直接改 | ✅ | 2026-10-17 |
@@ -177,6 +183,8 @@
 | [ORGANIZATION_INTELLIGENCE_TUTORIAL.md](guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) | 比较组织方式并用于合作任务 | ✅ | 2026-11-09 |
 | [ORGANIZATIONS_TUTORIAL.md](guides/ORGANIZATIONS_TUTORIAL.md) | 持久组织：社区资助与企业招聘 | ✅ | 2026-10-05 |
 | [PERSONA_DISTILL_TUTORIAL.md](guides/PERSONA_DISTILL_TUTORIAL.md) | 姓名或网址 → 带证据的画像 → 落地为居民 | ✅ | 2026-10-22 |
+| [COHORT_TUTORIAL.md](guides/COHORT_TUTORIAL.md) | 一句话描述群体 → 检索带依据的分布 → 复核后批量建人 | ✅ | 2026-12-05 |
+| [COHORT_TUTORIAL.en.md](guides/COHORT_TUTORIAL.en.md) | 按群体生成（英文版） | ✅ | 2026-12-05 |
 | [SOCIAL_NETWORK_TUTORIAL.md](guides/SOCIAL_NETWORK_TUTORIAL.md) | 场外熟人网络：家庭、伴侣、朋友、同学、工作关系 | ✅ | 2026-09-26 |
 | [ENTERPRISE_PACK_TUTORIAL.md](guides/ENTERPRISE_PACK_TUTORIAL.md) | 企业用户数据匿名化 → 多智能体包（zip 下载） | ✅ | 2026-10-02 |
 | [BULK_IMPORT_TUTORIAL.md](guides/BULK_IMPORT_TUTORIAL.md) | 把外部用户表批量变成城市居民 | ✅ | 2026-09-26 |
@@ -217,6 +225,8 @@
 | 文档 | 一句话 | 状态 | 更新 |
 | --- | --- | --- | --- |
 | [research/DEMAND_EXPERIMENT.md](research/DEMAND_EXPERIMENT.md) | 需求估计提示词实验 | ✅ | 2026-09-15 |
+| [research/IMPLICIT_LEARNING.md](research/IMPLICIT_LEARNING.md) | 社交发言、情境迁移与正向反馈恢复 | ✅ | 2026-12-04 |
+| [research/RESIDENT_CREATIVITY.md](research/RESIDENT_CREATIVITY.md) | 工具柜试作、版本选择与三组配对对照 | ✅ | 2026-12-10 |
 | [dev/PLUGIN_AUTHORING.md](dev/PLUGIN_AUTHORING.md) | 写一个 `gaworld.kernel.Plugin` 子类 | ✅ | 2026-11-16 |
 | [dev/TEST_CASES.md](dev/TEST_CASES.md) | 测试用例设计：核心套件与全量套件的分工 | ✅ | 2026-10-17 |
 | [dev/PROSE_QUALITY.md](dev/PROSE_QUALITY.md) | 文档与界面文案的可读性工具：打分、去味与棘轮 | ✅ | 2026-11-29 |
