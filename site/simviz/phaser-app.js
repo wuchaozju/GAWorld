@@ -222,6 +222,12 @@
     update() { this.drawAgents(); }
     agentPos(a, nodes) {
       const tr = a.travel || {};
+      if (tr.street_path && state.trace.map.street_projection) {
+        const i = state.frameIdx;
+        const progress = window.GAStreet.progressAt(tr, state.frames[i], state.frames[i+1], state.playing ? state.frameFraction || 0 : 0);
+        const grid = window.GAStreet.grid(window.GAStreet.position(tr.street_path, progress), state.trace.map.street_projection);
+        return {...this.nodeToWorld(grid), moving:progress < 1};
+      }
       const route = (tr.route || []).map((id) => nodes.get(id)).filter(Boolean);
       if (route.length >= 2 && /transit|departed|in_transit/.test(tr.status || "")) {
         const p = Phaser.Math.Clamp(tr.progress != null ? tr.progress : 1, 0, 1);
@@ -249,7 +255,8 @@
           this.agentLayer.add(lbl); this.agentLabels[a.agent_id] = lbl;
         }
         // smooth move
-        spr.x += (pos.x - spr.x) * 0.25; spr.y += (pos.y - spr.y) * 0.25;
+        if (a.travel && a.travel.street_path) spr.setPosition(pos.x, pos.y);
+        else { spr.x += (pos.x - spr.x) * 0.25; spr.y += (pos.y - spr.y) * 0.25; }
         const dir = this.dirOf(a, nodes);
         if (pos.moving) { if (spr.anims.currentAnim?.key !== "walk-" + dir) spr.play("walk-" + dir); }
         else { spr.anims.stop(); spr.setFrame("misa-" + dir); }
@@ -1088,6 +1095,7 @@
         if (!last) last = ts;
         const interval = 900 / state.speed;
         if (ts - last >= interval) { last = ts; let n = state.frameIdx + 1; if (n >= state.frames.length) n = 0; setFrame(n); }
+        state.frameFraction = (ts - last) / interval;
       } else last = 0;
       requestAnimationFrame(loop);
     }

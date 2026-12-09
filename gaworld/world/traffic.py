@@ -221,6 +221,12 @@ def accumulate_travel(
     pcu = travel_pcu(travel, mode_pcu) * max(0.0, _to_float(agents_represent, 1.0))
     if pcu <= 0.0:
         return 0.0
+    if travel and travel.get("street_path"):
+        from gaworld.world.street_routes import street_segments
+
+        for key, _ in street_segments(travel["street_path"]):
+            flows[key] = flows.get(key, 0.0) + pcu
+        return pcu
     route = travel.get("route", [])  # type: ignore[union-attr]
     for a_name, b_name in zip(route, route[1:]):
         if not a_name or not b_name:

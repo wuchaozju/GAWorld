@@ -177,7 +177,7 @@ def dashboard_config(root: str | None = None) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
-def effective_config(root: str | None = None) -> dict[str, Any]:
+def effective_config(root: str | None = None, *, city: str | None = None) -> dict[str, Any]:
     """The configuration a fresh process would load, as of right now.
 
     Deliberately *not* ``deepcopy(CONFIG)``. ``CONFIG`` is assembled once at
@@ -196,7 +196,8 @@ def effective_config(root: str | None = None) -> dict[str, Any]:
 
     *root* moves where the machine-local files are read from: the dashboard
     passes nothing and gets its own repository, an exported experiment
-    package passes the workspace it resolved.
+    package passes the workspace it resolved. Pass *city* to preview a toolbar
+    city selection before saving it.
     """
     from gaworld.city.config import apply_city
     from gaworld.settings.defaults import build_default_config
@@ -209,6 +210,8 @@ def effective_config(root: str | None = None) -> dict[str, Any]:
     deep_update(cfg, dashboard_config(root))
     if world:
         deep_update(cfg, worlds.read_config(REPO_ROOT, world["id"]))
+    if city is not None:
+        cfg["city"] = city
     deep_update(cfg, env_override)
     deep_update(cfg, load_environment_config(cfg.get("environment_config_path")))
     apply_city(cfg, root=base)

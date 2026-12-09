@@ -14,6 +14,9 @@ from __future__ import annotations
 
 def validate_runtime_config(config):
     """Run built-in preflight checks outside warning-only plugin setup."""
+    if config.get("real_routes"):
+        from gaworld.world.street_routes import validate as validate_streets
+        validate_streets(config)
     if config.get("human_behavior", {}).get("enabled", False):
         raise ValueError(
             "UNSUPPORTED_FEATURE: HBE legacy/server launch is not adapted; use the offline HBE CLI"

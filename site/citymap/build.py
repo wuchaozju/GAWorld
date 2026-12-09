@@ -32,6 +32,8 @@ def main():
     # (double-clickable, no server / sibling files needed).
     html = template.replace('<script src="../vendor/phaser.min.js"></script>',
                             "<script>\n" + phaser_js + "\n</script>")
+    street_js = (HERE.parent / "dashboard" / "street-route.js").read_text(encoding="utf-8")
+    html = html.replace('<script src="../dashboard/street-route.js"></script>', "<script>\n" + street_js + "\n</script>")
     html = html.replace("__APP_JS__", app_js)
     html = html.replace("__EMBEDDED_MAP__", embedded)
 

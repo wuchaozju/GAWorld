@@ -518,6 +518,7 @@ LABELS_EN: dict[str, str] = {
     "csv_path": "Resident state table",
     "md_path": "Agent profile document",
     "map_path": "Virtual map",
+    "real_routes": "Real routes",
     "map_mode": "Map mode",
     "real_map_path": "Real map data",
     "run_output_dir": "Run output root",
@@ -1427,6 +1428,7 @@ MANUAL_HELP_EN: dict[str, str] = {
     ),
     "md_path": "The resident profile document. This is the file Agent Studio edits.",
     "map_path": "The virtual map definition, used only when map_mode = virtual.",
+    "real_routes": "Route tick-level trips on the city’s offline street network and replay the recorded path.",
     "map_mode": (
         "A procedurally generated grid map (`virtual`) or the real OSM road network (`real`). "
         "`real` is more faithful but the map data has to be fetched by a script first."
@@ -2853,6 +2855,7 @@ MANUAL_HELP: dict[str, str] = {
     "csv_path": "居民初始状态表（九个 0–1 变量）。改路径等于换一批人。",
     "md_path": "居民人物设定文档。Agent Studio 编辑的就是这个文件。",
     "map_path": "虚拟地图定义文件，仅在 map_mode = virtual 时使用。",
+    "real_routes": "逐时模拟按城市离线路网计算路程与耗时，回放显示同一条轨迹。",
     "map_mode": "用程序生成的网格地图（virtual），还是真实杭州的 OSM 路网（real）。real 更真实，但需要先跑脚本把地图数据抓下来。",
     "real_map_path": "真实地图数据包路径，仅在 map_mode = real 时使用。缺文件会退回虚拟地图。",
     "stateful": "跨轮次保留记忆。关掉后每次运行都从空白记忆开始，适合做干净的对照实验。",
@@ -3383,6 +3386,7 @@ LABELS: dict[str, str] = {
     "rescale": "采样后重标定",
     "calendar": "日历", "start_date": "开局日期", "start_weekday": "开局星期", "weekend_days": "周末",
     "background": "时代背景", "csv_path": "居民状态表", "md_path": "人物设定文档",
+    "real_routes": "真实路线",
     "map_path": "虚拟地图", "map_mode": "地图模式", "real_map_path": "真实地图数据",
     "run_output_dir": "运行产物根目录",
     "stateful": "跨轮保留记忆", "memory_dir": "记忆目录", "log_dir": "日志目录",

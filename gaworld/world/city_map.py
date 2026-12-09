@@ -361,7 +361,17 @@ def load_city_map_for_mode(map_path):
     from gaworld.settings import CONFIG
 
     if str(CONFIG.get("map_mode", "virtual")).lower() == "real":
-        return load_real_city_map(str(CONFIG.get("real_map_path", "data/hangzhou_real.geojson")))
+        path = _resolve_existing_path(CONFIG.get("real_map_path", "data/hangzhou_real.geojson"))
+        city_map = load_real_city_map(path)
+        if CONFIG.get("real_routes"):
+            from gaworld.world.street_routes import streets_path
+
+            city_map["street_graph_path"] = str(streets_path(path).resolve())
+            lat, lng, lat_per_km, lng_per_km = _origin_params(city_map["meta"]["origin"])
+            city_map["street_projection"] = {"lng": lng, "lat": lat,
+                                            "lng_per_grid": lng_per_km * KM_PER_GRID_X,
+                                            "lat_per_grid": lat_per_km * KM_PER_GRID_Y}
+        return city_map
     return load_city_map(map_path)
 
 
@@ -1434,22 +1444,40 @@ def travel_plan(agent, city_map, origin, target, activity=None,
         mode, mode_reason = trip_mode(
             agent, mode, straight_km, metro_is_usable(city_map, origin, target),
             weather=weather, deviation=deviation, rng=rng)
-    route, network_km = shortest_path_with_distance(city_map, origin, target)
-    # Prefer the real road-network distance; fall back to straight-line only if
-    # the graph yields nothing usable.
-    distance_km = network_km if network_km > 0 else straight_km
-    road_factor = _route_road_factor(city_map, route)
+    street_path = None
+    if city_map.get("street_graph_path"):
+        from gaworld.world.street_routes import PROFILES, congestion_factor, plan_path
+
+        # Scheduled transit needs service routes and stops. On this street-only
+        # network use an available road vehicle for a planned transit trip.
+        if mode not in PROFILES:
+            mode = "car" if agent.get("has_car") else "taxi"
+            mode_reason = "street_network"
+        street_path = plan_path(city_map["street_graph_path"], node_by_name(city_map, origin),
+                                node_by_name(city_map, target), mode)
+        if not street_path:
+            return {"status": "unreachable", "mode": mode, "route": [origin],
+                    "distance_km": 0.0, "travel_minutes": 0}
+        route = [origin, target]
+        network_km = distance_km = street_path[-1][2] / 1000
+        road_factor = 1.0
+        congestion = congestion_factor(street_path, city_map.get("runtime", {}).get("edge_congestion", {}))
+    else:
+        route, network_km = shortest_path_with_distance(city_map, origin, target)
+        distance_km = network_km if network_km > 0 else straight_km
+        road_factor = _route_road_factor(city_map, route)
+        congestion = _route_congestion(city_map, route)
     minutes = estimate_travel_minutes(mode, distance_km, road_factor=road_factor)
     free_flow_minutes = minutes
     is_rush = is_rush_hour(time_str) if time_str else False
     if is_rush:
         minutes = max(1, int(round(minutes * rush_hour_time_mult(city_map))))
     # Apply any dynamic per-edge congestion the upper layer has set.
-    congestion = _route_congestion(city_map, route)
     if congestion and congestion != 1.0:
         minutes = max(1, int(round(minutes * congestion)))
     cost = calc_transport_cost(mode, distance_km, rush_hour=is_rush)
     return {
+        **({"street_path": street_path} if street_path else {}),
         "origin": _slug(origin),
         "destination": _slug(target),
         "distance_km": round(distance_km, 3),

@@ -75,6 +75,11 @@
             <input id="realtimeInput" type="checkbox" />
             <span data-i18n="sim.realtime">实时等待</span>
           </label>
+          <label class="checkline">
+            <input id="realRoutesInput" type="checkbox" aria-describedby="streetRouteHint" />
+            <span data-i18n="sim.real_routes">真实路线</span>
+          </label>
+          <small id="streetRouteHint"></small>
           <label class="checkline" data-i18n-title="sim.fast_forward_hint" title="长时段快进：一步压缩成一条简报（每智能体每步一次 LLM 调用），跳过日内时刻循环；状态/目标/关系仍近似推进。一步多长由旁边的「步长单位」决定，按天适合 60/600 天，按月/按年才跑得动数年到数十年。">
             <input id="fastForwardInput" type="checkbox" />
             <span data-i18n="sim.fast_forward">长时段快进</span>
@@ -469,6 +474,7 @@
   <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/help.js"></script>
   <script src="/site/dashboard/collaboration-core.js"></script>
   <script src="/site/dashboard/agent-thought.js"></script>
+  <script src="/site/dashboard/street-route.js"></script>
   <script src="/site/dashboard/citymap-view.js"></script>
   <script src="/site/simviz/spatial-tree.js?v=20261005-rooms1"></script>
   <script src="/site/vendor/phaser.min.js"></script>

@@ -113,7 +113,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const nodes = Array.isArray(nodesIn) ? nodesIn.slice() : Object.values(nodesIn);
     nodes.forEach((n) => { n.category = n.category || "mixed"; n.grid_x = num(n.grid_x); n.grid_y = num(n.grid_y); });
     const byId = {}; nodes.forEach((n) => { byId[n.id || n.name] = n; });
-    return { nodes, byId, edges: src.edges || [], metro_lines: src.metro_lines || [],
+    return { nodes, byId, street_projection: src.street_projection, edges: src.edges || [], metro_lines: src.metro_lines || [],
       river: src.river || null, bridges: src.bridges || [], overlays: src.overlays || null,
       tile_map: src.tile_map || null, bounds: src.bounds || computeBounds(nodes), scale: src.scale || {} };
   }
@@ -387,6 +387,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     }
     agentWorldPos(a) {
       const m = state.map, tr = a.travel || {};
+      if (tr.street_path && m.street_projection) {
+        const i = state.frameIdx;
+        const progress = window.GAStreet.progressAt(tr, state.frames[i], state.frames[i+1], state.playing ? state.frameFraction || 0 : 0);
+        const pos = window.GAStreet.grid(window.GAStreet.position(tr.street_path, progress), m.street_projection);
+        return {x: this.worldX(pos.grid_x), y: this.worldY(pos.grid_y)};
+      }
       const route = (tr.route || []).map((id) => m.byId[id]).filter(Boolean);
       if (route.length >= 2 && tr.status !== "stationary" && tr.status !== "arrived") {
         const p = Phaser.Math.Clamp(tr.progress != null ? tr.progress : 1, 0, 1);
@@ -409,7 +415,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         const sel = state.selAgent != null && state.selAgent === a.agent_id;
         const inTransit = a.travel && /transit|departed|in_transit/.test(a.travel.status || "");
         if (inTransit && a.travel.route) {
-          const route = a.travel.route.map((id) => state.map.byId[id]).filter(Boolean);
+          const route = a.travel.street_path && state.map.street_projection
+            ? a.travel.street_path.map(p => window.GAStreet.grid(p, state.map.street_projection))
+            : a.travel.route.map((id) => state.map.byId[id]).filter(Boolean);
           if (route.length >= 2) {
             g.lineStyle(2 / z, col, 0.5); g.beginPath();
             route.forEach((n, k) => { const x = this.worldX(n.grid_x), y = this.worldY(n.grid_y); k ? g.lineTo(x, y) : g.moveTo(x, y); });
@@ -862,7 +870,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   }
   function loadTrace(raw) {
     state.trace = raw; state.frames = raw.frames || [];
-    if ((!state.map || !state.map.nodes.length) && raw.map) loadMap(raw, "来自轨迹的地图");
+    if (raw.map && (raw.map.street_projection || !state.map || state.map.street_projection || !state.map.nodes.length)) loadMap(raw, "来自轨迹的地图");
     buildAgentList();
     const tp = $("transport");
     if (state.frames.length) {
@@ -933,6 +941,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       if (state.playing && state.frames.length) {
         if (!last) last = ts;
         if (ts - last >= state.speedMs) { last = ts; let n = state.frameIdx + 1; if (n >= state.frames.length) n = 0; setFrame(n); }
+        state.frameFraction = (ts - last) / state.speedMs;
       } else last = 0;
       requestAnimationFrame(loop);
     }

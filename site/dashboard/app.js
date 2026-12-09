@@ -66,6 +66,7 @@ const els = {
   defaultProviderSelect: document.getElementById("defaultProviderSelect"),
   scheduleProviderSelect: document.getElementById("scheduleProviderSelect"),
   realtimeInput: document.getElementById("realtimeInput"),
+  realRoutesInput: document.getElementById("realRoutesInput"),
   fastForwardInput: document.getElementById("fastForwardInput"),
   stepUnitSelect: document.getElementById("stepUnitSelect"),
   simSpanLabel: document.getElementById("simSpanLabel"),
@@ -291,6 +292,7 @@ function syncRunButtons() {
   // Also off while browsing a foreign city: its ids collide by number with
   // the running roster, so "join sim" would add the wrong resident.
   if (els.toggleSimBtn) els.toggleSimBtn.disabled = running || state.browsing;
+  updateStreetChoice();
   document.body.classList.toggle("is-running", running);
 }
 
@@ -368,12 +370,14 @@ function onStepUnitChanged() {
   // Tick the box so the toolbar shows what will actually run instead of
   // quietly falling back to a day-by-day run over a now-huge horizon.
   if (unit !== "day") els.fastForwardInput.checked = true;
+  updateStreetChoice();
   applyStepUnitLabels();
 }
 
 // ...and the reverse: turning fast-forward off leaves no runner that can take
 // a month-long step, so the unit has to come back to 天.
 function onFastForwardChanged() {
+  updateStreetChoice();
   if (els.fastForwardInput.checked || currentStepUnit() === "day") return;
   els.stepUnitSelect.value = "day";
   onStepUnitChanged();
@@ -390,6 +394,7 @@ function configPayloadFromForm() {
     sim_span: { unit: currentStepUnit(), count: Number(els.simDaysInput.value || 1) },
     seconds_per_day: Number(els.secondsPerDayInput.value || 10),
     simulate_realtime: els.realtimeInput.checked,
+    real_routes: els.realRoutesInput.checked,
     time_step_minutes: els.timeStepInput.value.trim(),
     long_run: {
       enabled: els.fastForwardInput.checked,
@@ -448,7 +453,19 @@ function renderCityChoices(cities, selected) {
 // Agent IDs are per-city, so switching cities can strand ids that point at
 // nobody. Surface the ceiling as you change the selection instead of letting
 // the run fail on the server.
+function updateStreetChoice() {
+  if (!els.realRoutesInput || !state.config) return;
+  const city = (state.config.cities || []).find(item => item.slug === els.citySelect.value);
+  const ready = city ? city.real_routes_ready : state.config.default_real_routes_ready;
+  const fast = els.fastForwardInput.checked;
+  els.realRoutesInput.disabled = Boolean(state.running || fast || !ready);
+  if (fast || !ready) els.realRoutesInput.checked = false;
+  document.getElementById("streetRouteHint").textContent = !ready ? __("sim.routes_missing")
+    : fast ? __("sim.routes_tick_only") : "";
+}
+
 function updateCityHint() {
+  updateStreetChoice();
   const select = els.citySelect;
   if (!select || !state.config) return;
   const city = (state.config.cities || []).find((item) => item.slug === select.value);
@@ -480,6 +497,8 @@ async function loadConfig() {
   els.timeStepInput.value = cfg.time_step_minutes == null ? "" : cfg.time_step_minutes;
   els.realtimeInput.checked = Boolean(cfg.simulate_realtime);
   els.fastForwardInput.checked = Boolean(cfg.long_run && cfg.long_run.enabled);
+  els.realRoutesInput.checked = Boolean(cfg.real_routes);
+  updateStreetChoice();
   els.stepUnitSelect.value = (cfg.long_run && cfg.long_run.unit) || "day";
   applyStepUnitLabels();
   const randomness = cfg.long_run && cfg.long_run.randomness != null ? cfg.long_run.randomness : 0.3;

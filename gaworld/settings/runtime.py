@@ -166,6 +166,7 @@ def simulation_settings() -> dict[str, Any]:
         # (generate it with `python3 scripts/dev/fetch_hangzhou_osm.py`).
         #"map_mode": "virtual",
         "map_mode": "real",
+        "real_routes": False,
         "real_map_path": "data/hangzhou_real.geojson",
         # Mobile digital twin. The twin server is a SEPARATE process from the
         # dashboard (see gaworld/apps/twin_server.py) because the dashboard

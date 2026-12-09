@@ -572,6 +572,8 @@ def _sim_span(cfg):
 
 
 def _config_summary():
+    from gaworld.world.street_routes import ready as streets_ready
+
     cfg = paths.effective_config()
     world = paths.current_world()
     # The layer the run toolbar edits: the world's own config, or the global file.
@@ -583,6 +585,10 @@ def _config_summary():
         "sim_span": _sim_span(cfg),
         "seconds_per_day": cfg.get("seconds_per_day"),
         "simulate_realtime": cfg.get("simulate_realtime"),
+        "real_routes": bool(cfg.get("real_routes")),
+        "default_real_routes_ready": streets_ready(
+            paths.effective_config(city="") if cfg.get("city") else cfg
+        ),
         "time_step_minutes": cfg.get("time_step_minutes"),
         "long_run": cfg.get("long_run", {}),
         "routine_change": cfg.get("routine_change", {}),
@@ -609,6 +615,7 @@ def _city_choices():
     """
     try:
         from gaworld.city.bundle import list_cities
+        from gaworld.world.street_routes import streets_path
 
         return [
             {
@@ -616,6 +623,8 @@ def _city_choices():
                 "display_name": bundle.display_name,
                 "population": bundle.population_count,
                 "map_mode": bundle.map_mode,
+                "real_routes_ready": bundle.map_mode == "real"
+                and streets_path(bundle.real_map_path).is_file(),
             }
             for bundle in list_cities()
         ]
@@ -667,6 +676,10 @@ def _sanitize_config_patch(payload):
                 patch["agent_ids"].append(int(text))
             except (TypeError, ValueError):
                 continue
+    if "real_routes" in payload:
+        if not isinstance(payload["real_routes"], bool):
+            raise ValueError("real_routes must be a boolean")
+        patch["real_routes"] = payload["real_routes"]
     if "simulate_realtime" in payload:
         patch["simulate_realtime"] = bool(payload["simulate_realtime"])
     multiplayer = payload.get("multiplayer")

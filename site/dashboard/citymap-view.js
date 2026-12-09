@@ -832,16 +832,24 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       const homeId = this.getSelectedAgentHome ? this.getSelectedAgentHome() : null;
       // Trail: up to N frames
       const trailByAgent = new Map();
+      const previous = new Map();
       const slice = this.framesUpTo.slice(-this.trailFrames);
       for (const fr of slice) {
         for (const a of (fr.agents || [])) {
           const k = Number(a.agent_id);
           if (!trailByAgent.has(k)) trailByAgent.set(k, []);
           const arr = trailByAgent.get(k);
-          const last = arr[arr.length - 1];
-          const p = this._agentLngLat(a);
-          if (!p) continue;
-          if (!last || last[0] !== p[0] || last[1] !== p[1]) arr.push(p);
+          const travel = a.travel || {};
+          if (travel.completed_street_path) {
+            const lastLeg = {travel:{street_path: travel.completed_street_path, progress: 1}};
+            for (const p of this._trailPoints(lastLeg, previous.get(k) || 0)) arr.push(p);
+          }
+          const from = travel.status === "departed" ? 0 : previous.get(k) || 0;
+          for (const p of this._trailPoints(a, from)) {
+            const last = arr[arr.length - 1];
+            if (!last || last[0] !== p[0] || last[1] !== p[1]) arr.push(p);
+          }
+          previous.set(k, travel.street_path ? travel.progress : 0);
         }
       }
       // The current frame decides each resident's colour (state mode) — the
@@ -968,7 +976,30 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       }
       return out;
     }
+    _trailPoints(agent, from) {
+      const travel = agent.travel || {};
+      const path = travel.street_path;
+      if (!path || !path.length) {
+        const p = this._agentLngLat(agent);
+        return p ? [p] : [];
+      }
+      const total = path[path.length - 1][2];
+      const to = travel.progress;
+      const points = [global.GAStreet.position(path, from)];
+      for (const [lng, lat, metres] of path) {
+        if (metres > total * from && metres < total * to) points.push([lng, lat]);
+      }
+      points.push(global.GAStreet.position(path, to));
+      return points;
+    }
     _agentLngLat(agent) {
+      const travel = agent.travel || {};
+      if (travel.street_path && travel.street_path.length) {
+        return global.GAStreet.position(travel.street_path, travel.progress);
+      }
+      if (travel.status === "unreachable") {
+        return nodeLngLat(getNodeByName(this.nodesByName, agent.resolved_location));
+      }
       // Try to find a node by resolved/target name; if both exist and
       // travel_progress is in (0,1), interpolate the lng/lat so the agent
       // slides between two nodes mid-travel (matches the legacy renderer's

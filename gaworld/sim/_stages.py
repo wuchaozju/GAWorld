@@ -629,6 +629,7 @@ def _stage_move(agent, step, sim, *, scope):
         time_str=scope.time_str,
         step_minutes=scope.step_minutes,
         city_map=scope.city_map,
+        day=scope.day,
     )
     scope.hook_bus.emit(
         "agent.moved",

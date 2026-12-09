@@ -161,13 +161,10 @@ from gaworld.world.city_map import (
     all_locations as city_all_locations,
 )
 from gaworld.world.city_map import (
-    load_city_map as load_structured_city_map,
+    load_city_map_for_mode as load_city_map,
 )
 from gaworld.world.city_map import (
     load_city_map_text as load_structured_city_map_text,
-)
-from gaworld.world.city_map import (
-    load_real_city_map as load_real_structured_city_map,
 )
 from gaworld.world.city_map import (
     real_city_map_text as real_structured_city_map_text,
@@ -442,7 +439,6 @@ MD_PATH = CONFIG["md_path"]
 STATEFUL = CONFIG["stateful"]
 MAP_PATH = CONFIG.get("map_path", "data/citymap.md")
 MAP_MODE = str(CONFIG.get("map_mode", "virtual")).lower()
-REAL_MAP_PATH = CONFIG.get("real_map_path", "data/hangzhou_real.geojson")
 PRINT_AGENT_PROFILE = CONFIG.get("print_agent_profile", False)
 BACKGROUND = CONFIG.get("background", "")
 
@@ -917,16 +913,6 @@ def build_social_network(agents, avg_degree=6, p_cross=0.15):
 # =========================================================
 # Map & Location
 # =========================================================
-def load_city_map(map_path):
-    """Load the world map for the configured mode.
-
-    ``map_mode="real"`` builds the map from the real Hangzhou OSM bundle
-    (``real_map_path``); otherwise the procedural grid map from ``map_path``.
-    All call sites route through here, so switching modes is config-only."""
-    if MAP_MODE == "real":
-        return load_real_structured_city_map(REAL_MAP_PATH)
-    return load_structured_city_map(map_path)
-
 def load_city_map_text(map_path):
     """Human-readable map context for prompts, matching the active mode."""
     if MAP_MODE == "real":
@@ -3594,6 +3580,7 @@ def _build_arg_parser():
     subparsers = parser.add_subparsers(dest="command")
 
     run_cmd = subparsers.add_parser("run", help="Run the full simulation")
+    run_cmd.add_argument("--real-routes", action="store_true", help="Route trips on offline OSM streets")
     run_cmd.add_argument("--sim-days", type=int, default=None, help="Override simulation days")
     run_cmd.add_argument(
         "--sim-months",
@@ -3964,6 +3951,9 @@ def _main():
         return
 
     global SIM_DAYS, LONG_RUN_ENABLED, LONG_RUN_CONFIG, LONG_RUN_UNIT
+
+    if getattr(args, "real_routes", False):
+        CONFIG["real_routes"] = True
 
     if getattr(args, "sim_days", None) is not None:
         CONFIG["sim_days"] = int(args.sim_days)

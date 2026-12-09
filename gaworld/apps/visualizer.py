@@ -93,8 +93,15 @@ def build_map_layout(city_map):
         )
 
     return {
+        **(
+            {"street_projection": city_map["street_projection"]}
+            if isinstance(city_map, dict) and city_map.get("street_projection")
+            else {}
+        ),
         "nodes": nodes,
-        "edges": city_map.get("edges", []) if isinstance(city_map, dict) else [],
+        "edges": city_map.get("edges", [])
+        if isinstance(city_map, dict) and not city_map.get("street_graph_path")
+        else [],
         "tile_map": tile_map,
         "metro_lines": city_map.get("metro_lines", []) if isinstance(city_map, dict) else [],
         "river": city_map.get("river", {}) if isinstance(city_map, dict) else {},
