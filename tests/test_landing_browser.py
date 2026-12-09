@@ -188,6 +188,32 @@ def test_home_navigation_keeps_primary_entry_and_fits_viewport(landing_browser, 
         page.close()
 
 
+@pytest.mark.parametrize(("width", "language"), [(390, "zh"), (1101, "en")])
+def test_home_opens_printable_teaching_guide(landing_browser, width, language):
+    browser, base = landing_browser
+    page = browser.new_page(viewport={"width": width, "height": 844})
+    try:
+        page.add_init_script(f"localStorage.setItem('gaworld-language', '{language}')")
+        page.goto(base)
+        if width < 1101:
+            page.locator("#menu-toggle").click()
+        page.locator('#main-nav a[href="/site/home/teaching/index.html"]').click()
+        assert page.locator("html").get_attribute("lang") == ("en" if language == "en" else "zh-CN")
+        assert page.locator(".schedule li").count() == 5
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.evaluate("window.print = () => { window.printRequested = true; }")
+        page.locator("#print").click()
+        assert page.evaluate("window.printRequested")
+        page.emulate_media(media="print")
+        assert page.locator("#plan-title").is_visible()
+        assert page.locator("#print").is_hidden()
+        page.emulate_media(media="screen")
+        page.locator(".cta").click()
+        assert urlsplit(page.url).fragment == "survey"
+    finally:
+        page.close()
+
+
 def test_home_mobile_menu_focus_escape_and_breakpoint_cleanup(landing_browser):
     browser, base = landing_browser
     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")

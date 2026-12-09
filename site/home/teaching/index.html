@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="用 GAWorld 上一堂社会调查课。可打印的 45 分钟教案、采访题目、评价标准与分组活动。">
+  <title data-en="Teaching with GAWorld">GAWorld 教学指南</title>
+  <link rel="icon" href="/site/auth/brand/gaworld-symbol-a.png">
+  <script src="/site/theme.js"></script>
+  <link rel="stylesheet" href="teaching.css">
+  <script src="teaching.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topline">
+      <a class="brand" href="/"><img src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="32" height="32">GAWorld</a>
+      <nav aria-label="课堂导航" data-en-label="Teaching navigation">
+        <a href="#lesson" data-en="Lesson plan">课堂流程</a>
+        <a href="#extensions" data-en="More activities">延伸活动</a>
+        <a href="/" data-en="Home ↗">返回首页 ↗</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="board">
+      <div class="wrap spread">
+        <div>
+          <p class="kicker" data-en="Teaching guide · Social research">教学指南 · 社会调查</p>
+          <h1 data-en="Interview a simulated city">给模拟居民做一次采访</h1>
+          <p class="intro" data-en="In 45 minutes, students write a neutral question, interview residents and use their replies to revisit a prediction. One projector is enough for the whole class.">用一节 45 分钟的课，让学生拟一道中立的问题，采访一组居民，再用回答检验自己的猜想。全班共用一台投影就能开展。</p>
+          <div class="actions"><a class="cta" href="/console#survey" data-en="Open group interview ↗">打开群体采访 ↗</a><button id="print" type="button" hidden data-en="Print lesson plan">打印教案</button></div>
+        </div>
+        <aside class="notice" aria-labelledby="notice-title">
+          <p class="notice-label" data-en="Scenario for projection">课堂投影材料</p>
+          <h2 id="notice-title" data-en="Community reading room">社区阅览室</h2>
+          <div class="hours"><div><small data-en="Closes today">现行闭馆时间</small><b>18:00</b></div><span aria-hidden="true">→</span><div><small data-en="Proposed closing">拟议闭馆时间</small><b>20:00</b></div></div>
+          <p data-en="Would you support these longer hours? What matters most to you?">你支持延长开放时间吗？你最在意的是什么？</p>
+        </aside>
+      </div>
+    </section>
+    <div class="wrap lesson-grid" id="lesson">
+      <section aria-labelledby="plan-title">
+        <p class="kicker" data-en="Class schedule · 45 minutes">课堂安排 · 45 分钟</p>
+        <h2 id="plan-title" data-en="From prediction to evidence">从猜想到证据</h2>
+        <ol class="schedule">
+          <li><span class="time">0–5 <small data-en="min">分</small></span><div><h3 data-en="Make a prediction">写下预测</h3><p data-en="Show the proposal and the roster. Each group predicts who might support it, and writes down one observation that would change its mind.">投影提案和居民名单。每组预判哪些人可能支持，再写下一种会让自己改变判断的结果。</p></div></li>
+          <li><span class="time">5–12 <small data-en="min">分</small></span><div><h3 data-en="Agree on the questions">敲定问法</h3><p data-en="Use one common choice item (support, oppose, undecided), followed by an open question asking for the main reason. Read both aloud and remove any wording that suggests an answer.">全班统一一道选择题，选项为「支持、反对、未决定」，再用一道开放题追问主要理由。读一遍题目，删掉暗示答案的措辞。</p></div></li>
+          <li><span class="time">12–22 <small data-en="min">分</small></span><div><h3 data-en="Conduct the interview">采访并计数</h3><p data-en="The teacher runs the interview. Students record the number invited, valid responses and count for each choice. Inspect any reply the tool could not classify.">教师运行群体采访。学生记录受访人数、有效选择数和各选项人数，打开未能归类的回答，看清分母。</p></div></li>
+          <li><span class="time">22–35 <small data-en="min">分</small></span><div><h3 data-en="Compare the reasons">回到居民原话</h3><p data-en="Find two residents who chose the same option. Do their reasons match? Quote both. If the replies are too vague, write the follow-up question you would ask.">找两位选择相同的居民，逐句比较各自的理由。若回答太笼统，就写下还需要追问的那句话。</p></div></li>
+          <li><span class="time">35–45 <small data-en="min">分</small></span><div><h3 data-en="Hand in an evidence card">交一张结论卡</h3><p data-en="Give one finding, one quotation, one limitation and one next question. Start with “Among the simulated residents we interviewed…”. Name the real people you would consult about this proposal.">写下一个发现、一条原话、一个局限和一个后续问题。用「在本次受访的模拟居民中……」开头，再指出要了解真实社区还应访问谁。</p></div></li>
+        </ol>
+      </section>
+      <aside class="notes" aria-labelledby="prep">
+        <h2 id="prep" data-en="Before class">课前准备</h2>
+        <a class="lesson-download" href="gaworld-interview-lesson.pptx" download data-en="Download teaching slides (Chinese, PPTX)">下载教学课件（PPTX，8 页）</a>
+        <figure class="lesson-video">
+          <figcaption data-en="Class video · 2 min · Synthesized Mandarin narration and Chinese captions">课堂导入视频 · 2 分钟 · 普通话合成旁白与中文字幕</figcaption>
+          <video controls playsinline preload="metadata" aria-label="GAWorld 群体采访教学视频" data-en-label="GAWorld group interview lesson video" src="gaworld-interview-lesson.mp4"></video>
+          <a href="gaworld-interview-lesson.mp4" download data-en="Download the video (MP4)">下载视频（MP4）</a>
+        </figure>
+        <p data-en="Choose 8–12 individual residents from one city. Note how you chose them and keep the same roster for every group.">在同一座城市选择 8–12 位个体居民，记下入选标准，让各组共用一份名单。</p>
+        <p data-en="Check the estimated model calls, run a trial and download the full Markdown report so you can discuss the replies offline.">查看预计模型调用数，试跑一次并下载完整 Markdown。课堂上也可以直接投影这份回答记录。</p>
+        <a href="/site/home/docs/interviews.html" data-en="Interview instructions ↗">群体采访操作说明 ↗</a>
+        <h2 data-en="Marking · 10 points">评分参考 · 10 分</h2>
+        <dl><div><dt data-en="Clear, neutral question">提问清楚中立</dt><dd>2</dd></div><div><dt data-en="Counts with denominators">统计交代分母</dt><dd>2</dd></div><div><dt data-en="Quotation supports the finding">原话支持解释</dt><dd>3</dd></div><div><dt data-en="Limits and next evidence">局限与后续取证</dt><dd>3</dd></div></dl>
+      </aside>
+    </div>
+    <section class="extensions" id="extensions">
+      <div class="wrap">
+        <h2 data-en="Adapt the lesson to your course">换一门课，怎样用？</h2>
+        <div class="activities">
+          <article><p class="kicker" data-en="Media studies">新闻传播</p><h3 data-en="Trace a campus rumor">追踪一条校园传闻</h3><p data-en="Trace a fictional rumor through the network. Label who shared or checked it, and identify one motive the record leaves open. Hand in an annotated transmission tree.">沿传播树标出谁转发、谁求证，再圈出一处仅凭记录无法判断的动机。提交一张带注释的传播图。</p><a href="/site/dashboard/rumor.html" data-en="Open rumor spread ↗">打开谣言扩散局 ↗</a></article>
+          <article><p class="kicker" data-en="Policy and statistics">公共政策与统计</p><h3 data-en="Change one condition">比较两座平行城市</h3><p data-en="Start two worlds with the same residents. Change one condition, specify an outcome and repeat with another seed. Report whether the difference changes direction.">让同一批居民从相同起点出发，只改一项设置。预先写下指标，换随机种子复查，报告差异方向是否一致。</p><a href="/site/dashboard/research.html?tab=worlds" data-en="Open parallel worlds ↗">打开平行世界 ↗</a></article>
+          <article><p class="kicker" data-en="Public administration">协商与公共管理</p><h3 data-en="Negotiate the proposal">协商一份开放方案</h3><p data-en="Assign residents, staff and venue operators to students or agents. Negotiate in rounds, then quote one remark and show how it changed the next proposal.">让学生或模拟居民扮演读者、社区工作人员和场馆运营方。分轮协商，复盘时引用一次发言，说明下一轮方案如何修改。</p><a href="/site/dashboard/research.html?tab=game" data-en="Open serious games ↗">打开严肃游戏 ↗</a></article>
+        </div>
+        <div class="classroom"><div><h3 data-en="Teaching a whole class">全班上机</h3><p data-en="Teachers can issue invitations and set usage limits in the teacher console. For independent runs, students create their own worlds from the same city. For role-play, open a shared world and give players time between ticks.">教师可在教师控制台发邀请码并设置用量上限。做对照实验时，学生从同一座城市各建自己的世界。做角色扮演时，开放一个共享世界，调长每步等待玩家的时间。</p></div><a href="/site/home/docs/deployment.html" data-en="Classroom setup ↗">查看课堂部署说明 ↗</a></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

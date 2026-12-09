@@ -172,6 +172,7 @@ celerybeat.pid
 !/site/assets/**
 !/site/home/
 /site/home/*
+!/site/home/teaching/
 !/site/home/media/
 !/site/home/media/**
 !/site/mobile/
