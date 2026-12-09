@@ -20,13 +20,18 @@ NEXT = {
 }
 
 
-def choices(row, programs, opts, seed):
+def choices(row, programs, opts, seed, *, day=None):
     if row["status"] in ("active", "paused", "external", "offered", "withdrawn"):
         return []
     previous = row["history"][-1]["stage"] if row["history"] else None
     if previous and not opts.get("continue", True):
         return []
     allowed = NEXT.get(previous, ()) if previous else (row["student_status"],)
+    if not previous and "birth_day" in row and day is not None:
+        age = (day - row["birth_day"]) // 365
+        if age < 3:
+            return []
+        allowed = ("学前",) if age < 6 else ("小学",)
     explicit = opts.get("choices") if not previous else opts.get("next_choices")
     candidates = (
         explicit
@@ -181,7 +186,7 @@ def match(db, day, programs, rows, options, seed):
         if not row.get("in_run", True):
             continue
         opts = options.get(str(i), {})
-        keys = choices(row, programs, opts, seed)
+        keys = choices(row, programs, opts, seed, day=day)
         if row.get("requested") and row["status"] == "unassigned":
             keys = [row["requested"]]
         if not keys:

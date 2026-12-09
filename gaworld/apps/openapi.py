@@ -1178,6 +1178,13 @@ def _panels() -> dict[str, Any]:
                 ],
             )
         },
+        "/api/resident-lifecycle": {
+            "get": _op(
+                "agents",
+                "Read the living and archived residents of the active world",
+                query=[_q("id", "Resident id for family and healthcare history", {"type": "integer"})],
+            ),
+        },
         "/api/education/schools": {
             "get": _op("education", "School places and graduation cohorts in the active world",
                        query=[_q("cohort", "Filter the cohort metrics by intake day", {"type":"integer"})])

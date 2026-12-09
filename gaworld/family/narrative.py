@@ -23,6 +23,8 @@ from gaworld.family.schema import (
 
 def _members(record: dict[str, Any], *, role: str | None = None, coresident: bool | None = None):
     for member in (record or {}).get("members", []) or []:
+        if member.get("kind") == "agent" and member.get("deceased"):
+            continue
         if role and member.get("role") != role:
             continue
         if coresident is not None and bool(member.get("coresident")) != coresident:

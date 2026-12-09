@@ -32,12 +32,24 @@ import time
 from typing import Any
 
 from gaworld.kernel import Plugin
+from gaworld.population.lifecycle import needs_caregiver
 
 MAX_TEXT = 500
 WAIT_POLL_SECONDS = 0.5
 
 
+def _available(ctx: Any, agent_id: Any) -> bool:
+    registry = getattr(ctx, "resident_registry", None)
+    resident = registry.residents.get(int(agent_id)) if registry is not None else None
+    if resident is None:
+        return True  # a remote node can own the recipient
+    life = resident.get("resident_lifecycle") or {}
+    return "death_day" not in life and "removed_day" not in life and not needs_caregiver(resident)
+
+
 def _agent(ctx: Any, agent_id: Any) -> dict[str, Any]:
+    if not _available(ctx, agent_id):
+        raise ValueError(f"resident {agent_id!r} is unavailable")
     agent = ctx.agents_by_id.get(agent_id)
     if agent is None:
         try:
@@ -95,7 +107,7 @@ class MultiplayerPlugin(Plugin):
         return {"agent_id": aid, "until": float(until)}
 
     def release(self, ctx: Any, agent_id: Any = None) -> dict[str, Any]:
-        aid = int(_agent(ctx, agent_id)["id"])
+        aid = int(agent_id)
         state = self._state(ctx)
         state["claims"].pop(aid, None)
         state["intents"].pop(aid, None)
@@ -124,7 +136,7 @@ class MultiplayerPlugin(Plugin):
             target: dict[str, Any] | None = _agent(ctx, target_id)
         except ValueError:
             # A resident on another machine of a distributed world.
-            if not target_name:
+            if not target_name or not _available(ctx, target_id):
                 raise
             target = None
         tid = int(target["id"]) if target else int(target_id)
@@ -213,7 +225,7 @@ class MultiplayerPlugin(Plugin):
             waiting = [
                 aid
                 for aid in list(state["claims"])
-                if self._live_claim(ctx, aid) and aid not in state["intents"]
+                if _available(ctx, aid) and self._live_claim(ctx, aid) and aid not in state["intents"]
             ]
             if not waiting:
                 return

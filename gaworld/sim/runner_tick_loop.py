@@ -43,6 +43,7 @@ from typing import Any
 
 from gaworld.kernel import remote as kernel_remote
 from gaworld.memory.store import append_agent_log, vector_db_add_entry
+from gaworld.population.lifecycle import needs_caregiver
 from gaworld.sim._curiosity import (
     assemble_curiosity_context,
     propose_contextual_keywords,
@@ -51,6 +52,7 @@ from gaworld.sim._news import info_seek_and_store
 from gaworld.sim._plots import append_jsonl
 from gaworld.sim._schedule import get_activity_for_time
 from gaworld.sim._utils import _format_external_env_event
+from gaworld.sim.resident_roster import care_tick
 
 
 class TickLoop:
@@ -226,6 +228,19 @@ class TickLoop:
             tick_agents = hook_bus.filter("tick.agent_order", agents, day=day, time_str=time_str)
             for agent in tick_agents:
                 agent_id = agent["id"]
+                if needs_caregiver(agent):
+                    frame = care_tick(
+                        sim_ctx,
+                        agent,
+                        self.schedule_map[agent_id],
+                        time_str,
+                        day,
+                        daily_logs,
+                        self.state_history[agent_id],
+                    )
+                    if self.visualizer is not None:
+                        frame_steps.append(frame)
+                    continue
                 # Kernel extension point: which of this tick's city events reach
                 # this agent (someone out of town does not feel the city's
                 # weather). Default: all of them.

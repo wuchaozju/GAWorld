@@ -820,7 +820,7 @@ function renderLifeEvents() {
       : __f("life_event.scheduled_fmt", {day: event.day || "?", time: event.time || __("life_event.current_time")});
     const status = event.status === "consumed"
       ? __f("life_event.triggered_at", {day: event.triggered_day || "?", time: event.triggered_time || ""})
-      : __("life_event.pending");
+      : __(event.status === "duplicate" ? "life_event.duplicate" : "life_event.pending");
     return [
       `[${status}] ${event.title || __("life_event.event_prefix")}`,
       __f("life_event.detail", {target: target, when: when, severity: Number(event.severity || 0).toFixed(2)}),

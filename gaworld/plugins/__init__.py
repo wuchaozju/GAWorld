@@ -30,6 +30,8 @@ def validate_runtime_config(config):
         from gaworld.education.catalog import validate
 
         validate(config["education"])
+    from gaworld.population.lifecycle import validate as validate_lifecycle
+    validate_lifecycle(config)
     validate_config(config)
     validate_group_config(config)
     validate_holiday_config(config)
@@ -69,6 +71,7 @@ def builtin_plugins(*, engine_mode="legacy"):
     from gaworld.personality.plugin import BigFivePlugin
     from gaworld.plugins.performance import PerformancePlugin
     from gaworld.policy.plugin import InterventionPlugin
+    from gaworld.population.lifecycle import ResidentLifecyclePlugin
     from gaworld.public_opinion.plugin import PublicOpinionPlugin
     from gaworld.public_sector.plugin import PublicSectorPlugin
     from gaworld.skills.plugin import SkillsPlugin
@@ -127,6 +130,7 @@ def builtin_plugins(*, engine_mode="legacy"):
         # Family sits after Economy so its day-end billing (priority -10)
         # lands on top of an already-settled day.
         FamilyPlugin(),
+        ResidentLifecyclePlugin(),
         EducationPlugin(),
         # Travel reads the relationship obligation the social layer maintains
         # and bills fares through Economy, so it comes after both.

@@ -118,6 +118,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function refresh() {
     return api("GET", "/api/play").then(function (data) {
       play = data;
+      residents = data.residents || [];
       $("pBoard").hidden = false;
       $("pFeedPanel").hidden = false;
       render();
@@ -237,11 +238,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   });
   document.addEventListener("locale-changed", render);
 
-  api("GET", "/api/agents").then(function (data) {
-    residents = (Array.isArray(data) ? data : data.agents || []).map(function (r) { return { id: r.id, name: r.name }; });
-  }).catch(function () { residents = []; }).then(function () {
-    return refresh();
-  }).then(function () {
+  refresh().then(function () {
     if (play) listen();
     setInterval(heartbeat, HEARTBEAT_MS);
     setInterval(refresh, REFRESH_MS);

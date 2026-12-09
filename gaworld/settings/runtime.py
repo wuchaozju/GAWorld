@@ -10,6 +10,16 @@ def simulation_settings() -> dict[str, Any]:
         # Simulation
         "agent_ids": [1, 2, 3, 4, 5],
         "sim_days": 2,
+        "resident_lifecycle": {
+            # 运行中登记出生、年龄与自然死亡；死亡风险是可调整的仿真假设。
+            "enabled": False,
+            # 健康居民在 30 岁及以下的基准年死亡概率。
+            "annual_mortality": 0.0005,
+            # 30 岁以后，死亡风险率每隔多少岁翻倍。
+            "age_doubling_years": 8.0,
+            # 身体健康从 1 降至 0 时，基准风险率的额外倍数。
+            "frailty_multiplier": 2.0,
+        },
         "seconds_per_day": 10,
         # When False, simulation runs as fast as the CPU/LLM backend allows.
         "simulate_realtime": False,

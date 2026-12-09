@@ -115,6 +115,14 @@
           <div class="city-map-meta" id="cityMapMeta"></div>
         </div>
 
+        <details class="city-card" id="cityLifecycle" hidden>
+          <summary data-i18n="lc.title">居民生命周期</summary>
+          <p role="status"></p>
+          <label hidden><span data-i18n="lc.choose">查看居民档案</span>
+            <select></select>
+          </label>
+          <div aria-live="polite"></div>
+        </details>
         <details class="city-card" id="cityEducation" hidden><summary data-i18n="edu.schools">学校与大学专业</summary><div role="status"></div></details>
         <div class="city-card" id="cityKnowledgeCard" hidden>
           <h3><span data-i18n="city.knowledge_title">城市知识库</span>
@@ -294,8 +302,10 @@
   
   <script src="/site/dashboard/_button-busy.js"></script><!-- The same renderer the console map panel and the simviz replay use, so a
        city previewed here looks exactly like it will when it runs. -->
+  <script src="/site/dashboard/street-route.js"></script>
   <script src="/site/dashboard/citymap-view.js"></script>
   <script src="/site/dashboard/city-agents.js"></script>
+  <script src="/site/dashboard/resident-lifecycle.js"></script>
   <script src="/site/dashboard/education.js"></script>
   <script src="/site/dashboard/city.js"></script>
 </body>

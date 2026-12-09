@@ -128,7 +128,12 @@ class WorkerPool:
 
     def _run_adapter(self, adapter: WorkAdapter, brief: WorkBrief, ctx: AdapterContext) -> WorkResult:
         try:
-            return adapter.run(self._prepare(brief), ctx)
+            if self.queue.status_of(brief.task_id) == "cancelled":
+                return make_failed(brief, "resident died before execution", time.time())
+            prepared = self._prepare(brief)
+            if self.queue.status_of(brief.task_id) == "cancelled":
+                return make_failed(brief, "resident died during preparation", time.time())
+            return adapter.run(prepared, ctx)
         except Exception as exc:  # noqa: BLE001
             _LOG.exception("adapter %s crashed for task %s", adapter.name, brief.task_id)
             return make_failed(brief, f"adapter exception: {exc}", time.time())

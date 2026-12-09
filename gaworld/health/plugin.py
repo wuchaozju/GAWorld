@@ -80,6 +80,9 @@ class HealthPlugin(Plugin):
             _LOG.info("health plugin disabled by config")
             return
 
+        self._lifecycle = bool((ctx.config.get("resident_lifecycle") or {}).get("enabled"))
+        if self._lifecycle:
+            ctx.bus.on("resident.birth", self._birth, priority=20, critical=True)
         ctx.bus.on("agents.built", self._seed_health)
         # 事件 → 健康：tick 路径走 state.effects，快进路径走 life.step。
         ctx.bus.on("state.effects", self._state_effects)
@@ -92,6 +95,18 @@ class HealthPlugin(Plugin):
         ctx.bus.on("on_day_end", self._day_end, priority=-10)
 
     # -- 1. 基线 -------------------------------------------------------------
+
+    def _birth(self, hook):
+        agent, day = hook["agent"], int(hook["day"])
+        self._seed_health({"config": hook["sim"].config, "agents": [agent]})
+        store = impl.health_ext(agent)
+        store.update(last_checkup_day=day, last_medication_day=day)
+
+    def _capture_health(self, agent, day, events, actions):
+        if self._lifecycle:
+            from gaworld.population.lifecycle_report import capture_health
+
+            capture_health(agent, day, events, actions)
 
     def _seed_health(self, hook_ctx):
         """给每位居民定下健康起点。
@@ -157,6 +172,17 @@ class HealthPlugin(Plugin):
                 candidate = self._pick_chronic(agent)
                 if candidate:
                     impl.add_chronic(agent, candidate, day)
+                    self._capture_health(
+                        agent,
+                        day,
+                        [
+                            {
+                                "kind": "chronic_onset",
+                                "label": impl.CHRONIC_CATALOG[candidate]["label"],
+                            }
+                        ],
+                        [],
+                    )
                     self._note(
                         agent,
                         day,
@@ -178,6 +204,7 @@ class HealthPlugin(Plugin):
                     "source": "event",
                 }
                 # 这一天已经有事件的级联处理过挂号与改期，不再重复收费。
+                self._capture_health(agent, day, [{"kind": "illness_start", **store["sick"]}], [])
                 store["skip_care_day"] = day
                 impl.sync_detail(agent)
 
@@ -215,9 +242,32 @@ class HealthPlugin(Plugin):
 
         for agent in agents:
             rng = random.Random(f"health:{seed}:{agent.get('id')}:{day}")
-            impl.daily_update(agent, day, self._cfg, rng, span_days=span)
-            actions = impl.care_plan(agent, day, self._cfg, rng, span_days=span)
+            changes = impl.daily_update(agent, day, self._cfg, rng, span_days=span)
             store = impl.health_ext(agent)
+            before_care = store.get("sick")
+            actions = impl.care_plan(agent, day, self._cfg, rng, span_days=span)
+            if before_care and not store.get("sick"):
+                changes["events"].append({"kind": "illness_end", "label": before_care["label"]})
+            if self._lifecycle and agent.get("born_in_run") and agent.get("family_dependant"):
+                from gaworld.family.residents import caregiver
+
+                adult = caregiver(agent, sim.agents_by_id)
+                if adult is not None:
+                    for action in actions:
+                        action["caregiver_id"] = adult["id"]
+                    if before_care or any(a["kind"] == "clinic" for a in actions):
+                        name = agent.get("name", "孩子")
+                        duty = (
+                            f"陪{name}就医"
+                            if any(a["kind"] == "clinic" for a in actions)
+                            else f"在家照料{name}"
+                        )
+                        adult["family_today"] = "；".join(filter(None, (adult.get("family_today"), duty)))
+                        if not coarse and adult["id"] in schedule_map:
+                            schedule = dict(schedule_map[adult["id"]])
+                            schedule["09:00"] = duty
+                            schedule_map[adult["id"]] = sorted(schedule.items())
+            self._capture_health(agent, day, changes["events"], actions)
             store["pending_care"] = actions
             if not actions:
                 continue
@@ -326,7 +376,13 @@ class HealthPlugin(Plugin):
             for action in store.get("pending_care") or []:
                 cost = float(action.get("cost", 0.0) or 0.0)
                 if cost > 0:
-                    self._charge(sim, agent, cost, str(action.get("kind", "")))
+                    if self._lifecycle:
+                        from gaworld.economy.finance import charge_external_expense
+
+                        payer = sim.agents_by_id.get(action.get("caregiver_id"), agent)
+                        charge_external_expense(payer, "healthcare", cost, hook_ctx)
+                    else:
+                        self._charge(sim, agent, cost, str(action.get("kind", "")))
             store["pending_care"] = []
             info = impl.status(agent)
             if daily_logs is not None:

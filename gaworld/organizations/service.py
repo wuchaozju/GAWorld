@@ -951,6 +951,19 @@ class OrganizationService:
             self._event("membership", member)
             self._refresh_agents()
 
+    def end_memberships(self, agent, day):
+        """Free the job and close each membership while keeping earned claims in the ledger."""
+        number = int(agent["id"])
+        with self._lock:
+            self.release_employment(agent, day, "death")
+            for member in self.store.rows("members"):
+                if member["agent_id"] == number and member["left_day"] is None:
+                    member.update(left_day=day, active=False, left_reason="death")
+                    self.store.put("members", member["membership_id"], member)
+                    self.store.add_history(member["organization_id"], "membership", dict(member, day=day))
+            self._refresh_agents()
+            self.agents.pop(number, None)
+
     def _refresh_agents(self):
         members = self.store.rows("members")
         for number, person in self.agents.items():

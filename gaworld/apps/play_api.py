@@ -24,6 +24,7 @@ import time
 from typing import Any
 
 from gaworld.apps import residents, runs, world_paths
+from gaworld.population.lifecycle_report import read_snapshot
 
 LEASE_SECONDS = 120
 
@@ -47,6 +48,14 @@ def _world(user: dict[str, Any]) -> dict[str, Any]:
 
 
 def _residents() -> dict[int, str]:
+    if (world_paths.effective_config().get("resident_lifecycle") or {}).get("enabled"):
+        snapshot = read_snapshot(world_paths.records_dir())
+        if snapshot["day"] is not None:
+            return {
+                row["id"]: row["name"]
+                for row in snapshot["residents"]
+                if row["playable"]
+            }
     return {int(row["id"]): row["name"] for row in residents.agents_summary()}
 
 
@@ -85,12 +94,16 @@ def _presence(event: str, agent_id: int, player: str) -> None:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def _live(world_id: str) -> dict[int, dict[str, Any]]:
+def _live(world_id: str, roster: dict[int, str] | None = None) -> dict[int, dict[str, Any]]:
     """The world's claims, with lapsed ones handed back (and announced)."""
     now = time.time()
     with _LOCK:
         claims = _CLAIMS.setdefault(world_id, {})
-        lapsed = [(aid, claim) for aid, claim in claims.items() if claim["until"] <= now]
+        lapsed = [
+            (aid, claim)
+            for aid, claim in claims.items()
+            if claim["until"] <= now or (roster is not None and aid not in roster)
+        ]
         for aid, _ in lapsed:
             claims.pop(aid, None)
         live = dict(claims)
@@ -109,7 +122,8 @@ def _mine(world_id: str, user: dict[str, Any]) -> int | None:
 
 def state(user: dict[str, Any]) -> dict[str, Any]:
     world = _world(user)
-    live = _live(world["id"])
+    roster = _residents()
+    live = _live(world["id"], roster)
     return {
         "world": {"id": world["id"], "name": world["name"], "visibility": world["visibility"]},
         "running": _running(),
@@ -118,7 +132,8 @@ def state(user: dict[str, Any]) -> dict[str, Any]:
             {"agent_id": aid, "player": claim["player"], "mine": claim["user_id"] == user.get("id")}
             for aid, claim in sorted(live.items())
         ],
-        "mine": _mine(world["id"], user),
+        "mine": next((aid for aid, claim in live.items() if claim["user_id"] == user.get("id")), None),
+        "residents": [{"id": aid, "name": name} for aid, name in roster.items()],
     }
 
 
@@ -167,8 +182,8 @@ def release(user: dict[str, Any]) -> dict[str, Any]:
 def _held(user: dict[str, Any]) -> int:
     world = _world(user)
     agent_id = _mine(world["id"], user)
-    if agent_id is None:
-        raise Conflict("你还没有认领居民")
+    if agent_id is None or agent_id not in _residents():
+        raise Conflict("你还没有认领可行动的居民")
     if not _running():
         raise Conflict("仿真没有在运行：行动要在运行中的世界里才会生效")
     return agent_id

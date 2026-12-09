@@ -85,6 +85,7 @@ def dependant_cost_monthly(
             if (
                 member.get("role") in ("father", "mother", "parent")
                 and not member.get("coresident")
+                and not (member.get("kind") == "agent" and member.get("deceased"))
                 and int(member.get("age", 0) or 0) >= support_age
             ):
                 remote_parents += 1

@@ -131,6 +131,14 @@ def records_dir() -> str:
     return world_file("records") if current_world() else _run_path("records", RECORDS_DIR)
 
 
+def life_event_queue_config() -> dict[str, Any]:
+    """Absolute queue directory shared by dashboard reads, injections and broadcasts."""
+    cfg = effective_config()
+    life = dict(cfg.get("life_events") or {})
+    life["event_dir"] = os.path.join(REPO_ROOT, life.get("event_dir") or "output/life_events")
+    return {"life_events": life, "resident_lifecycle": cfg.get("resident_lifecycle") or {}}
+
+
 def run_log_path() -> str:
     return world_file("run.log") if current_world() else RUN_LOG_PATH
 

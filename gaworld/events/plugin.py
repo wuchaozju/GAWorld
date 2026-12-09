@@ -29,6 +29,8 @@ import os
 
 from gaworld.kernel import Plugin
 from gaworld.logging_setup import get_logger
+from gaworld.population.lifecycle import enabled as lifecycle_enabled
+from gaworld.population.lifecycle import needs_caregiver
 
 _LOG = get_logger("gaworld.events.plugin")
 
@@ -78,7 +80,8 @@ class LifeEventsPlugin(Plugin):
         ctx.bus.on("on_time_tick", self._drain_tick, priority=10)
         self._bus = ctx.bus
         ctx.bus.on("life.step", self._apply_step)
-        ctx.bus.on("life.step", self._advance_age, priority=20)
+        if not lifecycle_enabled(ctx.config):
+            ctx.bus.on("life.step", self._advance_age, priority=20)
         ctx.bus.on("env.events.compose", self._agent_events)
         ctx.bus.on("env.events.tick", self._tick_events)
         ctx.bus.on("perception.compose", self._life_context, priority=20)
@@ -101,7 +104,8 @@ class LifeEventsPlugin(Plugin):
             return
         day = hook_ctx.get("day")
         for agent in hook_ctx.get("agents", []):
-            self._maybe_inject_ghost_event(sim, agent, day, "08:30")
+            if not needs_caregiver(agent):
+                self._maybe_inject_ghost_event(sim, agent, day, "08:30")
 
     def _decay_aftermath(self, hook_ctx):
         """Advance event-aftermath decay one day and apply the lingering state
@@ -144,7 +148,7 @@ class LifeEventsPlugin(Plugin):
                 "template_key": ev.get("template_key", "ghost_event"),
                 "created_by": "social_network",
             }
-            return self._impl.add_life_event(payload, sim.config)
+            return self._impl.add_life_event(payload, sim.config, generated=True)
         except Exception as exc:  # noqa: BLE001 — parity with the old inline guard
             _LOG.warning("ghost event injection failed for %s: %s", agent.get("id"), exc)
             return None
@@ -155,7 +159,8 @@ class LifeEventsPlugin(Plugin):
         sim = hook_ctx["sim"]
         day = hook_ctx.get("day")
         time_str = hook_ctx.get("time_str")
-        due = self._impl.drain_due_life_events(day, time_str, sim.config)
+        delivery = getattr(sim, "extras", {}).get("resident_event_delivery")
+        due = self._impl.drain_due_life_events(day, time_str, sim.config, delivery)
         sim.plugin_state(self.id)["due"] = due
         if due:
             path = hook_ctx.get("env_timeline_path")
@@ -201,8 +206,7 @@ class LifeEventsPlugin(Plugin):
         for event in agent_life_events:
             self._push_aftermath(agent, event, hook_ctx.get("day"), sim.config)
             self._apply_job_change(agent, event, hook_ctx)
-            self._notify_applied(
-                sim, agent, event, hook_ctx.get("day"), hook_ctx.get("daily_logs"))
+            self._notify_applied(sim, agent, event, hook_ctx.get("day"), hook_ctx.get("daily_logs"))
         return [self._as_env_event(event) for event in agent_life_events]
 
     # -- fast-forward: the whole tick path, once per step -------------------
@@ -280,7 +284,8 @@ class LifeEventsPlugin(Plugin):
         time_str = str(hook_ctx.get("time_str") or "fast_forward")
         daily_logs = hook_ctx.get("daily_logs")
         moves_by_agent = hook_ctx.get("moves_by_agent") or {}
-        due = self._impl.drain_due_life_events(day, "23:59", sim.config)
+        delivery = getattr(sim, "extras", {}).get("resident_event_delivery")
+        due = self._impl.drain_due_life_events(day, "23:59", sim.config, delivery)
         # Publish what this step consumed, so a later handler (the event-impact
         # cascade) can assess the same events instead of draining the queue a
         # second time — a second drain would find them already consumed and
@@ -300,7 +305,10 @@ class LifeEventsPlugin(Plugin):
             step_events[int(agent["id"])] = list(events)
             self._record_for_agent(agent, events, day, time_str, daily_logs)
             step_ctx = {
-                "sim": sim, "agent": agent, "day": day, "time_str": time_str,
+                "sim": sim,
+                "agent": agent,
+                "day": day,
+                "time_str": time_str,
                 "daily_logs": daily_logs,
             }
             for event in events:
@@ -374,8 +382,7 @@ class LifeEventsPlugin(Plugin):
         event_id = str(event.get("id", ""))
         if event_id and event_id in applied:
             return
-        change = self._apply_employment_event(
-            agent, event, hook_ctx["sim"].config, day=hook_ctx.get("day"))
+        change = self._apply_employment_event(agent, event, hook_ctx["sim"].config, day=hook_ctx.get("day"))
         if not change:
             return
         if event_id:

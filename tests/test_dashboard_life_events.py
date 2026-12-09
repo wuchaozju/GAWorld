@@ -165,7 +165,7 @@ class CandidatePostTest(unittest.TestCase):
             "event_dir": tmp.name,
             "events_file": "events.json",
         }
-        patch = mock.patch.object(ds, "CONFIG", config)
+        patch = mock.patch.object(ds.paths, "effective_config", return_value=config)
         patch.start()
         self.addCleanup(patch.stop)
 

@@ -88,11 +88,17 @@ class WorkQueue:
             if task_id and task_id in self._briefs:
                 self._status[task_id] = "running"
                 self._claimed_at[task_id] = float(event.get("claimed_at", 0.0))
+        elif kind == "cancel":
+            for task_id in event.get("tasks", ()):
+                if self._status.get(task_id) in ("pending", "running"):
+                    self._status[task_id] = "cancelled"
         elif kind == "result":
             data = event.get("result") or {}
             try:
                 result = WorkResult.from_dict(data)
             except (KeyError, ValueError, TypeError):
+                return
+            if self._status.get(result.task_id) == "cancelled":
                 return
             self._results[result.task_id] = result
             self._status[result.task_id] = "done" if result.status == "ok" else "failed"
@@ -120,9 +126,24 @@ class WorkQueue:
 
     def record_result(self, result: WorkResult) -> None:
         with self._lock:
+            if self._status.get(result.task_id) == "cancelled":
+                return
             self._results[result.task_id] = result
             self._status[result.task_id] = "done" if result.status == "ok" else "failed"
             self._append({"event": "result", "result": result.to_dict()})
+
+    def cancel_unfinished_for(self, agent_id: int) -> None:
+        """Freeze unfinished tasks at the death boundary, including concurrent adapter replies."""
+        with self._lock:
+            tasks = [
+                tid
+                for tid, brief in self._briefs.items()
+                if brief.agent_id == agent_id and self._status.get(tid) in ("pending", "running")
+            ]
+            if tasks:
+                event = {"event": "cancel", "tasks": tasks}
+                self._append(event)
+                self._apply(event)
 
     # --- introspection ---
     def pending_count(self) -> int:

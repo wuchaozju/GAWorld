@@ -17,7 +17,20 @@ from gaworld.core.runner import parallel_map, resolve_max_workers
 # the inline read-side consumers remain (schedule prompt context + matching).
 from gaworld.interests import format_growth_context, match_growth_items
 from gaworld.logging_setup import LOG_MODE, get_logger
+from gaworld.population.lifecycle import enabled as lifecycle_enabled
+from gaworld.population.lifecycle import needs_caregiver
 from gaworld.settings import CONFIG
+from gaworld.sim.resident_roster import (
+    apply_development,
+    initialize_schedule,
+    load_roster,
+    open_roster,
+    reporting_steps,
+    resident_period,
+    restore_run_state,
+    roster_snapshot,
+    routine_stage,
+)
 
 _LOG = get_logger("gaworld.sim")
 
@@ -236,11 +249,12 @@ def _resume_start_day(agent_day_cursor, agent_ids):
     return max(days) + 1 if days else 1
 
 
-def _persist_sim_day(day, agent_day_cursor, agent_ids):
+def _persist_sim_day(day, agent_day_cursor, agent_ids, registry=None, extension_state=None):
     """Record ``day`` as lived by ``agent_ids``, then write the sim state."""
     for aid in agent_ids:
         agent_day_cursor[str(aid)] = day
     save_sim_state({
+        **({"resident_roster": roster_snapshot(registry, AGENT_IDS, extension_state=extension_state)} if registry is not None else {}),
         "last_day": day,
         "agent_last_day": agent_day_cursor,
         "memory_model_version": MEMORY_MODEL_VERSION,
@@ -295,7 +309,7 @@ def _checkpoint_carrier(agents, sim_ctx, env_system, agent_day_cursor, extension
         except Exception:  # noqa: BLE001 — env payload is optional
             env_state = None
     return {
-        "agents": agents,
+        "agents": list(sim_ctx.resident_registry.residents.values()) if getattr(sim_ctx, "resident_registry", None) is not None else agents,
         "plugin_state": _pickleable_plugin_state(getattr(sim_ctx, "_plugin_state", {})),
         "extension_state": _pickleable_plugin_state(extension_state),
         "clock": sim_ctx.clock.snapshot(),
@@ -350,7 +364,7 @@ def _save_day_checkpoint(manager, day, carrier):
             extra_manifest={
                 "memory_model_version": MEMORY_MODEL_VERSION,
                 "city": str(CONFIG.get("city", "") or ""),
-                "agent_ids": list(AGENT_IDS or []),
+                "agent_ids": [a["id"] for a in carrier["agents"]] if lifecycle_enabled(CONFIG) else list(AGENT_IDS or []),
                 "llm_routing": CONFIG.get("llm", {}).get("routing", {}),
                 "sim_config_snapshot": {
                     k: CONFIG.get(k)
@@ -2217,6 +2231,8 @@ def run_simulation():
     if active_plugins:
         print(f"🧩 已装配插件：{', '.join(active_plugins)}")
     hook_bus.emit("agents.built", agents=agents, config=CONFIG)
+    registry = getattr(sim_ctx, "resident_registry", None)
+    restored_roster = None
     # Dashboard → simulator intervention channel (`/api/interventions`).
     kernel_remote.publish(sim_ctx)
     if PRINT_AGENT_PROFILE:
@@ -2249,35 +2265,33 @@ def run_simulation():
         # someone else's elapsed years.
         agent_day_cursor = _agent_last_day_map(sim_state)
         start_day = _resume_start_day(agent_day_cursor, AGENT_IDS)
-    if STATEFUL and _resume_completed_day is None:
+        if registry is not None:
+            restored_roster = load_roster(sim_state.get("resident_roster"), AGENT_IDS)
+            if restored_roster is not None:
+                agents[:] = restored_roster
+                start_day = sim_state["last_day"] + 1
+                restore_run_state(extension_state, sim_state["resident_roster"])
+    if registry is not None:
+        registry.bind(agents)
+        agents, _ = open_roster(sim_ctx, agents, start_day, set())
+        if (saved_seed := getattr(registry, "seed", None)) is not None:
+            CONFIG["random_seed"] = saved_seed
+            if _manifest_builder and (restored_roster is not None or _resume_completed_day is not None):
+                _manifest_builder.config = dict(_manifest_builder.config, random_seed=saved_seed)
+                _manifest_builder.seed_source = "restored"
+    if _resume_completed_day is None and restored_roster is None:
         for agent in agents:
-            agent["memory"] = load_agent_memory(agent["id"])
-            seed_vector_db_from_memory(agent)
-            # K3i: learned location-aversion loading rides `agents.built`
-            # (SpatialPreferencesPlugin).
+            if STATEFUL:
+                agent["memory"] = load_agent_memory(agent["id"])
+                seed_vector_db_from_memory(agent)
+            else:
+                agent["memory"] = []
+                reset_agent_memory(agent["id"])
             if HUMAN_REALISM_ENABLED:
-                agent["episodes"] = load_agent_episodes(agent["id"])
-                agent["habits"] = load_agent_habits(agent["id"])
-                agent["intentions"] = load_agent_intentions(agent["id"])
-                agent["relationships"] = load_agent_relationships(agent["id"])
-                state = agent.setdefault("state", {})
-                state.setdefault("energy", 0.75)
-                state.setdefault("hunger", 0.25)
-                state.setdefault("social_need", 0.40)
-                state.setdefault("fatigue_debt", 0.20)
-                state.setdefault("self_control", 0.60)
-                state.setdefault("time_pressure", 0.25)
-                agent.setdefault("last_activity", "")
-                agent.setdefault("last_action", "")
-    else:
-        for agent in agents:
-            agent["memory"] = []
-            reset_agent_memory(agent["id"])
-            if HUMAN_REALISM_ENABLED:
-                agent["episodes"] = []
-                agent["habits"] = {}
-                agent["intentions"] = {}
-                agent["relationships"] = {}
+                agent["episodes"] = load_agent_episodes(agent["id"]) if STATEFUL else []
+                agent["habits"] = load_agent_habits(agent["id"]) if STATEFUL else {}
+                agent["intentions"] = load_agent_intentions(agent["id"]) if STATEFUL else {}
+                agent["relationships"] = load_agent_relationships(agent["id"]) if STATEFUL else {}
                 state = agent.setdefault("state", {})
                 state.setdefault("energy", 0.75)
                 state.setdefault("hunger", 0.25)
@@ -2305,7 +2319,7 @@ def run_simulation():
     state_metrics = list(agents[0]["state"].keys()) if agents else []
     state_history = {
         a["id"]: {
-            metric: [] for metric in state_metrics
+            metric: [] for metric in state_metrics if registry is None or metric in a["state"]
         }
         for a in agents
     }
@@ -2362,6 +2376,8 @@ def run_simulation():
     # knowing what your own city does for a living is not optional enrichment.
     _city_chunks = _city_context.rag_chunks()
     for agent in agents:
+        if needs_caregiver(agent):
+            continue
         for chunk in _city_chunks:
             _store_external_info_for_agent(
                 agent, chunk, timestamp=None, source="city_knowledge", persist=STATEFUL
@@ -2377,10 +2393,11 @@ def run_simulation():
         print(f"🏙️ 城市知识已写入 {len(agents)} 位居民的 RAG：{len(_city_chunks)} 条/人")
 
     # ----- PHASE 2: Build social network + initialise per-agent edges and weights -----
-    social_net = build_social_network(agents)
+    social_net = build_social_network(agents) if restored_roster is None and _resume_completed_day is None else None
     for a in agents:
-        a["social_neighbors"] = social_net[a["id"]]
-        if HUMAN_REALISM_ENABLED:
+        if social_net is not None:
+            a["social_neighbors"] = social_net[a["id"]]
+        if HUMAN_REALISM_ENABLED and not needs_caregiver(a):
             rel = a.setdefault("relationships", {})
             for n in a["social_neighbors"]:
                 key = str(n)
@@ -2452,32 +2469,12 @@ def run_simulation():
 
     schedules = {}
     actions = {}
+    routine_stages = {}
+    def prepare_schedule(a):
+        initialize_schedule(a, schedules, actions, stateful=STATEFUL, generate_schedule=generate_schedule)
+        routine_stages[a["id"]] = routine_stage(a)
     for a in agents:
-        agent_id = a["id"]
-        cached_schedule = load_agent_schedule(agent_id)
-        if cached_schedule:
-            ensured = ensure_sleep_in_schedule(a, cached_schedule)
-            schedules[agent_id] = ensured
-            if ensured != cached_schedule and STATEFUL:
-                save_agent_schedule(agent_id, ensured)
-        else:
-            # Generate schedule once per agent unless cache exists.
-            schedules[agent_id] = generate_schedule(a)
-            save_agent_schedule(agent_id, schedules[agent_id])
-
-        # Legacy caches may hold fallback-only entries written before those
-        # were kept out of the cache; drop them so they get regenerated.
-        cached_actions = strip_fallback_only_activities(load_agent_actions(agent_id))
-        if cached_actions:
-            actions[agent_id] = {
-                activity: _ensure_behavioral_action_balance(activity, acts)
-                for activity, acts in cached_actions.items()
-            }
-        else:
-            # Action space is expensive; cache for reuse across runs.
-            base_actions = generate_actions(a, schedules[agent_id])
-            actions[agent_id] = build_action_space_for_agent(a, base_actions)
-        save_action_space(agent_id, actions[agent_id])
+        prepare_schedule(a)
 
     # Print each agent's base routine at the beginning of the simulation.
     for agent in agents:
@@ -2502,6 +2499,7 @@ def run_simulation():
     # Plugins may publish day-end observations into the selected run’s replay.
     hook_bus.emit(
         "on_simulation_start",
+        resident_roster_restored=registry is not None and (restored_roster is not None or _resume_completed_day is not None),
         visualizer=visualizer,
         config=CONFIG,
         agents=agents,
@@ -2545,7 +2543,7 @@ def run_simulation():
         print(f"🧠 认知管线：{' → '.join(step_pipeline.stage_names)}")
 
     def _run_fast_forward_step(
-        period, day_context, day_desc, daily_logs, day_env_events, day_env_context
+        step, period, day_context, day_desc, daily_logs, day_env_events, day_env_context
     ):
         """Long-horizon fast-forward: compress the whole step into one brief
         per agent (one LLM call/agent/step) instead of the tick megaloop.
@@ -2566,7 +2564,9 @@ def run_simulation():
         chunk.
         """
         schedule_map = base_schedule_map
-        day = period.end_day
+        day = step.end_day
+        reporting = period is not None
+        period = period or step
         # ``coarse`` means "this step ran no intra-day ticks", which is true of
         # every fast-forward step including the day unit. A month/year step
         # replays the day-boundary hooks in chunks of at most
@@ -2574,7 +2574,7 @@ def run_simulation():
         # than once, so a year books a year of rent and twelve monthly
         # settlements instead of one day's worth. ``period_end`` marks the last
         # chunk so per-step LLM work (goal reviews) fires once per step.
-        chunks = _ff_plan_hook_chunks(period, _ff_hook_chunk_days(CONFIG))
+        chunks = _ff_plan_hook_chunks(step, _ff_hook_chunk_days(CONFIG))
         for agent in agents:
             agent["current_day"] = day
 
@@ -2618,7 +2618,7 @@ def run_simulation():
             )
 
         first_end, first_days = chunks[0]
-        _emit_chunk_start(first_end, first_days, len(chunks) == 1)
+        _emit_chunk_start(first_end, first_days, reporting and len(chunks) == 1)
 
         def _compute_digest(agent):
             _candidate_actions = hook_bus.collect(
@@ -2629,7 +2629,7 @@ def run_simulation():
             )
             digest = _ff_simulate_agent_period(
                 agent,
-                period=period,
+                period=resident_period(agent, period),
                 base_schedule=base_schedule_map.get(agent["id"]),
                 day_desc=day_desc,
                 goals_context=_goals_hint(agent),
@@ -2645,7 +2645,9 @@ def run_simulation():
 
         # Group mode (gaworld/group/plugin.py) narrows this to the day's
         # materialised residents; their cohorts already moved everyone else.
-        digest_agents = hook_bus.filter("fast_forward.digest_agents", agents, day=day)
+        digest_agents = hook_bus.filter("fast_forward.digest_agents", agents, day=day) if reporting else []
+        if registry is not None:
+            digest_agents = [a for a in digest_agents if not needs_caregiver(a)]
         digest_ids = {agent["id"] for agent in digest_agents}
 
         # Digests are one independent LLM call per agent (like routine
@@ -2664,7 +2666,6 @@ def run_simulation():
 
         _ff_fallbacks = []
         _ff_empty_brief = "（平稳的一天）" if period.unit == "day" else "（这段时间平稳度过）"
-        span_desc = period.describe(day_desc)
         agent_briefs = []
         for agent in agents:
             agent_id = agent["id"]
@@ -2674,6 +2675,7 @@ def run_simulation():
                         state_history[agent_id][metric].append(agent["state"][metric])
                 continue
             digest = _digest_results.get(agent_id) or {}
+            span_desc = resident_period(agent, period).describe(day_desc)
             if digest.get("selected_action"):
                 hook_bus.emit(
                     "action.executed", agent=agent, action=digest["selected_action"],
@@ -2697,7 +2699,7 @@ def run_simulation():
             settled = settle_digest(
                 agent,
                 digest,
-                boundary=DayBoundary.coarse_period(period),
+                boundary=DayBoundary.coarse_period(resident_period(agent, period)),
                 unit=period.unit,
                 config=CONFIG,
                 realism_cfg=HUMAN_REALISM_CONFIG,
@@ -2767,7 +2769,8 @@ def run_simulation():
         brief_block = _ff_render_brief(
             period, agent_briefs, world_line=world_line, day_desc=day_desc
         )
-        print(brief_block)
+        if reporting:
+            print(brief_block)
 
         # Life events for the step. Fast-forward runs no ticks, so the
         # tick-scoped life-event path never fires; this is where queued events
@@ -2776,8 +2779,8 @@ def run_simulation():
         hook_bus.emit(
             "life.step",
             day=day,
-            start_day=period.start_day,
-            period_days=period.days,
+            start_day=step.start_day,
+            period_days=step.days,
             time_str="fast_forward",
             agents=agents,
             daily_logs=daily_logs,
@@ -2788,17 +2791,9 @@ def run_simulation():
         )
         # Individual development: practice normally accrues per tick, so
         # without this a fast-forward run can only *lose* skill.
-        hook_bus.emit(
-            "growth.step",
-            day=day,
-            period_days=period.days,
-            agents=agents,
-            daily_logs=daily_logs,
-            development_by_agent={
-                aid: (digest or {}).get("development") or []
-                for aid, digest in _digest_results.items()
-            },
-        )
+        if reporting:
+            growth_agents = digest_agents if registry is not None else agents
+            apply_development(hook_bus, day, growth_agents, period, _digest_results, daily_logs)
 
         # Step-boundary memory work: once per step, whatever the unit.
         for agent in digest_agents:
@@ -2812,7 +2807,7 @@ def run_simulation():
 
         # Day-boundary evolution hooks (growth decay / interests / economy),
         # replayed chunk by chunk so the economy advances a full period.
-        _emit_chunk_end(first_end, first_days, len(chunks) == 1)
+        _emit_chunk_end(first_end, first_days, reporting and len(chunks) == 1)
         for position, (chunk_end, chunk_days) in enumerate(chunks[1:], start=2):
             is_last = position == len(chunks)
             _emit_chunk_start(chunk_end, chunk_days, is_last)
@@ -2837,10 +2832,18 @@ def run_simulation():
     # coarse unit forces LONG_RUN_ENABLED on above rather than being dropped
     # here; the `else` is now only reachable if someone sets the global by hand.
     step_unit = LONG_RUN_UNIT if LONG_RUN_ENABLED else "day"
-    horizon = _ff_plan_horizon(
-        start_day, SIM_DAYS, step_unit, start_date=SIM_START_DATE
-    )
-    for period in horizon:
+    calendar = extension_state.setdefault("lifecycle_calendar", {}) if registry is not None else None
+    def save_boundary(day):
+        if STATEFUL:
+            ids = agents_by_id if registry is not None else AGENT_IDS
+            _persist_sim_day(day, agent_day_cursor, ids, registry, extension_state)
+        if _ckpt_mgr is not None:
+            carrier = _checkpoint_carrier(agents, sim_ctx, env_system, agent_day_cursor, extension_state)
+            _save_day_checkpoint(_ckpt_mgr, day, carrier)
+
+    if registry is not None and STATEFUL and restored_roster is None and _resume_completed_day is None:
+        _persist_sim_day(start_day - 1, agent_day_cursor, agents_by_id, registry, extension_state)
+    for period, report in reporting_steps(start_day, SIM_DAYS, step_unit, SIM_START_DATE, calendar=calendar):
         day = period.end_day
         sim_ctx.clock.start_day(day)
         # Apply `/api/interventions` requests first, so a `remove_agent`
@@ -2851,18 +2854,20 @@ def run_simulation():
         # mid-tick removal would corrupt the step pipeline. Removed ids are
         # also scrubbed from every remaining agent's social_neighbors so
         # social stages don't dereference a gone agent.
-        _pending_removals = sim_ctx.plugin_state("population").pop("remove", [])
-        if _pending_removals:
-            _removed_ids = {int(x) for x in _pending_removals}
-            agents[:] = [a for a in agents if int(a["id"]) not in _removed_ids]
-            for _a in agents:
-                if isinstance(_a.get("social_neighbors"), list):
-                    _a["social_neighbors"] = [
-                        n for n in _a["social_neighbors"] if int(n) not in _removed_ids
-                    ]
-            sim_ctx.set_agents(agents)
-            agents_by_id = sim_ctx.agents_by_id
-            print(f"👋 已移除 agent：{sorted(_removed_ids)}（自 Day {day} 起）")
+        removed = {int(i) for i in sim_ctx.plugin_state("population").pop("remove", [])}
+        if registry is not None or removed:
+            agents, agents_by_id = open_roster(sim_ctx, agents, day, removed)
+            for a in agents:
+                aid = a["id"]
+                if aid not in schedules or routine_stage(a) != routine_stages[aid]:
+                    prepare_schedule(a)
+                    base_schedule_map.update(build_schedule_map({aid: schedules[aid]}))
+                    agent_names[aid] = a["name"]
+                    state_history.setdefault(aid, {key: [] for key in state_metrics if key in a["state"]})
+                    if aid not in initial_snapshots:
+                        initial_snapshots[aid] = take_initial_snapshot(a, schedule=schedules[aid])
+        if removed:
+            print(f"👋 已移除 agent：{sorted(removed)}（自 Day {day} 起）")
         # ----- PHASE 3a: Per-day setup (day context, schedule/routine generation, action space) -----
         # K3h: the real-work market day tick rides `on_day_start`.
         day_context = _resolve_day_context(
@@ -2930,19 +2935,11 @@ def run_simulation():
         # year, depending on ``long_run.unit`` (see _fastforward.py).
         if LONG_RUN_ENABLED:
             _run_fast_forward_step(
-                period, day_context, day_desc, daily_logs, day_env_events, day_env_context
+                period, report, day_context, day_desc, daily_logs, day_env_events, day_env_context
             )
-            if STATEFUL:
-                _persist_sim_day(day, agent_day_cursor, AGENT_IDS)
-                if _ckpt_mgr is not None:
-                    # day N completed successfully → durable checkpoint before
-                    # day N+1 (a failed day never reaches this line)
-                    _save_day_checkpoint(
-                        _ckpt_mgr,
-                        day,
-                        _checkpoint_carrier(agents, sim_ctx, env_system, agent_day_cursor, extension_state),
-                    )
+            save_boundary(day)
             continue
+        independent = [a for a in agents if not needs_caregiver(a)] if registry is not None else agents
         llm_budget_by_agent = {}
         daily_schedules = {}
         daily_routine_texts = {}
@@ -2952,7 +2949,7 @@ def run_simulation():
             max_extra = int(
                 HUMAN_REALISM_CONFIG.get("llm", {}).get("max_extra_calls_per_agent_day", 2)
             )
-            for agent in agents:
+            for agent in independent:
                 agent["current_day"] = day
                 budget = {"remaining": max(0, max_extra)}
                 llm_budget_by_agent[agent["id"]] = budget
@@ -2986,6 +2983,8 @@ def run_simulation():
             # Kernel extension point: a plugin may keep the base schedule for
             # an agent whose day it will replace anyway (a day out of town),
             # instead of paying an LLM call for a routine nobody follows.
+            if needs_caregiver(agent):
+                return agent_id, list(schedules[agent_id]), False
             if hook_bus.filter("day.routine.skip", False, agent=agent, day=day):
                 daily_schedule = list(base_schedule_map[agent_id])
             else:
@@ -3149,7 +3148,7 @@ def run_simulation():
             daily_routine_logged=daily_routine_logged,
         ).run_day()
         # ----- PHASE 3c: Day-end consolidation (memory review, daily summary, diary, episode persist) -----
-        for agent in agents:
+        for agent in independent:
             day_consolidation_text = ""
             if HUMAN_REALISM_ENABLED:
                 agent_id = agent["id"]
@@ -3231,7 +3230,7 @@ def run_simulation():
         # default config this loop just checks three flags per agent
         # and returns. ``web_fetch_fn=None`` means runtime absorption
         # is skipped — the user can wire a search adapter later.
-        for agent in agents:
+        for agent in independent:
             try:
                 run_daily_memory_lifecycle(
                     agent,
@@ -3262,16 +3261,10 @@ def run_simulation():
             state_history=state_history,
             extension_state=extension_state,
         )
-        if STATEFUL:
-            _persist_sim_day(day, agent_day_cursor, AGENT_IDS)
-            if _ckpt_mgr is not None:
-                # day N completed successfully → durable checkpoint before day N+1
-                _save_day_checkpoint(
-                    _ckpt_mgr,
-                    day,
-                    _checkpoint_carrier(agents, sim_ctx, env_system, agent_day_cursor, extension_state),
-                )
+        save_boundary(day)
 
+    if registry is not None:
+        agents, agents_by_id = open_roster(sim_ctx, agents, start_day + SIM_DAYS, set())
     print("\n✅ 模拟完成")
     if visualizer is not None:
         visualizer.finalize()

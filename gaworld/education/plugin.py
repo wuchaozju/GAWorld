@@ -19,6 +19,9 @@ class EducationPlugin(Plugin):
         if not cfg.get("enabled"):
             return
         self.config = cfg
+        if (ctx.config.get("resident_lifecycle") or {}).get("enabled"):
+            ctx.bus.on("resident.birth", self._birth, critical=True)
+            ctx.bus.on("resident.death", self._death, critical=True)
         ctx.bus.on("on_simulation_start", self.capture_restored_accounts, priority=100, critical=True)
         ctx.bus.on("on_simulation_start", self.start, priority=-3, critical=True)
         ctx.bus.on("on_day_end", self.checkpoint_state, priority=-100, critical=True)
@@ -70,6 +73,15 @@ class EducationPlugin(Plugin):
         self.sync(hook)
         self.checkpoint_state(hook)
 
+    def _birth(self, hook):
+        self.engine.register([hook["agent"]], replace_roster=False)
+
+    def _death(self, hook):
+        agent = hook["agent"]
+        self.engine.record_death(agent["id"], hook["day"])
+        agent["school_today"] = ""
+        self.sync(hook)
+
     def open_day(self, hook):
         day = int(hook["day"])
         self.engine.advance(day, day, prepare=True)
@@ -99,6 +111,15 @@ class EducationPlugin(Plugin):
             if r:
                 agent.update(education=r["education"], student_status=r["student_status"])
                 agent["school_today"] = ""
+                if (
+                    agent.get("born_in_run")
+                    and agent["age"] >= 18
+                    and agent.get("employment") == "student"
+                    and r["status"] in ("graduated", "withdrawn")
+                ):
+                    agent.update(
+                        job="待业", employment="unemployed", work_style="待业", daily_life="寻找工作。"
+                    )
                 if r["status"] == "active":
                     p = r["plan"]
                     names = {c["id"]: c.get("name", c["id"]) for c in p.get("courses", [])}
@@ -143,6 +164,7 @@ class EducationPlugin(Plugin):
             if (
                 child.get("role") == "child"
                 and student
+                and not child.get("deceased")
                 and student["status"] == "active"
                 and student["stage"] in ("学前", "小学")
             ):

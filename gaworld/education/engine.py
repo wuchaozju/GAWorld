@@ -27,10 +27,10 @@ class Education:
             store.put_meta(db, "catalog", config["programs"])
             store.put_meta(db, "terms", config["terms"])
 
-    def register(self, agents):
+    def register(self, agents, *, replace_roster=True):
         with store.connection(self.path) as db:
             ids = {int(a["id"]) for a in agents}
-            for row in store.students(db).values():
+            for row in store.students(db).values() if replace_roster else ():
                 present = row["id"] in ids
                 if row.get("in_run", True) != present:
                     row["in_run"] = present
@@ -67,10 +67,32 @@ class Education:
                     mentor=None,
                     **attrs,
                 )
+                life = agent.get("resident_lifecycle") or {}
+                if "birth_day" in life:
+                    row["birth_day"] = life["birth_day"]
                 row["payer"] = min(parents) if agent.get("family_dependant") and parents else i
                 if opts.get("external_school"):
                     row.update(status="external", external_school=opts["external_school"])
                 store.save(db, row)
+
+    def record_death(self, resident_id, day):
+        with store.connection(self.path) as db:
+            rows = store.students(db)
+            row = rows.get(resident_id)
+            if row is None or row["status"] == "deceased":
+                return
+            row.update(
+                status="deceased",
+                in_run=False,
+                schedule=[],
+                term=None,
+                offer=None,
+                partner=None,
+                mentor=None,
+                interrupted=True,
+            )
+            store.event(db, day, row, "deceased")
+            store.save(db, row)
 
     def advance(self, first, last, *, coarse=False, prepare=False):
         with store.connection(self.path) as db:

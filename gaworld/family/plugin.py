@@ -27,17 +27,18 @@ prompts and relationships.
 from __future__ import annotations
 
 import random
+from threading import RLock
 from typing import Any
 
 from gaworld.core.sim_calendar import calendar_from_config, resolve_day_context
 from gaworld.family import events as family_events
 from gaworld.family import finance as family_finance
-from gaworld.family import lifecycle, promote
-from gaworld.family.assign import assign_households, pair_roommates
+from gaworld.family import lifecycle, promote, residents
+from gaworld.family.assign import FamilyAssignment, assign_households, pair_roommates
 from gaworld.family.duties import care_load, duty_hint
 from gaworld.family.lifecycle import apply_transition, family_facts, refresh_household_type
 from gaworld.family.narrative import family_brief, family_section, family_summary_line
-from gaworld.family.schema import Household, family_config
+from gaworld.family.schema import Household, Member, family_config
 from gaworld.family.ties import TIE_PRESETS, apply_family_ties, reconcile_ghost_kin
 from gaworld.kernel import Plugin
 from gaworld.logging_setup import get_logger
@@ -92,7 +93,16 @@ class FamilyPlugin(Plugin):
         ctx.bus.on("life.step", self._age_household, priority=15)
         # Marriage / childbirth / bereavement land here once the life-events
         # plugin has applied them.
-        ctx.bus.on("life.event.applied", self._apply_life_transition)
+        from gaworld.population.lifecycle import enabled
+
+        if enabled(ctx.config):
+            self._birth_lock = RLock()
+            ctx.bus.on("on_simulation_start", self._rebind_records, priority=5)
+            ctx.bus.on("resident.birthday", self._birthday, critical=True)
+            ctx.bus.on("resident.death", self._resident_death, critical=True)
+            ctx.bus.on("life.event.applied", self._apply_life_transition, critical=True)
+        else:
+            ctx.bus.on("life.event.applied", self._apply_life_transition)
         # Event impacts that land on the household: the family owns the
         # household, so the family applies them (see
         # docs/proposals/2026-11-15-event-impact-cascade.md).
@@ -140,6 +150,38 @@ class FamilyPlugin(Plugin):
                 ctx.recorder.record("family.household", household.to_dict())
         except Exception as exc:
             _LOG.warning("family household recording failed: %s", exc)
+
+    def _rebind_records(self, hook):
+        """Plugin state and residents are independently unpickled on resume."""
+        ctx = hook["sim"]
+        state = ctx.plugin_state(self.id)
+        records = {
+            aid: person["ext"]["family"]
+            for aid, person in ctx.resident_registry.residents.items()
+            if (person.get("ext") or {}).get("family")
+        }
+        assignment = state.get("assignment")
+        if hook.get("resident_roster_restored"):
+            # Flat saves contain resident dossiers, including households formed
+            # after the seed draw. Rebuild membership from those dossiers.
+            holders = {}
+            for person in ctx.agents:
+                record = records.get(person["id"], {})
+                hid = record.get("household_id")
+                if hid:
+                    holders.setdefault(hid, []).append(person)
+            households = []
+            for hid, people in holders.items():
+                people.sort(key=lambda p: (bool(p.get("family_dependant")), p["id"]))
+                record = records[people[0]["id"]]
+                ghosts = [Member.from_dict(m) for m in record["members"] if m.get("kind") == "ghost"]
+                households.append(Household(hid, record["household_type"], [p["id"] for p in people],
+                                            ghosts, home=(people[0].get("locations") or {}).get("home", "")))
+            assignment = state["assignment"] = FamilyAssignment(households)
+        if assignment is not None:
+            assignment.by_agent.update(records)
+            state["by_agent"] = assignment.by_agent
+            state["built_for"] = ctx.agents
 
     def _record_for(self, ctx, agent) -> dict[str, Any]:
         return ctx.agent_ext(agent, self.id)
@@ -281,6 +323,8 @@ class FamilyPlugin(Plugin):
     # -- ties ---------------------------------------------------------------
 
     def _wire_ties(self, hook_ctx):
+        if hook_ctx.get("resident_roster_restored"):
+            return  # Kin ties and their lived history are already in the restored dossiers.
         ctx = hook_ctx["sim"]
         day = int(hook_ctx.get("day", 1) or 1)
         for agent in hook_ctx.get("agents") or []:
@@ -288,7 +332,8 @@ class FamilyPlugin(Plugin):
             members = record.get("members") or []
             if not members:
                 continue
-            apply_family_ties(agent, members, current_day=day)
+            living = [m for m in members if not (m.get("kind") == "agent" and m.get("deceased"))]
+            apply_family_ties(agent, living, current_day=day)
             dropped = reconcile_ghost_kin(agent, members)
             if dropped:
                 _LOG.debug("family: pruned contradicting ghosts %s for %s", dropped, agent.get("id"))
@@ -353,6 +398,10 @@ class FamilyPlugin(Plugin):
             return
         for household in assignment.households:
             in_sim = [aid for aid in household.agent_ids if aid in agents_by_id]
+            if getattr(ctx, "resident_registry", None) is not None:
+                # Templates address adult carers (a call from parents, school
+                # pickup, the baby's fever); children appear as their subjects.
+                in_sim = [aid for aid in in_sim if int(agents_by_id[aid].get("age") or 0) >= 18]
             if not in_sim:
                 continue
             record = assignment.by_agent.get(in_sim[0])
@@ -371,7 +420,7 @@ class FamilyPlugin(Plugin):
                 }
             )
             try:
-                add_life_event(payload, getattr(ctx, "config", None))
+                add_life_event(payload, getattr(ctx, "config", None), generated=True)
             except Exception as exc:
                 _LOG.warning("family event injection failed (%s): %s", household.id, exc)
 
@@ -414,6 +463,8 @@ class FamilyPlugin(Plugin):
             for member in members:
                 if not isinstance(member, dict):
                     continue
+                if member.get("kind") == "agent" and getattr(ctx, "resident_registry", None) is not None:
+                    continue  # 'resident.birthday' mirrors the resident's own clock.
                 try:
                     member_age = int(float(member.get("age") or 0))
                 except (TypeError, ValueError):
@@ -484,7 +535,10 @@ class FamilyPlugin(Plugin):
         # Seeded per event, so the same run makes the same draws whatever
         # order the events arrive in.
         rng = random.Random(f"{self._seed}::{agent.get('id')}::{day}::{key}")
-        if key in ("divorce", "separation"):
+        if key == "childbirth" and getattr(ctx, "resident_registry", None) is not None:
+            with self._birth_lock:
+                change = self._register_birth(ctx, agent, record, event, day)
+        elif key in ("divorce", "separation"):
             change = self._split(ctx, agent, record, key, day, rng)
         else:
             peers = self._peers(ctx, agent, record)
@@ -493,7 +547,8 @@ class FamilyPlugin(Plugin):
                 self._mirror(ctx, agent, record, key, change, peers, day)
         if not change:
             return
-        self._refresh(ctx, agent, record, day, new_members=[change.get("member") or {}])
+        if key != "childbirth" or getattr(ctx, "resident_registry", None) is None:
+            self._refresh(ctx, agent, record, day, new_members=[change.get("member") or {}])
         member = change.get("member") or {}
         text = (
             f"[Household Day {day}] {agent.get('name', agent.get('id'))}: "
@@ -509,9 +564,58 @@ class FamilyPlugin(Plugin):
 
     # -- household-wide changes ---------------------------------------------
 
+    def _register_birth(self, ctx, agent, record, event, day):
+        registry = ctx.resident_registry
+        key = residents.birth_key(event, record["household_id"], day)
+        if key in registry.births or (agent.get("resident_lifecycle") or {}).get("death_day") is not None:
+            return None
+        result = residents.prepare_child(ctx, agent, record, key, day)
+        if result is None:
+            return None
+        child, change = result
+        self._place(child, agent, "infant", None)
+        peers = self._peers(ctx, agent, record)
+        member = change["member"]
+        record.setdefault("members", []).append(member)
+        refresh_household_type(record)
+        self._mirror(ctx, agent, record, "childbirth", change, peers, day)
+        self._refresh(ctx, agent, record, day, new_members=[member])
+        assignment = ctx.plugin_state(self.id).get("assignment")
+        if assignment is not None:
+            assignment.by_agent[child["id"]] = self._record_for(ctx, child)
+            household = assignment.household_for(agent["id"])
+            if household is not None:
+                household.agent_ids.append(child["id"])
+                household.type = record["household_type"]
+        registry.register_birth(key, child, day)
+        ctx.bus.emit("resident.birth", agent=child, day=day)
+        return change
+
+    def _birthday(self, hook):
+        ctx, agent, day = hook["sim"], hook["agent"], hook["day"]
+        if agent.get("born_in_run"):
+            residents.update_stage(agent)
+        for relative, record, member in residents.relatives_of(ctx, agent):
+            member["age"] = agent["age"]
+            self._refresh(ctx, relative, record, day)
+
+    def _resident_death(self, hook):
+        ctx, agent, day = hook["sim"], hook["agent"], hook["day"]
+        for relative, record, member in residents.relatives_of(ctx, agent):
+            member.update(coresident=False, deceased=True, deceased_day=day)
+            if member["role"] in lifecycle.PARTNER_ROLES:
+                record.update(marital_status="widowed", bond="")
+            tie = (relative.get("relationships") or {}).get(str(agent["id"]))
+            if tie:
+                tie.update(coresident=False, deceased=True, deceased_day=day)
+            self._refresh(ctx, relative, record, day)
+            if not record.get("dependant"):
+                relative["family_today"] = self._duty_text(record, day=day + 1, ctx=ctx)
+
     def _peers(self, ctx, agent, record):
         """In-sim family who live with ``agent``, with their role in its record."""
-        by_id = getattr(ctx, "agents_by_id", None) or {}
+        registry = getattr(ctx, "resident_registry", None)
+        by_id = registry.residents if registry is not None else ctx.agents_by_id
         out = []
         for member in record.get("members") or []:
             if member.get("kind") != "agent" or not member.get("coresident"):
@@ -756,7 +860,7 @@ class FamilyPlugin(Plugin):
                 records = [
                     assignment.by_agent[aid]
                     for aid in household.agent_ids
-                    if aid in assignment.by_agent
+                    if aid in agents_by_id and aid in assignment.by_agent
                 ]
                 charged = 0.0
                 if charge_fn is not None:
@@ -765,9 +869,14 @@ class FamilyPlugin(Plugin):
                     )
                 transferred = 0.0
                 if len(members) >= 2:
-                    transferred = family_finance.settle_couple(
-                        members[0], members[1], getattr(ctx, "config", None)
-                    )
+                    partner = members[1]
+                    if getattr(ctx, "resident_registry", None) is not None:
+                        link = lifecycle.partner_of(self._record_for(ctx, members[0])) or {}
+                        partner = agents_by_id.get(link.get("agent_id"))
+                    if partner is not None:
+                        transferred = family_finance.settle_couple(
+                            members[0], partner, getattr(ctx, "config", None)
+                        )
                 if charged or transferred:
                     try:
                         ctx.recorder.record(

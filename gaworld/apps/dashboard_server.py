@@ -972,15 +972,16 @@ def _current_trace_frame():
 def _life_events_payload():
     return {
         "templates": list_life_event_templates(),
-        "events": list_life_events(CONFIG, include_consumed=True),
+        "events": list_life_events(paths.life_event_queue_config(), include_consumed=True),
     }
 
 
 def _add_life_event(payload):
-    event = add_life_event(_expand_candidate_payload(payload), CONFIG, current_frame=_current_trace_frame())
+    config = paths.life_event_queue_config()
+    event = add_life_event(_expand_candidate_payload(payload), config, current_frame=_current_trace_frame())
     return {
         "event": event,
-        "events": list_life_events(CONFIG, include_consumed=True),
+        "events": list_life_events(config, include_consumed=True),
     }
 
 
@@ -1044,7 +1045,7 @@ def _life_event_history(agent_id):
     """
     from gaworld.events.life import life_events_for_agent
 
-    events = list_life_events(CONFIG, include_consumed=True)
+    events = list_life_events(paths.life_event_queue_config(), include_consumed=True)
     return [
         {
             "key": event.get("template_key"),
@@ -1052,6 +1053,7 @@ def _life_event_history(agent_id):
             "pending": event.get("status", "pending") == "pending",
         }
         for event in life_events_for_agent(events, agent_id)
+        if event.get("status") != "duplicate"
     ]
 
 

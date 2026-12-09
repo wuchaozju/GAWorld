@@ -68,14 +68,16 @@ class TestFamilyEndToEnd(unittest.TestCase):
             "agent_ids", "sim_days", "stateful", "simulate_realtime",
             "seconds_per_day", "news", "intervention",
             "external_environment_service", "distributed", "visualization",
-            "external_rag", "family", "human_realism", "records",
+            "external_rag", "family", "human_realism", "records", "plugins",
         )
         originals = {k: CONFIG[k] for k in touched if k in CONFIG}
 
         def _restore() -> None:
-            CONFIG.pop("plugins", None)
-            for key, value in originals.items():
-                CONFIG[key] = value
+            for key in touched:
+                if key in originals:
+                    CONFIG[key] = originals[key]
+                else:
+                    CONFIG.pop(key, None)
 
         self.addCleanup(_restore)
 

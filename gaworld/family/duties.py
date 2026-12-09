@@ -25,8 +25,7 @@ from gaworld.family.schema import family_config
 
 def _children(record: dict[str, Any]) -> list[dict[str, Any]]:
     return [
-        m for m in (record or {}).get("members", []) or []
-        if m.get("role") == "child" and m.get("coresident")
+        m for m in (record or {}).get("members", []) or [] if m.get("role") == "child" and m.get("coresident")
     ]
 
 
@@ -42,13 +41,17 @@ def _remote_parents(record: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         m
         for m in (record or {}).get("members", []) or []
-        if m.get("role") in ("father", "mother", "parent") and not m.get("coresident")
+        if m.get("role") in ("father", "mother", "parent")
+        and not m.get("coresident")
+        and not (m.get("kind") == "agent" and m.get("deceased"))
     ]
 
 
 def _partner(record: dict[str, Any]) -> dict[str, Any] | None:
     for member in (record or {}).get("members", []) or []:
-        if member.get("role") in ("spouse", "partner"):
+        if member.get("role") in ("spouse", "partner") and not (
+            member.get("kind") == "agent" and member.get("deceased")
+        ):
             return member
     return None
 
@@ -169,7 +172,9 @@ def daily_duties(
     for child in sorted(children, key=lambda c: int(c.get("age", 0) or 0)):
         age = int(child.get("age", 0) or 0)
         name = str(child.get("name", "孩子"))
-        if age <= preschool_max:
+        if child.get("born_in_run") and age < 3:
+            duties.append(f"照料{name}，喂食、换洗并哄睡")
+        elif age <= preschool_max:
             if is_weekend:
                 duties.append(f"周末带{age}岁的{name}外出活动，全天需要有人看着")
             elif has_helper and rng.random() < 0.5:

@@ -792,7 +792,8 @@ def care_plan(
 
     # 请假
     threshold = float(cfg.get("sick_leave_phys_threshold", 0.38))
-    if info["phys"] < threshold or (info["sick"] and info["sick_severity"] > 0.6):
+    infant = agent.get("born_in_run") and age_of(agent) < 3
+    if not infant and (info["phys"] < threshold or (info["sick"] and info["sick_severity"] > 0.6)):
         actions.append(
             {
                 "kind": "sick_leave",
