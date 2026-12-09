@@ -322,9 +322,7 @@ class TestPlugin(unittest.TestCase):
         )
         with mock.patch("gaworld.memory.store.append_memory_record") as mem:
             for agent in self.agents:
-                snippet = self.ctx.bus.collect(
-                    "perception.compose", agent=agent, day=1, time_str="09:00"
-                )
+                snippet = self.ctx.bus.collect("perception.compose", agent=agent, day=1, time_str="09:00")
                 self.assertTrue(any("全市紧急通知" in str(s) for s in snippet))
                 self.assertTrue(any("全市广播" in str(s) for s in snippet))
             self.assertEqual(mem.call_count, 3)
@@ -343,9 +341,7 @@ class TestPlugin(unittest.TestCase):
             importance=0.9,
         )
         with mock.patch("gaworld.memory.store.append_memory_record") as mem:
-            snippet = self.ctx.bus.collect(
-                "perception.compose", agent=agent, day=1, time_str="09:00"
-            )
+            snippet = self.ctx.bus.collect("perception.compose", agent=agent, day=1, time_str="09:00")
         self.assertTrue(snippet)
         self.assertEqual(mem.call_count, 1)
         self.assertGreater(agent["state"]["stress"], before["stress"])
@@ -355,7 +351,13 @@ class TestPlugin(unittest.TestCase):
 
     def test_daily_digest_is_published_and_read(self):
         env_events = [
-            {"type": "natural", "name": "暴雨预警", "description": "明日有大雨", "severity": 0.7, "scope": "city"}
+            {
+                "type": "natural",
+                "name": "暴雨预警",
+                "description": "明日有大雨",
+                "severity": 0.7,
+                "scope": "city",
+            }
         ]
         self.ctx.bus.emit("on_day_start", day=2, agents=self.agents, env_events=env_events)
         published = self._messages()
@@ -387,6 +389,39 @@ class TestPlugin(unittest.TestCase):
         self.assertEqual(day["reads"], 3)
         self.assertEqual(day["messages"][0]["reach_rate"], 1.0)
 
+    def test_a_message_no_one_reaches_never_shows_up(self):
+        # An outlet nobody reads: the exposure draw never comes out, so the
+        # message stays unread and moves nobody.
+        config = {
+            "output_root": str(Path(self.tmp.name) / "out2"),
+            "random_seed": 42,
+            "media": {
+                "enabled": True,
+                "outlets": [{"id": "city_tv", "name": "台", "kind": "tv", "reach": 0.0}],
+            },
+        }
+        ctx = build_kernel(config, load_entry_points=False)
+        plugin = MediaPlugin()
+        plugin.setup(ctx)
+        agent = _agent(1)
+        before = dict(agent["state"])
+        ctx.controller.intervene(
+            "media.publish",
+            ctx,
+            outlet="city_tv",
+            title="无人问津的公告",
+            tone=-0.9,
+            importance=0.9,
+        )
+        with mock.patch("gaworld.memory.store.append_memory_record") as mem:
+            snippet = ctx.bus.collect("perception.compose", agent=agent, day=1, time_str="09:00")
+        self.assertFalse(snippet)
+        self.assertEqual(mem.call_count, 0)
+        self.assertEqual(agent["state"], before)
+        # And it stays unread on a later tick too.
+        again = ctx.bus.collect("perception.compose", agent=agent, day=1, time_str="18:00")
+        self.assertFalse(again)
+
     def test_disabled_media_registers_nothing(self):
         config = {"output_root": str(Path(self.tmp.name) / "out2"), "media": {"enabled": False}}
         ctx = build_kernel(config, load_entry_points=False)
@@ -399,7 +434,6 @@ class HttpTest(unittest.TestCase):
 
     def setUp(self):
         import threading
-        import urllib.request
         from http.server import ThreadingHTTPServer
 
         from gaworld.apps import dashboard_server as ds
@@ -415,8 +449,7 @@ class HttpTest(unittest.TestCase):
         media_dir = Path(self.config["output_root"]) / "media"
         media_dir.mkdir(parents=True, exist_ok=True)
         (media_dir / "messages.jsonl").write_text(
-            json.dumps({"id": "m00001", "outlet_id": "city_tv", "title": "台风暴雨预警", "day": 2})
-            + "\n",
+            json.dumps({"id": "m00001", "outlet_id": "city_tv", "title": "台风暴雨预警", "day": 2}) + "\n",
             encoding="utf-8",
         )
         (media_dir / "stats.json").write_text(
@@ -430,7 +463,12 @@ class HttpTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-        self._saved = (world_paths.REPO_ROOT, world_paths.RECORDS_DIR, ds.CONFIG, world_paths.effective_config)
+        self._saved = (
+            world_paths.REPO_ROOT,
+            world_paths.RECORDS_DIR,
+            ds.CONFIG,
+            world_paths.effective_config,
+        )
         world_paths.REPO_ROOT = self.tmp.name
         world_paths.RECORDS_DIR = str(records)
         world_paths.effective_config = lambda *a, **k: self.config
@@ -497,7 +535,7 @@ class HttpTest(unittest.TestCase):
         self.assertIn("running", body["error"])
 
     def test_publish_without_a_title_is_refused(self):
-        status, body = self._post("/api/media/publish", {"outlet": "city_tv"})
+        status, _body = self._post("/api/media/publish", {"outlet": "city_tv"})
         self.assertEqual(status, 400)
 
 

@@ -40,6 +40,7 @@ from .family import family_settings
 from .health import health_settings
 from .integrations import integration_settings
 from .llm import llm_settings
+from .media import media_settings
 from .moral import moral_settings
 from .organizations import organizations_settings
 from .personality import personality_settings
@@ -94,6 +95,16 @@ SECTIONS: tuple[tuple[str, str, Any, str, str], ...] = (
         "居民从外界读到什么：新闻 / 社交媒体 / 专业网站的信息源清单和每个人的「信息食谱」"
         "怎么从中挑出来、刷新闻的概率、主动上网搜索的频率和搜索引擎、抓回来的正文"
         "有多少会写进记忆。",
+    ),
+    (
+        "media",
+        "media",
+        media_settings,
+        "公共媒体",
+        "城市自己的新闻业：电视台、报纸、广播、网络媒体。每天按各媒体的口吻自动播报城市要闻，"
+        "运行中也可以手动发布消息或全市广播。可见性不是常数：媒体有触达上限，居民有媒介习惯与"
+        "注意力，读到的消息会轻微改动压力、情绪、经济安全感与城市认同。关掉这一层就回到"
+        "「居民只读城外的信息源」的状态。",
     ),
     (
         "intervention",
@@ -223,6 +234,7 @@ SECTION_GROUP: dict[str, str] = {
     # 居民住在什么样的世界里
     "environment": "world",
     "news": "world",
+    "media": "world",
     "intervention": "world",
     # 他们像什么样的人
     "human_realism": "people",
@@ -276,6 +288,14 @@ SECTION_EN: dict[str, tuple[str, str]] = {
         "sources and how each resident's media diet is drawn from it, the chance of "
         "checking the news, how often they search the web and with which engine, and "
         "how much of the fetched text reaches their memory.",
+    ),
+    "media": (
+        "Public media",
+        "The city's own press: television, newspaper, radio and online outlets. Each outlet "
+        "broadcasts a digest of the day's city affairs in its own voice, and a message can also "
+        "be published by hand or sent as a city-wide notice. Visibility is not a constant: an "
+        "outlet has a reach ceiling, a resident has media habits and attention, and a headline "
+        "that lands moves their stress, mood, economic security or sense of belonging a little.",
     ),
     "intervention": (
         "Recommendation and intervention",
@@ -344,7 +364,40 @@ SECTION_EN: dict[str, tuple[str, str]] = {
 
 #: ``LABELS`` twin. Same keys, resolved the same full-path-first way.
 LABELS_EN: dict[str, str] = {
+    "background_population": "Background residents",
+    "background_population.size": "Background population size",
+    "background_population.seed": "Population and commute seed",
+    "background_population.closure_line": "Suspended bus line (0 for normal service)",
+    "background_population.closure_start": "First day of suspension",
+    "background_population.closure_end": "Last day of suspension",
+    "implicit_learning": "Implicit learning",
+    "implicit_learning.version": "Learning version (1 meeting only, 2 shared social cues)",
+    "implicit_learning.apply_bias": "Apply learned choice weights",
+    "implicit_learning.interruption_probability": "Audience interruption probability",
     "enabled": "Enabled",
+    "media": "Public media: the city's own press (television / newspaper / radio / online).",
+    "media.enabled": "Off means residents only read the outside world's sources; the city has no press of its own.",
+    "media.outlets": "The outlets. An entry replaces a packaged outlet by id (city TV / city daily / traffic radio / local net), a new id adds one. The reach ceiling is how far one message can travel; the credibility is how hard it lands on a reader.",
+    "media.auto_digest": "The daily broadcast: every outlet with auto_digest publishes a digest of the day's city affairs. No model call, fully reproducible.",
+    "media.auto_digest.enabled": "Off leaves only hand-published messages.",
+    "media.reach": "The reach model: the chance a resident meets a message, from the outlet's reach ceiling, that person's media habits (age / job / education / platform dependence) and their attention.",
+    "media.reach.attention_floor": "The attention floor: public media reaches the uninterested too, by this much.",
+    "media.reach.attention_weight": "How much attention counts in the exposure.",
+    "media.reach.interest_bonus": "Extra attention when the topic matches the resident's interests.",
+    "media.reach.broadcast_bonus": "Extra attention for a city-wide broadcast.",
+    "media.effects": "What a message does to the reader: stress, mood, economic security and city identity, each with a per-message and a per-day ceiling.",
+    "media.effects.enabled": "Off leaves the message in perception and memory only.",
+    "media.effects.base_scale": "How far a headline read at full force (importance 1, tone ±1) pushes a 0..1 state. Ordinary news lands below it.",
+    "media.effects.stress_cap": "Per-message ceiling on stress.",
+    "media.effects.emotion_cap": "Per-message ceiling on mood.",
+    "media.effects.econ_cap": "Per-message ceiling on economic security.",
+    "media.effects.identity_cap": "Per-message ceiling on city identity.",
+    "media.effects.daily_stress_cap": "The per-day ceiling on stress, so a busy news day cannot compound.",
+    "media.effects.daily_emotion_cap": "The per-day ceiling on mood.",
+    "media.effects.daily_econ_security_cap": "The per-day ceiling on economic security.",
+    "media.effects.daily_city_identity_cap": "The per-day ceiling on city identity.",
+    "media.effects.credibility_floor": "The floor of how much of a reaction an outlet's credibility is worth.",
+    "media.effects.credibility_weight": "The weight of credibility in a reaction: the more credible the outlet, the further a reader is pushed.",
     "output_dir": "Output directory",
     "cache_path": "Cache file",
     "timeout": "Timeout (s)",
@@ -3236,7 +3289,40 @@ MANUAL_HELP: dict[str, str] = {
 
 #: Full dotted path (or bare last segment) -> Chinese label. Full path wins.
 LABELS: dict[str, str] = {
+    "background_population": "背景居民",
+    "background_population.size": "背景居民人数",
+    "background_population.seed": "人口与通勤随机种子",
+    "background_population.closure_line": "停运公交线路（0 为正常开行）",
+    "background_population.closure_start": "停运首日",
+    "background_population.closure_end": "停运末日",
+    "implicit_learning": "内隐学习",
+    "implicit_learning.version": "学习版本（1 仅例会，2 跨社交场景）",
+    "implicit_learning.apply_bias": "应用习得的动作权重",
+    "implicit_learning.interruption_probability": "听众打断发言的概率",
     # 通用
+    "media": "公共媒体：城市自己的新闻业（电视台 / 报纸 / 广播 / 网络媒体）。",
+    "media.enabled": "关掉这一层，居民就只读城外的信息源，城内不再有任何媒体。",
+    "media.outlets": "媒体机构列表：按 id 覆盖内置的四家（城市电视台 / 城市日报 / 城市交通广播 / 本地生活网），新的 id 新增一家。触达上限决定一条消息最多能走多远，可信度决定读者被推动多少。",
+    "media.auto_digest": "每日自动播报：每家勾选了 auto_digest 的媒体每天发一条当日城市要闻。零模型调用、可复现。",
+    "media.auto_digest.enabled": "关掉就没有自动要闻，只剩手动发布的消息。",
+    "media.reach": "触达模型：一条消息被某个居民看到的概率，由媒体的触达上限、这个人的媒介习惯（年龄 / 职业 / 学历 / 平台依赖）与注意力共同决定。",
+    "media.reach.attention_floor": "注意力下限：公共媒体不只抵达关心的人，没兴趣的居民也有这一份。",
+    "media.reach.attention_weight": "注意力在触达里的权重，越大越看重「他会不会注意到」。",
+    "media.reach.interest_bonus": "话题命中兴趣词时额外加多少注意力。",
+    "media.reach.broadcast_bonus": "全市广播额外加多少注意力。",
+    "media.effects": "读到消息之后改状态的部分：压力、情绪、经济安全感、城市认同，以及各自的单条与单日上限。",
+    "media.effects.enabled": "关掉就只进感知与记忆，不改任何状态。",
+    "media.effects.base_scale": "一条满力度的头条（重要性 1、语气 ±1）在 0..1 的状态尺上推多大。普通新闻落在这之下。",
+    "media.effects.stress_cap": "单条消息对压力的上限。",
+    "media.effects.emotion_cap": "单条消息对情绪的上限。",
+    "media.effects.econ_cap": "单条消息对经济安全感的上限。",
+    "media.effects.identity_cap": "单条消息对城市认同的上限。",
+    "media.effects.daily_stress_cap": "一天之内所有消息加起来对压力的上限：头条再多也不会叠成一次崩溃。",
+    "media.effects.daily_emotion_cap": "一天之内所有消息加起来对情绪的上限。",
+    "media.effects.daily_econ_security_cap": "一天之内所有消息加起来对经济安全感的上限。",
+    "media.effects.daily_city_identity_cap": "一天之内所有消息加起来对城市认同的上限。",
+    "media.effects.credibility_floor": "媒体可信度换算成反应力度的底线。",
+    "media.effects.credibility_weight": "媒体可信度换算成反应力度的权重：可信度越高，读者被推得越动。",
     "enabled": "启用", "output_dir": "输出目录", "cache_path": "缓存文件", "timeout": "超时(秒)",
     "url": "地址", "base_url": "地址", "host": "监听地址", "port": "端口", "seed": "随机种子",
     "mode": "模式", "model": "模型", "type": "类型", "api_key": "密钥（明文）",

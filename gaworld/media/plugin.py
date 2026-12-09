@@ -219,7 +219,10 @@ class MediaPlugin(Plugin):
             return None
         ext = ctx.agent_ext(agent, self.id)
         read = set(ext.get("read") or [])
-        pending = [m for m in messages if m.id not in read]
+        # A message this resident was not exposed to is settled too: the draw
+        # is seeded, so asking again every tick would answer the same way.
+        settled = read | set(ext.get("settled") or [])
+        pending = [m for m in messages if m.id not in settled]
         if not pending:
             return None
 
@@ -239,9 +242,12 @@ class MediaPlugin(Plugin):
                 seed=self._seed,
                 interests=interests,
             ):
+                settled.add(message.id)
                 continue
+            settled.add(message.id)
             read.add(message.id)
             lines.append(self._deliver(ctx, agent, outlet, message, effect_cfg, hook_ctx))
+        ext["settled"] = sorted(settled)
         if not lines:
             return None
         ext["read"] = sorted(read)
@@ -404,7 +410,7 @@ class MediaPlugin(Plugin):
             from gaworld.infosources.diet import extract_interest_keywords
 
             words = extract_interest_keywords(agent)
-        except Exception as exc:  # noqa: BLE001 — interests are a nicety
+        except Exception as exc:
             _LOG.debug("media: interest keywords unavailable (%s)", exc)
             words = []
         own["interests"] = {"day": day_key, "words": list(words)}

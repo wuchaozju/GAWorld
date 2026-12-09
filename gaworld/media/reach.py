@@ -119,7 +119,6 @@ def habit_score(agent: dict[str, Any], outlet: Outlet) -> float:
     job = _text_of(agent, "job")
     education = _text_of(agent, "education")
     employment = _text_of(agent, "employment").lower()
-    profile = f"{job}{education}"
 
     if outlet.kind == "tv":
         score = 0.85

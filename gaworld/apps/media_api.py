@@ -21,7 +21,7 @@ from gaworld.kernel import remote
 
 
 def _cfg() -> dict[str, Any]:
-    return dict(((_ds().CONFIG.get("media") or {}) or {}))
+    return dict((_ds().CONFIG.get("media") or {}) or {})
 
 
 def _ds():
@@ -54,7 +54,7 @@ def _media_dir() -> str:
 def _read_jsonl(path: str) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             for line in fh:
                 line = line.strip()
                 if not line:
@@ -72,7 +72,7 @@ def _read_jsonl(path: str) -> list[dict[str, Any]]:
 
 def _read_json(path: str) -> dict[str, Any]:
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
     except (OSError, ValueError):
         return {}

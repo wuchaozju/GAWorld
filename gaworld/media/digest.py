@@ -39,15 +39,60 @@ DOMAIN_TOPICS: dict[str, str] = {
 
 #: Wording that makes a story negative. Checked against name + description.
 NEGATIVE_WORDS: tuple[str, ...] = (
-    "暴雨", "台风", "寒潮", "高温", "暴雪", "冰雹", "大雾", "事故", "火灾", "停摆",
-    "停电", "停水", "停运", "疫情", "污染", "拥堵", "延期", "推迟", "取消", "关闭",
-    "下降", "亏损", "失业", "涨价", "欠薪", "欠款", "投诉", "处罚", "查处", "隐患",
+    "暴雨",
+    "台风",
+    "寒潮",
+    "高温",
+    "暴雪",
+    "冰雹",
+    "大雾",
+    "事故",
+    "火灾",
+    "停摆",
+    "停电",
+    "停水",
+    "停运",
+    "疫情",
+    "污染",
+    "拥堵",
+    "延期",
+    "推迟",
+    "取消",
+    "关闭",
+    "下降",
+    "亏损",
+    "失业",
+    "涨价",
+    "欠薪",
+    "欠款",
+    "投诉",
+    "处罚",
+    "查处",
+    "隐患",
 )
 
 #: Wording that makes a story positive.
 POSITIVE_WORDS: tuple[str, ...] = (
-    "开通", "落成", "通车", "投用", "新开", "新增", "增长", "回升", "改善", "升级",
-    "获奖", "中标", "补贴", "优惠", "减免", "提速", "扩建", "修复", "达成", "签约",
+    "开通",
+    "落成",
+    "通车",
+    "投用",
+    "新开",
+    "新增",
+    "增长",
+    "回升",
+    "改善",
+    "升级",
+    "获奖",
+    "中标",
+    "补贴",
+    "优惠",
+    "减免",
+    "提速",
+    "扩建",
+    "修复",
+    "达成",
+    "签约",
 )
 
 #: The headline each kind of outlet gives the same day's news.
@@ -154,6 +199,19 @@ def items_from_policy(rows: Any) -> list[dict[str, Any]]:
     return items
 
 
+def _line(item: dict[str, Any]) -> str:
+    """One item as it reads in a broadcast: the headline, plus what it says.
+
+    An event whose name is a single word (the weather system's "晴") would
+    make a headline of its own; the description carries the sentence.
+    """
+    title = str(item.get("title", "")).strip()
+    body = str(item.get("body", "")).strip()
+    if body and body != title:
+        return f"{title}——{body}"
+    return title
+
+
 def build_digest(outlet: Outlet, items: list[dict[str, Any]], *, day: int) -> Message | None:
     """One outlet's digest of the day's items, or ``None`` when there is none.
 
@@ -169,7 +227,7 @@ def build_digest(outlet: Outlet, items: list[dict[str, Any]], *, day: int) -> Me
     topic = str(ordered[0].get("topic", "社会"))
     tone = sum(float(item.get("tone", 0.0)) for item in ordered) / len(ordered)
     importance = max(float(item.get("importance", 0.0)) for item in ordered)
-    body = "；".join(str(item.get("title", "")) for item in ordered[:4])
+    body = "；".join(_line(item) for item in ordered[:4])
     title_prefix = DIGEST_TITLES.get(outlet.kind, "今日要闻")
     return Message(
         id=f"auto-{day}-{outlet.id}",
