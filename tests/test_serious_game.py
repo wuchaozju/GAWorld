@@ -155,6 +155,19 @@ class _StoreCase(unittest.TestCase):
 
 
 class DesignRetryTest(_StoreCase):
+    def test_truncated_design_is_not_mistaken_for_a_role_card(self) -> None:
+        prompts = []
+
+        def model(prompt: str) -> str:
+            prompts.append(prompt)
+            if len(prompts) == 1:
+                return '{"roles":[{"name":"村民"}'
+            return json.dumps({"spec": DESIGN})
+
+        game = sg.design_game("共富工坊", model)
+        self.assertIn("完整的顶层 JSON", prompts[1])
+        self.assertEqual(len(game["spec"]["roles"]), 3)
+
     def test_casting_error_guides_retry_without_weakening_condition(self) -> None:
         def model(prompt: str) -> str:
             retry = "上一次的输出不能用" in prompt
