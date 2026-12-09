@@ -52,6 +52,10 @@ def llm_settings() -> dict[str, Any]:
                     "temperature": 0.2,
                     "timeout": 600,
                 },
+                "chatgpt_subscription": {
+                    "type": "chatgpt_subscription",
+                    "timeout": 120,
+                },
                 "openai_gpt": {
                     "type": "openai",
                     "base_url": "https://api.openai.com/v1",

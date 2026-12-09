@@ -94,7 +94,7 @@ def preflight(
         routing["default"] = protocol.sim_provider
         routing["tasks"] = dict.fromkeys(routing.get("tasks") or {}, protocol.sim_provider)
     try:
-        credentials.validate_launch(config)
+        credentials.validate_launch(config, http_budget=budget["http_budget"])
     except ValueError as exc:
         check["errors"].append(str(exc))
     check["ok"] = not check["errors"]

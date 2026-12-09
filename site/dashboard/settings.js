@@ -365,7 +365,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     if (stale) list.unshift(current);
     return list.map(function (name) {
       return '<option value="' + esc(name) + '"' + (name === current ? " selected" : "") + ">" +
-        esc(name) + (stale && name === current ? esc(__("set.provider_missing")) : "") + "</option>";
+        esc(name === "chatgpt_subscription" ? __("set.chatgpt_subscription") : name) + (stale && name === current ? esc(__("set.provider_missing")) : "") + "</option>";
     }).join("");
   }
 
@@ -510,7 +510,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function renderProviderList() {
     var rows = providerRows().map(function (item) {
       var meta = [
-        item.type,
+        item.type === "chatgpt_subscription" ? __("set.chatgpt_subscription_note") : item.type,
         item.model,
         item.endpoint,
         item.timeout ? __f("set.timeout_meta", { seconds: item.timeout }) : "",
@@ -524,7 +524,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
             })) + "</span>";
       }
       return '<div class="llm-row' + (item.is_default ? " is-default" : "") + '">' +
-        '<div class="llm-row-head"><b>' + esc(item.name) + "</b>" +
+        '<div class="llm-row-head"><b>' + esc(item.name === "chatgpt_subscription" ? __("set.chatgpt_subscription") : item.name) + "</b>" +
         (item.is_default
           ? '<span class="set-badge is-dashboard">' + esc(__("set.badge_default")) + "</span>" : "") +
         (item.editable

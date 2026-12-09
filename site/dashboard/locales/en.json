@@ -3715,6 +3715,8 @@
   "set.provider_not_overridden": "This backend is not in the override file, so it cannot be deleted.",
   "set.pt_anthropic": "Anthropic-compatible",
   "set.pt_anthropic_note": "The Anthropic Messages API; MiniMax's anthropic endpoint counts too. Leave off /v1/messages — the code appends it.",
+  "set.chatgpt_subscription": "ChatGPT subscription (via Codex)",
+  "set.chatgpt_subscription_note": "Uses the local ChatGPT account’s Codex allowance. Run codex login as the GAWorld service user, then test the connection.",
   "set.pt_ollama": "Local Ollama",
   "set.pt_ollama_note": "A local Ollama service. The address ends at /api/generate, and the model name must match `ollama list` exactly.",
   "set.pt_openai": "OpenAI-compatible",

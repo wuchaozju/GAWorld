@@ -775,6 +775,10 @@ def build_provider(cfg: dict[str, Any], *, attempts: int = 3):
     minute of silence in a UI that promised an answer.
     """
     p_type = cfg.get("type")
+    if p_type == "chatgpt_subscription":
+        from gaworld.llm.chatgpt_subscription import ChatGPTSubscriptionProvider
+
+        return ChatGPTSubscriptionProvider(cfg.get("model", ""), cfg.get("timeout", 120))
     if p_type == "ollama":
         return OllamaProvider(
             cfg.get("url", "http://localhost:11434/api/generate"),
@@ -1359,7 +1363,9 @@ def available_providers():
     """Configured provider names with their type and model, for UI pickers."""
     llm_cfg = CONFIG.get("llm", {}) if isinstance(CONFIG, dict) else {}
     out = []
-    for name, cfg in (llm_cfg.get("providers", {}) or {}).items():
+    from gaworld.llm.chatgpt_subscription import selectable_providers
+
+    for name, cfg in selectable_providers(llm_cfg.get("providers") or {}).items():
         if not isinstance(cfg, dict):
             continue
         out.append(

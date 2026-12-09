@@ -8,6 +8,7 @@ from typing import Any
 from gaworld import worlds
 from gaworld.accounts.context import USER
 from gaworld.apps import world_paths
+from gaworld.llm.chatgpt_subscription import selectable_providers
 
 
 def can_edit() -> bool:
@@ -58,7 +59,7 @@ def save(payload: Any) -> dict[str, Any]:
         raise PermissionError("Select a world you own before changing its model routing.")
     effective = world_paths.effective_config()
     llm = effective.get("llm") or {}
-    patch = _validated(payload, llm.get("providers") or {})
+    patch = _validated(payload, selectable_providers(llm.get("providers") or {}))
     old = llm.get("routing") or {}
     if "default" in patch and patch["default"] != old.get("default"):
         # Existing tasks using the old default should follow the new selection;

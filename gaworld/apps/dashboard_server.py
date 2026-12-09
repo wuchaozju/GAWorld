@@ -538,8 +538,10 @@ atexit.register(_reset_crowdsourcing_service_for_tests)
 
 
 def _provider_names(cfg):
+    from gaworld.llm.chatgpt_subscription import selectable_providers
+
     providers = cfg.get("llm", {}).get("providers", {})
-    return sorted(providers.keys())
+    return sorted(selectable_providers(providers))
 
 
 def _sim_start_date(cfg):

@@ -500,7 +500,7 @@ function fillProviderSelect(select, providers, selected) {
   providers.forEach((provider) => {
     const option = document.createElement("option");
     option.value = provider;
-    option.textContent = provider;
+    option.textContent = provider === "chatgpt_subscription" ? __("set.chatgpt_subscription") : provider;
     option.selected = provider === selected;
     select.appendChild(option);
   });

@@ -38,6 +38,7 @@ from typing import Any
 from gaworld.accounts.context import USER
 from gaworld.apps import world_paths
 from gaworld.llm import credentials
+from gaworld.llm.chatgpt_subscription import selectable_providers
 from gaworld.logging_setup import get_logger
 from gaworld.settings import config_docs
 from gaworld.settings.defaults import build_default_config
@@ -363,7 +364,7 @@ def _choice_map(tree: dict[str, Any]) -> dict[str, list[str]]:
     for one is a trap: a typo reads as a valid config right up until the run
     dies on "Provider 'ollama_gemm4' not found".
     """
-    names = sorted(_providers(tree))
+    names = sorted(selectable_providers(_providers(tree)))
     if not names:
         return {}
     routing = (tree.get("llm") or {}).get("routing") or {}
@@ -384,7 +385,7 @@ def _provider_view(tree: dict[str, Any]) -> list[dict[str, Any]]:
     layer = world_paths.dashboard_config()
     added = set(_providers(layer))
     rows = []
-    for name, cfg in sorted(_providers(tree).items()):
+    for name, cfg in sorted(selectable_providers(_providers(tree)).items()):
         if not isinstance(cfg, dict):
             continue
         p_type = str(cfg.get("type") or "")

@@ -3715,6 +3715,8 @@
   "set.provider_not_overridden": "这个后端不在覆盖文件里，删不掉。",
   "set.pt_anthropic": "Anthropic 兼容接口",
   "set.pt_anthropic_note": "Anthropic Messages 接口，MiniMax 的 anthropic 端点也走这一类。地址不含 /v1/messages，代码会自己拼。",
+  "set.chatgpt_subscription": "ChatGPT 订阅（通过 Codex）",
+  "set.chatgpt_subscription_note": "使用本机 ChatGPT 账号的 Codex 额度。在运行 GAWorld 的系统账户下执行 codex login 后，可测试连接。",
   "set.pt_ollama": "本地 Ollama",
   "set.pt_ollama_note": "本地 Ollama 服务。地址填到 /api/generate 为止，模型名要和 ollama list 里的完全一致。",
   "set.pt_openai": "OpenAI 兼容接口",
