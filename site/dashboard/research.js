@@ -620,6 +620,22 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       .catch(function (err) { setStudyProgress(err.message, "error"); });
   }
 
+  function createFollowUp(study, change, status, requestId) {
+    var request = state.studyRequest;
+    return api("POST", "/api/research/studies/" + encodeURIComponent(study.id) + "/revise", {follow_up: change, request_id: requestId})
+      .then(function (draft) {
+        if (request !== state.studyRequest || !state.study || state.study.id !== study.id) return;
+        var link = document.createElement("a");
+        link.href = gwURL("?study_id=" + encodeURIComponent(draft.study_id));
+        link.textContent = t("follow_open", "打开修订草稿");
+        status.replaceChildren(link);
+        return openStudy(draft.study_id).then(function () {
+          if (state.study && state.study.id === draft.study_id && $("rwPreflightHeading")) $("rwPreflightHeading").focus();
+          refreshStudies().catch(function () { /* The saved draft is already open or linked. */ });
+        });
+      });
+  }
+
   function saveMarkdown(data) {
     var blob = new Blob([data.markdown], { type: "text/markdown;charset=utf-8" });
     var url = URL.createObjectURL(blob);
@@ -958,14 +974,56 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       });
   }
 
+  function findingCard(finding, labels) {
+    // Older servers send the original prose-only summary.
+    if (!labels || !finding.uncertainty) {
+      return "<article class=\"rw-reading-finding\"><strong>" + esc(finding.id) + " · " + esc(finding.text) + "</strong><p>" + esc(finding.title) + "</p><p>" + esc(finding.evidence) + "</p>" +
+        (finding.limit ? "<p class=\"rw-reading-limit\">" + esc(finding.limit) + "</p>" : "") + "</article>";
+    }
+    function notes(key) {
+      var items = finding[key] || [];
+      if (!items.length) return "";
+      return "<div><dt>" + esc(labels[key]) + "</dt><dd>" +
+        items.map(function (text) { return "<p>" + esc(text) + "</p>"; }).join("") + "</dd></div>";
+    }
+    return "<article class=\"rw-reading-finding\"><div class=\"rw-finding-top\"><h5>" +
+      esc([finding.id, finding.title !== finding.id && finding.title].filter(Boolean).join(" · ")) +
+      "</h5><strong class=\"rw-finding-verdict\">" + esc(finding.text) + "</strong></div>" +
+      (finding.comparison ? "<p class=\"rw-finding-comparison\">" + esc(finding.comparison) + "</p>" : "") +
+      "<dl class=\"rw-finding-notes\">" + notes("observations") + notes("uncertainty") + "</dl>" +
+      (finding.limit ? "<p class=\"rw-reading-limit\">" + esc(finding.limit) + "</p>" : "") +
+      (finding.follow_up ? "<div class=\"rw-follow-up\" data-rw-follow-up=\"" + esc(finding.id) + "\"></div>" : "") +
+      (finding.evidence ? "<details class=\"rw-finding-record\"><summary>" + esc(labels.reasons) + "</summary><p>" + esc(finding.evidence) + "</p></details>" : "") +
+      "</article>";
+  }
+
+  function revisionSummary(revision) {
+    if (!revision) return "";
+    var labels = revision.labels;
+    var cards = revision.rows.map(function (row) {
+      var changes = row.changes.map(function (line) { return "<li>" + esc(line) + "</li>"; }).join("");
+      var metrics = row.metrics.map(function (metric) {
+        return "<tr><th scope=\"row\">" + esc(metric.label) + "</th><td>" + esc(metric.before) + "</td><td>" + esc(metric.after) + "</td></tr>";
+      }).join("");
+      return "<article class=\"rw-revision-card\"><h6>" + esc([row.id, row.statement].filter(Boolean).join(" · ")) + "</h6>" +
+        "<dl><dt>" + esc(labels.design) + "</dt><dd><ul>" + changes + "</ul></dd>" +
+        "<dt>" + esc(labels.conclusion) + "</dt><dd>" + esc(row.conclusion) + "</dd>" +
+        "<dt>" + esc(labels.evidence) + "</dt><dd>" + esc(row.evidence) + "</dd></dl>" +
+        "<details><summary>" + esc(labels.details) + "</summary><table><thead><tr><th scope=\"col\">" +
+        esc(labels.metric) + "</th><th scope=\"col\">" + esc(labels.before) + "</th><th scope=\"col\">" +
+        esc(labels.after) + "</th></tr></thead><tbody>" + metrics + "</tbody></table></details></article>";
+    }).join("");
+    return "<section class=\"rw-revision\" aria-label=\"" + esc(revision.title) + "\"><h5>" + esc(revision.title) +
+      "</h5><p>" + esc(revision.notice) + "</p>" + cards + "</section>";
+  }
+
   function readingSummary(brief) {
     if (!brief) return "";
     return "<section class=\"rw-reading\" aria-label=\"" + esc(brief.title) + "\"><h4>" + esc(brief.title) + "</h4>" +
       "<p class=\"rw-reading-lead\">" + esc(brief.lead) + "</p><dl class=\"rw-reading-facts\">" +
       (brief.facts || []).map(function (fact) { return "<div><dt>" + esc(fact.label) + "</dt><dd>" + esc(fact.text) + "</dd></div>"; }).join("") + "</dl>" +
-      (brief.findings || []).map(function (finding) {
-        return "<article class=\"rw-reading-finding\"><div>" + esc(finding.id) + " · " + esc(finding.text) + "</div><p>" + esc(finding.title) + "</p><p class=\"rw-reasons\">" + esc(finding.evidence) + "</p>" +
-          (finding.limit ? "<p class=\"rw-reading-limit\">" + esc(finding.limit) + "</p>" : "") + "</article>";
+      revisionSummary(brief.revision) + (brief.findings || []).map(function (finding) {
+        return findingCard(finding, brief.finding_labels);
       }).join("") + (brief.terms ? "<details class=\"rw-reading-terms\"><summary>" + esc(brief.terms_title) + "</summary><dl>" + brief.terms.map(function (term) { return "<dt>" + esc(term.label) + "</dt><dd>" + esc(term.text) + "</dd>"; }).join("") + "</dl></details>" : "") + "<p class=\"rw-reading-notice\">" + esc(brief.notice) + "</p><p class=\"rw-reading-next\">" + esc(brief.next) + "</p></section>";
   }
 
@@ -1075,7 +1133,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       pf += "<div class=\"rw-gap rw-gap-warn\">" + esc(item) + "</div>";
     });
     if (window.ResearchAdmission) pf += window.ResearchAdmission.renderChecks(preflight, {language:viewLanguage(),editable:editable});
-    html += section(t("preflight", "开跑前的检查"), pf);
+    var origin = (study.protocol_changes || {}).follow_up;
+    html += "<h4 id=\"rwPreflightHeading\" tabindex=\"-1\">" + esc(t("preflight", "开跑前的检查")) + "</h4>";
+    if (origin && study.parent_study_id) {
+      var source = study.parent_study_id + " · " + origin.hypothesis_id;
+      html += "<p class=\"rw-follow-origin\">" + esc(window.__f("research.follow_origin", {id: source})) + "</p>";
+    }
+    html += pf;
 
     if (editable) {
       html += "<h4>" + esc(t("prereg", "事先写死的设定")) + "</h4><div class=\"rw-knobs\">" +
@@ -1220,7 +1284,11 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
     host.innerHTML = gwHTML(html);
     host.hidden = false;
+    window.GAResearchFollowUp.mount(host, study, function (change, status, requestId) {
+      return createFollowUp(study, change, status, requestId);
+    }, t);
     host.querySelectorAll("table.rw-table").forEach(function (table) {
+      if (table.parentElement.classList.contains("rw-table-scroll")) return;
       var scroll = document.createElement("div");
       scroll.className = "rw-table-scroll";
       table.parentNode.insertBefore(scroll, table);
@@ -1278,22 +1346,34 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function renderStudies() {
-    var host = $("rwStudies");
     renderManuscriptStudies();
-    if (!host) return;
-    if (!state.studies.length) {
+    renderStudyHistory();
+  }
+
+  function studyHistoryStatus(item) {
+    return item.history_status || (item.paused ? "paused" : item.stage);
+  }
+
+  function renderStudyHistory() {
+    var host = $("rwStudies");
+    if (!host || !state.context) return;
+    var items = window.GAWorldResearchHistory.filter(host, state.studies, studyHistoryStatus);
+    if (!items.length) {
       host.innerHTML = gwHTML("<p class=\"rw-hint\">" + esc(t("no_studies", "还没有研究。")) + "</p>");
       return;
     }
-    host.innerHTML = gwHTML(state.studies.map(function (item) {
+    host.innerHTML = gwHTML(items.map(function (item) {
       var active = state.study && state.study.id === item.id;
       var summary = item.summary || {};
-      var meta = [item.paused ? t("stage_paused", "已暂停") : stageLabel(item.stage), fmtTime(item.created_at)];
+      var status = studyHistoryStatus(item);
+      var label = status === item.stage ? stageLabel(status) : window.GAWorldResearchHistory.statusLabel(status);
+      var meta = [label, fmtTime(item.created_at)];
       if (item.stage === "reported" || item.stage === "evaluated") {
         meta.push(t("verdict_supported", "支持这条假设") + " " + (summary.supported || 0) + "/" + item.hypotheses);
       }
       return "<div class=\"rw-history-row\"><button type=\"button\" class=\"rw-history-item" + (active ? " is-active" : "") + "\" data-id=\"" + esc(item.id) + "\">" +
         "<span class=\"rw-hist-title\">" + esc(item.title || item.id) + "</span>" +
+        (item.title ? "<span class=\"rw-hist-id\">" + esc(item.id) + "</span>" : "") +
         "<span class=\"rw-hist-meta\">" + esc(meta.filter(Boolean).join(" · ")) + "</span></button>" +
         (!item.live && item.stage !== "running" ? "<button type=\"button\" class=\"btn tiny ghost danger rw-history-delete\" data-delete-study=\"" + esc(item.id) + "\" aria-label=\"删除研究：" + esc(item.title) + "\">" + esc(t("delete", "删除")) + "</button>" : "") + "</div>";
     }).join(""));
@@ -1923,15 +2003,18 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   function renderHistory() {
     var host = $("rwHistory");
-    if (!state.plans.length) {
+    if (!state.context) return;
+    var items = window.GAWorldResearchHistory.filter(host, state.plans, function () { return "saved"; });
+    if (!items.length) {
       host.innerHTML = gwHTML("<p class=\"rw-hint\">" + esc(t("no_history", "还没有生成过方案。")) + "</p>");
       return;
     }
-    host.innerHTML = gwHTML(state.plans.map(function (item) {
+    host.innerHTML = gwHTML(items.map(function (item) {
       var active = state.plan && state.plan.id === item.id;
       var meta = [kindLabel(item.kind), verdictLabel(item.verdict), fmtTime(item.created_at)].filter(Boolean).join(" · ");
       return "<div class=\"rw-history-row\"><button type=\"button\" class=\"rw-history-item" + (active ? " is-active" : "") + "\" data-id=\"" + esc(item.id) + "\">" +
         "<span class=\"rw-hist-title\">" + esc(item.title || item.id) + "</span>" +
+        (item.title ? "<span class=\"rw-hist-id\">" + esc(item.id) + "</span>" : "") +
         "<span class=\"rw-hist-meta\">" + esc(meta) + "</span></button><button type=\"button\" class=\"btn tiny ghost danger rw-history-delete\" data-delete-plan=\"" + esc(item.id) + "\" aria-label=\"删除实施方案：" + esc(item.title) + "\">" + esc(t("delete", "删除")) + "</button></div>";
     }).join(""));
     Array.prototype.forEach.call(host.querySelectorAll(".rw-history-item"), function (button) {
@@ -1972,6 +2055,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function init() {
+    document.addEventListener("research-history-filter", function () {
+      renderHistory();
+      renderStudyHistory();
+    });
     document.addEventListener("research-open-study", function (event) { openStudy(event.detail); });
     document.querySelectorAll("input[name=rwKind]").forEach(function (radio) {
       radio.addEventListener("change", function () {
