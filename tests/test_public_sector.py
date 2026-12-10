@@ -262,7 +262,14 @@ class CommitmentGrammarTests(unittest.TestCase):
             commitments.validate([{"floor": 10.0, "eligible": "all"}])
 
 
-class GovernmentStateTests(unittest.TestCase):
+class _FiscalRecords:
+    def _records(self, table):
+        path = os.path.join(self.tmp.name, "records", f"{table}.jsonl")
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+
+class GovernmentStateTests(_FiscalRecords, unittest.TestCase):
     """跨插件的合法出口：其它插件读政府状态只能走这里。"""
 
     def setUp(self):
@@ -361,9 +368,9 @@ class GovernmentStateTests(unittest.TestCase):
         rows = self._records("public_sector.fiscal")
         self.assertTrue(rows)
         row = rows[-1]
-        # 200 of benefits, plus what running them costs, plus the interest on
-        # the hole the benefits opened.
-        self.assertEqual(200.0, row["outlay"] - row["admin_cost"] - row["interest"])
+        # Benefits, administration, and the interest on today's borrowing.
+        self.assertEqual(0.02, row["interest"])
+        self.assertAlmostEqual(200.0 + row["admin_cost"] + row["interest"], row["outlay"])
         self.assertEqual(4.0, row["admin_cost"])
         self.assertEqual(0.0, row["revenue"])
         self.assertEqual(1, row["day"])
@@ -383,7 +390,7 @@ class GovernmentStateTests(unittest.TestCase):
         self.assertEqual(120.0, retired["paid"].get("pension_daily"))
 
 
-class PluginRunTests(unittest.TestCase):
+class PluginRunTests(_FiscalRecords, unittest.TestCase):
     """The plugin against the real economy, driven through the kernel bus."""
 
     def setUp(self):
@@ -437,11 +444,6 @@ class PluginRunTests(unittest.TestCase):
         }
         ctx.bus.emit("on_day_start", **common)
         ctx.bus.emit("on_day_end", **common)
-
-    def _records(self, table):
-        path = os.path.join(self.tmp.name, "records", f"{table}.jsonl")
-        with open(path, encoding="utf-8") as f:
-            return [json.loads(line) for line in f if line.strip()]
 
     def test_a_policy_phases_in_over_several_days(self):
         ctx, _agents = self._world("welfare", options={"execution_rate": 0.25, "execution_delay_days": 1})

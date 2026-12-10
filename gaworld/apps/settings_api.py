@@ -585,6 +585,8 @@ def overview() -> dict[str, Any]:
         sections.append(
             {
                 "id": "other",
+                "group": "other",
+                "title_en": "Other",
                 "title": "其他",
                 "help": "不属于任何已知配置片段的键（多半来自覆盖文件或临时注入）。",
                 "keys": extra,

@@ -645,8 +645,8 @@ class PublicSectorPlugin(Plugin):
             ctx.recorder.record(
                 "public_sector.fiscal",
                 {
+                    **rows[-1],
                     "run": state.get("run"),
-                    "day": day,
                     "government": state.get("government"),
                     "revenue": revenue,
                     "outlay": program_out,
@@ -658,7 +658,6 @@ class PublicSectorPlugin(Plugin):
                     "deficit_ratio": ledger.deficit_ratio(debt, annualized),
                     "annualized_revenue": annualized,
                     "response": response,
-                    "by_reason": flow.get("by_reason") or {},
                 },
             )
             ctx.recorder.record(
