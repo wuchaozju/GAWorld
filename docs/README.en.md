@@ -79,6 +79,8 @@ Send sourced knowledge to residents in one or more cities. [City tutorial](guide
 
 | Subsystem | Document | Kind |
 | --- | --- | --- |
+| Group cities by country and compare benefit payments | [Country membership and governance](guides/CITY_TUTORIAL.en.md#country-membership-and-governance) | Tutorial |
+| Manage references for residents to retrieve | [City and country libraries](guides/CITY_TUTORIAL.en.md#city-and-country-libraries) | Tutorial |
 | Cities and maps | [Cities](guides/CITY_TUTORIAL.en.md) · [Map Modes](design/MAP_MODES.md) | Tutorial / design |
 | Families and households | [Family Design](design/FAMILY_DESIGN.md) | Design |
 | Social network | [Social Network Tutorial](guides/SOCIAL_NETWORK_TUTORIAL.md) · [Design](design/SOCIAL_NETWORK_DESIGN.md) | Tutorial / design |

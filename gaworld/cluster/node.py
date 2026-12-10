@@ -59,6 +59,7 @@ def run_overrides(info: dict[str, Any], package: dict[str, Any], hub_url: str, t
     patch = json.loads(json.dumps(package["settings"]))
     # The city comes from the package, never from this machine's data/cities.
     patch["city"] = package["city_dir"] or ""
+    patch["place_library"] = package.get("place_library") or {"city_path": "", "country_path": ""}
     _deep_update(patch, run_root_overrides(f"{base}/run"))
     # The world's agent-keyed inputs came in the package, next to its residents.
     _deep_update(patch, agent_file_overrides(os.path.dirname(package["seed_csv"])))

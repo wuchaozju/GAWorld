@@ -54,6 +54,8 @@ from gaworld.sim.longrun import (
     max_state_delta_for,
     randomness_level,
 )
+from gaworld.social.friendships import connect_pair, record_encounter
+from gaworld.social.friendships import enabled as friendships_enabled
 from gaworld.social.network import (
     apply_closeness_delta,
     decay_relationships,
@@ -215,6 +217,7 @@ def settle_digest(
     config: dict[str, Any] | None = None,
     realism_cfg: dict[str, Any] | None = None,
     goals_cfg: dict[str, Any] | None = None,
+    agents_by_id: dict[int, dict] | None = None,
     tie_origin: str = "fast_forward",
     memory_time: str = "fast_forward",
     jitter: bool = True,
@@ -260,12 +263,23 @@ def settle_digest(
     #    the right unit for a tick, noise over a year. Over a long step what
     #    matters is the net drift, and whether the circle reorganised. Both are
     #    relationship work, so both switch on ``realism_cfg``.
+    mutual = agents_by_id is not None and friendships_enabled(config or {})
     if realism_cfg is not None:
         for item in digest.get("social", []) or []:
             if not isinstance(item, dict):
                 continue
             neighbor_id = _as_int(item.get("neighbor"))
             if neighbor_id is None:
+                continue
+            if mutual:
+                if neighbor_id not in agents_by_id or neighbor_id not in agent.get("social_neighbors", []):
+                    continue
+                peer = agents_by_id[neighbor_id]
+                change = record_encounter(agent, peer, day, item.get("signal", "neutral"))
+                if change:
+                    out.relationship_notes.append(f"#{neighbor_id} {change}")
+                if stateful:
+                    save_agent_relationships(neighbor_id, peer["relationships"], cfg=config)
                 continue
             relationship_update(agent, neighbor_id, item.get("signal", "neutral"), realism_cfg)
 
@@ -285,6 +299,14 @@ def settle_digest(
                 )
         for tie in digest.get("new_ties", []) or []:
             if not isinstance(tie, dict):
+                continue
+            if mutual:
+                peer = agents_by_id.get(_as_int(tie.get("neighbor")))
+                role = "acquaintance" if unit == "day" else tie.get("role", "acquaintance")
+                if peer is not None and connect_pair(agent, peer, day, role=role, origin=tie_origin):
+                    out.relationship_notes.append(f"+#{peer['id']}({role})")
+                    if stateful:
+                        save_agent_relationships(peer["id"], peer["relationships"], cfg=config)
                 continue
             formed = form_tie(
                 agent,
@@ -329,8 +351,8 @@ def settle_digest(
     # 7) Persist the mutated pieces, when the run is stateful.
     if stateful:
         agent_id = agent.get("id")
-        save_agent_intentions(agent_id, agent.get("intentions", {}))
-        save_agent_relationships(agent_id, agent.get("relationships", {}))
+        save_agent_intentions(agent_id, agent.get("intentions", {}), cfg=config)
+        save_agent_relationships(agent_id, agent.get("relationships", {}), cfg=config)
         if goals_cfg is not None and isinstance(agent.get("goals"), dict) and agent["goals"]:
             save_agent_goals(agent_id, agent["goals"], (config or {}).get("memory_dir", "output/memory"))
 

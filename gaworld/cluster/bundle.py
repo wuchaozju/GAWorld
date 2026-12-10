@@ -21,10 +21,11 @@ import io
 import json
 import os
 import zipfile
+from pathlib import Path
 from typing import Any
 
 #: Config sections a node keeps from its own machine.
-LOCAL_SECTIONS = ("llm",)
+LOCAL_SECTIONS = ("llm", "place_library")
 #: Path-valued settings: meaningless on another machine, re-pinned by the node.
 PATH_KEYS = ("csv_path", "md_path", "map_path", "real_map_path", "city")
 MAX_FILE_BYTES = 20 * 1024 * 1024
@@ -47,6 +48,7 @@ def build(
     seed_md: str,
     city_dir: str | None = None,
     seed_files: dict[str, str] | None = None,
+    place_library: dict[str, str] | None = None,
 ) -> bytes:
     """*seed_files* maps a file name under ``seed/`` to the file to ship there."""
     buffer = io.BytesIO()
@@ -56,11 +58,20 @@ def build(
         archive.write(seed_md, "seed/profiles.md")
         for name, path in sorted((seed_files or {}).items()):
             archive.write(path, f"seed/{name}")
+        from gaworld.knowledge.place_library import frozen_data
+
+        for field in ("city_path", "country_path"):
+            path = (place_library or {}).get(field)
+            if path and os.path.isfile(path):
+                archive.writestr(f"library/{field}.json", frozen_data(Path(path)))
         if city_dir and os.path.isdir(city_dir):
             for base, _dirs, files in os.walk(city_dir):
                 for name in sorted(files):
                     full = os.path.join(base, name)
-                    if name.startswith(".") or os.path.getsize(full) > MAX_FILE_BYTES:
+                    if (
+                        name.startswith((".", "place-library.sqlite"))
+                        or os.path.getsize(full) > MAX_FILE_BYTES
+                    ):
                         continue
                     rel = os.path.relpath(full, city_dir).replace(os.sep, "/")
                     archive.write(full, f"city/{rel}")
@@ -75,12 +86,17 @@ def extract(data: bytes, dest: str) -> dict[str, Any]:
             target = os.path.abspath(os.path.join(dest_abs, info.filename))
             if not target.startswith(dest_abs + os.sep):
                 raise ValueError(f"世界包里有越界路径：{info.filename}")
+        names = set(archive.namelist())
         archive.extractall(dest_abs)
     with open(os.path.join(dest_abs, "settings.json"), encoding="utf-8") as handle:
         settings = json.load(handle)
     city_dir = os.path.join(dest, "city")
     return {
         "settings": settings if isinstance(settings, dict) else {},
+        "place_library": {
+            key: str(Path(dest_abs) / "library" / f"{key}.json") if f"library/{key}.json" in names else ""
+            for key in ("city_path", "country_path")
+        },
         "seed_csv": os.path.join(dest, "seed", "agents.csv"),
         "seed_md": os.path.join(dest, "seed", "profiles.md"),
         "city_dir": city_dir if os.path.isfile(os.path.join(city_dir, "city.json")) else None,

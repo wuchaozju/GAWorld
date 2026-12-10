@@ -1,6 +1,7 @@
 """Make delivered knowledge available to normal and coarse simulation prompts."""
 
 from gaworld.kernel import Plugin
+from gaworld.knowledge import place_library
 from gaworld.knowledge.store import database, recall
 
 
@@ -9,6 +10,7 @@ class KnowledgeChannelPlugin(Plugin):
 
     def setup(self, ctx):
         self.path = database(ctx.config)
+        self.config = ctx.config
         ctx.bus.on("perception.sections", self.section)
         ctx.bus.on("fast_forward.perception.sections", self.section)
 
@@ -23,4 +25,6 @@ class KnowledgeChannelPlugin(Plugin):
                 agent.get("goals"),
             )
         )
-        return recall(self.path, int(agent["id"]), query) or None
+        personal = recall(self.path, int(agent["id"]), query)
+        local = place_library.context(self.config, query)
+        return "\n".join(filter(None, (personal, local))) or None

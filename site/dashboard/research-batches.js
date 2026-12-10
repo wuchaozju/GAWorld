@@ -53,6 +53,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   if (!root || !root.document) return;
   var document = root.document, prefix = "/api/research/batches";
   var source = null, context = null, current = null, selected = new Set(), known = [], request = 0, busy = false;
+  var historyItems = null;
   function $(id) { return document.getElementById(id); }
   function api(method, path, body) {
     return fetch(path, { method: method, credentials: "same-origin", headers: { "Content-Type": "application/json" },
@@ -165,16 +166,28 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
   function history() {
     return api("GET", prefix).then(function (data) {
-      var host = $("rwBatches");
-      host.innerHTML = gwHTML((data.batches || []).map(function (b) { return '<button class="rb-history" data-batch="' + esc(b.id) + '"><strong>' + esc(b.title) + '</strong><span>' + esc(b.status + " · " + b.matrix.providers.length + " × " + b.matrix.cities.length + " × " + b.matrix.repeats) + "</span></button>"; }).join("") || '<p class="rw-hint">' + esc(t("empty", "还没有实验批次。")) + "</p>");
-      host.querySelectorAll("[data-batch]").forEach(function (el) { el.addEventListener("click", function () { openBatch(el.getAttribute("data-batch")).then(function () { $("rwBatchViewer").scrollIntoView({ behavior: "smooth", block: "start" }); }).catch(error); }); });
+      historyItems = data.batches || [];
+      renderBatchHistory();
     });
+  }
+  function renderBatchHistory() {
+    if (!historyItems) return;
+    var host = $("rwBatches"), finder = root.GAWorldResearchHistory;
+    var items = finder.filter(host, historyItems, function (batch) { return batch.status; });
+    host.innerHTML = gwHTML(items.map(function (b) {
+      var matrix = b.matrix;
+      return '<button type="button" class="rb-history" data-batch="' + esc(b.id) + '"><strong>' + esc(b.title || b.id) + '</strong>' +
+        (b.title ? '<span class="rw-hist-id">' + esc(b.id) + '</span>' : '') +
+        '<span>' + esc(finder.statusLabel(b.status) + " · " + matrix.providers.length + " × " + matrix.cities.length + " × " + matrix.repeats) + "</span></button>";
+    }).join("") || '<p class="rw-hint">' + esc(t("empty", "还没有实验批次。")) + "</p>");
+    host.querySelectorAll("[data-batch]").forEach(function (el) { el.addEventListener("click", function () { openBatch(el.getAttribute("data-batch")).then(function () { $("rwBatchViewer").scrollIntoView({ behavior: "smooth", block: "start" }); }).catch(error); }); });
   }
   function init() {
     if (!$("rwBatchPanel")) return;
     document.addEventListener("research-study-selected", function (event) { var changed = !source || !event.detail || source.id !== event.detail.id; source = event.detail; if (changed) renderForm(); });
     document.addEventListener("research-batch-open", function () { $("rwBatchPanel").scrollIntoView({ behavior: "smooth", block: "start" }); });
-    document.addEventListener("locale-changed", function () { renderForm(); renderViewer(); history().catch(error); });
+    document.addEventListener("research-history-filter", renderBatchHistory);
+    document.addEventListener("locale-changed", function () { renderForm(); renderViewer(); renderBatchHistory(); });
     api("GET", prefix + "/context").then(function (data) { context = data; renderForm(); return history(); }).catch(error);
     setInterval(function () { if (document.hidden || busy) return; if (current && ["running", "paused", "stopping"].includes(current.status)) openBatch(current.id).catch(error); }, 2000);
     setInterval(function () { if (!document.hidden && !busy) history().catch(error); }, 15000);

@@ -1,0 +1,27 @@
+.countries { width: min(1120px, calc(100% - 36px)); margin: 24px auto 48px; }
+.countries [hidden] { display: none; }
+.countries header { border-bottom: 3px solid var(--steel-deep); padding: 12px 0 18px; }
+.countries header a { font-size: 14px; color: var(--steel-deep); }
+.countries h1 { font: 600 clamp(30px, 4vw, 48px)/1.15 var(--font-serif); margin: 14px 0 2px; }
+.countries h2, .countries summary { font: 600 19px/1.4 var(--font-serif); margin: 0 0 14px; }
+.country-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 300px); gap: clamp(20px, 4vw, 54px); align-items: start; }
+.country-toolbar, .country-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.country-toolbar label { flex: 1; }
+.country-toolbar select { font-size: 17px; }
+#countryTotals { font: 600 22px/1.4 var(--font-serif); margin: 22px 0; color: var(--steel-deep); }
+.countries table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.countries th, .countries td { text-align: start; border-bottom: 1px solid var(--line); padding: 10px 6px; overflow-wrap: anywhere; }
+.countries th { font-size: 12px; color: var(--muted); background: var(--surface-alt); }
+.countries td { vertical-align: top; }
+.countries td p { margin: 0 0 4px; }
+#standards { margin-top: 30px; }
+#countryTools { border-inline-start: 1px solid var(--line); padding-inline-start: 20px; display: grid; gap: 22px; }
+#countryTools section + section, #countryTools details { border-top: 1px solid var(--line); padding-top: 18px; }
+.countries summary { cursor: pointer; }
+.countries .scope, #policyVersion { color: var(--muted); font-size: 13px; }
+#countryStatus { min-height: 1.4em; margin: 8px 0; color: var(--steel-deep); }
+#countryStatus.error { color: var(--red); }
+@media(max-width: 760px) {
+  .country-grid { grid-template-columns: minmax(0, 1fr); }
+  #countryTools { padding-inline-start: 0; padding-top: 18px; border-inline-start: 0; border-top: 2px solid var(--steel-deep); }
+}

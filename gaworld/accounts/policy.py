@@ -112,6 +112,8 @@ def quota_gated(path: str) -> bool:
 
 
 MEMBER_WRITES_EXACT = {
+    "/api/place-library/add",
+    "/api/place-library/remove",
     "/api/resident-projects",
     # Cross-world destinations are checked individually by knowledge_api.
     "/api/knowledge/preview",

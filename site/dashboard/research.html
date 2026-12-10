@@ -52,6 +52,60 @@
       <button type="button" class="rw-tab" role="tab" id="rwTabOrganizationIntelligence" data-tab="organization-intelligence" aria-selected="false" aria-controls="rwPaneOrganizationIntelligence" data-i18n="oi3.tab">组织智能</button>
     </nav>
 
+    <details class="rw-tool-guide" id="rwToolGuide">
+      <summary data-i18n="research.guide.title">按研究问题选工具</summary>
+      <div class="rw-guide-controls">
+        <label class="rw-field">
+          <span data-i18n="research.guide.question">你的研究问题</span>
+          <input id="rwGuideQuestion" type="search" autocomplete="off" maxlength="600" aria-controls="rwGuideChoices" data-i18n-placeholder="research.guide.placeholder" placeholder="例如：想复现一篇真人调查，可以用什么工具？" />
+        </label>
+        <p class="rw-guide-feedback" id="rwGuideFeedback" role="status"></p>
+        <button type="button" id="rwGuideClear" hidden data-i18n="research.guide.clear">清除问题</button>
+      </div>
+      <div class="rw-guide-choices" id="rwGuideChoices">
+        <a class="rw-guide-choice" href="?tab=plan" data-tool="plan">
+          <strong data-i18n="research.guide.plan_question">只有一个想法，怎样设计实验？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.plan_detail">从研究问题或论文出发，比较几种实验设计，选出要检验的假设。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_plan">实施方案</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=policy" data-tool="policy">
+          <strong data-i18n="research.guide.policy_question">调高失业补贴，哪些居民会受益？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.policy_detail">比较政策版本下模拟居民的收支或反应，看看谁受益、谁承担成本。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_policy">政策仿真与优化</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=worlds" data-tool="worlds">
+          <strong data-i18n="research.guide.worlds_question">如果公交停运，同一批居民的压力会变多少？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.worlds_detail">设置干预和对照世界，用相同的初始居民比较结果，再换随机种子复查。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_worlds">平行世界 · 反事实推断</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=replication" data-tool="replication">
+          <strong data-i18n="research.guide.replication_question">同一道调查题，模拟居民和真人答得有多像？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.replication_detail">用论文里的题目和实验条件重做研究，把模拟结果与发表的真人数据对照。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_replication">社会调查/实验拟合度</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=game" data-tool="game">
+          <strong data-i18n="research.guide.game_question">给老楼加装电梯，住户和物业会怎样协商？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.game_detail">分配角色和目标，让参与者逐轮行动，查看提议、分歧和最终结果。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_game">严肃游戏</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=organization-intelligence" data-tool="organization-intelligence">
+          <strong data-i18n="research.guide.organization-intelligence_question">同一个任务，团队投票和负责人拍板哪种做得好？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.organization-intelligence_detail">写下分工和决策规则，让不同组织方式完成相同任务，比较得分与成本。</span>
+          <span class="rw-guide-name"><span data-i18n="oi3.tab">组织智能</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=forecast" data-tool="forecast">
+          <strong data-i18n="research.guide.forecast_question">半年后，模拟城市里会出现物资短缺吗？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.forecast_detail">选定事件和时间，查看事件在多少次仿真中发生，以及发生后居民有何变化。</span>
+          <span class="rw-guide-name"><span data-i18n="forecast.tab">未来预测</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=manuscript" data-tool="manuscript">
+          <strong data-i18n="research.guide.manuscript_question">实验跑完了，哪些结论有证据写进论文？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.manuscript_detail">打开工作台里已有的研究，核对评审意见，再用已有结果起草论文。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_manuscript">论文与评审</span><span aria-hidden="true"> →</span></span>
+        </a>
+      </div>
+    </details>
+
     <section class="studio-main rw-main oi-pane" id="rwPaneOrganizationIntelligence" role="tabpanel" aria-labelledby="rwTabOrganizationIntelligence" hidden>
       <div id="organizationComparison"></div>
       <article class="rw-card oc-summary"><p class="oc-index">ALL STUDIES</p>
@@ -145,6 +199,7 @@
 
     <section class="studio-main rw-main" id="rwPanePlan" role="tabpanel" aria-labelledby="rwTabPlan">
       <div class="rw-panel">
+        <button type="button" class="rw-history-shortcut" id="rwHistoryShortcut" data-i18n="research.history_find">查找历史记录</button>
         <div class="rw-card" id="rwForm">
           <h3 data-i18n="research.material_title">1 · 研究材料</h3>
           <p class="rw-hint" data-i18n="research.material_hint">想法可以只是一两段话；论文贴摘要就够用，贴全文会更准。方案只会引用功能目录里确实存在的功能，做不到的会写进「局限与替代」。</p>
@@ -200,14 +255,45 @@
 
       <aside class="rw-side">
         <div class="rw-side-card">
+          <h3 id="rwHistoryHeading" data-i18n="research.history_find">查找历史记录</h3>
+          <div role="search" aria-labelledby="rwHistoryHeading">
+            <label class="rw-field">
+              <span data-i18n="research.history_query">标题或编号</span>
+              <input id="rwHistorySearch" type="search" autocomplete="off" />
+            </label>
+            <label class="rw-field">
+              <span data-i18n="research.history_status">记录状态</span>
+              <select id="rwHistoryStatus">
+                <option value="" data-i18n="research.history_all">全部状态</option>
+                <option value="saved" data-i18n="research.history_saved">已生成方案</option>
+                <option value="protocol" data-i18n="research.stage_protocol">待批准</option>
+                <option value="approved" data-i18n="research.stage_approved">已批准</option>
+                <option value="running" data-i18n="research.stage_running">运行中</option>
+                <option value="paused" data-i18n="research.stage_paused">已暂停</option>
+                <option value="stopping" data-i18n="research.stage_stopping">正在停止…</option>
+                <option value="stopped" data-i18n="research.stage_stopped">已停止</option>
+                <option value="interrupted" data-i18n="research.history_interrupted">已中断</option>
+                <option value="error" data-i18n="research.stage_error">出错</option>
+                <option value="evaluated" data-i18n="research.stage_evaluated">已出结论</option>
+                <option value="partial" data-i18n="research.history_partial">未全部完成</option>
+                <option value="done" data-i18n="research.batch_done">已完成</option>
+              </select>
+            </label>
+            <div class="rw-history-feedback">
+              <span id="rwHistoryCount" class="rw-hint" role="status"></span>
+              <button type="button" id="rwHistoryClear" class="btn tiny ghost" data-i18n="research.history_clear" hidden>清除筛选</button>
+            </div>
+          </div>
+        </div>
+        <div class="rw-side-card" data-history-group>
           <h3 data-i18n="research.batch_history">实验批次</h3>
           <div id="rwBatches" class="rw-history"></div>
         </div>
-        <div class="rw-side-card">
+        <div class="rw-side-card" data-history-group>
           <h3 data-i18n="research.history">历史方案</h3>
           <div id="rwHistory" class="rw-history"></div>
         </div>
-        <div class="rw-side-card">
+        <div class="rw-side-card" data-history-group>
           <h3 data-i18n="research.studies">研究</h3>
           <p class="rw-hint" data-i18n="research.studies_hint">把一份方案编译成预注册协议，批准后按种子跑平行世界，跑完由代码判定每条假设，再由模型解读。</p>
           <div id="rwStudies" class="rw-history"></div>
@@ -789,6 +875,8 @@
   <script src="/site/dashboard/research-assessment.js"></script>
   <script src="/site/dashboard/research-admission.js"></script>
   <script src="/site/dashboard/research-links.js"></script>
+  <script src="/site/dashboard/research-history.js"></script>
+  <script src="/site/dashboard/research-follow-up.js"></script>
   <script src="/site/dashboard/research.js"></script>
   <script src="/site/dashboard/research-batches.js"></script>
   <script src="/site/dashboard/organization-intelligence.js"></script>
@@ -796,6 +884,7 @@
   <script src="/site/dashboard/organization-comparison-core.js"></script>
   <script src="/site/dashboard/organization-comparison.js"></script>
   <script src="/site/dashboard/serious-game.js"></script>
+  <script src="/site/dashboard/research-tool-guide.js"></script>
   <script src="/site/dashboard/policy-sim.js"></script>
   <script src="/site/dashboard/forecast.js"></script>
   <script src="/site/dashboard/resident-filters.js"></script>

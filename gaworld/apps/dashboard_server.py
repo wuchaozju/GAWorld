@@ -15,7 +15,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, unquote, urlencode, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 from urllib.request import Request as _UpstreamRequest
 from urllib.request import urlopen as _urlopen
 
@@ -1813,7 +1813,12 @@ class DashboardHandler(SubpathMixin, PublicMediaMixin, SimpleHTTPRequestHandler)
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        encoded = quote(filename, safe="._-")
+        if encoded == filename:
+            disposition = f'attachment; filename="{filename}"'
+        else:
+            disposition = f"attachment; filename*=UTF-8''{encoded}"
+        self.send_header("Content-Disposition", disposition)
         self.end_headers()
         self.wfile.write(data)
 

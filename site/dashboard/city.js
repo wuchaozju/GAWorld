@@ -194,6 +194,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var inUse = state.overview && state.overview.selected === detail.slug;
     var rows = [
       [__("city.kv_place"), detail.display_name],
+      [__("country.destination"), detail.country?.name || __("country.unassigned")],
       [__("city.kv_scale"), detail.scale],
       [__("city.kv_map"), __(
         detail.map_mode === "real" ? "city.map_real"
@@ -212,6 +213,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         }).join("") +
       "</dl>" +
       '<div class="city-detail-actions">' +
+        '<a class="btn" href="/site/dashboard/place-library.html?kind=city&amp;key=' +
+          encodeURIComponent(detail.slug || "") + '">' + esc(__("library.cityLink")) + "</a>" +
         '<button type="button" class="btn' + (inUse ? " ghost" : " primary") + '" id="cityUseBtn">' +
           esc(__(inUse ? "city.stop_using" : "city.use_for_run")) +
         "</button>" +
@@ -937,6 +940,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     setCreateMode("real");
     try {
       await loadOverview();
+      var requested = new URLSearchParams(location.search).get("city");
+      if (requested !== null) await loadDetail(requested);
     } catch (error) {
       status(el("cityCreateStatus"), error.message, "error");
     }

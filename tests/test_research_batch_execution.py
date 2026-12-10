@@ -103,6 +103,7 @@ def test_restart_marks_inflight_interrupted_instead_of_success(env):
     batch["status"] = "running"
     batch["cells"][0]["status"] = "running"
     batches.save(batch)
+    assert api.handle_get("/api/research/batches")[0]["batches"][0]["status"] == "interrupted"
     actual = api.handle_get(f"/api/research/batches/{batch['id']}")[0]
     assert actual["status"] == "interrupted"
     assert actual["cells"][0]["status"] == "interrupted"

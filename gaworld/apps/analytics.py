@@ -302,7 +302,7 @@ def social(memory_dir: str, names: dict[int, str] | None = None) -> dict[str, An
         if not isinstance(payload, dict):
             continue
         for key, item in payload.items():
-            if not isinstance(item, dict):
+            if not isinstance(item, dict) or item.get("dormant"):
                 continue
             kind = item.get("kind") or "agent"
             profile = item.get("profile") if isinstance(item.get("profile"), dict) else {}

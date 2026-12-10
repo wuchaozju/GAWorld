@@ -166,7 +166,7 @@
 
 <h1>GAWorld 功能地图</h1>
 <p class="meta">
-  按"使用者 × 使用场景"组织的三级功能全景：5 个主轴（角色） → 23 个能力子轴 → 共 120 个具体功能点。
+  按"使用者 × 使用场景"组织的三级功能全景：5 个主轴（角色） → 23 个能力子轴 → 共 122 个具体功能点。
   每个功能点都在 <a href="./FEATURES.md"><code>docs/FEATURES.md</code></a> 中有详细的作用与访问方法。
   本页由 <code>docs/features.toml</code> 生成（<code>python scripts/build_feature_map.py</code>），不要手改。
 </p>
@@ -250,6 +250,8 @@ mindmap
       城市地图生成
       从地名新建城市
       城市面板
+      城市与国家资料库
+      国家归属与治理
       切换当前城市
     人口构成
       学校与大学
@@ -452,13 +454,15 @@ mindmap
 </details>
 
 <!-- 世界构建者 -->
-<div class="axis world"><span>世界构建者</span><span class="cnt">5 子轴 · 19 功能</span></div>
+<div class="axis world"><span>世界构建者</span><span class="cnt">5 子轴 · 21 功能</span></div>
 
-<details class="group"><summary><span>城市与地图</span><span class="count">4 项</span></summary>
+<details class="group"><summary><span>城市与地图</span><span class="count">6 项</span></summary>
 <ul>
   <li><strong>城市地图生成</strong> — 自然语言生成节点/道路/地铁 <code>scripts/generate_citymap.py --description ...</code></li>
   <li><strong>从地名新建城市</strong> — 真实地名造出可仿真城市 <code>python -m gaworld.city create &quot;绍兴柯桥&quot;</code></li>
   <li><strong>城市面板</strong> — 可视化建城/列表/批量加居民/删除 <code>/site/dashboard/city.html</code></li>
+  <li><strong>城市与国家资料库</strong> — 管理文字和文档，按居民所在城市及国家检索来源片段 城市资料库 / 国家资料库</li>
+  <li><strong>国家归属与治理</strong> — 按国家汇总城市与建档居民，发布补贴最低标准并逐城查看结算 城市 → 国家与治理</li>
   <li><strong>切换当前城市</strong> — 切换 map_path/csv_path/profile/环境事件 <code>python -m gaworld.city use</code></li>
 </ul>
 </details>
@@ -637,7 +641,7 @@ mindmap
 </details>
 
 <footer>
-  <p>数据源：<a href="./features.toml"><code>docs/features.toml</code></a>（120 个功能点，每个都指向 <a href="./FEATURES.md"><code>docs/FEATURES.md</code></a> 里的一行详细说明）。</p>
+  <p>数据源：<a href="./features.toml"><code>docs/features.toml</code></a>（122 个功能点，每个都指向 <a href="./FEATURES.md"><code>docs/FEATURES.md</code></a> 里的一行详细说明）。</p>
   <p>跨主轴共用的能力（如<em>本地 Dashboard</em>同时服务世界构建者与研究者）按其主要服务对象归位，详细仍见 FEATURES.md。</p>
   <p>维护约定：新增 / 移除 / 重组功能时改 <code>docs/features.toml</code>，再运行 <code>python scripts/build_feature_map.py</code>；<code>tests/test_feature_registry.py</code> 检查两边对得上。</p>
   <p>图形：<a href="https://mermaid.js.org/">Mermaid</a> 思维导图（CDN 加载 <code>mermaid@10</code>）。</p>

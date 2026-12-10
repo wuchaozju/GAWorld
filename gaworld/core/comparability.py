@@ -118,6 +118,10 @@ EPOCHS: tuple[Epoch, ...] = (
           "压力、情绪、经济安全感与城市认同（此前居民只读城外的信息源，城内没有任何媒体）",
           ("media", "stress", "emotion", "econ_security", "city_identity", "perception", "memory"),
           "docs/design/PUBLIC_MEDIA_DESIGN.md; gaworld/media/"),
+    Epoch(17, "2026-12-10",
+          "居民在实际交谈中结交朋友，长期失联会移出活跃社交网络，进而改变社交影响",
+          ("social", "cognition", "emotion", "relationships"),
+          "docs/design/SOCIAL_NETWORK_DESIGN.md; gaworld/social/friendships.py"),
 )
 
 #: The epoch of the code that is running now.

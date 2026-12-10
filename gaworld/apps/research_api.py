@@ -239,7 +239,7 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
             if action == "update":
                 return update_study(study_id, payload), 200
             if action == "revise":
-                return revise_study(study_id), 200
+                return revise_study(study_id, payload), 200
             if action == "approve":
                 result = approve_study(study_id, payload)
                 return result, (202 if "run_job_id" in result else 200)

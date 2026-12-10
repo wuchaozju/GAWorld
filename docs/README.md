@@ -57,6 +57,8 @@
 
 | 子系统 | 文档 | 类型 |
 | --- | --- | --- |
+| 管理国家、分配城市并核对各城补贴 | [国家归属与治理](guides/CITY_TUTORIAL.md#国家归属与治理) | 教程 |
+| 管理城市与国家的资料，供居民检索 | [城市与国家资料库](guides/CITY_TUTORIAL.md#城市与国家资料库) | 教程 |
 | 城市与地图 | [城市教程](guides/CITY_TUTORIAL.md) · [地图模式](design/MAP_MODES.md) | 教程 / 设计 |
 | 给指定居民、一座城或所有可管理居民发送知识 | [城市教程 · 知识通道](guides/CITY_TUTORIAL.md#给居民发送知识) | 教程 |
 | 家庭与户 | [家庭系统设计](design/FAMILY_DESIGN.md) | 设计 |

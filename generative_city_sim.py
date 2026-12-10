@@ -2704,7 +2704,7 @@ def run_simulation():
                 config=CONFIG,
                 realism_cfg=HUMAN_REALISM_CONFIG,
                 goals_cfg=GOALS_CONFIG if GOALS_ENABLED else None,
-                tie_origin="fast_forward",
+                agents_by_id=agents_by_id,
                 memory_time="fast_forward",
                 decay=HUMAN_REALISM_ENABLED,
                 stateful=STATEFUL,

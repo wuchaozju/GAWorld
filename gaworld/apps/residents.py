@@ -331,7 +331,7 @@ def _social_snapshot(agent_id):
     tier_counts = {"inner": 0, "close": 0, "acquaintance": 0, "weak": 0}
     relations = []
     for key, item in rels.items():
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or item.get("dormant"):
             continue
         tier = item.get("dunbar_tier") or ""
         if tier in tier_counts:

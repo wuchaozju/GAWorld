@@ -2,9 +2,9 @@
   "llm": {
     "routing": {
       "tasks": {
-        "schedule": "MiniMax-M3"
+        "schedule": "chatgpt_subscription"
       },
-      "default": "MiniMax-M3"
+      "default": "chatgpt_subscription"
     },
     "providers": {
       "gemma4-12b": {
@@ -34,24 +34,18 @@
   "sim_days": 1,
   "seconds_per_day": 10,
   "agent_ids": [
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    7,
-    8
+    1
   ],
   "simulate_realtime": true,
   "time_step_minutes": null,
   "long_run": {
     "enabled": false,
-    "randomness": 0.55,
+    "randomness": 0.6,
     "unit": "day"
   },
   "routine_change": {
     "randomness": 1.0
   },
-  "city": ""
+  "city": "",
+  "real_routes": false
 }

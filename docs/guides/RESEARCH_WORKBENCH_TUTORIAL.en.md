@@ -1,7 +1,17 @@
 # Research Workbench Tutorial (Research Workbench)
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-08 | [Documentation Index](../README.en.md)
-> English | [中文](RESEARCH_WORKBENCH_TUTORIAL.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-11 | [Documentation Index](../README.en.md)
+> English | [中文](RESEARCH_WORKBENCH_TUTORIAL.md)
+
+## Choose a tool from a research question
+
+When you first open the workbench home in a browser session, **Find a tool for your research question** opens automatically. Type a question or select a similar example to go straight to a tool. Try “replicate a published survey” to compare simulated answers with human data, or “counterfactual” to compare the same population with and without an intervention. Matching runs in the browser. If there is no clear match, all eight examples remain available.
+
+Choosing **Study plans** copies your question into an empty research idea. Existing drafts and paper materials stay in place.
+
+## Find past records
+
+Use **Find past records** on the plan tab to search plans, studies, and experiment batches by any part of a title or ID. On a phone, the button at the top takes you to the search field. To return to a paused experiment, enter a word from its title, choose **Paused**, and open the matching ID to see its progress. The filters stay in place as the lists update. Choose **Clear filters** to see all records again.
 
 ## Multi-model, multi-city, and repeated experiment batches
 
@@ -926,7 +936,17 @@ After the paper interpretation is complete, refreshing restores the interpretati
 
 The “First, understand this plan” section at the beginning of a plan explains the research question, current design, study population and duration, comparison conditions, outcome measures, and call-volume estimates. The summary changes when the experimental design is switched; any costs for which no separate estimate was provided for an alternative design are explicitly stated. The detailed experimental design appears before the feature mapping.
 
-The “First, review the results and next steps” section at the beginning of the study presents hypothesis decisions, supporting evidence, and applicability limitations, one by one. The report can be read and downloaded as soon as the statistical analysis is complete, without waiting for the supplementary interpretation; a failed supplementary interpretation does not lose the statistical results. “How to read the statistical table” explains effects, intervals, q-values, and seeds; run statistics, model diagnostics, and logs are collapsed by default and can be expanded as needed. The page and downloaded Markdown use the same summary. The limitations of exploratory test runs, directional metrics, and missing data remain in place; simulation results cannot be used directly to infer effects in real populations.
+Open a scored study and find a hypothesis by its ID under **At a glance**. Each card shows the original prediction and the simulation verdict. **What was observed** identifies the groups and measure, how many runs produced both values, and how often the difference followed the prediction. Calibrated measures also show the size of the difference. Other measures carry a direction-only note.
+
+**What remains uncertain** explains the interval for the average difference across random starts. For example, suppose the treatment group averaged 0.12 units lower, with a 95% confidence interval from −0.37 to +0.13. This interval includes zero and also allows a higher treatment average. If only one run produced both values, variation across random starts cannot be estimated. A paired interval, when available, describes how the same residents differed between conditions within a run.
+
+Open **Scoring record** to check the original reasons. The downloadable Markdown contains the same evidence and uncertainty for each hypothesis. It becomes available as soon as scoring finishes, even while the optional model interpretation is pending.
+
+When evidence is insufficient, open the suggested action on the hypothesis card. **Check this hypothesis’s data** shows both groups and their difference for each random start, marking missing values. **Increase repetitions** lets you choose the total number of runs in advance. The new study reruns all conditions for those starts. **Adjust this hypothesis’s design** opens its prediction, comparison groups, outcome and measurement window. For either revision, select **Create draft and review budget** to prepare a separate study linked to the original hypothesis. You can then review its cost and decide whether to approve it. The original study retains its verdict and report.
+
+Open **Compare with source study** in a revision to review each hypothesis by ID. Drafts show changes to the prediction, groups, measure, measurement window and planned repeats. After scoring, **Compare evidence** shows usable runs, mean differences, intervals across runs, paired resident tests and quality flags for both versions. For example, if four repeats yield a wider interval than two, the comparison reports both the extra coverage and the lower precision. When the measure, residents or model change, each verdict is shown in its own context. Added and removed hypotheses are marked separately.
+
+New revisions use a snapshot taken at creation. Older revisions identify the current saved source as the basis for comparison. An unavailable source leaves the revision’s own results accessible. The downloadable Markdown includes the same comparison.
 
 ## 20. Scoring basis, run budget, and failure recovery (2026-11-10)
 

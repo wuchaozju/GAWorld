@@ -13,6 +13,7 @@ import os
 import re
 import threading
 import time
+from copy import deepcopy
 from typing import Any
 
 from gaworld.cluster.nodes import HUB
@@ -40,6 +41,7 @@ class WorldHub:
         self.world_id = world_id
         self.lock = threading.RLock()
         self.run_id = ""
+        self.country: dict[str, Any] | None = None
         #: node id -> resident ids, as split when the current run started
         self.plan: dict[str, list[int]] = {}
         self.relay = DistributedRelayBackend(state_path="", max_messages=MAX_MESSAGES)
@@ -49,9 +51,12 @@ class WorldHub:
 
     # -- runs ---------------------------------------------------------------
 
-    def start_run(self, run_id: str, plan: dict[str, list[int]] | None = None) -> None:
+    def start_run(
+        self, run_id: str, plan: dict[str, list[int]] | None = None, *, country: dict[str, Any] | None = None
+    ) -> None:
         """A new run of the world: forget the last one's messages, actions and clock."""
         with self.lock:
+            self.country = deepcopy(country)
             self.run_id = run_id
             self.plan = {key: list(value) for key, value in (plan or {}).items()}
             self.relay = DistributedRelayBackend(state_path="", max_messages=MAX_MESSAGES)
@@ -60,6 +65,7 @@ class WorldHub:
 
     def end_run(self) -> None:
         with self.lock:
+            self.country = None
             self.run_id = ""
             self.plan = {}
             self.outbox = {}

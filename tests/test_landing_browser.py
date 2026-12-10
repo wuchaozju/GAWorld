@@ -459,6 +459,121 @@ def test_workspace_uses_one_shell_in_every_mode(landing_browser, mode, width):
         page.close()
 
 
+@pytest.mark.parametrize("width", [390, 1440])
+def test_find_research_tool_from_question(landing_browser, width):
+    browser, base = landing_browser
+    page = browser.new_page(viewport={"width": width, "height": 900})
+    page.set_default_timeout(3000)
+    writes = []
+
+    def api(route):
+        if route.request.method != "GET":
+            writes.append(route.request.url)
+        route.fulfill(json={})
+
+    page.route("**/api/**", api)
+    try:
+        page.goto(base + "/console#research")
+        view = page.frame_locator('iframe[title="research"]')
+        guide = view.locator("#rwToolGuide")
+        question = guide.get_by_role("searchbox", name="你的研究问题")
+        question.wait_for()
+        assert guide.get_by_role("link").count() == 8
+        for query, tab in [
+            ("怎样把想法变成实验设计？", "plan"),
+            ("怎么复现一篇真人调查论文的结果？", "replication"),
+            ("模拟居民更支持哪种政策？", "policy"),
+            ("怎样设置平行世界做反事实比较？", "worlds"),
+            ("团队分工与集体投票，哪种组织方式表现更好？", "organization-intelligence"),
+            ("让多方角色协商电梯改造", "game"),
+            ("未来半年模拟城市会发生什么？", "forecast"),
+            ("实验已经结束，怎么写论文并做评审？", "manuscript"),
+        ]:
+            question.fill(query)
+            choice = guide.get_by_role("link").first
+            assert choice.get_attribute("href") == f"?tab={tab}"
+            choice.press("Enter")
+            tab_button = view.locator(f".rw-tab[data-tab={tab}]")
+            pane = view.locator("#" + tab_button.get_attribute("aria-controls"))
+            pane.wait_for()
+            assert pane.evaluate("el => el === document.activeElement")
+            assert not guide.evaluate("el => el.open")
+            if tab == "plan":
+                assert view.locator("#rwText").input_value() == query
+            expected = "#research" if tab == "plan" else f"#research?tab={tab}"
+            page.wait_for_function("hash => location.hash === hash", arg=expected)
+            guide.locator("summary").click()
+        question.fill("量子纠缠")
+        assert "没有" in guide.get_by_role("status").inner_text()
+        assert guide.get_by_role("link").count() == 8
+        guide.locator('a[data-tool="plan"]').click()
+        assert view.locator("#rwText").input_value() == "怎样把想法变成实验设计？"
+        guide.locator("summary").click()
+        question.fill("加装电梯")
+        assert guide.get_by_role("link").first.get_attribute("href") == "?tab=game"
+        guide.get_by_role("button", name="清除问题").click()
+        assert question.input_value() == ""
+        assert guide.get_by_role("link").count() == 8
+        assert not writes
+    finally:
+        page.close()
+
+
+def test_tool_guide_language_drafts_and_shared_links(landing_browser):
+    browser, base = landing_browser
+    page = browser.new_page()
+    page.set_default_timeout(3000)
+    page.route("**/api/**", lambda route: route.fulfill(json={}))
+    try:
+        page.goto(base + "/site/dashboard/research.html?tab=policy")
+        guide = page.locator("#rwToolGuide")
+        assert not guide.evaluate("el => el.open")
+        page.locator("#psPolicy").fill("保留这份草案")
+        guide.locator("summary").click()
+        question = guide.get_by_role("searchbox")
+        question.fill("replicate a published survey")
+        page.evaluate("setLocale('en', false)")
+        assert question.input_value() == "replicate a published survey"
+        result = guide.get_by_role("link").first
+        assert "published survey" in result.inner_text().lower()
+        result.click()
+        page.locator("#rwPaneReplication").wait_for()
+        page.locator("#rwTabPolicy").click()
+        assert page.locator("#psPolicy").input_value() == "保留这份草案"
+        page.locator("#rwTabPlan").click()
+        page.locator('input[name="rwKind"][value="paper"]').check()
+        guide.locator("summary").click()
+        question.fill("research idea")
+        guide.get_by_role("link").first.click()
+        assert page.locator("#rwText").input_value() == ""
+        page.goto(base + "/site/dashboard/research.html?tab=game&session=demo&seat=player")
+        assert guide.is_hidden()
+    finally:
+        page.close()
+
+
+def test_terminal_opens_chooser_and_can_follow_a_direct_tool_link(landing_browser):
+    browser, base = landing_browser
+    context = browser.new_context()
+    context.route("**/api/**", lambda route: route.fulfill(json={}))
+    try:
+        terminal = context.new_page()
+        terminal.goto(base + "/site/terminal/research.html")
+        terminal.locator("#rwText").fill("原来的研究材料")
+        with context.expect_page() as opened:
+            terminal.get_by_role("link", name="按研究问题选工具", exact=False).click()
+        guide = opened.value.locator("#rwToolGuide")
+        guide.get_by_role("searchbox").wait_for()
+        link = guide.locator('a[data-tool="organization-intelligence"]')
+        direct = link.evaluate("el => el.href")
+        opened.value.goto(direct)
+        opened.value.locator("#rwPaneOrganizationIntelligence").wait_for()
+        assert not guide.evaluate("el => el.open")
+        assert terminal.locator("#rwText").input_value() == "原来的研究材料"
+    finally:
+        context.close()
+
+
 def test_research_tool_link_keyboard_and_mobile_picker(landing_browser):
     browser, base = landing_browser
     page = browser.new_page(viewport={"width": 1440, "height": 900})
@@ -581,5 +696,143 @@ def test_studio_scrolled_field_stays_above_mobile_actions(landing_browser, width
         field.evaluate("el => { el.focus(); el.scrollIntoView({block:'end'}); }")
         assert field.evaluate("""el => el.getBoundingClientRect().bottom <=
             document.querySelector('.top-actions').getBoundingClientRect().top""")
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize(("width", "theme"), [(390, "dark"), (1440, "light")])
+def test_open_hypothesis_evidence_and_download_report(landing_browser, tmp_path, monkeypatch, width, theme):
+    from gaworld.apps import research_api
+    from gaworld.research import study as study_store
+    from gaworld.research import workbench
+    from tests.test_research_study import _evaluated_study
+
+    monkeypatch.setattr(workbench, "PROJECT_ROOT", tmp_path)
+    _, study = _evaluated_study()
+    study.plan_id = ""
+    study_store.save_study(study)
+    path = f"/api/research/studies/{study.id}"
+
+    def api_response(route):
+        request_path = urlsplit(route.request.url).path
+        if request_path in {path, path + "/report"}:
+            payload, status = research_api.handle_get(request_path)
+            return route.fulfill(json=payload, status=status)
+        return route.fulfill(json={})
+
+    browser, base = landing_browser
+    page = browser.new_page(viewport={"width": width, "height": 900}, reduced_motion="reduce")
+    try:
+        page.route("**/api/**", api_response)
+        page.goto(f"{base}/site/dashboard/research.html?study_id={study.id}")
+        page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+        cards = page.locator("#rwStudy .rw-reading-finding")
+        card = cards.first
+        card.wait_for(timeout=5000)
+        assert cards.count() == 2
+        assert card.get_by_role("heading", name="H1 · 补贴降低压力").is_visible()
+        assert card.locator(".rw-finding-verdict").inner_text() == "本次仿真支持预测"
+        assert "补贴" in card.locator(".rw-finding-comparison").inner_text()
+        assert card.locator("dt").all_text_contents() == ["观察依据", "不确定性"]
+        evidence, uncertainty = card.locator("dd").all_inner_texts()
+        assert "2 次符合预测方向" in evidence and "超过了" in evidence
+        assert "95%" in uncertainty and "全部低于 0" in uncertainty
+        record = card.locator("details")
+        assert not record.evaluate("el => el.open")
+        record.locator("summary").focus()
+        page.keyboard.press("Enter")
+        assert record.evaluate("el => el.open")
+        assert "2/2 次重复" in record.inner_text()
+        assert card.evaluate(
+            "el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth"
+        )
+        with page.expect_download() as event:
+            page.locator("#rwDownloadStudy").click()
+        report = event.value.path().read_text(encoding="utf-8")
+        for line in card.locator("dd p").all_inner_texts():
+            assert line in report
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize(("width", "variant"), [(390, "dashboard"), (1280, "terminal")])
+def test_next_step_reaches_the_selected_hypothesis(landing_browser, tmp_path, monkeypatch, width, variant):
+    from gaworld.apps import research_api
+    from gaworld.research import runtime, workbench
+    from gaworld.research import study as study_store
+    from tests.test_research_study import _evaluated_study
+
+    monkeypatch.setattr(workbench, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(runtime, "_repo_root", lambda: str(tmp_path))
+    monkeypatch.setattr(runtime, "_base_config", lambda: {"agent_ids": [1]})
+    _, study = _evaluated_study()
+    study.plan_id = ""
+    data, repeat = study.evaluation["hypotheses"]
+    data.update(verdict="unmeasured", seeds_with_data=0, effects=[], mean_effect=None, seed_ci=None)
+    repeat.update(
+        verdict="inconclusive", effects=[{"seed": 42, "effect": 0.1}, {"seed": 43, "effect": -0.01}]
+    )
+    design = dict(study.protocol["hypotheses"][0], id="H3", min_effect=0.3)
+    study.protocol["hypotheses"].append(design)
+    study.evaluation["hypotheses"].append(
+        dict(
+            design,
+            verdict="inconclusive",
+            mean_effect=-0.15,
+            seeds_with_data=2,
+            effects=[{"seed": 42, "effect": -0.1}, {"seed": 43, "effect": -0.2}],
+        )
+    )
+    study_store.save_study(study)
+    posts = []
+
+    def respond(route):
+        path = urlsplit(route.request.url).path
+        if path.startswith("/api/research/studies/"):
+            if route.request.method == "POST":
+                assert path.endswith("/revise")
+                posts.append(route.request.post_data_json)
+                payload, status = research_api.handle_post(path, posts[-1])
+            else:
+                payload, status = research_api.handle_get(path)
+            return route.fulfill(json=payload, status=status)
+        return route.fulfill(json={})
+
+    browser, base = landing_browser
+    page = browser.new_page(viewport={"width": width, "height": 900}, reduced_motion="reduce")
+    url = f"{base}/site/{variant}/research.html?study_id={study.id}"
+    try:
+        page.route("**/api/**", respond)
+        page.goto(url)
+        details = page.locator('[data-rw-follow-up="H1"] details')
+        details.locator("summary").focus()
+        page.keyboard.press("Enter")
+        assert details.locator("tbody tr").count() == 2
+        assert "未记录" in details.inner_text() and not posts
+        assert details.evaluate("el => el.getBoundingClientRect().right <= innerWidth")
+        for hid, kind in [("H2", "repeat"), ("H3", "design")]:
+            panel = page.locator(f'[data-rw-follow-up="{hid}"]')
+            panel.locator("summary").click()
+            if kind == "repeat":
+                panel.get_by_label("新草稿的总重复次数").select_option("4")
+            else:
+                panel.get_by_label("待检验的预测").fill("重新设定观测时段")
+                panel.get_by_label("观测时段").select_option("mean")
+            panel.get_by_role("button", name="创建草稿并检查预算").click()
+            page.wait_for_function(
+                "id => new URL(location.href).searchParams.get('study_id') !== id", arg=study.id
+            )
+            assert page.locator(".rw-follow-origin").inner_text().count(hid) == 1
+            assert page.locator("#rwPreflightHeading").evaluate("el => el === document.activeElement")
+            child = study_store.load_study(page.url.split("study_id=")[-1])
+            assert child.parent_study_id == study.id and child.stage == "protocol"
+            if kind == "repeat":
+                assert len(child.protocol["validity"]["seeds"]) == 4
+            else:
+                assert child.protocol["hypotheses"][2]["aggregation"] == "mean"
+                assert child.protocol["hypotheses"][0] == study.protocol["hypotheses"][0]
+            page.goto(url)
+        assert [p["follow_up"]["hypothesis_id"] for p in posts] == ["H2", "H3"]
+        assert study_store.load_study(study.id).protocol == study.protocol
     finally:
         page.close()

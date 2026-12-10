@@ -1,6 +1,6 @@
 """PublicSectorPlugin — the government in office and what its policies do.
 
-Inert unless ``public_sector.enabled``. While on:
+Active for local governance or a published national transfer standard. While on:
 
 - ``on_simulation_start`` (priority 50, ahead of the economy's 0): snapshot
   the run's economy config as the *base*, then rewrite ``config["economy"]``
@@ -49,7 +49,9 @@ class PublicSectorPlugin(Plugin):
 
         self._policy = policy
         cfg = ctx.config.get("public_sector") or {}
-        self._enabled = bool(cfg.get("enabled", False))
+        self._country = deepcopy(ctx.config.get("country") or {})
+        self._standards = policy.national_minimums(self._country)
+        self._enabled = policy.enabled(ctx.config)
         if not self._enabled:
             return
         self._announce = bool(cfg.get("announce", True))
@@ -83,7 +85,7 @@ class PublicSectorPlugin(Plugin):
     def _current_policies(self, ctx, gid, government) -> dict[str, Any]:
         """The government's policies with the decrees in force layered on top."""
         overrides = (self._state(ctx).get("overrides") or {}).get(str(gid))
-        return self._policy.policies_with(government, overrides)
+        return self._policy.policies_with(government, overrides, self._standards)
 
     def _apply(self, ctx, government_id: str | None, *, day: Any, note: str, source: str) -> dict[str, Any]:
         state = self._state(ctx)
@@ -112,7 +114,9 @@ class PublicSectorPlugin(Plugin):
             "previous": previous,
             "source": source,
             "note": str(note or "")[:200],
-            "policies": self._policy.policies_of(government),
+            "policies": self._current_policies(ctx, gid, government)
+            if self._standards
+            else self._policy.policies_of(government),
         }
         state.setdefault("history", []).append(row)
         if ctx.recorder is not None:
@@ -202,7 +206,7 @@ class PublicSectorPlugin(Plugin):
         state = self._state(ctx)
         gid = str(state.get("government") or "")
         government = self._government(ctx, gid)
-        target = self._policy.policies_with(government, (state.get("overrides") or {}).get(gid))
+        target = self._current_policies(ctx, gid, government)
         previous = state.get("target_policies") or {}
         effective = state.setdefault("effective_policies", {})
         since = state.setdefault("policy_since", {})
@@ -537,6 +541,8 @@ class PublicSectorPlugin(Plugin):
                 got = 0.0
                 if amount > 0 and self._registered(ctx, agent, key):
                     got = round(amount * days * factor, 2)
+                    if key in self._standards:
+                        got = max(got, round(self._standards[key] * days, 2))
                     paid[key] = got
                 # What the outgoing government paid for this program, and what
                 # this one pays: the difference is a cut, and the resident
@@ -675,12 +681,22 @@ class PublicSectorPlugin(Plugin):
         economy = (hook_ctx.get("extension_state") or {}).get("economy_module") or {}
         sectors = economy.get("sectors") if isinstance(economy.get("sectors"), dict) else {}
         today = state.get("today") or {}
+        coverage = {}
+        if self._standards:
+            distributed = ctx.config.get("distributed") or {}
+            coverage = {
+                "country": self._country,
+                "period_days": hook_ctx.get("period_days") or 1,
+                "economy_enabled": bool(economy.get("enabled")),
+                "node": distributed.get("node_id") if distributed.get("enabled") else None,
+            }
         ctx.recorder.record(
             "public_sector.daily",
             {
                 "run": state.get("run"),
                 "day": hook_ctx.get("day"),
                 "government": state.get("government"),
+                **coverage,
                 "transfers": today.get("totals", {}),
                 "recipients": today.get("recipients", {}),
                 "transfers_total": round(sum((today.get("totals") or {}).values()), 2),
@@ -714,6 +730,9 @@ class PublicSectorPlugin(Plugin):
         lines.append(
             self._policy.brief({**government, "policies": self._current_policies(ctx, _gid, government)})
         )
+        if self._standards:
+            standards = "、".join(self._policy.describe_lever(k, v) for k, v in self._standards.items())
+            lines.append(f"{self._country['name']}的国家最低标准为{standards}。")
         # The payment record is *read*, not consumed: the opinion module
         # reads the same record to work out whether the government came
         # through for this resident. The resident is told once per payment

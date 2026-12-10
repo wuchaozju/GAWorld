@@ -448,6 +448,19 @@ def test_inconclusive_when_seeds_disagree_or_noise_swallows_the_effect():
     ][0]
     assert noisy["verdict"] == "inconclusive"
     assert noisy["noise"] == pytest.approx(0.1)
+    assert any(reason.startswith("差值没有超过") for reason in noisy["reasons"])
+    assert not any("没达到" in reason for reason in noisy["reasons"])
+
+
+def test_below_minimum_without_placebo_only_reports_the_failed_threshold():
+    protocol = make_protocol()
+    protocol.conditions = [cond for cond in protocol.conditions if cond["role"] != "placebo"]
+    protocol.hypotheses[0]["min_effect"] = 0.2
+    result = evaluate(protocol, runs_for((42, series(0.5, 0.45)), (43, series(0.5, 0.46))))
+    item = result["hypotheses"][0]
+    assert item["verdict"] == "inconclusive"
+    assert any(reason.startswith("差值没达到") for reason in item["reasons"])
+    assert not any("没超过" in reason for reason in item["reasons"])
 
 
 def test_single_seed_without_placebo_cannot_be_supported():
@@ -975,9 +988,20 @@ def test_an_interrupted_run_stops_claiming_to_be_running(stubbed_api):
     assert detail["stage"] == "error"
     assert detail["error"] == research_api.INTERRUPTED_MESSAGE
     assert detail["live"] is False and detail["paused"] is False
-    assert [item["stage"] for item in research_api.studies()["studies"]] == ["error"]
+    item = research_api.studies()["studies"][0]
+    assert item["stage"] == "error" and item["history_status"] == "interrupted"
     # Stopping what is not running tidies the record instead of doing nothing.
     assert research_api.handle_post(f"/api/research/studies/{study_id}/stop", {})[0]["stopping"] is False
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [("已停止", "stopped"), (study_mod.INTERRUPTED_MESSAGE, "interrupted"), ("其他错误", "error")],
+)
+def test_history_recognizes_errors_saved_before_structured_diagnostics(isolated_root, message, expected):
+    study = study_mod.Study(id="S-old", plan_id="old-plan", title="", stage="error", error=message)
+    study_mod.save_study(study)
+    assert study_mod.list_studies()[0]["history_status"] == expected
 
 
 def test_reset_clears_the_results_and_re_runs_under_a_new_attempt(stubbed_api):
@@ -1041,6 +1065,7 @@ def test_stop_during_interpretation_preserves_scores_without_finishing_report(st
         assert detail["run_status"]["progress"] >= 0.9
         assert research_api.stop_study(study_id)["stopping"]
         assert research_api.job_status(job_id)["stopping"]
+        assert research_api.studies()["studies"][0]["history_status"] == "stopping"
         assert research_api.handle_post(f"/api/research/studies/{study_id}/resume", {})[1] == 400
     finally:
         release.set()
@@ -1050,6 +1075,7 @@ def test_stop_during_interpretation_preserves_scores_without_finishing_report(st
     assert job["remaining_seconds"] is None
     saved = study_mod.load_study(study_id)
     assert saved.error == "已停止" and saved.evaluation
+    assert research_api.studies()["studies"][0]["history_status"] == "stopped"
     assert not saved.report_markdown
 
 
@@ -1118,6 +1144,7 @@ def test_pause_holds_the_next_seed_until_resume(stubbed_api, monkeypatch):
     assert research_api.handle_post(f"/api/research/studies/{study_id}/pause", {})[1] == 200
     detail, _ = research_api.handle_get(f"/api/research/studies/{study_id}")
     assert detail["live"] is True and detail["paused"] is True
+    assert research_api.context()["studies"][0]["history_status"] == "paused"
 
     gate.set()  # the seed in flight finishes; the loop must hold before the next
     time.sleep(1.5)

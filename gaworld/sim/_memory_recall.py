@@ -274,7 +274,7 @@ def _social_relationship_snapshot(agent: dict[str, Any]) -> dict[str, float]:
             selected.append(item)
     if not selected:
         for item in relationships.values():
-            if isinstance(item, dict):
+            if isinstance(item, dict) and not item.get("dormant"):
                 selected.append(item)
             if len(selected) >= 3:
                 break

@@ -12,6 +12,7 @@ simulation packages are wanted.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 #: Keys a bundle's ``environment.json`` may contribute to the running config.
@@ -123,17 +124,27 @@ def city_overrides(ref: str, root: Any = None) -> dict[str, Any]:
     make the simulator unstartable.
     """
     from gaworld.city.bundle import PROJECT_ROOT, CityNotFoundError, resolve_city
+    from gaworld.country.registry import default_seed, snapshot
+    from gaworld.knowledge.place_library import locations
     from gaworld.settings.overrides import deep_update
 
+    base = Path(root) if root is not None else PROJECT_ROOT
     if not str(ref or "").strip():
-        return {}
+        country = snapshot(base, None)
+        patch = {"country": country} if country["id"] else {}
+        if country["id"] or default_seed(base).is_file():
+            patch["place_library"] = locations(base, None, country)
+        return patch
     try:
         bundle = resolve_city(str(ref).strip(), root)
     except (CityNotFoundError, OSError, json.JSONDecodeError):
         return {}
 
     patch: dict[str, Any] = dict(bundle.paths_for_config())
+
     patch["city"] = bundle.slug
+    patch["country"] = snapshot(base, bundle)
+    patch["place_library"] = locations(base, bundle, patch["country"])
     deep_update(patch, run_overrides(bundle.slug))
     try:
         city_dir = bundle.directory.resolve().relative_to(PROJECT_ROOT).as_posix()
@@ -208,6 +219,8 @@ def apply_city(config: dict[str, Any], root: Any = None) -> dict[str, Any]:
     from gaworld.settings.overrides import deep_update
 
     patch = city_overrides(config.get("city", ""), root)
+    config.pop("country", None)  # A switch also replaces an earlier city's policy snapshot.
+    config.pop("place_library", None)
     if patch:
         deep_update(config, patch)
     return config

@@ -21,6 +21,7 @@ from gaworld.city.agents import AgentError, add_agent, add_population, city_dist
 from gaworld.city.bundle import CityNotFoundError, delete_city, list_cities, resolve_city
 from gaworld.city.create import CityCreationError, create_city
 from gaworld.city.geocode import SCALE_BBOX_HALF_DEG
+from gaworld.country.registry import snapshot as country_snapshot
 from gaworld.logging_setup import get_logger
 from gaworld.population.schema import PRESETS
 
@@ -103,6 +104,7 @@ def detail(ref: str) -> dict[str, Any]:
             raise CityNotFoundError("默认世界没有可用的居民数据")
         return {
             **summary,
+            "country": country_snapshot(PROJECT_ROOT, None),
             "districts": [],
             "history": [],
             "paths": {
@@ -116,6 +118,7 @@ def detail(ref: str) -> dict[str, Any]:
     bundle = resolve_city(ref)
     return {
         **bundle.summary(),
+        "country": country_snapshot(PROJECT_ROOT, bundle),
         "districts": city_districts(bundle),
         "history": bundle.manifest.get("history", []),
         "paths": bundle.paths_for_config(),

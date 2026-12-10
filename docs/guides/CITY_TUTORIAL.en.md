@@ -1,6 +1,6 @@
 # City Tutorial (Cities)
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-08 | [Document Index](../README.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-10 | [Document Index](../README.en.md)
 > English | [中文](CITY_TUTORIAL.md)
 
 > Give it a place name, and it builds a city that can run simulations.
@@ -20,6 +20,8 @@
 - [3.6 Local Characteristics of Residents: locale.json](#36-resident-locale-characteristics-localejson)
 - [3.7 The Place Itself: region.json](#37-the-place-itself-regionjson)
 - [3.8 The Culture of the Place: culture.json](#38-the-culture-here-culturejson)
+- [Country membership and governance](#country-membership-and-governance)
+- [City and country libraries](#city-and-country-libraries)
 - [4. Switching the Current City](#4-switching-the-current-city)
 - [5. Directory Structure of a City Package](#5-city-package-directory-structure)
 - [6. Panel Tour](#6-panel-guide)
@@ -400,6 +402,29 @@ python -m gaworld.city culture 杭州临安 --rebuild  # Conduct fresh research 
 ```
 
 ---
+
+## Country membership and governance
+
+Open **Cities → Countries and governance** and select a country to see its cities and combined seed population. Personal copies of a city do not add to that population. Existing cities are grouped by the two-letter code in their geographic data. Cities without a code appear under **Unassigned**.
+
+1. Open **Create country** and enter a name. A real country can use a two-letter code. A fictional country can leave it blank.
+2. Under **Change city affiliation**, choose a city and a country, then save. Choose **Use geographic affiliation** to remove a manual assignment.
+3. Select the target country and publish a daily minimum for basic income, unemployment benefit or pensions. Withdraw a standard to return future runs to the local rate. In shared deployments, administrators manage countries and members can view them.
+4. Start separate simulations with the economy enabled in two member cities. Refresh the country page to see the version applied in each city, simulation day, days covered, amount paid and recipient counts per program. A selected personal world shows only its own records. Distributed records identify the executing node.
+
+A run fixes its standards at launch. Publishing a standard activates municipal public-sector settlement. Local government changes and decrees remain subject to the floor. For example, with a national daily minimum of 35 yuan for basic income, a city that already offers 50 yuan still pays 50. The city treasury covers payments under the existing eligibility and registration rules. Each reported amount includes any higher local payment. A record indicates if economic settlement was disabled.
+
+Country definitions and standards live in `data/countries.sqlite`. Manual affiliations travel with the city in `country-membership.json`. The default world's affiliation lives in `data/country-membership.json`. Copy the registry and memberships together to move an installation. The endpoints are `GET /api/countries`, `POST /api/countries`, `POST /api/countries/assign` and `POST /api/countries/policy`.
+
+## City and country libraries
+
+Select a city under **Cities** and open **City library**, or select a country under **Countries and governance** and open **Country library**. A city lists both local references and those of its country. For example, keep a ferry timetable in its port city's library and a national transit pass guide in the country library so every member city can retrieve it.
+
+1. Under **Add a reference**, enter a title and text or choose **Upload a document**. You can supply a source. TXT, Markdown, DOCX and text-based PDF files are supported up to 5 MiB and 80,000 extracted characters each. Run OCR on scanned documents first.
+2. Search by title, source or body text to see matching passages. Select a title to read the full text or download the uploaded original.
+3. Open a reference in its owning library and select **Delete reference**. Each city links to its country's library. On shared installations, administrators can edit either level. Members with city creation rights can edit cities they created.
+
+During simulation, fast-forward runs and interviews, residents retrieve passages relevant to their activity, occupation, goals or the question. Each retrieval can include up to two city references and two country references, with titles and sources. Subsequent local searches reflect additions and deletions. Generated answers retain their original text. Distributed nodes use the references in their downloaded world package. Portable batch experiments use the references frozen when the batch was created.
 
 ## 4. Switching the current city
 

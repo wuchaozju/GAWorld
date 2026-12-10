@@ -1604,8 +1604,31 @@ def _panels() -> dict[str, Any]:
 
 
 def _cities() -> dict[str, Any]:
+    scope = [_q("kind", "city or country", required=True), _q("key", "City slug (empty for default) or country ID")]
+    doc_query = [*scope, _q("id", "Document ID in its owning scope", required=True)]
     city_required = _q("city", "City slug or name", required=True)
     return {
+        "/api/place-library": {"get": _op("city", "Browse place references or search their passages",
+                                          query=[*scope, _q("q", "Search terms")])},
+        "/api/place-library/document": {"get": _op("city", "Read a place reference", query=doc_query)},
+        "/api/place-library/download": {"get": _op("city", "Download the uploaded original", query=doc_query)},
+        "/api/place-library/add": {"post": _op("city", "Add a note or base64 encoded document",
+            body=_obj(("kind", "key"), kind=STR, key=STR, title=STR, source=STR, text=STR, filename=STR, data=STR))},
+        "/api/place-library/remove": {"post": _op("city", "Remove a reference from its owning library",
+            body=_obj(("kind", "key", "id"), kind=STR, key=STR, id=STR))},
+        "/api/countries": {
+            "get": _op("city", "Countries, seed populations and latest city settlements in scope"),
+            "post": _op("city", "Create a country", body=_obj(("name",), name=STR, code=STR)),
+        },
+        "/api/countries/assign": {
+            "post": _op("city", "Set city affiliation; null restores geographic affiliation",
+                        body=_obj(("city", "country"), city=STR, country={"type": ["string", "null"]})),
+        },
+        "/api/countries/policy": {
+            "post": _op("city", "Publish a daily national transfer minimum; null withdraws it",
+                        body=_obj(("country", "lever", "daily"), country=STR, lever=STR,
+                                  daily={"type": ["number", "null"], "minimum": 0, "maximum": 10000})),
+        },
         "/api/city": {"get": _op("city", "Cities and the selected one (alias of /api/city/overview)")},
         "/api/city/overview": {"get": _op("city", "Cities and the selected one")},
         "/api/city/catalogue": {"get": _op("city", "Presets and scales for creating a city")},
@@ -1828,7 +1851,10 @@ def _knowledge_channel() -> dict[str, Any]:
 def _studies() -> dict[str, Any]:
     study_actions = {
         "update": ("Change a study's protocol (before approval)", OBJ, "200"),
-        "revise": ("Copy a study into a new editable draft; preserve its results", None, "200"),
+        "revise": ("Copy a study into an editable draft, optionally following up a scored hypothesis",
+                   _obj(request_id=STR, follow_up=_obj(("kind", "hypothesis_id"),
+                        kind={"enum": ["repeat", "design"]}, hypothesis_id=STR, repetitions=INT,
+                        changes=_obj(statement=STR, measure=STR, treatment=STR, control=STR, direction=STR, aggregation=STR))), "200"),
         "approve": ("Approve the protocol (optionally run)", _obj(run=BOOL, force=BOOL), "200"),
         "run": ("Run an approved study", None, "202"),
         "pause": ("Pause the running study", None, "200"),

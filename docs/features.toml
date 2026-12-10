@@ -260,6 +260,20 @@ features = ["城市面板"]
 doc = "docs/guides/CITY_TUTORIAL.md"
 
 [[axis.group.feature]]
+name = "城市与国家资料库"
+desc = "管理文字和文档，按居民所在城市及国家检索来源片段"
+entry = "城市资料库 / 国家资料库"
+features = ["城市与国家资料库"]
+doc = "docs/guides/CITY_TUTORIAL.md"
+
+[[axis.group.feature]]
+name = "国家归属与治理"
+desc = "按国家汇总城市与建档居民，发布补贴最低标准并逐城查看结算"
+entry = "城市 → 国家与治理"
+features = ["国家归属与治理"]
+doc = "docs/guides/CITY_TUTORIAL.md"
+
+[[axis.group.feature]]
 name = "切换当前城市"
 desc = "切换 map_path/csv_path/profile/环境事件"
 entry = "`python -m gaworld.city use`"

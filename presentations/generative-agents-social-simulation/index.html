@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生成式多智能体与社会仿真</title>
+<style>
+:root{
+  --cream:#fdf0d5;      /* 复古与学院 · 底色 */
+  --navy:#003049;       /* 主文字 / 标题 */
+  --red:#780000;        /* 强调 */
+  --red2:#c1121f;       /* 高亮（少用） */
+  --blue:#669bbc;       /* 次要 */
+  --ink-soft:rgba(0,48,73,.72);
+  --ink-faint:rgba(0,48,73,.55);
+  --line:rgba(0,48,73,.22);
+  --card:rgba(0,48,73,.055);
+}
+*{box-sizing:border-box;}
+html,body{margin:0;height:100%;overflow:hidden;background:#003049;}
+body{
+  font-family:'Times New Roman','Songti SC','STSong','Noto Serif CJK SC','Source Han Serif SC',serif;
+  color:var(--navy); -webkit-font-smoothing:antialiased;
+}
+#stage{
+  position:absolute; left:50%; top:50%;
+  width:960px; height:540px;
+  transform-origin:center center;
+  background:var(--cream);
+}
+.slide{position:absolute; inset:0; background:var(--cream); display:none; padding:34px 56px 70px;}
+.slide.on{display:block;}
+
+/* ── 版式基元 ───────────────────────────── */
+.kicker{font-size:13px; letter-spacing:.16em; color:var(--red); margin:0 0 6px;}
+h1{font-size:52px; line-height:1.18; margin:0 0 14px; color:var(--cream); font-weight:700; letter-spacing:.01em;}
+h2{font-size:31px; line-height:1.24; margin:0 0 8px; color:var(--navy); font-weight:700;}
+.lede{font-size:15px; line-height:1.55; margin:0 0 14px; color:var(--ink-soft); max-width:840px;}
+h3{font-size:15px; margin:0 0 4px; color:var(--red); font-weight:700; letter-spacing:.02em;}
+p{margin:0;}
+.small{font-size:12.5px; line-height:1.5; color:var(--ink-soft);}
+.cap{font-size:11px; line-height:1.45; color:var(--ink-faint); margin-top:6px;}
+.cap a{color:var(--ink-faint);}
+.row{display:flex; gap:18px;}
+.col{display:flex; flex-direction:column;}
+.card{background:var(--card); border-left:3px solid var(--red); padding:8px 12px;}
+.card .t{font-size:14.5px; font-weight:700; color:var(--navy); margin-bottom:3px;}
+.card .d{font-size:12.5px; line-height:1.5; color:var(--ink-soft);}
+.num{font-size:20px; font-weight:700; color:var(--red); line-height:1;}
+table{width:100%; border-collapse:collapse; font-size:12px;}
+th,td{text-align:left; padding:4px 8px; border-bottom:1px solid var(--line); vertical-align:top; line-height:1.34;}
+th{color:var(--red); font-weight:700; border-bottom:1.5px solid var(--red);}
+td:first-child{color:var(--ink-faint); white-space:nowrap;}
+.src{position:absolute; left:56px; right:56px; bottom:44px; font-size:11px; color:var(--ink-faint); line-height:1.4;}
+.badge{position:absolute; left:56px; bottom:14px;}
+
+/* ── 封面 ─────────────────────────────── */
+.cover{padding:0;}
+.cover img.bg{position:absolute; inset:0; width:100%; height:100%; object-fit:cover;}
+.cover .veil{position:absolute; inset:0; background:rgba(0,48,73,.80);}
+.cover .box{position:absolute; left:56px; top:118px; width:700px;}
+.cover .sub{font-size:19px; line-height:1.55; color:rgba(253,240,213,.88); margin:0 0 26px;}
+.cover .meta{font-size:13px; color:rgba(253,240,213,.68); letter-spacing:.04em;}
+.cover .credit{position:absolute; left:56px; bottom:16px; width:300px; font-size:11px; line-height:1.45; color:rgba(253,240,213,.62);}
+
+/* ── 路线图 ───────────────────────────── */
+.toc{display:flex; flex-direction:column; gap:7px; margin-top:2px;}
+.toc .it{display:flex; gap:14px; align-items:flex-start; background:var(--card); padding:8px 14px;}
+.toc .n{font-size:22px; font-weight:700; color:var(--red); width:34px; flex:none; line-height:1.25;}
+.toc .t{font-size:16px; font-weight:700; color:var(--navy); margin-bottom:2px;}
+.toc .d{font-size:13px; color:var(--ink-soft); line-height:1.45;}
+
+/* ── 时间线 ───────────────────────────── */
+.tl{display:flex; flex-direction:column; gap:2px;}
+.tl .it{display:flex; gap:8px; font-size:11.5px; line-height:1.32; color:var(--ink-soft);}
+.tl .y{color:var(--red); font-weight:700; width:38px; flex:none;}
+
+/* ── 发现列表 ─────────────────────────── */
+.find{display:flex; flex-direction:column; gap:7px;}
+.find .it{background:var(--card); padding:7px 11px;}
+.find .h{font-size:13px; font-weight:700; color:var(--navy); margin-bottom:2px;}
+.find .h span{color:var(--red); font-weight:400; font-size:11.5px;}
+.find .b{font-size:12.5px; line-height:1.45; color:var(--ink-soft);}
+
+/* ── 问题列表 ─────────────────────────── */
+.q{display:flex; flex-direction:column; gap:6px;}
+.q .it{display:flex; gap:10px; background:var(--card); padding:7px 12px;}
+.q .n{font-size:17px; font-weight:700; color:var(--red); width:20px; flex:none; line-height:1.35;}
+.q .t{font-size:13.5px; font-weight:700; color:var(--navy); margin-bottom:2px;}
+.q .d{font-size:12px; line-height:1.45; color:var(--ink-soft);}
+
+/* ── 小结 ─────────────────────────────── */
+.take{display:flex; flex-direction:column; gap:8px;}
+.take .it{display:flex; gap:10px; background:var(--card); padding:8px 12px;}
+.take .n{font-size:15px; font-weight:700; color:var(--red); width:18px; flex:none; line-height:1.5;}
+.take .b{font-size:13px; line-height:1.5; color:var(--navy);}
+.refs{font-size:11.5px; line-height:1.55; color:var(--ink-soft); display:flex; flex-direction:column; gap:3px;}
+.refs b{color:var(--red); font-weight:700;}
+.note{background:rgba(120,0,0,.08); border-left:3px solid var(--red); padding:8px 12px; font-size:12.5px; line-height:1.5; color:var(--navy);}
+
+/* ── 翻页控件（视口固定，不随舞台缩放） ── */
+#nav{
+  position:fixed; left:0; right:0; bottom:12px;
+  display:flex; align-items:center; justify-content:center; gap:10px;
+  z-index:50; pointer-events:none;
+}
+#nav > *{pointer-events:auto;}
+#nav button{
+  font-family:inherit; font-size:14px; line-height:1;
+  padding:8px 16px; border-radius:6px; cursor:pointer;
+  background:rgba(253,240,213,.94); color:var(--navy);
+  border:1px solid rgba(0,48,73,.45);
+}
+#nav button:hover{background:#fdf0d5; border-color:var(--navy);}
+#nav button:disabled{opacity:.38; cursor:default;}
+#nav button:focus-visible{outline:2px solid var(--blue); outline-offset:2px;}
+#ind{font-size:13px; color:rgba(253,240,213,.92); min-width:56px; text-align:center; letter-spacing:.06em;}
+@media (max-width:620px){
+  #nav{gap:6px; bottom:10px;}
+  #nav button{font-size:12.5px; padding:7px 10px;}
+  #ind{min-width:42px; font-size:12px;}
+}
+@media (max-width:520px){ #ind{display:none;} }
+@media (max-width:430px){
+  #nav button .lbl{display:none;}
+  #nav button{padding:7px 13px;}
+}
+</style>
+</head>
+<body>
+
+<div id="stage">
+
+<!-- 1 · 封面 -->
+<section class="slide cover on" aria-label="封面">
+  <img class="bg" src="assets/cover-shibuya.jpg" alt="涩谷十字路口的人流">
+  <div class="veil"></div>
+  <div class="box">
+    <p class="kicker" style="color:#fdf0d5;opacity:.85;">社会科学方法前沿 · 研究生讲义</p>
+    <h1>生成式多智能体<br>与社会仿真</h1>
+    <p class="sub">当语言模型成为“居民”：概念 · 原理 · 方法 · 案例 · 核心科学问题</p>
+    <p class="meta">10 页 · 2026 年 12 月 · 配图取自 Wikimedia Commons，出处见各页</p>
+  </div>
+  <p class="credit">封面图：Dick Thomas Johnson，CC BY 2.0，Wikimedia Commons</p>
+</section>
+
+<!-- 2 · 路线图 -->
+<section class="slide" aria-label="路线图">
+  <p class="kicker">路线图</p>
+  <h2>今天回答五个问题</h2>
+  <p class="lede">主线：把“人”写成提示词，把“社会”写成规则，把“结论”交给检验。</p>
+  <div class="toc">
+    <div class="it"><div class="n">01</div><div><div class="t">它是什么</div><div class="d">从经典 ABM 到生成式智能体：行为究竟从哪里来</div></div></div>
+    <div class="it"><div class="n">02</div><div><div class="t">它怎么运转</div><div class="d">单个智能体的认知架构：感知、记忆、反思、规划、行动</div></div></div>
+    <div class="it"><div class="n">03</div><div><div class="t">怎么造一个社会</div><div class="d">抽样与画像、环境与规则、互动协议、干预设计、聚合与检验</div></div></div>
+    <div class="it"><div class="n">04</div><div><div class="t">能用来做什么</div><div class="d">四类研究用途；两个案例：25 个居民的小镇、1,052 个真人</div></div></div>
+    <div class="it"><div class="n">05</div><div><div class="t">卡在哪里</div><div class="d">五个核心科学问题：构念效度、分布、机制、因果、可复现与伦理</div></div></div>
+  </div>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">2</text>
+  </svg>
+</section>
+
+<!-- 3 · 概念 -->
+<section class="slide" aria-label="概念">
+  <p class="kicker">01 · 概念</p>
+  <h2>什么是生成式多智能体</h2>
+  <p class="lede">由大语言模型驱动、用自然语言“思考”的智能体；多个智能体在共享环境里互动，就构成一个可观测的社会系统。</p>
+  <div class="row" style="align-items:flex-start;">
+    <div class="col" style="width:300px;flex:none;gap:7px;">
+      <h3>三个要件</h3>
+      <div class="card"><div class="t">画像 persona</div><div class="d">人口学变量、价值观、口吻——决定“他是谁”</div></div>
+      <div class="card"><div class="t">记忆与状态</div><div class="d">经历、关系、情绪与资源——决定“他带着什么”</div></div>
+      <div class="card"><div class="t">互动与规则</div><div class="d">社交图、可见范围、制度、时间——决定“怎么连起来”</div></div>
+      <div class="row" style="gap:10px;align-items:flex-start;">
+        <img src="assets/schelling-end.png" alt="Schelling 隔离模型运行终局" width="120" height="80" style="flex:none;object-fit:cover;border:1px solid var(--line);">
+        <p class="cap" style="margin-top:0;width:156px;">Schelling 隔离模型的一次运行终局：两群从随机初始状态自发聚集。<br>图：Blaqdolphin，CC BY-SA 4.0，Wikimedia Commons</p>
+      </div>
+    </div>
+    <div class="col" style="flex:1;gap:6px;">
+      <h3>与经典 ABM 的差别</h3>
+      <table>
+        <tr><th style="width:74px;">维度</th><th>经典 ABM</th><th>生成式智能体</th></tr>
+        <tr><td>行为来源</td><td>写死的效用函数与阈值</td><td>语言模型 + 提示 + 检索</td></tr>
+        <tr><td>异质性</td><td>手工设定参数</td><td>自然语言画像，可由访谈生成</td></tr>
+        <tr><td>可解释性</td><td>规则可读、可推导</td><td>黑箱，且对提示措辞敏感</td></tr>
+        <tr><td>数据需求</td><td>需要分布假设</td><td>需要少量文本或访谈</td></tr>
+        <tr><td>主要风险</td><td>假设过强、过于理想化</td><td>语料偏置、分布过窄</td></tr>
+      </table>
+      <h3 style="margin-top:2px;">谱系</h3>
+      <div class="tl">
+        <div class="it"><span class="y">1971</span><span>Schelling 隔离模型：微观偏好生成宏观隔离</span></div>
+        <div class="it"><span class="y">1984</span><span>Axelrod 合作演化：重复博弈中的策略竞争</span></div>
+        <div class="it"><span class="y">1996</span><span>Sugarscape：资源、贸易与制度的完整人工社会</span></div>
+        <div class="it"><span class="y">2019</span><span>Machine Behaviour（Nature）：把 AI 当作观察对象</span></div>
+        <div class="it"><span class="y">2023</span><span>Generative Agents（UIST）：语言模型驱动的居民</span></div>
+        <div class="it"><span class="y">2024</span><span>1,000 人模拟：用访谈稿重建具体个人</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="src">变的不是“模拟”这件事，而是行为从哪里来：从写死的规则，换成读得懂语言的模型。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">3</text>
+  </svg>
+</section>
+
+<!-- 4 · 原理 -->
+<section class="slide" aria-label="原理">
+  <p class="kicker">02 · 原理</p>
+  <h2>一个智能体怎么运转</h2>
+  <p class="lede">经典架构（Generative Agents，UIST 2023）把“想—做—记”拆成五个可实现的部件，再接回环境。</p>
+  <svg width="848" height="120" viewBox="0 0 848 120" role="img" aria-label="智能体认知架构：感知、记忆流、检索、反思、规划、行动、环境">
+    <g font-family="'Times New Roman','Songti SC',serif" font-size="14" text-anchor="middle" dominant-baseline="central">
+      <rect x="6"   y="18" width="104" height="52" fill="#fdf0d5" stroke="#003049" stroke-width="1.5"/>
+      <text x="58"  y="44" fill="#003049">感知</text>
+      <rect x="132" y="18" width="104" height="52" fill="#fdf0d5" stroke="#003049" stroke-width="1.5"/>
+      <text x="184" y="44" fill="#003049">记忆流</text>
+      <rect x="258" y="18" width="104" height="52" fill="#fdf0d5" stroke="#003049" stroke-width="1.5"/>
+      <text x="310" y="44" fill="#003049">检索</text>
+      <rect x="384" y="18" width="104" height="52" fill="#780000"/>
+      <text x="436" y="44" fill="#fdf0d5">反思</text>
+      <rect x="510" y="18" width="104" height="52" fill="#780000"/>
+      <text x="562" y="44" fill="#fdf0d5">规划</text>
+      <rect x="636" y="18" width="104" height="52" fill="#fdf0d5" stroke="#003049" stroke-width="1.5"/>
+      <text x="688" y="44" fill="#003049">行动</text>
+      <rect x="762" y="18" width="80"  height="52" fill="#003049"/>
+      <text x="802" y="44" fill="#fdf0d5">环境</text>
+    </g>
+    <g stroke="#003049" stroke-width="1.5" fill="none">
+      <path d="M110 44 L126 44 M120 39 L126 44 L120 49"/>
+      <path d="M236 44 L252 44 M246 39 L252 44 L246 49"/>
+      <path d="M362 44 L378 44 M372 39 L378 44 L372 49"/>
+      <path d="M488 44 L504 44 M498 39 L504 44 L498 49"/>
+      <path d="M614 44 L630 44 M624 39 L630 44 L624 49"/>
+      <path d="M740 44 L756 44 M750 39 L756 44 L750 49"/>
+      <path d="M802 70 L802 96 L58 96 L58 76 M53 82 L58 76 L63 82"/>
+    </g>
+    <text x="430" y="112" font-family="'Times New Roman','Songti SC',serif" font-size="12" fill="#669bbc" text-anchor="middle">环境的反馈（他人的反应、事件结果）写回记忆流</text>
+  </svg>
+  <div class="row" style="margin-top:12px;gap:16px;">
+    <div class="col" style="flex:1;gap:8px;">
+      <div class="card"><div class="t">记忆流</div><div class="d">把每次观察写成一条自然语言记录（时间、人物、事件）</div></div>
+      <div class="card"><div class="t">检索</div><div class="d">按“重要性 × 相关性 × 近因”取回少数几条进入提示</div></div>
+    </div>
+    <div class="col" style="flex:1;gap:8px;">
+      <div class="card"><div class="t">反思</div><div class="d">周期性把零散观察归纳成更高层的判断，如“他最近在躲我”</div></div>
+      <div class="card"><div class="t">规划</div><div class="d">把目标拆成日／小时级计划，再按情境修订</div></div>
+    </div>
+  </div>
+  <div class="note" style="margin-top:8px;font-size:12px;padding:7px 12px;">工程提醒：输出必须结构化（JSON、固定量表），否则无法聚合与检验；状态要落到下一轮能读到的标量上（信任、摩擦、情绪），否则“社会性后果”只是装饰。</div>
+  <p class="src">架构出处：Park et al., 2023, UIST ’23, <i>Generative Agents: Interactive Simulacra of Human Behavior</i>。红色为模型承担“生成”的两个部件。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">4</text>
+  </svg>
+</section>
+
+<!-- 5 · 方法 -->
+<section class="slide" aria-label="方法">
+  <p class="kicker">03 · 方法</p>
+  <h2>从“一群人”到一个可检验的社会</h2>
+  <p class="lede">六步流水线，四个设计选择；先定检验标准，再跑仿真。</p>
+  <svg width="848" height="72" viewBox="0 0 848 72" role="img" aria-label="六步流水线">
+    <g font-family="'Times New Roman','Songti SC',serif" text-anchor="middle" dominant-baseline="central">
+      <rect x="4"   y="6" width="128" height="46" fill="#fdf0d5" stroke="#003049" stroke-width="1.5"/>
+      <text x="68"  y="21" font-size="11" fill="#780000">01</text>
+      <text x="68"  y="38" font-size="13" fill="#003049">问题与基准</text>
+      <rect x="148" y="6" width="128" height="46" fill="#fdf0d5" stroke="#003049" stroke-width="1.5"/>
+      <text x="212" y="21" font-size="11" fill="#780000">02</text>
+      <text x="212" y="38" font-size="13" fill="#003049">抽样与画像</text>
+      <rect x="292" y="6" width="128" height="46" fill="#fdf0d5" stroke="#003049" stroke-width="1.5"/>
+      <text x="356" y="21" font-size="11" fill="#780000">03</text>
+      <text x="356" y="38" font-size="13" fill="#003049">环境与规则</text>
+      <rect x="436" y="6" width="128" height="46" fill="#fdf0d5" stroke="#003049" stroke-width="1.5"/>
+      <text x="500" y="21" font-size="11" fill="#780000">04</text>
+      <text x="500" y="38" font-size="13" fill="#003049">互动协议</text>
+      <rect x="580" y="6" width="128" height="46" fill="#fdf0d5" stroke="#003049" stroke-width="1.5"/>
+      <text x="644" y="21" font-size="11" fill="#780000">05</text>
+      <text x="644" y="38" font-size="13" fill="#003049">干预与重复</text>
+      <rect x="724" y="6" width="120" height="46" fill="#003049"/>
+      <text x="784" y="21" font-size="11" fill="#fdf0d5">06</text>
+      <text x="784" y="38" font-size="13" fill="#fdf0d5">聚合与检验</text>
+    </g>
+    <g stroke="#003049" stroke-width="1.5" fill="none">
+      <path d="M132 29 L144 29 M138 24 L144 29 L138 34"/>
+      <path d="M276 29 L288 29 M282 24 L288 29 L282 34"/>
+      <path d="M420 29 L432 29 M426 24 L432 29 L426 34"/>
+      <path d="M564 29 L576 29 M570 24 L576 29 L570 34"/>
+      <path d="M708 29 L720 29 M714 24 L720 29 L714 34"/>
+    </g>
+  </svg>
+  <div class="row" style="margin-top:12px;align-items:flex-start;">
+    <div class="col" style="flex:1;gap:8px;">
+      <h3>四个设计选择</h3>
+      <div class="row" style="gap:10px;">
+        <div class="card" style="flex:1;"><div class="t">抽样</div><div class="d">人口学画像便宜但粗；访谈式画像在个体层面更准，但更贵</div></div>
+        <div class="card" style="flex:1;"><div class="t">异质性</div><div class="d">差异要来自不同画像与记忆；统一提示只会造出“假异质性”</div></div>
+      </div>
+      <div class="row" style="gap:10px;">
+        <div class="card" style="flex:1;"><div class="t">时间</div><div class="d">一次性问答测不出社会过程；规范、极化、扩散都要多轮与长期</div></div>
+        <div class="card" style="flex:1;"><div class="t">记录</div><div class="d">只留结论无法复现；留每一步轨迹才能审计与重放</div></div>
+      </div>
+    </div>
+    <div class="col" style="width:290px;flex:none;">
+      <img src="assets/network.jpg" alt="社会网络可视化" width="290" height="180" style="object-fit:cover;border:1px solid var(--line);">
+      <p class="cap">社会网络可视化：800 个节点、10,000 条边，颜色为介数中心性。<br>图：Martin Grandjean，CC BY-SA 4.0，Wikimedia Commons</p>
+    </div>
+  </div>
+  <p class="src">口径提醒：模型给出的是“分布”，不是“真值”。抽样框、提示与模型版本、随机种子、重复次数，都要在报告里写明。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">5</text>
+  </svg>
+</section>
+
+<!-- 6 · 用途 -->
+<section class="slide" aria-label="用途">
+  <p class="kicker">04 · 用途</p>
+  <h2>能用来做什么：四类研究用途</h2>
+  <p class="lede">每一类都有它能产出的东西，也有它替代不了的东西。</p>
+  <div class="row" style="align-items:flex-start;">
+    <div class="col" style="flex:1;gap:8px;">
+      <div class="card"><div class="t">① 硅抽样与问卷预试</div><div class="d">产出：问卷设计、预试、跨国比较的假设 · 替代不了：总体推断与代表性</div></div>
+      <div class="card"><div class="t">② 实验复现与机制探查</div><div class="d">产出：经典实验能否在模型上复现、机制边界在哪 · 替代不了：人类被试的伦理与外部效度</div></div>
+      <div class="card"><div class="t">③ 过程与涌现</div><div class="d">产出：长期互动中的规范、极化、传闻扩散等过程解释 · 替代不了：真实世界的观测验证</div></div>
+      <div class="card"><div class="t">④ 政策与反事实</div><div class="d">产出：干预的相对排序与异质性 · 替代不了：因果识别（要靠设计，不靠模型自述）</div></div>
+    </div>
+    <div class="col" style="width:250px;flex:none;">
+      <img src="assets/asch-cards.svg" alt="Asch 从众实验使用的卡片" width="250" height="205" style="object-fit:contain;background:#fff;border:1px solid var(--line);padding:6px;">
+      <p class="cap">经典从众实验的卡片（Asch, 1951）——同类实验材料的示意。<br>图：Fred the Oyster，CC BY-SA 4.0，Wikimedia Commons</p>
+    </div>
+  </div>
+  <p class="src">共同点：四类用途都停在“生成假设与排序”这一层；越往“推断总体”“认定因果”走，越需要真人数据与研究设计。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">6</text>
+  </svg>
+</section>
+
+<!-- 7 · 案例一 -->
+<section class="slide" aria-label="案例一">
+  <p class="kicker">05 · 案例</p>
+  <h2>从 25 个居民到 1,052 个真人</h2>
+  <p class="lede">两个标志性研究，分别回答“能不能涌现”和“像不像真人”。</p>
+  <div class="row" style="align-items:flex-start;">
+    <div class="col" style="flex:1;gap:9px;">
+      <div class="card">
+        <div class="t">Smallville · 25 个居民（Park et al., 2023, UIST）</div>
+        <div class="d">· 每个智能体有人设、日程与记忆，住在同一个虚拟小镇<br>· 只给一个初始意图（“想办情人节派对”），邀请、协商、筹备、约会自行长出来<br>· 在人类评估者的可信度评分上，高于“人类角色扮演”基线</div>
+      </div>
+      <div class="card">
+        <div class="t">1,000 人模拟 · 1,052 个真人（Park et al., 2024, arXiv:2411.10109）</div>
+        <div class="d">· 每位受访者做约 2 小时访谈，用访谈稿生成对应的智能体<br>· 智能体在综合社会调查（GSS）上的复现准确度，达到“本人两周后重测”的 85%<br>· 人格与实验结果可比；比只给人口学描述的智能体，群体偏差更小</div>
+      </div>
+    </div>
+    <div class="col" style="width:300px;flex:none;gap:8px;">
+      <img src="assets/town-main-street.jpg" alt="小镇主街" width="300" height="194" style="object-fit:cover;border:1px solid var(--line);">
+      <p class="cap" style="margin-top:0;">小镇主街（示意图，非论文截图）。<br>图：Aubrey Dale，CC BY-SA 2.0，Wikimedia Commons</p>
+      <div class="note">读法：两个案例都不是“能预测未来”。前者证明行为可以在互动中涌现，后者证明个体层面的回答可以被复现——两者的检验标准完全不同。</div>
+    </div>
+  </div>
+  <p class="src">口径：85% 是相对于“本人两周后重测”的归一化准确度，不是绝对正确率；样本为美国受访者，不能直接外推到其他总体。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">7</text>
+  </svg>
+</section>
+
+<!-- 8 · 案例二 -->
+<section class="slide" aria-label="案例二">
+  <p class="kicker">05 · 案例</p>
+  <h2>问卷、实验与博弈里的智能体</h2>
+  <p class="lede">同一时期的一批实证研究，把“像不像人”拆成了可以分别检验的几件事。</p>
+  <div class="row" style="align-items:flex-start;">
+    <div class="find" style="flex:1;">
+      <div class="it"><div class="h">硅抽样 <span>Argyle et al., 2023, Political Analysis</span></div><div class="b">用人口学画像让模型答问卷，均值接近真实调查；“silicon sampling”由此得名</div></div>
+      <div class="it"><div class="h">但不能直接做推断 <span>Bisbee et al., 2024, Political Analysis 32(4)</span></div><div class="b">均值对得上，方差更小、回归系数常显著不同；换措辞就变分布；同一提示三个月后结果不同</div></div>
+      <div class="it"><div class="h">图灵实验 <span>Aher, Arriaga &amp; Kalai, 2023, ICML</span></div><div class="b">复现最后通牒、花园路径句、Milgram 电击、群体智慧；前三项可复现，群体智慧出现“超准确扭曲”</div></div>
+      <div class="it"><div class="h">行为图灵测试 <span>Mei et al., 2024, PNAS 121(9)</span></div><div class="b">ChatGPT-4 在经典博弈中与“随机一个人”统计上不可区分；偏离时更合作、更利他；人格分布比人窄</div></div>
+      <div class="it"><div class="h">理性边界 <span>Fan et al., 2024, AAAI</span></div><div class="b">欲望、信念、行动三项都有缺口；环形网络博弈里出现“想对了却做错”的信念—行动落差</div></div>
+    </div>
+    <div class="col" style="width:238px;flex:none;gap:8px;">
+      <img src="assets/chess.jpg" alt="棋盘前的对局者" width="238" height="196" style="object-fit:cover;object-position:50% 22%;border:1px solid var(--line);">
+      <p class="cap" style="margin-top:0;">棋盘前的对局者（示意图）。<br>图：Paul Meyer-Dunker，CC BY-SA 4.0，Wikimedia Commons</p>
+      <div class="note">共同点：均值与“看起来像”容易过关，分布、机制与稳定性才是门槛。</div>
+    </div>
+  </div>
+  <p class="src">口径：以上均为已发表或已公开的研究结论，条件与模型版本各异；引用时须写明所用模型、提示与时间。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">8</text>
+  </svg>
+</section>
+
+<!-- 9 · 核心科学问题 -->
+<section class="slide" aria-label="核心科学问题">
+  <p class="kicker">06 · 问题</p>
+  <h2>五个核心科学问题</h2>
+  <p class="lede">它们决定了：仿真结果里，哪些能写进论文，哪些只能当假设。</p>
+  <div class="row" style="align-items:flex-start;">
+    <div class="q" style="flex:1;">
+      <div class="it"><div class="n">1</div><div><div class="t">构念效度</div><div class="d">模型说出的“态度”，对应真实心理构念吗？提示里的刻板印象会不会被当成“人设”？</div></div></div>
+      <div class="it"><div class="n">2</div><div><div class="t">分布而非均值</div><div class="d">均值对得上不等于个体对得上：方差过窄、分布随措辞与时间漂移（Bisbee 2024；Mei 2024）</div></div></div>
+      <div class="it"><div class="n">3</div><div><div class="t">机制还是模仿</div><div class="d">涌现出的行为是机制在起作用，还是训练语料里的现成剧本？需要可证伪的过程检验：轨迹、干预、消融</div></div></div>
+      <div class="it"><div class="n">4</div><div><div class="t">因果与反事实</div><div class="d">模型自述的因果不算因果；反事实结论要靠设计——对照组、随机种子、预先注册的检验</div></div></div>
+      <div class="it"><div class="n">5</div><div><div class="t">可复现性与伦理</div><div class="d">模型版本漂移、温度与提示敏感；模拟真人需要知情同意与用途限制（Park 2024 的访谈数据仅限学术用途）</div></div></div>
+    </div>
+    <div class="col" style="width:232px;flex:none;">
+      <img src="assets/crowd-umbrellas.jpg" alt="人群中撑伞的行人" width="232" height="272" style="object-fit:cover;border:1px solid var(--line);">
+      <p class="cap">人群中的个体：当每个“人”都由一段提示词生成，个体差异还剩多少？<br>图：Alex Knight，CC0，Wikimedia Commons</p>
+    </div>
+  </div>
+  <p class="src">这五个问题没有标准答案，但都有可操作的检验方式：先写清“什么结果算支持、什么算推翻”，再跑仿真。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">9</text>
+  </svg>
+</section>
+
+<!-- 10 · 小结 -->
+<section class="slide" aria-label="小结">
+  <p class="kicker">小结</p>
+  <h2>带走五句话</h2>
+  <div class="row" style="align-items:flex-start;margin-top:6px;">
+    <div class="take" style="width:470px;flex:none;">
+      <div class="it"><div class="n">1</div><div class="b">变的是“行为从哪里来”：从写死的规则换成读得懂语言的模型，异质性与可解释性一起变了。</div></div>
+      <div class="it"><div class="n">2</div><div class="b">单个智能体 = 画像 + 记忆 + 反思／规划 + 结构化输出；多个智能体 = 互动结构 + 时间。</div></div>
+      <div class="it"><div class="n">3</div><div class="b">它擅长假设生成、机制探查、过程解释与干预排序；不擅长替代总体推断与因果识别。</div></div>
+      <div class="it"><div class="n">4</div><div class="b">报告结果要写清：抽样方式、提示与模型版本、种子与重复、分布而非均值、真实生成与缓存／mock 的比例。</div></div>
+      <div class="it"><div class="n">5</div><div class="b">先定检验标准再跑仿真——模型给的是分布，不是真值。</div></div>
+    </div>
+    <div class="col" style="flex:1;gap:8px;">
+      <h3>延伸阅读</h3>
+      <div class="refs">
+        <div><b>Schelling (1971)</b> Dynamic Models of Segregation, <i>J. Math. Sociol.</i></div>
+        <div><b>Axelrod (1984)</b> <i>The Evolution of Cooperation</i></div>
+        <div><b>Rahwan et al. (2019)</b> Machine Behaviour, <i>Nature</i></div>
+        <div><b>Park et al. (2023)</b> Generative Agents, <i>UIST ’23</i></div>
+        <div><b>Argyle et al. (2023)</b> Out of One, Many, <i>Political Analysis</i></div>
+        <div><b>Aher, Arriaga &amp; Kalai (2023)</b> Turing Experiments, <i>ICML</i></div>
+        <div><b>Bisbee et al. (2024)</b> Synthetic Replacements…, <i>Political Analysis</i> 32(4)</div>
+        <div><b>Mei et al. (2024)</b> Behavioral Turing test, <i>PNAS</i> 121(9)</div>
+        <div><b>Fan et al. (2024)</b> LLMs as Rational Players, <i>AAAI</i></div>
+        <div><b>Park et al. (2024)</b> Generative Agent Simulations of 1,000 People, arXiv:2411.10109</div>
+      </div>
+      <div class="note" style="margin-top:4px;">下一步：用一页纸写下你的研究问题、可比基准与“什么结果算推翻”，再决定要不要建智能体。</div>
+    </div>
+  </div>
+  <p class="src">配图均来自 Wikimedia Commons，许可见各页标注；本页无外部素材。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">10</text>
+  </svg>
+</section>
+
+</div><!-- /#stage -->
+
+<div id="nav">
+  <button id="prev" type="button" aria-label="上一页" title="上一页（← / PageUp）"><span class="arrow">‹</span><span class="lbl"> 上一页</span></button>
+  <span id="ind" aria-live="polite">1 / 10</span>
+  <button id="next" type="button" aria-label="下一页" title="下一页（→ / 空格 / PageDown）"><span class="lbl">下一页 </span><span class="arrow">›</span></button>
+</div>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var total = slides.length;
+  var stage = document.getElementById('stage');
+  var prev = document.getElementById('prev');
+  var next = document.getElementById('next');
+  var ind = document.getElementById('ind');
+  var i = 0;
+
+  function fit() {
+    var s = Math.min(window.innerWidth / 960, window.innerHeight / 540);
+    stage.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+  }
+
+  function show(n, push) {
+    i = Math.max(0, Math.min(total - 1, n));
+    slides.forEach(function (el, k) { el.classList.toggle('on', k === i); });
+    ind.textContent = (i + 1) + ' / ' + total;
+    prev.disabled = (i === 0);
+    next.disabled = (i === total - 1);
+    if (push !== false) {
+      try { history.replaceState(null, '', '#p' + (i + 1)); } catch (e) {}
+    }
+  }
+
+  function go(d) { show(i + d); }
+
+  prev.addEventListener('click', function () { go(-1); });
+  next.addEventListener('click', function () { go(1); });
+
+  document.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'Spacebar' ||
+        k === 'PageDown' || k === 'Enter') { e.preventDefault(); go(1); }
+    else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); go(-1); }
+    else if (k === 'Home') { e.preventDefault(); show(0); }
+    else if (k === 'End') { e.preventDefault(); show(total - 1); }
+  });
+
+  window.addEventListener('resize', fit);
+  window.addEventListener('hashchange', function () {
+    var m = /^#p(\d+)$/.exec(location.hash);
+    if (m) { show(parseInt(m[1], 10) - 1, false); }
+  });
+
+  var m = /^#p(\d+)$/.exec(location.hash);
+  show(m ? parseInt(m[1], 10) - 1 : 0, false);
+  fit();
+  try { window.focus(); } catch (e) {}
+})();
+</script>
+</body>
+</html>

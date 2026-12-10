@@ -41,6 +41,7 @@ from gaworld.logging_setup import get_logger
 from gaworld.research import jobs as job_store
 from gaworld.research import workspaces
 from gaworld.research.progress import RunTiming
+from gaworld.research.study import INTERRUPTED_MESSAGE
 from gaworld.research.study_access import StudyNotFound, load_visible_study
 from gaworld.worlds import paths as world_paths
 
@@ -256,12 +257,10 @@ def context(request_id: str = "") -> dict[str, Any]:
     from gaworld import accounts
     from gaworld.accounts.context import USER
     from gaworld.research import measures, workbench
-    from gaworld.research import study as study_mod
 
     catalogue = workbench.load_catalogue()
     user = USER.get() or {}
     budget_policy = _budget_policy(_base_config(), {})
-    _heal_all()
     return {
         "providers": _providers(),
         "catalogue": {
@@ -276,8 +275,7 @@ def context(request_id: str = "") -> dict[str, Any]:
             "max_call_budget": budget_policy["maximum"],
         },
         "plans": workspaces.owned(workbench.list_plans()),
-        # Only admins start studies, so only they see them.
-        "studies": workspaces.owned(study_mod.list_studies()),
+        "studies": studies()["studies"],
         "measures": len(measures.registry()),
         "workspace": {
             "mode": "multi_user" if user or accounts.enabled_store(_repo_root()) else "single_user",
@@ -523,9 +521,6 @@ def _mutation(function: Any) -> Any:
     return locked
 
 
-#: What a study's record says after the process that was running it died.
-INTERRUPTED_MESSAGE = "运行已中断（服务重启或进程退出）。重置后可以重新运行。"
-
 _OVERRIDE_KEYS = (
     "seeds",
     "sim_days",
@@ -644,6 +639,7 @@ def quick_study(study_id: str, payload: dict[str, Any] | None = None) -> dict[st
     from gaworld.research import protocol as protocols
     from gaworld.research import study as store
     from gaworld.research.quick import original_sample, quick_protocol
+    from gaworld.research.revision_compare import snapshot
 
     parent = _load_study(study_id)
     config = _base_config()
@@ -674,6 +670,7 @@ def quick_study(study_id: str, payload: dict[str, Any] | None = None) -> dict[st
         provider=parent.provider,
     )
     child.parent_study_id = parent.id
+    child.revision_baseline = snapshot(parent.to_dict())
     child.protocol_changes = changes
     child.source_plan = parent.source_plan or plan_detail(parent.plan_id) or {}
     _stamp_study(child)
@@ -902,8 +899,13 @@ def studies() -> dict[str, Any]:
     items = workspaces.owned(study_mod.list_studies())
     for item in items:
         item["live"] = _is_live(item["id"])
-        pause = _active(item["id"]).get("pause")
+        active = _active(item["id"])
+        pause, stop = active.get("pause"), active.get("stop")
         item["paused"] = bool(item["live"] and pause is not None and pause.is_set())
+        if item["live"] and stop is not None and stop.is_set():
+            item["history_status"] = "stopping"
+        elif item["paused"]:
+            item["history_status"] = "paused"
     return {"studies": items}
 
 
@@ -927,16 +929,20 @@ def study_detail(study_id: str) -> dict[str, Any]:
     detail["run_status"] = job_status(job_id) if job_id else None
     detail["runtime"]["telemetry"] = _telemetry(study)
     from gaworld.research.reading import study_summary
+    from gaworld.research.revision_compare import comparison
 
     detail["reading"] = study_summary(detail)
+    if study.parent_study_id:
+        detail["reading"]["revision"] = comparison(study)
     return detail
 
 
 def export_study_report(study_id: str) -> dict[str, Any]:
     from gaworld.research.report import render_study_markdown
+    from gaworld.research.revision_compare import comparison
 
     study = _load_study(study_id)
-    markdown = render_study_markdown(study.to_dict())
+    markdown = render_study_markdown(study.to_dict(), revision=comparison(study))
     safe = "".join(char if char.isalnum() or char in "-_（）()" else "_" for char in study.title)[:40]
     return {
         "filename": f"{safe or 'study'}-{study.id}.md",
@@ -1081,12 +1087,29 @@ def update_study(study_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def revise_study(study_id: str) -> dict[str, Any]:
+@_mutation
+def revise_study(study_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    from gaworld.research import follow_up
     from gaworld.research import protocol as protocols
     from gaworld.research import study as store
+    from gaworld.research.revision_compare import snapshot
 
     parent = _load_study(study_id)
-    protocol = protocols.Protocol.from_dict(parent.protocol)
+    protocol = protocols.Protocol.from_dict(copy.deepcopy(parent.protocol))
+    changes: dict[str, Any] = {"revision_of": parent.id}
+    draft_id = None
+    if payload and "follow_up" in payload:
+        protocol, changes["follow_up"] = follow_up.revise(protocol, parent.evaluation, payload["follow_up"])
+        if "request_id" in payload:
+            token = payload["request_id"]
+            if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", token):
+                raise ValueError("修订请求编号无效")
+            scope = workspaces.stamp()
+            key = [parent.id, scope.get("owner_id"), scope["world_id"], token, payload["follow_up"]]
+            draft_id = "S-" + uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(key, sort_keys=True)).hex
+            if store.load_study(draft_id):
+                existing = _load_study(draft_id)
+                return {"study_id": existing.id, "stage": existing.stage}
     protocol.title += " · 修订"
     check = _preflight(protocol)
     child = store.new_study(
@@ -1096,8 +1119,11 @@ def revise_study(study_id: str) -> dict[str, Any]:
         provider=parent.provider,
     )
     child.parent_study_id = parent.id
-    child.source_plan = parent.source_plan or plan_detail(parent.plan_id) or {}
-    child.protocol_changes = {"revision_of": parent.id}
+    child.revision_baseline = snapshot(parent.to_dict())
+    if draft_id:
+        child.id = draft_id
+    child.source_plan = parent.source_plan or (plan_detail(parent.plan_id) if parent.plan_id else {}) or {}
+    child.protocol_changes = changes
     _stamp_study(child)
     store.save_study(child)
     return {"study_id": child.id, "stage": child.stage}

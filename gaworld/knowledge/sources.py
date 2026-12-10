@@ -24,7 +24,7 @@ from gaworld.knowledge.store import material
 MAX_BYTES = 5 * 1024 * 1024
 
 
-def document(name: str, data: str):
+def read_document(name: str, data: str) -> tuple[dict, bytes]:
     ext = Path(name).suffix.lower()
     if ext not in {".txt", ".md", ".pdf", ".docx"}:
         raise ValueError("支持 TXT、Markdown、PDF 和 Word (.docx)")
@@ -64,7 +64,11 @@ def document(name: str, data: str):
                 raise ValueError("请使用 UTF-8 或 GB18030 文本文件") from exc
         if "\0" in text:
             raise ValueError("文件没有可读取的文本")
-    return material(name, name, text)
+    return material(name, name, text), blob
+
+
+def document(name: str, data: str):
+    return read_document(name, data)[0]
 
 
 def public_address(host: str, port: int) -> str:

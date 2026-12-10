@@ -90,6 +90,7 @@ def builtin_plugins(*, engine_mode="legacy"):
     from gaworld.public_sector.civic_window import CivicWindowPlugin
     from gaworld.public_sector.plugin import PublicSectorPlugin
     from gaworld.skills.plugin import SkillsPlugin
+    from gaworld.social.plugin import DynamicFriendshipsPlugin
     from gaworld.travel.plugin import TravelPlugin
     from gaworld.work.plugin import RealWorkPlugin
     from gaworld.work.technology import WorkTechnologyPlugin
@@ -172,6 +173,7 @@ def builtin_plugins(*, engine_mode="legacy"):
         RealWorkPlugin(),
         WorkTechnologyPlugin(),
         DynamicBehaviorPlugin(),
+        DynamicFriendshipsPlugin(),
         SpatialPreferencesPlugin(),
         ImplicitLearningPlugin(),
         CabinetCreativityPlugin(),

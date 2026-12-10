@@ -38,6 +38,8 @@ class Download:
 
 
 GET_ROUTES = (
+    Route("place_library_api", "/api/place-library/", bare=True),
+    Route("countries_api", "/api/countries/", bare=True),
     Route("background_api", "/api/background/"),
     Route("resident_lifecycle_api", "/api/resident-lifecycle/", bare=True),
     Route("education_api", "/api/education/"),
@@ -88,6 +90,8 @@ GET_ROUTES = (
 )
 
 POST_ROUTES = (
+    Route("place_library_api", "/api/place-library/", bare=True),
+    Route("countries_api", "/api/countries/", bare=True),
     Route("background_api", "/api/background/"),
     Route("hbe_api", "/api/hbe/"),
     Route("student_samples_api", "/api/population/students/"),

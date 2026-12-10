@@ -160,7 +160,21 @@ def policies_of(government: dict[str, Any]) -> dict[str, Any]:
     return policies if isinstance(policies, dict) else {}
 
 
-def policies_with(government: dict[str, Any], overrides: dict[str, Any] | None = None) -> dict[str, Any]:
+def enabled(config: dict[str, Any]) -> bool:
+    return bool(
+        (config.get("public_sector") or {}).get("enabled") or (config.get("country") or {}).get("standards")
+    )
+
+
+def national_minimums(country: dict[str, Any]) -> dict[str, float]:
+    return {row["lever"]: row["daily"] for row in country.get("standards", [])}
+
+
+def policies_with(
+    government: dict[str, Any],
+    overrides: dict[str, Any] | None = None,
+    minimums: dict[str, float] | None = None,
+) -> dict[str, Any]:
     """The government's own policies with the live decrees layered on top.
 
     A decree is law, not a setting: it is kept beside the government rather
@@ -169,6 +183,10 @@ def policies_with(government: dict[str, Any], overrides: dict[str, Any] | None =
     policies = dict(policies_of(government))
     for key, value in (overrides or {}).items():
         policies[str(key)] = value
+    if minimums:
+        local = transfer_amounts(policies)
+        for lever, daily in minimums.items():
+            policies[lever] = max(local[lever], daily)
     return policies
 
 
@@ -355,7 +373,7 @@ def validate_config(config: dict[str, Any]) -> None:
     experiment from the one configured.
     """
     section = config.get("public_sector") or {}
-    if not isinstance(section, dict) or not section.get("enabled", False):
+    if not isinstance(section, dict) or not enabled(config):
         return
     table = governments(config)
     wanted = [str(section.get("government") or "baseline")]

@@ -43,9 +43,9 @@ import math
 import random
 from typing import Any, Dict, List, Optional, Tuple
 
-# Leaf imports: both are stdlib-only, so this module keeps its "no heavy
-# dependencies" property.
 from gaworld.personality.traits import trait_modifier, traits_of
+from gaworld.population.lifecycle import needs_caregiver
+from gaworld.social.friendships import enabled as friendships_enabled
 from gaworld.world.away import is_away_location
 from gaworld.world.spatial_tree import same_room
 
@@ -586,6 +586,8 @@ def generate_social_interrupts(
     agent: Dict,
     co_located: List[Dict],
     time_str: Optional[str] = None,
+    *,
+    introductions: bool = False,
 ) -> List[InterruptCandidate]:
     """Produce social interrupt candidates from co-located agents."""
     if not co_located:
@@ -603,6 +605,8 @@ def generate_social_interrupts(
     candidates = []
 
     for other in co_located:
+        if introductions and (needs_caregiver(other) or agent.get("locations", {}).get("in_transit")):
+            continue
         other_id = other.get("id")
         other_name = other.get("name", str(other_id))
         closeness = _relationship_closeness(agent, other_id)
@@ -619,9 +623,8 @@ def generate_social_interrupts(
             continue
 
         # What kind of social interaction?
-        other_activity = ""
-        other_schedule = other.get("_current_activity", "")
-        other_activity = other_schedule
+        other_activity = other.get("_current_activity", "")
+        kind = "encounter"
 
         if closeness > 0.65:
             # Close friend: invitation
@@ -642,25 +645,27 @@ def generate_social_interrupts(
                 duration = random.randint(10, 25)
                 priority = 0.45 + closeness * 0.15
         elif closeness > 0.40:
-            # Acquaintance: brief chat
             act = f"和{other_name}打招呼聊几句"
             reason = f"在路上碰到了{other_name}，寒暄了几句。"
             duration = random.randint(5, 15)
             priority = 0.30 + closeness * 0.15
+        elif other_activity and _contains_any(other_activity, ["排队", "围观", "买", "奶茶", "咖啡", "促销"]):
+            kind = "contagion"
+            act = f"跟着{other_name}一起{other_activity}"
+            reason = f"看到{other_name}在{other_activity}，好奇凑了过去。"
+            duration = random.randint(10, 20)
+            priority = 0.25
+        elif introductions:
+            act = f"和{other_name}打招呼聊几句"
+            reason = f"遇到{other_name}，想主动聊几句。"
+            duration = random.randint(5, 15)
+            priority = 0.40 + social_need * 0.15
         else:
-            # Stranger-ish: behaviour contagion
-            if other_activity and _contains_any(other_activity,
-                    ["排队", "围观", "买", "奶茶", "咖啡", "促销"]):
-                act = f"跟着{other_name}一起{other_activity}"
-                reason = f"看到{other_name}在{other_activity}，好奇凑了过去。"
-                duration = random.randint(10, 20)
-                priority = 0.25
-            else:
-                continue
+            continue
 
         candidates.append(InterruptCandidate(
             source="social",
-            kind="encounter" if closeness > 0.40 else "contagion",
+            kind=kind,
             activity=act,
             reason=reason,
             priority=_clip(priority, 0.15, 0.80),
@@ -1210,7 +1215,9 @@ def evaluate_step_dynamics(
 
     # --- 2. Social chain (co-location encounters) ---
     co_located = detect_co_located_agents(agent, all_agents, agents_by_id)
-    social_candidates = generate_social_interrupts(agent, co_located, time_str)
+    social_candidates = generate_social_interrupts(
+        agent, co_located, time_str, introductions=friendships_enabled(cfg)
+    )
     candidates.extend(social_candidates)
 
     # --- 3. Inbox / social-message triggers ---

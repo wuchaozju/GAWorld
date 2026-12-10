@@ -134,20 +134,20 @@ def _survey_quality(protocol: Protocol, runs: list[dict[str, Any]]) -> list[dict
     for run in runs:
         block = run.get("survey")
         if not isinstance(block, dict) or block.get("error"):
-            issues.append({"seed": run.get("seed"), "condition": None, "issue": "问卷没有跑成",
+            issues.append({"seed": run.get("seed"), "condition": None, "scope": "survey", "issue": "问卷没有跑成",
                            "detail": str((block or {}).get("error") or "没有拿到问卷结果")})
             continue
         for cond in protocol.conditions:
             world = block.get(cond["id"])
             if not isinstance(world, dict) or world.get("error"):
-                issues.append({"seed": run.get("seed"), "condition": cond["id"], "issue": "这个世界没有问卷结果",
+                issues.append({"seed": run.get("seed"), "condition": cond["id"], "scope": "survey", "issue": "这个世界没有问卷结果",
                                "detail": str((world or {}).get("error") or "没有结果")})
                 continue
             for metric, score in (world.get("scores") or {}).items():
                 asked = int(score.get("asked") or 0)
                 unparsed = int(score.get("unparsed") or 0)
                 if asked and unparsed / asked > 0.2:
-                    issues.append({"seed": run.get("seed"), "condition": cond["id"],
+                    issues.append({"seed": run.get("seed"), "condition": cond["id"], "measure": metric,
                                    "issue": f"{metric}：{unparsed}/{asked} 个回答无法计分",
                                    "detail": "回答没对上选项或是/否，已经不计入得分"})
     return issues
@@ -171,7 +171,7 @@ def _judge(
         f"平均差值 {mean:+.4f}，事先要求至少差 {min_effect:.4f}",
     ]
     if noise is None:
-        reasons.append("没有设置对照事件（安慰剂世界），没法把真实影响和仿真自身的抖动分开")
+        reasons.append("缺少可用的对照事件数据（安慰剂世界），无法估计仿真自身的波动")
     else:
         reasons.append(f"对照事件（安慰剂世界）的抖动幅度是 {noise:.4f}，差值要比它大才算数")
     if len(effects) < 2 and not has_placebo:
@@ -184,8 +184,10 @@ def _judge(
     if opposite == len(effects) and clears:
         reasons.append("每次重复都朝预测的反方向移动")
         return "contradicted", reasons
-    if not clears:
-        reasons.append(f"差值既没达到事先要求的 {min_effect:.4f}，也没超过对照事件的抖动幅度")
+    if abs(mean) < min_effect:
+        reasons.append(f"差值没达到事先要求的 {min_effect:.4f}")
+    if noise is not None and abs(mean) <= noise:
+        reasons.append("差值没有超过对照事件的抖动幅度")
     if 0 < aligned < len(effects):
         reasons.append("几次重复的结果方向不一致")
     return "inconclusive", reasons
@@ -307,6 +309,7 @@ def _quality(protocol: Protocol, runs: list[dict[str, Any]], table: dict[str, di
                 "seed": None,
                 "condition": None,
                 "issue": f"指标 {measure['label']}（{measure['id']}）一个数都没有",
+                "measure": measure["id"],
                 "detail": "负责记录它的插件可能没有打开",
             })
         elif values and len({round(value, 6) for value in values}) <= 1:
@@ -314,6 +317,7 @@ def _quality(protocol: Protocol, runs: list[dict[str, Any]], table: dict[str, di
                 "seed": None,
                 "condition": None,
                 "issue": f"指标 {measure['label']}（{measure['id']}）在所有世界、所有随机起点里都没有变化",
+                "measure": measure["id"],
                 "detail": f"一直等于 {values[0]:.4f}",
             })
     issues += _survey_quality(protocol, runs)

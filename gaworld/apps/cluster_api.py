@@ -22,6 +22,7 @@ import contextlib
 import os
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 from gaworld import worlds
@@ -123,9 +124,12 @@ def hub_overrides(world_id: str, base_url: str) -> dict[str, Any]:
         )
     run_id = uuid.uuid4().hex[:12]
     token = nodes.hub_token(world_id)
-    hub.get(world_id).start_run(run_id, plan)
-    timeout = (world_paths.effective_config().get("cluster") or {}).get("sync_timeout_seconds", 60)
+    config = world_paths.effective_config()
+    country = config.get("country")
+    hub.get(world_id).start_run(run_id, plan, country=country)
+    timeout = (config.get("cluster") or {}).get("sync_timeout_seconds", 60)
     return {
+        "country": country,
         "distributed": {
             "enabled": True,
             "cluster": world_id,
@@ -304,7 +308,12 @@ def world_bundle(world: dict[str, Any]) -> bytes:
     repo = _repo()
     settings = bundle.settings_for_node([world_paths.dashboard_config(), worlds.read_config(repo, world["id"])])
     city_dir = None
-    ref = str(world_paths.effective_config().get("city") or "").strip()
+    effective = world_paths.effective_config()
+    # The node receives the hub's standards together with its copy of the city.
+    world_hub = hub.get(world["id"])
+    with world_hub.lock:
+        settings["country"] = world_hub.country if world_hub.run_id else effective.get("country")
+    ref = str(effective.get("city") or "").strip()
     if ref:
         try:
             city_dir = str(resolve_city(ref, root=repo).directory)
@@ -317,8 +326,14 @@ def world_bundle(world: dict[str, Any]) -> bytes:
         for name in (AGENT_FILES[path] for path in worlds.COPIED_AGENT_FILES)
         if os.path.isfile(os.path.join(seed_dir, name))
     }
+    from gaworld.knowledge.place_library import country_path
+
+    # Pair the references with the same country membership pinned for this run.
+    library = dict(effective.get("place_library") or {})
+    country = settings.get("country") or {}
+    library["country_path"] = str(country_path(Path(repo), country["id"])) if country.get("id") else ""
     return bundle.build(
-        settings, os.path.join(repo, csv_rel), os.path.join(repo, md_rel), city_dir, seed_files
+        settings, os.path.join(repo, csv_rel), os.path.join(repo, md_rel), city_dir, seed_files, library
     )
 
 

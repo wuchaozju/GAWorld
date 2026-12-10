@@ -1,0 +1,141 @@
+/* Match the question locally. Every example is also an ordinary deep link. */
+(() => {
+  "use strict";
+
+  const guide = document.getElementById("rwToolGuide");
+  const input = document.getElementById("rwGuideQuestion");
+  const list = document.getElementById("rwGuideChoices");
+  const clear = document.getElementById("rwGuideClear");
+  const feedback = document.getElementById("rwGuideFeedback");
+  const choices = Array.from(list.querySelectorAll("a[data-tool]"));
+  const tabs = new Map(Array.from(document.querySelectorAll(".rw-tab"), tab => [tab.dataset.tab, tab]));
+
+  // Specific methods carry more weight than shared materials such as a paper.
+  const vocabulary = {
+    plan: {
+      methods: ["实施方案", "研究设计", "实验设计", "设计实验", "研究方案", "设计方案", "提出假设", "研究假设", "怎么开始", "从哪里开始", "study plan", "study plans", "study design", "experiment design", "design an experiment", "research idea", "hypothesis"],
+      topics: ["想法", "课题", "假设", "论文", "idea", "paper"],
+    },
+    policy: {
+      methods: ["政策", "补贴", "补助", "税率", "个税", "税收", "福利", "养老金", "救济", "政策支持度", "policy", "policies", "subsidy", "subsidies", "tax", "taxes", "benefits", "pension"],
+      topics: ["财政", "受益", "支持度", "基本收入", "津贴", "support", "budget", "unemployment payments"],
+    },
+    worlds: {
+      methods: ["反事实", "平行世界", "对照世界", "对照组", "因果", "干预效果", "相同起点", "同一批居民", "有无干预", "counterfactual", "parallel worlds", "control group", "causal", "with and without", "same residents"],
+      topics: ["干预", "对照", "如果", "随机种子", "what if", "intervention", "baseline"],
+    },
+    replication: {
+      methods: ["复现", "复刻", "拟合", "真人", "人类数据", "真实受访者", "调查结果", "重复实验", "replicate", "replicating", "replication", "reproduce", "human data", "human responses", "published survey"],
+      topics: ["论文", "问卷", "调查", "受访者", "survey", "paper", "respondents"],
+    },
+    game: {
+      methods: ["严肃游戏", "角色扮演", "分角色", "协商", "谈判", "多轮互动", "对局", "negotiation", "negotiate", "negotiating", "role play", "roleplay", "serious game", "serious games"],
+      topics: ["角色", "回合", "游戏", "多方", "role", "roles", "rounds", "game"],
+    },
+    "organization-intelligence": {
+      methods: ["组织智能", "组织方式", "决策方式", "团队分工", "团队投票", "团队协作", "集体决策", "组织结构", "分工", "拍板", "organizational", "organisational", "organization", "decision rules", "team structure", "division of labor"],
+      topics: ["团队", "投票", "协作", "组织", "team", "voting", "coordination"],
+    },
+    forecast: {
+      methods: ["未来", "预测", "发生概率", "发生几率", "会发生", "会不会发生", "发生的可能", "明年", "半年后", "forecast", "forecasting", "predict", "prediction", "likelihood", "next year", "six months"],
+      topics: ["趋势", "风险", "事件", "future", "event", "chance"],
+    },
+    manuscript: {
+      methods: ["评审", "审稿", "投稿", "写论文", "写成论文", "论文初稿", "论文草稿", "实验跑完", "实验已经结束", "manuscript", "peer review", "write a paper", "draft a paper", "completed study"],
+      topics: ["结论", "写作", "论文", "结果报告", "paper", "review", "findings"],
+    },
+  };
+
+  function normalize(text) {
+    return text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  }
+
+  function mentions(query, term) {
+    // English words have boundaries; Chinese phrases occur within a sentence.
+    return /[a-z]/.test(term) ? (" " + query + " ").includes(" " + term + " ") : query.includes(term);
+  }
+
+  function score(link, query) {
+    const terms = vocabulary[link.dataset.tool];
+    const example = normalize(link.querySelector("strong").textContent);
+    const name = normalize(link.querySelector(".rw-guide-name").textContent);
+    if (query === example || query === name) return 100;
+    const inDescription = query.length >= 2 && mentions(normalize(link.textContent), query);
+    return Number(inDescription) + terms.methods.filter(term => mentions(query, term)).length * 4 +
+      terms.topics.filter(term => mentions(query, term)).length;
+  }
+
+  function render() {
+    const query = normalize(input.value);
+    const ranked = choices.map(link => ({link, score: query ? score(link, query) : 0}));
+    ranked.sort((a, b) => b.score - a.score);
+    const matches = ranked.filter(item => item.score > 0).length;
+    ranked.forEach(({link, score}, i) => {
+      link.hidden = matches > 0 && !score;
+      if (list.children[i] !== link) list.insertBefore(link, list.children[i]);
+    });
+    clear.hidden = input.value.length === 0;
+    let message = "";
+    if (query) {
+      if (matches) {
+        message = window.__f("research.guide.matches", {n: matches});
+        if (message === "research.guide.matches") message = "找到 " + matches + " 个相关工具";
+      } else {
+        message = window.__("research.guide.fallback", "没有找到明确匹配。可以从「实施方案」开始，或选择下面最接近的问题。");
+      }
+    }
+    feedback.textContent = message;
+  }
+
+  const url = new URL(location.href);
+  if (url.searchParams.has("seat") && url.searchParams.has("session")) {
+    guide.hidden = true;
+    return;
+  }
+  const explicit = url.hash === "#rwToolGuide";
+  const seenKey = "gaworld.research.tool-guide.seen";
+  let seen = false;
+  try { seen = sessionStorage.getItem(seenKey) === "1"; } catch { /* Storage is optional. */ }
+  const hasDestination = ["tab", "plan_id", "study_id", "session"].some(key => url.searchParams.has(key));
+  guide.open = explicit || (!seen && !hasDestination && !url.hash);
+  if (explicit) {
+    url.hash = "";
+    history.replaceState(history.state, "", url);
+    input.focus();
+  }
+  guide.addEventListener("toggle", () => {
+    try { sessionStorage.setItem(seenKey, "1"); } catch { /* Private browsing. */ }
+  });
+
+  input.addEventListener("input", render);
+  window.addEventListener("pageshow", render);
+  clear.addEventListener("click", () => {
+    input.value = "";
+    render();
+    input.focus();
+  });
+  document.addEventListener("locale-changed", render);
+  document.querySelector(".rw-tabs").addEventListener("click", event => {
+    if (event.target.closest(".rw-tab")) guide.open = false;
+  });
+  list.addEventListener("click", event => {
+    const link = event.target.closest("a[data-tool]");
+    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const tab = tabs.get(link.dataset.tool);
+    if (!tab) return;
+    event.preventDefault();
+    tab.click();
+    if (link.dataset.tool === "plan" && input.value.trim()) {
+      const material = document.getElementById("rwText");
+      const idea = document.querySelector('input[name="rwKind"][value="idea"]');
+      if (idea.checked && !material.value && !document.getElementById("rwRun").disabled) {
+        material.value = input.value.trim();
+        material.dispatchEvent(new Event("input", {bubbles: true}));
+      }
+    }
+    const pane = document.getElementById(tab.getAttribute("aria-controls"));
+    pane.tabIndex = -1;
+    pane.focus();
+    pane.scrollIntoView({block: "start"});
+  });
+})();

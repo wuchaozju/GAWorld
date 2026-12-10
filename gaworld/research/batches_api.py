@@ -41,11 +41,23 @@ def _research() -> Any:
     return runtime
 
 
+def _interrupted(record: dict[str, Any]) -> bool:
+    return record["status"] in {"running", "paused", "stopping"} and record["id"] not in _ACTIVE
+
+
+def history() -> list[dict[str, Any]]:
+    records = batches.listing()
+    for record in records:
+        if _interrupted(record):
+            record["status"] = "interrupted"
+    return records
+
+
 def read(batch_id: str) -> dict[str, Any]:
     record = batches.load(batch_id)
     if not workspaces.visible(record):
         raise LookupError("找不到此批次")
-    if record["status"] in {"running", "paused", "stopping"} and batch_id not in _ACTIVE:
+    if _interrupted(record):
         record["status"] = "interrupted"
         for cell in record["cells"]:
             if cell["status"] in {"running", "queued"}:
@@ -324,6 +336,7 @@ __all__ = [
     "cell_protocol",
     "create",
     "detail",
+    "history",
     "preflight",
     "read",
 ]

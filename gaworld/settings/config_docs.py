@@ -1928,6 +1928,7 @@ MANUAL_HELP_EN: dict[str, str] = {
         "The master switch and parameters for experience accumulation and habit/need "
         "dynamics."
     ),
+    "human_realism.dynamic_friendships": "Residents form, strengthen and retire active ties through contact.",
     "human_realism.llm.max_extra_calls_per_agent_day": (
         "How many extra model calls per resident per day are allowed in the name of realism. "
         "This is the cost gate."
@@ -2098,8 +2099,8 @@ MANUAL_HELP_EN: dict[str, str] = {
         "of the government pool."
     ),
     "public_sector.enabled": (
-        "Off leaves this layer out entirely: the economy runs on its own settings and residents hear "
-        "nothing about a government."
+        "Enables the local government and its fiscal settlement. Published national transfer standards "
+        "also activate settlement for member cities when a simulation starts."
     ),
     "public_sector.government": (
         "The government in office at the start — a key from “Governments” below (e.g. welfare). A "
@@ -3012,6 +3013,7 @@ MANUAL_HELP: dict[str, str] = {
     "goals.event_review_severity": "严重度超过这个值的事件会立刻触发一次计划外复盘，不等到下个周期。",
     "goals.max_reviews_per_day": "每个仿真日最多做几次周期性复盘（事件触发的不受限）。超出的人排到第二天，防止大规模人口在同一天集体烧钱。",
     "human_realism": "经验积累与习惯/需求动力学的总开关及其参数。",
+    "human_realism.dynamic_friendships": "居民能在偶遇后结交朋友，长期失联的普通关系会退出活跃联系人。",
     "human_realism.llm.max_extra_calls_per_agent_day": "为了「更真实」每人每天最多额外调用几次模型。这是成本闸门。",
     "human_realism.memory.recall": "各个环节（计划、行动、反思、采访）各召回几条记忆。全都调大 = 提示词全面变长。",
     "human_realism.behavior.habit_learning_rate": "习惯养成的速度。越大，重复几次就固化成习惯。",
@@ -3055,7 +3057,7 @@ MANUAL_HELP: dict[str, str] = {
     "moltbook.read_feed": "发完帖顺手读一遍信息流前几篇并记下来——记录里因此既有他说了什么，也有他看到了什么。",
     # ---- 公共部门 ----
     "public_sector": "哪个政府在执政、推行什么政策。打开后它改写经济系统里的个税、社保、医保报销和最低时薪，并从政府池按天给居民发钱。",
-    "public_sector.enabled": "关掉时这一块完全不参与：经济按自己的配置跑，居民也不会听到任何关于政府的消息。",
+    "public_sector.enabled": "开启本市政府与财政结算。所属国家有生效的补贴标准时，城市也会在仿真启动时启用公共部门结算。",
     "public_sector.government": "开局执政的政府，填下面「政府档案」里的键名（如 welfare）。写错了仿真不会启动，免得悄悄换成别的政府跑完一整轮。",
     "public_sector.announce": "开着时每位居民每天第一次感知会读到一句现任政府和政策的简报（以及上次领到的补贴）；换届当刻会通知所有人。关掉则政策照样生效，只是居民不知道。",
     "public_sector.schedule": "仿真中途的换届，如 [{\"day\": 30, \"government\": \"welfare\", \"note\": \"换届选举\"}]。到那天的日开始生效；比较「换届前 / 换届后」用这里。",

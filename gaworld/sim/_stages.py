@@ -908,6 +908,13 @@ def _stage_memorize(agent, step, sim, *, scope):
     step_recollections = step.setdefault("_recollections", [])
     if scope.human_realism_enabled:
         partners = list(agent.get("_recent_social_partners", []))
+        # A sampled name is a thought, not another meeting. Contacts whose
+        # actual encounters we track still receive signals from real messages.
+        if scope.human_realism_config.get("dynamic_friendships", True):
+            relationships = agent.get("relationships", {})
+            partners = [
+                pid for pid in partners if "last_encounter_day" not in relationships.get(str(pid), {})
+            ]
         for sender_id in extract_sender_agent_ids(step.get("_inbox_messages", [])):
             if sender_id not in partners:
                 partners.append(sender_id)

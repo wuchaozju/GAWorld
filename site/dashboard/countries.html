@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/site/theme.js"></script>
+  <title data-i18n="country.title">国家与治理</title>
+  <link rel="stylesheet" href="/site/dashboard/styles.css">
+  <link rel="stylesheet" href="/site/dashboard/city.css">
+  <link rel="stylesheet" href="/site/dashboard/countries.css">
+</head>
+<body>
+<main class="countries">
+  <header>
+    <a href="/site/dashboard/city.html" data-i18n="country.back">返回城市</a>
+    <h1 data-i18n="country.title">国家与治理</h1>
+  </header>
+  <p role="status" id="countryStatus" aria-live="polite"></p>
+  <div class="country-grid">
+    <section class="country-ledger">
+      <div class="country-toolbar">
+        <label class="city-field"><span data-i18n="country.select">查看国家</span><select id="countrySelect"></select></label>
+        <button type="button" class="button" id="refresh" data-i18n="country.refresh">刷新记录</button>
+      </div>
+      <p id="countryTotals"></p>
+      <a id="countryLibrary" class="button" hidden data-i18n="library.countryLink">国家资料库</a>
+      <h2 data-i18n="country.members">所属城市</h2>
+      <p id="worldScope" class="scope" hidden data-i18n="country.scope">当前仅显示所选世界的结算记录。</p>
+      <table>
+        <thead><tr><th scope="col" data-i18n="country.city">城市</th><th scope="col" data-i18n="country.population">建档居民</th><th scope="col" data-i18n="country.receipt">最近一次政策结算</th></tr></thead>
+        <tbody id="countryCities"></tbody>
+      </table>
+      <p id="noCities" hidden data-i18n="country.noCities">暂无城市。</p>
+      <section id="standards" hidden>
+        <h2 data-i18n="country.standards">国家补贴标准</h2>
+        <p id="policyVersion"></p><ul id="policyList"></ul>
+        <p class="scope" data-i18n="country.terms">新仿真采用启动时有效的标准。各城市从本地财政支付，原有标准更高时沿用较高值。</p>
+      </section>
+    </section>
+    <aside id="countryTools" hidden>
+      <section id="policyEditor">
+        <h2 data-i18n="country.editPolicy">调整国家标准</h2>
+        <form id="policyForm" class="city-form">
+          <label class="city-field"><span data-i18n="country.program">补贴项目</span><select id="lever">
+            <option value="basic_income_daily" data-i18n="country.basic_income_daily">基本收入</option>
+            <option value="unemployment_benefit_daily" data-i18n="country.unemployment_benefit_daily">失业救济</option>
+            <option value="pension_daily" data-i18n="country.pension_daily">养老金</option>
+          </select></label>
+          <label class="city-field"><span data-i18n="country.daily">每人每日最低金额（元）</span><input id="daily" type="number" min="0" max="10000" step="0.01" required></label>
+          <div class="country-actions"><button class="button primary" data-i18n="country.publish">发布标准</button>
+            <button type="submit" class="button" id="withdraw" formnovalidate data-i18n="country.withdraw">撤回此项标准</button></div>
+        </form>
+      </section>
+      <section>
+        <h2 data-i18n="country.affiliation">调整城市归属</h2>
+        <form id="assignForm" class="city-form">
+          <label class="city-field"><span data-i18n="country.city">城市</span><select id="assignCity"></select></label>
+          <label class="city-field"><span data-i18n="country.destination">所属国家</span><select id="assignCountry"></select></label>
+          <button class="button" data-i18n="country.save">保存归属</button>
+        </form>
+      </section>
+      <details>
+        <summary data-i18n="country.create">创建国家</summary>
+        <form id="createForm" class="city-form">
+          <label class="city-field"><span data-i18n="country.name">国家名称</span><input id="countryName" maxlength="80" required></label>
+          <label class="city-field"><span data-i18n="country.code">两位国家代码（虚构国家可留空）</span><input id="countryCode" maxlength="2" pattern="[A-Za-z]{2}"></label>
+          <button class="button" data-i18n="country.create">创建国家</button>
+        </form>
+      </details>
+    </aside>
+  </div>
+</main>
+<script src="/site/dashboard/i18n.js"></script>
+<script src="/site/dashboard/countries.js"></script>
+</body>
+</html>

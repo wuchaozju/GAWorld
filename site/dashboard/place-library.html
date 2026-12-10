@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/site/theme.js"></script>
+  <title data-i18n="library.title">地方资料库</title>
+  <link rel="stylesheet" href="/site/dashboard/styles.css">
+  <link rel="stylesheet" href="/site/dashboard/city.css">
+  <link rel="stylesheet" href="/site/dashboard/place-library.css">
+</head>
+<body>
+<main class="place-library">
+  <header><a id="back" href="/site/dashboard/city.html" data-i18n="country.back">返回城市</a>
+    <h1 id="heading" data-i18n="library.title">地方资料库</h1>
+    <a id="parent" hidden></a>
+  </header>
+  <p id="status" role="status" aria-live="polite"></p>
+  <div class="library-grid">
+    <section aria-labelledby="searchLabel">
+      <label class="city-field"><span id="searchLabel" data-i18n="library.search">搜索资料</span>
+        <input type="search" id="search" maxlength="300" data-i18n-placeholder="library.searchHint" placeholder="输入标题、来源或正文关键词"></label>
+      <p id="count" aria-live="polite"></p>
+      <ul id="results"></ul>
+    </section>
+    <aside id="editor" hidden>
+      <h2 data-i18n="library.add">添加资料</h2>
+      <form id="addForm" class="city-form">
+        <label class="city-field"><span data-i18n="library.type">资料类型</span><select id="mode">
+          <option value="note" data-i18n="library.note">文字条目</option>
+          <option value="file" data-i18n="library.file">上传文档</option></select></label>
+        <label class="city-field" id="fileField" hidden><span data-i18n="library.choose">选择文档</span>
+          <input type="file" id="file" accept=".pdf,.docx,.md,.txt"><small data-i18n="library.limits">TXT、Markdown、DOCX 或文字版 PDF，每份最多 5 MiB、8 万字。</small></label>
+        <label class="city-field"><span data-i18n="library.docTitle">标题</span><input id="title" maxlength="500" required></label>
+        <label class="city-field"><span data-i18n="library.source">来源（选填）</span><input id="source" maxlength="2048"></label>
+        <label class="city-field" id="textField"><span data-i18n="library.body">正文</span><textarea id="body" required maxlength="80000" rows="7"></textarea></label>
+        <button class="button primary" id="save" data-i18n="library.save">保存到资料库</button>
+      </form>
+    </aside>
+  </div>
+  <dialog id="reader" aria-labelledby="readerTitle">
+    <div class="reader-bar"><span id="readerOrigin"></span><button class="button" id="close" data-i18n="library.close">关闭</button></div>
+    <h2 id="readerTitle"></h2><p id="readerSource"></p><div id="readerText"></div>
+    <div class="reader-actions"><a id="download" hidden data-i18n="library.download">下载原文档</a>
+      <button id="remove" class="button" hidden data-i18n="library.remove">删除资料</button></div>
+    <p id="readerStatus" role="status"></p>
+  </dialog>
+</main>
+<script src="/site/dashboard/i18n.js"></script>
+<script src="/site/dashboard/place-library.js"></script>
+</body></html>

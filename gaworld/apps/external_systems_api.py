@@ -546,12 +546,12 @@ def public_runtime(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         if str(row.get("government") or "") == running_gid:
             overlay[str(row.get("lever") or "")] = row.get("to")
 
+    country = (daily[-1].get("country") if daily else cfg.get("country")) or {}
+    minimums = policy.national_minimums(country)
     governments = []
     for gid, gov in policy.governments(cfg).items():
-        policies = dict(policy.policies_of(gov))
         decreed = gid == running_gid and bool(overlay)
-        if decreed:
-            policies.update(overlay)
+        policies = policy.policies_with(gov, overlay if decreed else None, minimums)
         governments.append(
             {
                 "id": gid,
@@ -566,7 +566,7 @@ def public_runtime(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
             }
         )
     return {
-        "enabled": bool(section.get("enabled", False)),
+        "enabled": policy.enabled(cfg),
         "government": running_gid,
         "next_government": str(section.get("government") or "baseline"),
         "schedule": section.get("schedule") or [],

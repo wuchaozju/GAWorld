@@ -38,8 +38,11 @@
       </span>
     </header>
 
-    <section class="studio-main rw-main">
+    <p><a href="/site/dashboard/research.html#rwToolGuide" target="_blank" rel="noopener" data-i18n="research.guide.terminal">按研究问题选工具（在新标签页打开）</a></p>
+
+    <section class="studio-main rw-main" id="rwPanePlan">
       <div class="rw-panel">
+        <button type="button" class="rw-history-shortcut" id="rwHistoryShortcut" data-i18n="research.history_find">查找历史记录</button>
         <div class="rw-card" id="rwForm">
           <h3 data-i18n="research.material_title">1 · 研究材料</h3>
           <p class="rw-hint" data-i18n="research.material_hint">想法可以只是一两段话；论文贴摘要就够用，贴全文会更准。方案只会引用功能目录里确实存在的功能，做不到的会写进「局限与替代」。</p>
@@ -81,29 +84,88 @@
 
         <div class="rw-card rw-digest" id="rwDigest" hidden></div>
         <div class="rw-card rw-result" id="rwResult" hidden></div>
+        <div class="rw-card" id="rwPlanEditor" hidden></div>
         <div class="rw-card rw-study" id="rwStudy" hidden></div>
+        <div class="rw-card" id="rwProtocolEditor" hidden></div>
+        <section class="rw-card rb-panel" id="rwBatchPanel" aria-labelledby="rwBatchHeading">
+          <div class="rb-eyebrow" data-i18n="research.batch_eyebrow">实验复现与比较</div>
+          <h3 id="rwBatchHeading" data-i18n="research.batch_title">多模型 · 多城市 · 重复运行</h3>
+          <div id="rwBatchForm"></div>
+          <p id="rwBatchError" class="rw-warn" role="alert"></p>
+          <div id="rwBatchViewer"></div>
+        </section>
       </div>
 
       <aside class="rw-side">
         <div class="rw-side-card">
+          <h3 id="rwHistoryHeading" data-i18n="research.history_find">查找历史记录</h3>
+          <div role="search" aria-labelledby="rwHistoryHeading">
+            <label class="rw-field">
+              <span data-i18n="research.history_query">标题或编号</span>
+              <input id="rwHistorySearch" type="search" autocomplete="off" />
+            </label>
+            <label class="rw-field">
+              <span data-i18n="research.history_status">记录状态</span>
+              <select id="rwHistoryStatus">
+                <option value="" data-i18n="research.history_all">全部状态</option>
+                <option value="saved" data-i18n="research.history_saved">已生成方案</option>
+                <option value="protocol" data-i18n="research.stage_protocol">待批准</option>
+                <option value="approved" data-i18n="research.stage_approved">已批准</option>
+                <option value="running" data-i18n="research.stage_running">运行中</option>
+                <option value="paused" data-i18n="research.stage_paused">已暂停</option>
+                <option value="stopping" data-i18n="research.stage_stopping">正在停止…</option>
+                <option value="stopped" data-i18n="research.stage_stopped">已停止</option>
+                <option value="interrupted" data-i18n="research.history_interrupted">已中断</option>
+                <option value="error" data-i18n="research.stage_error">出错</option>
+                <option value="evaluated" data-i18n="research.stage_evaluated">已出结论</option>
+                <option value="partial" data-i18n="research.history_partial">未全部完成</option>
+                <option value="done" data-i18n="research.batch_done">已完成</option>
+              </select>
+            </label>
+            <div class="rw-history-feedback">
+              <span id="rwHistoryCount" class="rw-hint" role="status"></span>
+              <button type="button" id="rwHistoryClear" class="btn tiny ghost" data-i18n="research.history_clear" hidden>清除筛选</button>
+            </div>
+          </div>
+        </div>
+        <div class="rw-side-card" data-history-group>
+          <h3 data-i18n="research.batch_history">实验批次</h3>
+          <div id="rwBatches" class="rw-history"></div>
+        </div>
+        <div class="rw-side-card" data-history-group>
           <h3 data-i18n="research.history">历史方案</h3>
           <div id="rwHistory" class="rw-history"></div>
         </div>
-        <div class="rw-side-card">
+        <div class="rw-side-card" data-history-group>
           <h3 data-i18n="research.studies">研究</h3>
           <p class="rw-hint" data-i18n="research.studies_hint">把一份方案编译成预注册协议，批准后按种子跑平行世界，跑完由代码判定每条假设，再由模型解读。</p>
           <div id="rwStudies" class="rw-history"></div>
         </div>
         <div class="rw-side-card">
-          <h3 data-i18n="research.how_title">它是怎么工作的</h3>
+          <details>
+            <summary data-i18n="research.workflow">查看流程</summary>
+            <p class="rw-hint" data-i18n="research.workflow_steps">核对材料后选择模型，比较实验设计，最后可下载 Markdown 方案。</p>
           <p class="rw-hint" data-i18n="research.how_body">每次分析是一次模型调用：提示词里带着仓库 docs/FEATURES.md 的功能目录和你的材料，模型只能在目录范围内做映射。改了目录，下一次分析就跟着变。</p>
+          </details>
           <p class="rw-hint" id="rwCatalogue"></p>
         </div>
       </aside>
     </section>
   </main>
   <script src="/site/dashboard/i18n.js"></script>
+
+  <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/help.js"></script>
+  <script src="/site/dashboard/research-runtime.js"></script>
+  <script src="/site/dashboard/research-editors.js"></script>
+  <script src="/site/dashboard/result-checks.js"></script>
+  <script src="/site/dashboard/interaction-checks.js"></script>
+  <script src="/site/dashboard/identity-checks.js"></script>
+  <script src="/site/dashboard/research-assessment.js"></script>
+  <script src="/site/dashboard/research-admission.js"></script>
   <script src="/site/dashboard/research-links.js"></script>
+  <script src="/site/dashboard/research-history.js"></script>
+  <script src="/site/dashboard/research-follow-up.js"></script>
   <script src="/site/dashboard/research.js"></script>
+  <script src="/site/dashboard/research-batches.js"></script>
 </body>
 </html>

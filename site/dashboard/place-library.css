@@ -1,0 +1,27 @@
+.place-library { max-width: 1050px; margin: 28px auto 60px; padding-inline: clamp(16px, 4vw, 44px); }
+.place-library [hidden] { display: none; }
+.place-library header { border-bottom: 3px solid var(--steel-deep); padding-block: 8px 18px; }
+.place-library a, .library-title { color: var(--steel-deep); }
+.place-library h1 { font: 600 clamp(28px, 5vw, 44px)/1.2 var(--font-serif); margin: 14px 0 8px; overflow-wrap: anywhere; }
+.place-library h2 { font: 600 22px/1.4 var(--font-serif); margin: 0 0 16px; }
+.library-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 32%); gap: clamp(22px, 5vw, 60px); }
+.library-grid aside { border-inline-start: 1px solid var(--line); padding-inline-start: 22px; }
+.library-grid small, #count, .library-meta, #readerOrigin, #readerSource { color: var(--muted); font-size: 13px; }
+#results { padding: 0; list-style: none; }
+#results li { border-top: 1px solid var(--line); padding: 14px 0; overflow-wrap: anywhere; }
+.library-title { padding: 0; font: 600 18px/1.4 var(--font-serif); cursor: pointer; text-align: start; border: 0; background: transparent; }
+.library-title:hover { text-decoration: underline; }
+.library-meta, .excerpt { margin: 5px 0 0; }
+#status { min-height: 1.25em; margin: 8px 0; }
+.place-library .error { color: var(--red); }
+.place-library dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; width: min(650px, 90vw); max-height: 85vh; padding: 22px; overflow-wrap: anywhere; }
+.place-library dialog::backdrop { background: rgb(0 0 0 / 42%); }
+.reader-bar, .reader-actions { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.reader-bar { margin-bottom: 14px; }
+#readerText { white-space: pre-wrap; line-height: 1.7; }
+.reader-actions { margin-top: 20px; }
+#remove { color: var(--red); }
+@media (max-width: 720px) {
+  .library-grid { grid-template-columns: minmax(0, 1fr); }
+  .library-grid aside { padding: 20px 0 0; border-inline-start: 0; border-top: 2px solid var(--steel-deep); }
+}

@@ -194,6 +194,7 @@ def human_realism_settings() -> dict[str, Any]:
         # Human realism (experience accumulation + habit/need dynamics)
         "human_realism": {
             "enabled": True,
+            "dynamic_friendships": True,
             "llm": {
                 "max_extra_calls_per_agent_day": 2,
             },
