@@ -28,6 +28,15 @@ def test_preview_round_trip_offline(tmp_path):
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.on("request", lambda request: requests.append(request.url))
             page.goto((ROOT / "site/dashboard/variants.html").as_uri())
+            assert page.evaluate("typeof window.GAWorldTheme?.set") == "function"
+            page.emulate_media(color_scheme="dark")
+            page.locator("html[data-theme=dark]").wait_for(state="attached")
+            page.emulate_media(color_scheme="light")
+            page.locator("html[data-theme=light]").wait_for(state="attached")
+            assert page.evaluate(
+                "document.styleSheets[document.styleSheets.length - 1].href.endsWith('/city-lab.css')"
+            )
+            assert page.locator(".gaworld-logo").evaluate("img => img.naturalWidth > 0")
             page.set_input_files("#file", preview)
             page.wait_for_selector("#study")
             assert "Preview only" in page.inner_text("#answers")
@@ -44,7 +53,7 @@ def test_preview_round_trip_offline(tmp_path):
             assert subset["contexts"] == [c for c in original["contexts"] if c["resident"] == 2]
             assert len(subset["contexts"]) == 2
             page.set_input_files("#file", exported)
-            page.wait_for_function("document.querySelectorAll('#resident option').length === 1")
+            playwright.expect(page.locator("#resident option")).to_have_count(1)
             assert page.input_value("#resident") == "2"
             assert not errors
             assert all(url.startswith("file:") for url in requests)

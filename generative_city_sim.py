@@ -33,6 +33,7 @@ from gaworld.apps.visualizer import (
 from gaworld.cognition.realism import (
     build_daily_intentions,
     consolidate_day,
+    initialize_needs,
     intention_text,
     update_needs,  # noqa: F401 — re-exported: tests call sim.update_needs
 )
@@ -2274,19 +2275,9 @@ def run_simulation():
                 agent["habits"] = load_agent_habits(agent["id"])
                 agent["intentions"] = load_agent_intentions(agent["id"])
                 agent["relationships"] = load_agent_relationships(agent["id"])
-                state = agent.setdefault("state", {})
-                state.setdefault("energy", 0.75)
-                state.setdefault("hunger", 0.25)
-                state.setdefault("social_need", 0.40)
-                state.setdefault("fatigue_debt", 0.20)
-                state.setdefault("self_control", 0.60)
-                state.setdefault("time_pressure", 0.25)
-                agent.setdefault("last_activity", "")
-                agent.setdefault("last_action", "")
+                initialize_needs(agent)
     elif _resume_completed_day is not None:
-        # Preserve checkpoint-restored memory & experience instead of wiping
-        # them; materialize each agent's memory file into this world's
-        # isolated output dir and index it into this world's vector_db.
+        # Write restored memories only to this fork and seed its own vector index.
         for agent in agents:
             agent.setdefault("memory", [])
             save_agent_memory(agent)
@@ -2299,15 +2290,7 @@ def run_simulation():
                 save_agent_habits(agent["id"], agent["habits"])
                 save_agent_intentions(agent["id"], agent["intentions"])
                 save_agent_relationships(agent["id"], agent["relationships"])
-                state = agent.setdefault("state", {})
-                state.setdefault("energy", 0.75)
-                state.setdefault("hunger", 0.25)
-                state.setdefault("social_need", 0.40)
-                state.setdefault("fatigue_debt", 0.20)
-                state.setdefault("self_control", 0.60)
-                state.setdefault("time_pressure", 0.25)
-                agent.setdefault("last_activity", "")
-                agent.setdefault("last_action", "")
+                initialize_needs(agent)
     else:
         for agent in agents:
             agent["memory"] = []
@@ -2317,15 +2300,7 @@ def run_simulation():
                 agent["habits"] = {}
                 agent["intentions"] = {}
                 agent["relationships"] = {}
-                state = agent.setdefault("state", {})
-                state.setdefault("energy", 0.75)
-                state.setdefault("hunger", 0.25)
-                state.setdefault("social_need", 0.40)
-                state.setdefault("fatigue_debt", 0.20)
-                state.setdefault("self_control", 0.60)
-                state.setdefault("time_pressure", 0.25)
-                agent.setdefault("last_activity", "")
-                agent.setdefault("last_action", "")
+                initialize_needs(agent)
     agents_by_id = {a["id"]: a for a in agents}
     agent_names = {a["id"]: a.get("name", str(a["id"])) for a in agents}
     # K3d: growth-profile bootstrap now rides the `agents.built` event

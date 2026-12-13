@@ -464,3 +464,23 @@ class TestResumeInterface:
         src_snapshot_after = {p.name: p.read_bytes() for p in sorted(ckpt_day_dir.rglob("*")) if p.is_file()}
         assert src_snapshot_after == src_snapshot_before
         assert not (src_mem_dir / "agent_5.json").exists()
+
+
+def test_needs_initialization_preserves_checkpoint_and_fills_absent_values():
+    from gaworld.cognition.realism import initialize_needs
+
+    agent = {"state": {"energy": 0, "hunger": 0.8}, "last_activity": "work", "last_action": "open"}
+    initialize_needs(agent)
+    assert agent["state"] == {
+        "energy": 0,
+        "hunger": 0.8,
+        "social_need": 0.40,
+        "fatigue_debt": 0.20,
+        "self_control": 0.60,
+        "time_pressure": 0.25,
+    }
+    assert agent["last_activity"] == "work" and agent["last_action"] == "open"
+    fresh = {}
+    initialize_needs(fresh)
+    assert fresh["state"]["energy"] == 0.75 and fresh["state"]["hunger"] == 0.25
+    assert fresh["last_activity"] == fresh["last_action"] == ""

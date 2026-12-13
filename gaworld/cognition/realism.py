@@ -15,6 +15,19 @@ from gaworld.personality import personality_line
 _LOG = get_logger("gaworld.realism")
 
 
+def initialize_needs(agent):
+    """Fill missing needs and activity fields, preserving any restored values."""
+    state = agent.setdefault("state", {})
+    state.setdefault("energy", 0.75)
+    state.setdefault("hunger", 0.25)
+    state.setdefault("social_need", 0.40)
+    state.setdefault("fatigue_debt", 0.20)
+    state.setdefault("self_control", 0.60)
+    state.setdefault("time_pressure", 0.25)
+    agent.setdefault("last_activity", "")
+    agent.setdefault("last_action", "")
+
+
 def _clamp(value, lo=0.0, hi=1.0):
     return float(max(lo, min(hi, value)))
 
