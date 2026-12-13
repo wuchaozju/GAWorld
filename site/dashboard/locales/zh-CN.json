@@ -3855,6 +3855,7 @@
   "survey.nobody_picked": "还没选人。",
   "survey.not_json": "HTTP {status}（返回的不是 JSON）",
   "survey.option_n": "选项 {n}",
+  "survey.variants": "比较同一状态下的不同问法",
   "survey.page_title": "GAWorld · 群体采访",
   "survey.people_unit": "人",
   "survey.pick_cohorts": "选全部群体智能体",

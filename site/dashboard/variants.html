@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; img-src 'self' file:; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>GAWorld · Interview comparison</title>
+<script src="../theme.js"></script>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="page-shell.css">
+<link rel="stylesheet" href="variants.css">
+<link rel="stylesheet" href="../brand.css">
+<link rel="stylesheet" href="../city-lab.css">
+<link rel="icon" href="../auth/brand/gaworld-symbol-a.png">
+<script defer src="variant-data.js"></script>
+<script defer src="variants.js"></script>
+</head>
+<body class="studio-body">
+<main class="studio-shell">
+<header class="studio-top">
+  <div class="brand">
+    <span class="brand-mark brand-logo" aria-hidden="true">
+      <img class="gaworld-logo" src="../auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46">
+    </span>
+    <div class="brand-copy">
+      <p class="kicker">GAWorld · Group interview</p>
+      <h1>Interview comparison</h1>
+    </div>
+  </div>
+  <div class="tools">
+    <span id="mode"></span>
+    <button id="open">Open results</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <button hidden id="export">Export ↓</button>
+  </div>
+</header>
+<p id="error" role="alert" hidden></p>
+<section id="empty">
+<div class="kicker">Parallel worlds</div><h2>Compare interviews from a saved state</h2>
+<p>Load a GAWorld <code>results.json</code> file. Compare the questions and replies, check available action records and switch between residents or branches. All data stay in your browser.</p>
+<button id="choose">Choose results file</button>
+<h2>Generate a comparison</h2>
+<p>From a configured GAWorld checkout, preview your study with the interview module. Add <code>--live</code> with a new output directory to generate replies using the selected provider. Live generation may incur charges.</p>
+<pre>python -m gaworld.interview --variants spec.json --out preview</pre>
+</section>
+<section id="study" hidden>
+<div id="contextbar">
+<div><div class="kicker" id="city"></div><h2 id="title"></h2></div>
+<div class="tools"><label class="select">Resident <select id="resident" aria-label="Resident"></select></label><div class="switch" id="rounds" aria-label="Interview round"></div></div>
+</div>
+<div class="layout">
+<aside><h2>Parallel worlds</h2><div class="checkpoint" id="checkpoint"></div><nav id="branches" aria-label="Choose a world"></nav>
+<div id="matrix"></div>
+</aside>
+<section class="review">
+<div id="headline"><div><h2 id="branch-title"></h2><p id="timing"></p></div><button class="link" id="digest">Inspect context ↗</button></div>
+<div id="answers"></div>
+<section class="record"><div class="record-head"><h2>Action record</h2><button id="evidence" class="link" aria-expanded="false">Inspect records ↗</button></div>
+<div id="action"></div></section>
+<div class="footnote" id="note"></div>
+</section>
+</div>
+</section>
+</main>
+<dialog id="modal"><div class="record-head"><h2 id="modal-title"></h2><button id="dismiss" aria-label="Close">Close ×</button></div><div id="details"></div></dialog>
+</body></html>

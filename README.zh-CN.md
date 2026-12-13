@@ -91,6 +91,19 @@ python -m pytest --suite core
 
 新子系统通过微内核插件接入。[插件开发](docs/dev/PLUGIN_AUTHORING.md) · [团队协作](CONTRIBUTING.md) · [部署指南](docs/ops/SERVER_DEPLOYMENT.md)
 
+## 在平行世界中比较问法
+
+已配置的仓库可以直接运行[本地示例](examples/interview_variants/spec.json)。示例使用两名虚构居民和两组手写记录，预览仅重建输入，不请求模型。
+
+```sh
+python -m gaworld.interview --variants examples/interview_variants/spec.json --out preview
+python -m gaworld.interview --variants examples/interview_variants/spec.json --verify preview/results.json
+```
+
+用浏览器打开[问法对照页](site/dashboard/variants.html)，载入 `preview/results.json`。预览中没有模型答文。每个分支的每位居民按第一题检索一次记忆，各轮按轮换次序提问。可以按居民导出结果。核验命令会重建输入并检查所附摘要，不能认证提供商身份或判断回答真伪。
+
+新研究需选新的输出目录，将 `branches` 指向包含记忆和状态历史的各分支。路径相对于配置文件。使用内置城市时填写 `city` 标识并省略 `city_path`。仅在要复用已归档的第一道单选题答案时指定 `previous_choice`。生成新回答时，将示例的提供商改为已配置的模型服务别名，并加上 `--live`。这会将重建的提示发送给模型服务，可能产生费用。示例共安排 16 次作答。请使用合成输入，配置文件中不写入访问凭据，分享前检查导出内容。
+
 ## 文档与使用边界
 
 **[文档索引](docs/README.md)**（[English](docs/README.en.md)）— 全部文档的唯一入口，按「你要做什么」找教程、设计、参考与历史归档。

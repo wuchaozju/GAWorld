@@ -85,6 +85,19 @@ python -m pytest --suite core
 
 [Plugin authoring](docs/dev/PLUGIN_AUTHORING.md) · [Development workflow](CONTRIBUTING.md) · [Deployment](docs/ops/SERVER_DEPLOYMENT.md)
 
+## Compare interview questions on saved branches
+
+Use the [small synthetic example](examples/interview_variants/spec.json) from a configured checkout. It has two residents and two hand-written branches. Preview rebuilds inputs locally with no model requests.
+
+```sh
+python -m gaworld.interview --variants examples/interview_variants/spec.json --out preview
+python -m gaworld.interview --variants examples/interview_variants/spec.json --verify preview/results.json
+```
+
+Open [Interview comparison](site/dashboard/variants.html) in a browser and load `preview/results.json`. The viewer runs locally and exports one resident at a time. The first question anchors retrieval. Each repetition rotates the order of the questions. A preview has no answers. The verifier rebuilds inputs and checks the supplied digests. It cannot authenticate a provider or validate an answer.
+
+For a new study, use a new output directory. Point `branches` at saved worlds with memory and state histories. Paths are relative to the specification file. Set `city` to the city slug and omit `city_path` for a bundled city. Set `previous_choice` only to reuse an archived first single-choice response. To generate replies, replace the preview provider with a configured provider alias and add `--live`. This sends the reconstructed prompts to that provider and can incur charges. The example schedules 16 answers. Use synthetic inputs, keep credentials out of the file and review outputs before sharing.
+
 ## Documentation and boundaries
 
 **[Docs index](docs/README.en.md)** — the one entry point to every document, organised by what you want to do. ([中文](docs/README.md))

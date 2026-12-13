@@ -1,0 +1,31 @@
+{
+  "city": "lakeside",
+  "city_path": "town",
+  "provider": "preview",
+  "branches": [
+    {
+      "id": "usual",
+      "path": "worlds/usual"
+    },
+    {
+      "id": "announcement",
+      "path": "worlds/announcement"
+    }
+  ],
+  "residents": [
+    1,
+    2
+  ],
+  "questions": [
+    {
+      "id": "A",
+      "text": "请描述今天出门的经历。"
+    },
+    {
+      "id": "B",
+      "text": "请描述今天出门的经历。如果遇到道路维修或绕行，请给出细节。"
+    }
+  ],
+  "repetitions": 2,
+  "seed": 42
+}

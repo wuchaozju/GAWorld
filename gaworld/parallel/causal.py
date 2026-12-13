@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import re
 from typing import Any
 
 import numpy as np
@@ -184,6 +185,35 @@ def event_step(world: dict[str, Any], steps_per_day: float | None, steps: int) -
     ``None`` means the whole horizon is the post-event window — the right
     reading for a world that differs by config from step zero.
     """
+    # Ordinary runs historically floor timestamps into bins. A checkpoint
+    # fork instead uses absolute calendar days and exact simulation ticks.
+    # Never clip a bad reference or an off-grid notice to the final row.
+    reference = (world.get("config") or {}).get("resume_from_checkpoint")
+    if reference and world.get("events"):
+        match = re.fullmatch(r"[^:]+:day_(\d+)", str(reference).strip())
+        if not match:
+            raise ValueError("A resumed event schedule requires a run_id:day_NNNN checkpoint")
+        if not steps_per_day or not math.isfinite(steps_per_day) or steps <= 0:
+            raise ValueError("Missing step metadata for resumed event schedule")
+        per_day = int(steps_per_day)
+        if per_day <= 0 or per_day != steps_per_day or 1440 % per_day:
+            raise ValueError("A resumed day must have a whole number of equal minute ticks")
+        saved_day = int(match[1])
+        tick = 1440 // per_day
+        indices = []
+        for event in world["events"]:
+            day = event.get("day")
+            clock = str(event.get("time", ""))
+            if type(day) is not int or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", clock):
+                raise ValueError("Invalid day or time in resumed event schedule")
+            hours, minutes = map(int, clock.split(":"))
+            elapsed = (day - saved_day - 1) * 1440 + hours * 60 + minutes
+            step, remainder = divmod(elapsed, tick)
+            if remainder or not 0 <= step < steps:
+                raise ValueError("Event outside resumed analysis window or between ticks")
+            indices.append(step)
+        return min(indices)
+
     events = [event for event in world.get("events") or [] if int(event.get("day") or 0) >= 1]
     if not events or not steps_per_day or steps <= 0:
         return None
@@ -479,6 +509,7 @@ def estimate_effects(
             if cells is None:
                 continue
             row = _estimate(world_id, metric, cells, rng)
+            row["event_step"] = t0
             row["role"] = world.get("role") or ""
             estimates.append(row)
             diffs[(world_id, metric)] = cells["diff"]

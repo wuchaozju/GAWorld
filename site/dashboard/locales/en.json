@@ -3855,6 +3855,7 @@
   "survey.nobody_picked": "Nobody picked yet.",
   "survey.not_json": "HTTP {status} (response was not JSON)",
   "survey.option_n": "Option {n}",
+  "survey.variants": "Compare interview variants",
   "survey.page_title": "GAWorld · Group Interview",
   "survey.people_unit": "people",
   "survey.pick_cohorts": "Select all cohorts",

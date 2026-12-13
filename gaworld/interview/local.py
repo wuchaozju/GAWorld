@@ -19,10 +19,9 @@ it is not: if the prompt does not carry what makes residents *differ*, their
 answers converge, and a converged survey measures the model rather than the
 population.
 
-Nothing written here reaches the agent's stored memory. Recall does nudge the
-in-memory agent's emotional state as a side effect of remembering, but that
-object is discarded when the child process exits, and no memory record, diary
-entry or state file is written. Surveying the population never changes it.
+Interview recall leaves emotional state untouched. Reconstruction can cache
+locations and seed the search index. Fixed-context interviews therefore run
+against disposable copies of a branch's files.
 """
 
 from __future__ import annotations
@@ -30,9 +29,6 @@ from __future__ import annotations
 from typing import Any
 
 from gaworld.interview.schema import Question, Respondent
-from gaworld.logging_setup import get_logger
-
-_LOG = get_logger("gaworld.interview.local")
 
 _STATE_LABELS = {
     "emotion": "情绪",
@@ -50,8 +46,11 @@ class CityInterviewer:
     for 80 respondents is the difference between one file read and eighty.
     """
 
-    def __init__(self, *, provider: str = "", final_state_csv: str = "") -> None:
+    def __init__(
+        self, *, provider: str = "", final_state_csv: str = "", require_recall: bool = False
+    ) -> None:
         self.provider = provider or ""
+        self._require_recall = require_recall
         #: A finished run's state history. When given, residents answer in the
         #: state the run left them in, not the corpus's starting state — which
         #: is the point of interviewing a world after it ran.
@@ -138,6 +137,8 @@ class CityInterviewer:
 
         texts = [question.text for question in questions]
         recall = evoke_memory(agent, "interview", "群体采访", texts)
+        if self._require_recall and not recall.get("hits"):
+            raise ValueError("no memories retrieved for resident")
         state = agent.get("state") or {}
         state_line = "、".join(
             f"{label}{float(state.get(key, 0.5)):.2f}" for key, label in _STATE_LABELS.items()

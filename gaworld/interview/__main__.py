@@ -1,6 +1,8 @@
 """Run one city's share of a group interview, in its own process.
 
     python -m gaworld.interview --spec spec.json --out answers.json
+    python -m gaworld.interview --variants variants.json --out new-directory [--live]
+    python -m gaworld.interview --variants variants.json --verify new-directory/results.json
 
 Why a process per city rather than a loop: ``build_agent``, the memory store
 and the vector DB all read module-level paths fixed at config load, and the
@@ -20,11 +22,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+from pathlib import Path
 from typing import Any
 
 from gaworld.interview.local import CityInterviewer
-from gaworld.interview.runner import deserialize_material, run_round
 from gaworld.interview.schema import normalize_spec
 
 
@@ -38,9 +41,56 @@ def main(argv: list[str] | None = None) -> int:
         prog="python -m gaworld.interview",
         description="Answer one round of a group interview as residents of the configured city.",
     )
-    parser.add_argument("--spec", required=True, help="Path to the session-spec JSON.")
-    parser.add_argument("--out", required=True, help="Where to write the transcripts JSON.")
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--spec", help="Path to the session-spec JSON.")
+    inputs.add_argument(
+        "--variants",
+        type=Path,
+        help=(
+            "Compare open questions on saved branches. Preview by default. "
+            "Open results.json in site/dashboard/variants.html."
+        ),
+    )
+    destinations = parser.add_mutually_exclusive_group(required=True)
+    destinations.add_argument(
+        "--out", type=Path, help="Transcripts JSON file, or a new directory for variants."
+    )
+    destinations.add_argument(
+        "--verify", type=Path, help="Rebuild variant hashes offline against results.json."
+    )
+    parser.add_argument(
+        "--live", action="store_true", help="Send the variant prompts to the configured provider."
+    )
     args = parser.parse_args(argv)
+    if args.variants:
+        from gaworld.interview.variants import run_variants
+
+        # Imports of the normal interview runner attach the default simulation log.
+        previous_log = os.environ.get("GAWORLD_LOG_FILE")
+        os.environ["GAWORLD_LOG_FILE"] = ""
+        try:
+            result = run_variants(args.variants, args.out, live=args.live, verify=args.verify)
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            parser.error(
+                str(exc) if isinstance(exc, (OSError, ValueError)) else "invalid variant specification"
+            )
+        finally:
+            if previous_log is None:
+                os.environ.pop("GAWORLD_LOG_FILE", None)
+            else:
+                os.environ["GAWORLD_LOG_FILE"] = previous_log
+        _emit(
+            {
+                "type": "verified" if args.verify else result["mode"],
+                "contexts": len(result["contexts"]),
+                "answers": sum(len(c["answers"]) for c in result["contexts"]),
+            }
+        )
+        return 0
+    if args.live or args.verify:
+        parser.error("--live and --verify require --variants")
+
+    from gaworld.interview.runner import deserialize_material, run_round
 
     with open(args.spec, encoding="utf-8") as handle:
         payload = json.load(handle)

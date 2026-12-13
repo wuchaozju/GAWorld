@@ -1,0 +1,9 @@
+agent_id,step,metric,value
+1,0,stress,0.3
+1,0,emotion,0.5
+1,0,econ_security,0.6
+1,0,city_identity,0.7
+2,0,stress,0.3
+2,0,emotion,0.5
+2,0,econ_security,0.6
+2,0,city_identity,0.7
