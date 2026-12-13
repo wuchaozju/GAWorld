@@ -446,15 +446,11 @@ class TestResumeInterface:
 
         mgr.save_checkpoint(_CarrierWrapper(carrier_out), completed_day=182)
         ckpt_day_dir = src_dir / "checkpoints" / "day_0182"
-        src_snapshot_before = {
-            p.name: p.read_bytes() for p in sorted(ckpt_day_dir.rglob("*")) if p.is_file()
-        }
+        src_snapshot_before = {p.name: p.read_bytes() for p in sorted(ckpt_day_dir.rglob("*")) if p.is_file()}
         assert src_snapshot_before
 
         fork_mgr = CheckpointManager(run_dir=src_dir, run_id="run-m6")
-        restored = _CarrierWrapper(
-            {"completed_day": 0, "agents": [], "routing": {}, "agent_day_cursor": {}}
-        )
+        restored = _CarrierWrapper({"completed_day": 0, "agents": [], "routing": {}, "agent_day_cursor": {}})
         fork_mgr.restore_checkpoint(restored, ref="run-m6:day_0182")
         monkeypatch.setattr(memory_store, "MEMORY_DIR", str(fork_mem_dir))
 
@@ -464,11 +460,7 @@ class TestResumeInterface:
 
         fork_mem_file = fork_mem_dir / "agent_5.json"
         assert fork_mem_file.is_file()
-        assert json.loads(fork_mem_file.read_text("utf-8")) == [
-            "第180天：桥东施工绕行增加了通勤时间。"
-        ]
-        src_snapshot_after = {
-            p.name: p.read_bytes() for p in sorted(ckpt_day_dir.rglob("*")) if p.is_file()
-        }
+        assert json.loads(fork_mem_file.read_text("utf-8")) == ["第180天：桥东施工绕行增加了通勤时间。"]
+        src_snapshot_after = {p.name: p.read_bytes() for p in sorted(ckpt_day_dir.rglob("*")) if p.is_file()}
         assert src_snapshot_after == src_snapshot_before
         assert not (src_mem_dir / "agent_5.json").exists()
