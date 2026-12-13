@@ -1,16 +1,18 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+  <script src="/site/theme.js"></script>
   <meta charset="utf-8" />
-  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="arena.page_title">GAWorld · 斗兽场</title>
-  <meta name="description" data-i18n-content="arena.meta_description" content="GAWorld Agent Arena — 用 benchmark 任务给一组智能体打分，按正确率 + 速度排序，按 Top-K 留存 / 淘汰 / 补充。" />
-  <link rel="stylesheet" href="/terminal/terminal-styles.css" />
-  <link rel="stylesheet" href="/terminal/terminal-shell.css" />
+  <meta name="description" data-i18n-content="arena.meta_description" content="让模拟居民回答同一组题，比较正确率和答题用时，再决定谁能晋级。" />
+  <link rel="stylesheet" href="/site/terminal/terminal-styles.css" />
+  <link rel="stylesheet" href="/site/terminal/terminal-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/arena.css" />
-  <link rel="stylesheet" href="/terminal/terminal-override.css" />
   <link rel="stylesheet" href="/site/brand.css" />
+  <link rel="stylesheet" href="/site/city-lab.css" />
+  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
+  <link rel="stylesheet" href="/site/terminal/terminal-override.css" />
 </head>
 <body class="brand-on-dark studio-body">
   <div class="crt crt-scanlines" aria-hidden="true"></div>
@@ -21,22 +23,23 @@
   <main class="studio-shell arena-shell">
     <header class="studio-top">
       <div class="brand">
-        <div class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></div>
+        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <div class="brand-copy">
           <p class="kicker" data-i18n="arena.kicker">GAWorld Agent Arena</p>
-          <h1 data-i18n="arena.headline">斗兽场：让一组居民在 Benchmark 里决出胜负</h1>
+          <h1 data-i18n="arena.headline">斗兽场里，谁答得又快又准？</h1>
           <p class="sub" data-i18n="arena.sub">
-            选一组居民 → 选一批任务（内置题库 / LLM 自动出题） → 跑 → 看排行榜 → 留存 Top-K → 补充新选手。
+            选择居民和题目开始比赛。赛后可以按排名决定谁晋级，也可以从其他城市补充选手。
           </p>
         </div>
       </div>
       <div class="top-actions">
+        <button id="gameExportBtn" class="button" type="button" hidden data-i18n="games.export_md">⬇ 下载 Markdown</button>
         <a class="button" href="/site/dashboard/games.html" target="_top" data-i18n="arena.back">← 返回游戏场</a>
         <button id="arenaRefreshBtn" class="button" data-i18n="arena.refresh">刷新</button>
       </div>
     <span class="topbar-status">
         <span class="pulse-dot" aria-hidden="true"></span>
-        TERMINAL_VARIANT · <a href="/terminal/console.html" style="color: var(--green); text-decoration: none;">back_to_console</a>
+        TERMINAL_VARIANT · <a href="/site/terminal/console.html" style="color: var(--green); text-decoration: none;">back_to_console</a>
       </span>
     </header>
 
@@ -52,7 +55,7 @@
 
         <div class="arena-block">
           <h4 data-i18n="arena.contestants">选手（最多勾 12 人）</h4>
-          <p class="arena-hint" data-i18n="arena.contestants_hint">从当前城市的居民里挑。被淘汰的会被灰掉。</p>
+          <p class="arena-hint" data-i18n="arena.contestants_hint">选择参赛居民。灰色姓名表示这位居民已被淘汰。</p>
           <div class="arena-toolbar">
             <button class="button" id="arenaPickAll" data-i18n="arena.pick_all">全选</button>
             <button class="button" id="arenaPickNone" data-i18n="arena.pick_none">清空</button>
@@ -62,7 +65,7 @@
 
         <div class="arena-block">
           <h4 data-i18n="arena.tasks_title">任务</h4>
-          <p class="arena-hint" data-i18n="arena.tasks_hint">勾选内置题目，或点「随机出题」让 LLM 现生成。</p>
+          <p class="arena-hint" data-i18n="arena.tasks_hint">勾选已有题目，或点“随机出题”让模型生成新题。</p>
           <div class="arena-toolbar">
             <button class="button" id="arenaPickTasksAll" data-i18n="arena.pick_all">全选</button>
             <button class="button" id="arenaPickTasksNone" data-i18n="arena.pick_none">清空</button>
@@ -73,7 +76,7 @@
         </div>
 
         <div class="arena-actions">
-          <button id="arenaRunBtn" class="button primary" data-i18n="arena.run">开始斗兽</button>
+          <button id="arenaRunBtn" class="button primary" data-i18n="arena.run">开始答题比赛</button>
         </div>
       </aside>
 
@@ -97,23 +100,23 @@
 
         <section class="arena-main-section arena-survivors">
           <div class="row">
-            <h4 data-i18n="arena.survivors">留存</h4>
+            <h4 data-i18n="arena.survivors">预计晋级选手</h4>
             <label class="inline-field">
-              <span data-i18n="arena.topk_label">保留 Top-K</span>
+              <span data-i18n="arena.topk_label">晋级人数</span>
               <input id="arenaTopK" type="number" min="1" max="12" value="3" />
             </label>
-            <button id="arenaApplyTopKBtn" class="button" data-i18n="arena.apply_topk">应用留存</button>
+            <button id="arenaApplyTopKBtn" class="button" data-i18n="arena.apply_topk">确认晋级，淘汰其余选手</button>
           </div>
           <div id="arenaSurvivors" class="arena-tag-list"></div>
         </section>
 
         <section class="arena-main-section arena-refill">
           <h4 data-i18n="arena.refill">补充新选手</h4>
-          <p class="arena-hint" data-i18n="arena.refill_hint">从其他城市 pull，或在「批量导入」面板里上传新文件后回来。</p>
+          <p class="arena-hint" data-i18n="arena.refill_hint">选好来源城市和人数后，补充选手会把这些居民的副本加入参赛城市的居民名单。</p>
           <div class="refill-toolbar">
-            <input id="arenaFromCity" type="text" placeholder="source city slug, e.g. 香港" />
-            <input id="arenaRefillN" type="number" min="1" max="20" value="3" />
-            <button id="arenaRefillBtn" class="button" data-i18n="arena.refill_btn">从该城市拉 N 人</button>
+            <label><span data-i18n="arena.source_label">来源城市标识</span><input id="arenaFromCity" type="text" /></label>
+            <label><span data-i18n="arena.count_label">添加人数</span><input id="arenaRefillN" type="number" min="1" max="20" value="3" /></label>
+            <button id="arenaRefillBtn" class="button" data-i18n="arena.refill_btn">添加到参赛城市</button>
           </div>
           <p id="arenaRefillMsg" class="arena-status"></p>
           <a class="button ghost" href="/site/dashboard/studio.html#bulk-import" target="_top" data-i18n="arena.refill_import">↗ 打开「批量导入」补一批</a>
@@ -123,7 +126,9 @@
   </main>
 
   <script src="/site/dashboard/i18n.js"></script>
-  <script src="/site/dashboard/city-agents.js"></script>
+
+  <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/city-agents.js"></script>
+  <script src="/site/dashboard/game-export.js"></script>
   <script src="/site/dashboard/arena.js"></script>
 </body>
 </html>

@@ -110,12 +110,6 @@ class CrowdsourcingRunner:
     def _persona(self, agent_id: int) -> dict[str, Any]:
         return persona(self.agent_loader(agent_id))
 
-    def _is_running(self, session_id: str) -> bool:
-        try:
-            return self.store.get(session_id).status is CrowdStatus.RUNNING
-        except KeyError:
-            return False
-
     def _ensure_running(self, session_id: str) -> bool:
         """Move a queued session into ``running``; refuse anything else.
 
@@ -625,15 +619,101 @@ class CrowdsourcingRunner:
         bid_adjust: dict[int, float] = {}
         previous_answers: dict[int, str] = {}
         alive: list[int] = list(session.agent_ids)
-        calls = int(session.stats.get("calls", 0) or 0)
+        calls = 0
         judge_failed = False
 
-        for round_index in range(1, int(session.rounds) + 1):
-            if not self._is_running(session_id):
-                return
+        def apply_scores(scores: dict[int, dict[str, Any]]) -> float:
+            scored_values = [float(item["score"]) for item in scores.values()]
+            baseline = sum(scored_values) / len(scored_values) if scored_values else 0.0
+            for agent_id, score in scores.items():
+                value = float(score.get("score", 0.0))
+                credits[agent_id] = credits.get(agent_id, 0.0) + value
+                rounds_acted[agent_id] = rounds_acted.get(agent_id, 0) + 1
+                best_scores[agent_id] = max(best_scores.get(agent_id, 0.0), value)
+                # The market turns the local credit back into a price: a good
+                # outcome raises your own bid, a bad one lowers it.
+                if spec.bids:
+                    bid_adjust[agent_id] = round(
+                        max(
+                            -0.5,
+                            min(
+                                0.5,
+                                bid_adjust.get(agent_id, 0.0) + self.learning_rate * (value - baseline),
+                            ),
+                        ),
+                        4,
+                    )
+            return baseline
+
+        def publish_round(record: dict[str, Any]) -> None:
+            aggregate = record["aggregate"]
             session = self.store.get(session_id)
-            session.current_round = round_index
+            session.current_round = record["index"]
+            session.round_summaries.append(
+                {
+                    "index": record["index"],
+                    "selected": record["selected"],
+                    "survivors": list(alive),
+                    "aggregated_agent_id": aggregate.get("agent_id"),
+                    "aggregated_excerpt": str(aggregate.get("text") or "")[:400],
+                    "agreement": aggregate.get("agreement", 0.0),
+                    "method": aggregate.get("method", spec.id),
+                    "clearing_price": record["clearing_price"],
+                    "calls": record["calls"],
+                }
+            )
+            session.leaderboard = self._leaderboard(
+                credits, rounds_acted, best_scores, bid_adjust, alive, spec.bids
+            )
+            session.stats = {
+                "calls": calls,
+                "judge_fallback": judge_failed,
+                "pool": len(alive),
+            }
             self.store.save(session)
+            self.store.append_event(
+                session_id,
+                "round_finished",
+                aggregate.get("rationale", "") or "",
+                agent_id=aggregate.get("agent_id"),
+                metadata={
+                    "round": record["index"],
+                    "method": aggregate.get("method"),
+                    "agreement": aggregate.get("agreement", 0.0),
+                    "calls": record["calls"],
+                },
+            )
+
+        # current_round advances before the first model call. Only an appended
+        # round is committed; a failed attempt at the next round can be retried.
+        # Rebuild from full scores rather than the rounded leaderboard.
+        completed = self.store.rounds(session_id)
+        for record in completed:
+            apply_scores({item["agent_id"]: item for item in record["scores"]})
+            for attempt in record["attempts"]:
+                if not attempt.get("error"):
+                    previous_answers[attempt["agent_id"]] = str(attempt.get("text") or "")
+            alive = record["survivors"]
+            calls += record["calls"]
+            judge_failed = judge_failed or not record["judged"]
+            if spec.bids and record["index"] == len(session.round_summaries):
+                # Preserve the actual adjustment if the learning rate changed
+                # between stopping the worker and resuming the session.
+                for row in session.leaderboard:
+                    if "bid_adjust" in row:
+                        bid_adjust[row["agent_id"]] = row["bid_adjust"]
+            # A crash can leave the log one write ahead of session.json.
+            if record["index"] > len(session.round_summaries):
+                with self.store.session_guard(session_id):
+                    publish_round(record)
+
+        for round_index in range(len(completed) + 1, int(session.rounds) + 1):
+            with self.store.session_guard(session_id):
+                session = self.store.get(session_id)
+                if session.status is not CrowdStatus.RUNNING:
+                    return
+                session.current_round = round_index
+                self.store.save(session)
             self.store.append_event(
                 session_id,
                 "round_started",
@@ -830,26 +910,7 @@ class CrowdsourcingRunner:
                         }
 
             # --- 6. credit ------------------------------------------------
-            scored_values = [float(item["score"]) for item in scores.values()]
-            baseline = sum(scored_values) / len(scored_values) if scored_values else 0.0
-            for agent_id, record in scores.items():
-                value = float(record.get("score", 0.0))
-                credits[agent_id] = credits.get(agent_id, 0.0) + value
-                rounds_acted[agent_id] = rounds_acted.get(agent_id, 0) + 1
-                best_scores[agent_id] = max(best_scores.get(agent_id, 0.0), value)
-                # The market turns the local credit back into a price: a good
-                # outcome raises your own bid, a bad one lowers it.
-                if spec.bids:
-                    bid_adjust[agent_id] = round(
-                        max(
-                            -0.5,
-                            min(
-                                0.5,
-                                bid_adjust.get(agent_id, 0.0) + self.learning_rate * (value - baseline),
-                            ),
-                        ),
-                        4,
-                    )
+            baseline = apply_scores(scores)
 
             # --- 7. pruning ------------------------------------------------
             prune_cfg = session.prune if isinstance(session.prune, dict) else {}
@@ -903,43 +964,9 @@ class CrowdsourcingRunner:
                 "judged": judged,
                 "calls": len(attempts) + 1 + len(bids) + len(critiques) + (1 if final_result else 0),
             }
-            self.store.append_round(session_id, record)
-
-            session = self.store.get(session_id)
-            session.round_summaries.append(
-                {
-                    "index": round_index,
-                    "selected": selected,
-                    "survivors": list(alive),
-                    "aggregated_agent_id": aggregate.get("agent_id"),
-                    "aggregated_excerpt": str(aggregate.get("text") or "")[:400],
-                    "agreement": aggregate.get("agreement", 0.0),
-                    "method": aggregate.get("method", spec.id),
-                    "clearing_price": clearing_price,
-                    "calls": record["calls"],
-                }
-            )
-            session.leaderboard = self._leaderboard(
-                credits, rounds_acted, best_scores, bid_adjust, alive, spec.bids
-            )
-            session.stats = {
-                "calls": calls,
-                "judge_fallback": judge_failed,
-                "pool": len(alive),
-            }
-            self.store.save(session)
-            self.store.append_event(
-                session_id,
-                "round_finished",
-                aggregate.get("rationale", "") or "",
-                agent_id=aggregate.get("agent_id"),
-                metadata={
-                    "round": round_index,
-                    "method": aggregate.get("method"),
-                    "agreement": aggregate.get("agreement", 0.0),
-                    "calls": record["calls"],
-                },
-            )
+            with self.store.session_guard(session_id):
+                self.store.append_round(session_id, record)
+                publish_round(record)
 
         # --- 9. final ----------------------------------------------------
         session = self.store.get(session_id)

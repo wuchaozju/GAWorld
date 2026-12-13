@@ -122,6 +122,13 @@ class TestCreateAgent(unittest.TestCase):
         with open(world_paths.PROFILE_PATH, encoding="utf-8") as f:
             self.assertIn("新居民甲", f.read())
 
+    def test_create_preserves_age_zero_in_both_seed_files(self):
+        baby = residents.create_agent({"age": 0})
+        self.assertEqual(residents.agent_state(baby["id"])["age"], 0)
+        self.assertIn("，0岁，", residents.agent_profile(baby["id"])["text"])
+        default = residents.create_agent({"age": ""})
+        self.assertEqual(residents.agent_state(default["id"])["age"], 30)
+
     def test_create_preserves_bom(self):
         residents.create_agent({"name": "BOM测试"})
         with open(world_paths.STATE_CSV_PATH, "rb") as f:

@@ -81,7 +81,7 @@ test("referendum: tally and flips", () => {
     voters: [{ agent_id: 2, name: "乙", job: "教师", private: { stance: "反对" }, public: { stance: "支持", strength: 3, say: "好吧" } }],
   }, NOW);
   assert(md.includes("## 结果：通过"));
-  assert(md.includes("较私下表态 +1"));
+  assert(md.includes("支持票净变化 +1，1 人改票。"));
   assert(md.includes("| 乙 | 反对 → 支持 | 随大流 |"));
 });
 
@@ -93,7 +93,31 @@ test("guess: marks both picks", () => {
   }, null, NOW);
   assert(md.includes("- **A** 走　（你猜）"));
   assert(md.includes("- **B** 留　（他选）"));
-  assert(md.includes("答案不一致"));
+  assert(md.includes("选择不一致"));
+  assert(!md.includes("档案撑不住"));
+});
+
+test("guess: reports choice agreement across all repeated rounds", () => {
+  const md = gx.guess({
+    settled: true, choice: "B", samples: [{ choice: "B" }, { choice: "B" }],
+  }, {
+    played: 2, correct: 0, accuracy: 0, streak: 0, best_streak: 0, resampled: 2, stable: 1,
+    history: [{ name: "丙", dilemma: "选?", guess: "A", choice: "B", correct: false }],
+  }, NOW);
+  assert(md.includes("B / B — 每次选择一致"));
+  assert(md.includes("复问选择一致 1/2 局"));
+  assert(!md.includes("档案稳定"));
+});
+
+test("guess: missing choices leave agreement undetermined", () => {
+  for (const choices of [["", ""], ["A", "", "A"]]) {
+    const md = gx.guess({
+      settled: true, choice: choices[0], samples: choices.map(choice => ({ choice })),
+    }, null, NOW);
+    assert(md.includes("有未识别的选择，无法判断是否一致"));
+    assert(!md.includes("每次选择一致"));
+    assert(!md.includes("选择不一致"));
+  }
 });
 
 test("arena: ranking rows", () => {
@@ -153,11 +177,14 @@ test("warzone: header, stats, day table, proposal/vote sections", () => {
   assert(md.includes("# 这是我的战争：🏰 围城战"));
   assert(md.includes("死亡率：33%"));
   assert(md.includes("食物基尼：0.42"));
+  assert(md.includes("平均食物缺口：3.1/5"));
+  assert(md.includes("曾胜出的提案人：#1"));
+  assert(md.includes("所有提案中指定给个人的份额"));
   assert(md.includes("最先耗尽：药品"));
   assert(md.includes("## 第 1 天"));
   assert(md.includes("方案1 — #1 甲"));
   assert(md.includes("投票"));
-  assert(md.includes("投票人 \\#2 yes, 投方案1"));
+  assert(md.includes("投票人 \\#2 赞成方案1"));
   assert(md.includes("（已故）"));
   assert(md.includes("他们撑过了第一天。"));
 });

@@ -18,6 +18,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from gaworld.llm.providers import bind_resident
 from gaworld.logging_setup import get_logger
 from gaworld.memory.consolidation import fetch_recent_episodes
 from gaworld.settings import CONFIG
@@ -139,7 +140,7 @@ def summarize_experience_to_skill(
     )
 
     try:
-        raw = llm(prompt)
+        raw = bind_resident(llm, agent_id)(prompt)
     except Exception as exc:
         _LOG.warning("skill consolidation LLM call failed for agent %s: %s", agent_id, exc)
         return None
@@ -169,7 +170,7 @@ def summarize_experience_to_skill(
         origin="consolidation",
         created_day=today,
     )
-    saved = reg.save_private(agent_id, skill)
+    saved = reg.save_private(agent_id, skill, episodes=episodes)
     _LOG.info(
         "summarised new private skill %r for agent %s from %d episodes",
         saved.skill_id,

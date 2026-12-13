@@ -20,9 +20,11 @@ def main(argv: list[str] | None = None) -> int:
         help="世界属主在「管理世界 → 分布式节点」里拿到的令牌（也可用环境变量 GAWORLD_NODE_TOKEN）",
     )
     args = parser.parse_args(argv)
-    if args.token.count(".") < 2:
+    try:
+        runner = NodeRunner(args.hub, args.token)
+    except ValueError:
         parser.error("需要 --token（形如 w1a2b3c4d.n1.xxxx）")
-    return NodeRunner(args.hub, args.token).run()
+    return runner.run()
 
 
 if __name__ == "__main__":

@@ -415,6 +415,18 @@ def simulation_settings() -> dict[str, Any]:
         # Inclusive stage/model/search timings, emitted by PerformancePlugin.
         # Percentiles cover the most recent sample_limit calls per operation.
         "performance": {"enabled": True, "sample_limit": 512},
+        # Reusing a resident's effect assessment within a simulation day
+        # skips a fresh model sample and can change the subsequent trajectory.
+        "cognition_cache": {
+            "enabled": False,
+            "event_effect": True,
+            "policy_effect": True,
+            # Stable daily candidates and per-activity location preferences
+            # change generation prompts. Existing effect-only runs opt in separately.
+            "action_space": False,
+            "location_bias": False,
+            "max_entries": 50_000,
+        },
         # Structured run manifest + HTML report (S4).
         # A cheap end-of-run summary that fixes what the JSON logs alone
         # cannot: git commit, dependency versions, seed, effective config,

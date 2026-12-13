@@ -53,13 +53,14 @@
   ];
   function actEmoji(t) { const s = String(t || ""); for (const [re, e] of ACT_EMOJI) if (re.test(s)) return e; return "💬"; }
   function activitySlot(text) {
+    if (window.GAWorldIndoor?.activitySlot) return window.GAWorldIndoor.activitySlot(text);
     const s = String(text || "");
-    if (/刷牙|洗漱|洗手|brush|wash/i.test(s)) return "wash";
+    if (/刷牙|洗漱|洗手|洗澡|brush|wash|shower/i.test(s)) return "wash";
     if (/上厕所|厕所|卫生间|如厕|toilet/i.test(s)) return "toilet";
-    if (/做饭|做菜|烹饪|cook/i.test(s)) return "cook";
+    if (/做饭|做菜|做[早午晚]餐|烹饪|cook/i.test(s)) return "cook";
     if (/健身|锻炼|运动|跑步|exercise|workout|treadmill|jog/i.test(s)) return "exercise";
     if (/钢琴|弹琴|piano|音乐|music/i.test(s)) return "music";
-    if (/睡|休息|床|sleep|rest/i.test(s)) return "sleep";
+    if (/睡|休息|床|sleep|rest|nap/i.test(s)) return "sleep";
     if (/咖啡|coffee|order|点单|点餐/i.test(s)) return "order";
     if (/开会|会议|meeting/i.test(s)) return "meeting";
     if (/看病|问诊|consult|诊/i.test(s)) return "consult";
@@ -67,8 +68,8 @@
     if (/读|看书|book|read|阅读/i.test(s)) return "read";
     if (/看电视|tv|watch/i.test(s)) return "watch";
     if (/学|课|study/i.test(s)) return "study";
-    if (/买|shop|购物/i.test(s)) return "shop";
-    if (/工作|办公|work/i.test(s)) return "work";
+    if (/买|shop|购物|超市/i.test(s)) return "shop";
+    if (/工作|办公|上班|work/i.test(s)) return "work";
     return null;
   }
   function initials(name, id) {
@@ -333,8 +334,19 @@
   class IndoorScene extends Phaser.Scene {
     constructor(opts = {}) {
       super("indoor"); this.viewState = opts.state || state; this.embedded = !!opts.embedded; this.onZoom = opts.onZoom;
+      this.onRooms = opts.onRooms;
     }
-    init(d = {}) { this.nodeId = d.nodeId ?? this.nodeId; this.wander = {}; this.tree = null; this.node = null; this.zoom = 1; this.pan = { x: 0, y: 0 }; }
+    init(d = {}) {
+      // The first embedded render can arrive before Phaser boots the scene.
+      this.nodeId = d.nodeId ?? this.nodeId;
+      this.wander = {};
+      if (!this.embedded) { this.tree = null; this.node = null; }
+      this.resetCamera();
+    }
+    resetCamera() {
+      this.focusName = null; this.fitRoom = false;
+      this.zoom = 1; this.pan = { x: 0, y: 0 };
+    }
     create() {
       if (!this.embedded) App.indoor = this;
       this.g = this.add.graphics();
@@ -348,13 +360,20 @@
       this._onResize = () => this.draw();
       this.scale.on("resize", this._onResize);
       this.events.once("shutdown", () => this.scale.off("resize", this._onResize));
-      const onDown = p => { this._dragPoint = { x: p.x, y: p.y }; };
+      const onDown = p => { this._dragPoint = { x: p.x, y: p.y, moved: false }; };
       const onMove = p => {
         if (!this._dragPoint || !p.isDown) return;
+        if (!this._dragPoint.moved && Math.hypot(p.x - this._dragPoint.x, p.y - this._dragPoint.y) < 5) return;
         this.pan.x += p.x - this._dragPoint.x; this.pan.y += p.y - this._dragPoint.y;
-        this._dragPoint = { x: p.x, y: p.y }; this.draw();
+        this._dragPoint = { x: p.x, y: p.y, moved: true }; this.draw();
       };
-      const onUp = () => { this._dragPoint = null; };
+      const onUp = p => {
+        const start = this._dragPoint;
+        this._dragPoint = null;
+        if (!this.embedded || !start || start.moved || Math.hypot(p.x - start.x, p.y - start.y) >= 5) return;
+        const name = this.roomAt(p.x, p.y);
+        if (name) this.focusRoom(name === this.focusName ? null : name);
+      };
       this.input.on("pointerdown", onDown); this.input.on("pointermove", onMove); this.input.on("pointerup", onUp);
       this.events.once("shutdown", () => {
         this.input.off("pointerdown", onDown); this.input.off("pointermove", onMove); this.input.off("pointerup", onUp);
@@ -366,17 +385,36 @@
       if (this._renderedFrame !== state.frames[state.frameIdx] || this._renderedSelected !== state.selectedId) this.draw();
     }
     setZoom(value) {
+      this.fitRoom = false;
       this.zoom = Phaser.Math.Clamp(value, 0.75, 3);
-      if (this.zoom === 1) this.pan = { x: 0, y: 0 };
-      if (this.onZoom) this.onZoom(this.zoom);
-      else if (!this.embedded && $("zoomLevel")) $("zoomLevel").textContent = Math.round(this.zoom * 100) + "%";
+      if (this.zoom === 1) this.resetCamera();
+      if (!this.embedded && $("zoomLevel")) $("zoomLevel").textContent = Math.round(this.zoom * 100) + "%";
       this.draw();
+    }
+    focusRoom(name) {
+      this.resetCamera();
+      this.focusName = name;
+      this.fitRoom = !!name;
+      this.draw();
+    }
+    roomAt(x, y) {
+      if (!this.projection) return null;
+      for (const hit of this.labelHits) {
+        if (hit.label.visible !== false && x >= hit.left && x <= hit.right && y >= hit.top && y <= hit.bottom) return hit.name;
+      }
+      // Invert iso() in screen space, after the camera's zoom and pan.
+      const { offset, rooms } = this.projection;
+      const dx = (x - offset.sx) / 2, dy = y - offset.sy;
+      const room = rooms.find(r => dy + dx >= r.x && dy + dx <= r.x + r.w &&
+        dy - dx >= r.y && dy - dx <= r.y + r.h);
+      return room ? room.name : null;
     }
     mapNodes() { const m = new Map(); const md = this.viewState.trace && this.viewState.trace.map; if (md) (md.nodes || []).forEach((n) => m.set(n.id, n)); return m; }
     ensureTree() {
       if (this.tree) return this.tree;
       const GS = (typeof window !== "undefined" && window.GAWorldSpatial) || null;
-      const node = this.mapNodes().get(this.nodeId); if (!node || !GS) return null;
+      const node = this.embedded ? this.viewState.node : this.mapNodes().get(this.nodeId);
+      if (!node || !GS) return null;
       this.node = node; this.tree = GS.buildBuildingTree(node);
       if (!this.embedded && window.__SIMVIZ__) window.__SIMVIZ__.indoorTree = this.tree;
       return this.tree;
@@ -390,20 +428,41 @@
       this.labels.forEach((t) => t.destroy()); this.labels = [];
       // backdrop
       gBg.fillStyle(0x30463d, 1); gBg.fillRect(0, 0, W, H);
-      const bannerH = 52, padTop = bannerH + 20, padBot = 40;
-      const fit = Math.max(0.01, Math.min((W - 32) / 1860, (H - padTop - padBot) / 1050));
-      const scale = fit * this.zoom;
-      const rw = 1100 * scale, rh = 760 * scale;
+      this.projection = null;
+      this.labelHits = [];
+      this.residentPlacements = [];
+      const bannerH = 52, padTop = this.embedded ? 20 : bannerH + 20, padBot = this.embedded ? 20 : 40;
       const tree = this.ensureTree();
       if (!tree) {
-        this.labels.push(this.add.text(W / 2, H / 2, this.embedded ? "当前帧没有居民在室内" : "加载中…", { fontFamily: "PingFang SC, monospace", fontSize: "16px", color: "#e7edda" }).setOrigin(0.5));
+        if (this.onRooms) this.onRooms([], [], null);
+        const empty = window.__ ? window.__("indoor.empty") : "当前帧没有居民在室内";
+        this.labels.push(this.add.text(W / 2, H / 2, this.embedded ? empty : "加载中…", { fontFamily: "PingFang SC, monospace", fontSize: "14px", color: "#e7edda" }).setOrigin(0.5));
         return;
       }
       const node = this.node, sector = tree.sector, outdoor = !!tree.outdoor;
       if (outdoor) grass(gBg, 0, 0, W, H);
+      else if (this.embedded) {
+        // A quiet drafting grid behind the cutaway.
+        gBg.lineStyle(1, 0xb4d1bb, 0.07);
+        for (let y = -W / 2; y < H; y += 32) {
+          gBg.beginPath(); gBg.moveTo(0, y); gBg.lineTo(W, y + W / 2);
+          gBg.moveTo(W, y); gBg.lineTo(0, y + W / 2); gBg.strokePath();
+        }
+      }
 
       // ---- collect world-space rooms ----
       const arenas = tree.arenaNames(sector);
+      const fit = Math.max(0.01, Math.min((W - 32) / 1860, (H - padTop - padBot) / 1050));
+      if (this.focusName && !arenas.includes(this.focusName)) this.resetCamera();
+      if (this.fitRoom) {
+        const m = tree.arena(sector, this.focusName).meta;
+        const span = m.w * 1100 + m.h * 760;
+        const target = Math.min((W - 48) / span, (H - 48) / (span / 2 + ISO.wallH));
+        this.zoom = Phaser.Math.Clamp(target / fit, 1, 3);
+      }
+      if (this.onZoom) this.onZoom(this.zoom);
+      const scale = fit * this.zoom;
+      const rw = 1100 * scale, rh = 760 * scale;
       const arenaMeta = arenas.map((name) => {
         const m = tree.arena(sector, name).meta;
         return { name, x: m.x * rw, y: m.y * rh, w: m.w * rw, h: m.h * rh, meta: m };
@@ -416,11 +475,22 @@
         x1: Math.max(b.x1, a.x + a.w), y1: Math.max(b.y1, a.y + a.h),
       }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
       if (!isFinite(aabb.x0)) return;
-      const wCx = (aabb.x0 + aabb.x1) / 2, wCy = (aabb.y0 + aabb.y1) / 2;
-      const floorTop = padTop + (H - padTop - padBot - 1038 * scale) / 2 + ISO.wallH * scale + this.pan.y;
-      const offset = { sx: W / 2 - iso(wCx, wCy).sx + this.pan.x, sy: floorTop, scale };
-      this.viewBounds = { left: W / 2 - (rw + rh) / 2 + this.pan.x, right: W / 2 + (rw + rh) / 2 + this.pan.x,
+      const focus = this.focusName && arenaByName[this.focusName];
+      const center = focus ? iso(focus.x + focus.w / 2, focus.y + focus.h / 2)
+        : iso((aabb.x0 + aabb.x1) / 2, (aabb.y0 + aabb.y1) / 2);
+      const originX = W / 2 - center.sx;
+      const originY = (H + padTop - padBot) / 2 - center.sy + (ISO.wallH - 12) * scale / 2;
+      // Keep part of the building reachable, even after a long touch drag.
+      this.pan.x = Phaser.Math.Clamp(this.pan.x, W / 4 - rw - originX, W * 0.75 + rh - originX);
+      this.pan.y = Phaser.Math.Clamp(this.pan.y, H / 4 - (rw + rh) / 2 - originY, H * 0.75 - originY);
+      const floorTop = originY + this.pan.y;
+      const offset = { sx: originX + this.pan.x, sy: floorTop, scale };
+      this.projection = { offset, rooms: arenaMeta };
+      this.viewBounds = { left: offset.sx - rh, right: offset.sx + rw,
         top: floorTop - ISO.wallH * scale, bottom: floorTop + (rw + rh) / 2 + 12 * scale };
+      if (this.embedded && !outdoor) {
+        isoSurface(gBg, 0, 0, rw, rh, { ...offset, sy: floorTop + 14 * scale }, 0x132721, 0.5);
+      }
 
       // ---- 1) floor tiles (under walls, behind everything else) ----
       arenaMeta.forEach((a) => {
@@ -475,51 +545,80 @@
       });
 
       // ---- 3) agents ----
-      let here = [];
-      if (state.frames.length) {
-        const frame = state.frames[state.frameIdx];
-        here = (frame.agents || []).filter((a) => {
-          const loc = a.resolved_location || a.location || a.target_location;
-          return (loc === this.nodeId || loc === node.label) && (!a.travel || !/transit|departed/.test(a.travel.status || ""));
-        });
+      const indoor = window.GAWorldIndoor;
+      const frame = state.frames[state.frameIdx];
+      // Embedded views supply the exact flat/household used for the heading.
+      // The standalone village works directly from the unfiltered frame.
+      let flat = { unit: "", units: 0, agents: state.occupants };
+      if (!state.occupants) {
+        flat.agents = indoor?.agentsAt ? indoor.agentsAt(frame, node.id, node)
+          : (frame?.agents || []).filter(a => {
+            const loc = a.resolved_location || a.location;
+            return (loc === this.nodeId || loc === node.label) && !/transit|departed/.test(a.travel?.status || "");
+          });
+        if (tree.layoutType !== "home" && window.GAWorldSpatial?.flatView) {
+          flat = window.GAWorldSpatial.flatView(flat.agents, state.selectedId);
+        }
       }
-      // A block of flats shows one flat (the simulation's rooms, local_physical.rooms).
-      const GS = window.GAWorldSpatial;
-      const flat = GS && GS.flatView ? GS.flatView(here, state.selectedId) : { unit: "", units: 0, agents: here };
-      here = flat.agents;
-      const usedObj = new Set(), usedChairs = new Set(), crowds = new Map();
-      this.residentPlacements = [];
-      here.sort((a, b) => Number(a.agent_id) - Number(b.agent_id)).forEach((a) => {
-        const slot = activitySlot(a.activity || a.scheduled_activity || a.action);
-        const aliases = { sleep: ["rest"], watch: ["sit"], order: ["eat"], study: ["work", "read"] };
+      const here = [...flat.agents].sort((a, b) => Number(a.agent_id) - Number(b.agent_id));
+      const aliases = { sleep: ["rest"], watch: ["sit"], order: ["eat"], study: ["work", "read"] };
+      const isSeat = o => ["chair", "sofa", "bench"].includes(o.rec.kind);
+      const used = new Set(), crowds = new Map();
+      // Reserve recorded furniture before a lower-ID resident can claim it by guesswork.
+      const assignments = here.map(a => {
+        const home = a.home_room;
+        const keyMatch = home?.key && arenaMeta.find(r => r.meta.key === home.key);
+        const recordedRoom = keyMatch?.name || [home?.name, a.room?.arena].find(name => name && Object.hasOwn(arenaByName, name));
+        const exact = recordedRoom && recordedRoom === a.room?.arena && a.room.object
+          && objSpots.find(o => o.rec.arena === recordedRoom && o.rec.object === a.room.object && !used.has(o));
+        if (exact) used.add(exact);
+        return { a, recordedRoom, exact };
+      });
+      // Free floor positions, central ones first. Keep fallback residents out of
+      // furniture and spread them across their own room instead of stacking.
+      const standingPlace = room => {
+        if (!crowds.has(room.name)) {
+          const boxes = tree.objects(sector, room.name).map(rec => rec.geom);
+          const cols = Math.max(1, Math.floor(room.w / (58 * scale)));
+          const rows = Math.max(1, Math.floor(room.h / (58 * scale)));
+          const places = [];
+          for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+            const x = (i + 0.5) / cols, y = (j + 0.5) / rows;
+            if (boxes.some(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) continue;
+            places.push({ x, y, distance: Math.hypot(x - 0.5, y - 0.55) });
+          }
+          if (!places.length) places.push({ x: 0.5, y: 0.5 });
+          places.sort((a, b) => a.distance - b.distance);
+          crowds.set(room.name, { places, count: 0 });
+        }
+        const crowd = crowds.get(room.name);
+        const n = crowd.count++, point = crowd.places[n % crowd.places.length];
+        const shift = n < crowd.places.length ? 0 : 12 * scale;
+        return { x: room.x + point.x * room.w + shift * Math.cos(n * 2.4),
+          y: room.y + point.y * room.h + shift * Math.sin(n * 2.4) };
+      };
+      assignments.forEach(({ a, recordedRoom, exact }) => {
+        const slot = activitySlot(a.activity || a.home_room?.activity || a.scheduled_activity || a.action);
         const wanted = slot ? [slot, ...(aliases[slot] || [])] : [];
-        // the room (and object) the simulation put them in, when the trace has it
-        const given = a.room && a.room.arena && arenaByName[a.room.arena] ? a.room : null;
-        // the room inside their own home (home plugin): the flat of the
-        // resident's home design, drawn instead of the building's layout.
-        const homeArena = a.home_room && a.home_room.name && arenaByName[a.home_room.name]
-          ? a.home_room.name : null;
-        const free = (rec) => !usedObj.has(rec.address) && !usedChairs.has(rec.address);
-        let spot = null;
-        if (given) {
-          spot = objSpots.find(o => o.rec.arena === given.arena && o.rec.object === given.object && free(o.rec));
+        let spot = exact;
+        for (const s of wanted) {
+          if (spot) break;
+          const candidates = objSpots.filter(o => (!recordedRoom || o.rec.arena === recordedRoom) && o.rec.slot === s);
+          // Keep overflow in the appropriate area before resorting to a
+          // different activity, e.g. don't queue café customers in the kitchen.
+          spot = candidates.find(o => !used.has(o));
+          if (candidates.length) break;
         }
-        if (!spot && homeArena) {
-          spot = wanted.map(s => objSpots.find(o => o.rec.arena === homeArena && o.rec.slot === s && free(o.rec))).find(Boolean)
-            || objSpots.find(o => o.rec.arena === homeArena && free(o.rec));
-        }
-        if (!spot) {
-          spot = wanted.map(s => objSpots.find(o => o.rec.slot === s && free(o.rec))).find(Boolean);
-        }
-        if (spot) usedObj.add(spot.rec.address);
-        const roomName = spot ? spot.rec.arena : homeArena ? homeArena : given ? given.arena : slot ? tree.arenaForActivity(sector, slot) :
-          (arenas.find(name => ["living", "seating", "reception", "shop", "park", "lounge", "waiting"].includes(arenaByName[name].meta.type)) || arenas[0]);
+        const roomName = recordedRoom || spot?.rec.arena || (slot ? tree.arenaForActivity(sector, slot) :
+          arenas.find(name => ["living", "seating", "reception", "shop", "park", "lounge", "waiting"].includes(arenaByName[name].meta.type)));
         const room = arenaByName[roomName] || arenaMeta[0];
-        const n = crowds.get(room.name) || 0; crowds.set(room.name, n + 1);
-        let tx = room.x + room.w * (0.45 + 0.10 * Math.cos(n * 2.4)),
-          ty = room.y + room.h * (0.65 + 0.10 * Math.sin(n * 2.4)), pose = "stand", seat = null, supportDepth = -Infinity;
+        const wantsSeat = ["work", "study", "read", "eat", "watch", "meeting", "music", "order", "consult"].includes(slot);
+        const chairs = wantsSeat ? objSpots.filter(o => o.rec.arena === room.name && isSeat(o) && !used.has(o)) : [];
+        if (!spot && wantsSeat) spot = chairs[0];
+        let tx, ty, pose = "stand", seat = null, supportDepth = -Infinity;
         const lying = !!spot && spot.rec.kind === "bed" && (slot === "sleep" || slot === "rest");
         if (spot) {
+          used.add(spot);
           tx = spot.cx; ty = spot.fy + spot.fh + 9 * scale;
           supportDepth = spot.depth;
           if (slot === "cook") {
@@ -531,27 +630,30 @@
             }
           }
           if (lying) { ty = spot.cy; }
-          else if (["work", "study", "eat", "watch", "meeting", "music", "order", "consult"].includes(slot)
-            || ["sleep", "rest"].includes(slot) && ["chair", "sofa", "bench"].includes(spot.rec.kind)) {
-            const chairs = tree.objects(sector, room.name).filter(r => ["chair", "sofa", "bench"].includes(r.kind) && !usedChairs.has(r.address));
-            const positions = chairs.map(rec => ({ rec, box: tree.objectBuildingRect(rec) }));
-            positions.sort((a, b) => Math.hypot((a.box.x + a.box.w / 2) * rw - spot.cx, (a.box.y + a.box.h / 2) * rh - spot.cy) -
-              Math.hypot((b.box.x + b.box.w / 2) * rw - spot.cx, (b.box.y + b.box.h / 2) * rh - spot.cy));
-            const chair = positions[0];
+          else if (wantsSeat || isSeat(spot)) {
+            const distance = o => Math.hypot(o.cx - spot.cx, o.cy - spot.cy);
+            const chair = isSeat(spot) ? spot : chairs.sort((a, b) => distance(a) - distance(b))[0];
             if (chair) {
-              usedChairs.add(chair.rec.address); tx = (chair.box.x + chair.box.w / 2) * rw;
-              ty = (chair.box.y + chair.box.h) * rh + 4 * scale; pose = "sit";
-              seat = { x: tx, y: (chair.box.y + chair.box.h / 2) * rh,
-                height: chair.rec.kind === "sofa" ? 28 : 27 };
-              supportDepth = (chair.box.x + chair.box.w) * rw + (chair.box.y + chair.box.h) * rh;
+              used.add(chair);
+              pose = "sit";
+              seat = { x: chair.cx, y: chair.fy + chair.fh * 0.7, height: chair.rec.kind === "sofa" ? 28 : 27 };
+              // The sprite faces the viewer. Equal offsets along the two
+              // floor axes put the shoes directly below the seated body.
+              tx = seat.x + 7 * scale;
+              ty = seat.y + 7 * scale;
+              supportDepth = chair.depth;
             }
           }
+        } else {
+          const point = standingPlace(room);
+          tx = point.x; ty = point.y;
         }
         const position = this.wanderStep(a, tx, ty, room.x + 6 * scale, room.y + 6 * scale,
           room.x + room.w - 6 * scale, room.y + room.h - 6 * scale);
         const depth = Math.max(supportDepth + 0.1, position.x + position.y + 2 * scale);
         const resident = { kind: "agent", agent: a, ux: position.x, uy: position.y, col: agentColor(a.agent_id),
-          sel: state.selectedId === a.agent_id, lying, pose, seat, depth,
+          roomName: room.name, recorded: Boolean(recordedRoom),
+          sel: state.selectedId != null && Number(state.selectedId) === Number(a.agent_id), lying, pose, seat, depth,
           objectDepth: spot ? spot.depth : null, objectFront: spot ? spot.fy + spot.fh : null };
         this.residentPlacements.push(resident); drawables.push(resident);
       });
@@ -562,10 +664,42 @@
         if (d.kind === "floorEdge") this.drawFloorEdge(d.a, offset);
         else if (d.kind === "wall") this.drawIsoWall(d.e, d.height, offset, d.doorSide);
         else if (d.kind === "furn") this.drawIsoFurn(d.rec, d.fx, d.fy, d.fw, d.fh, offset);
-        else if (d.kind === "agent") this.drawIsoAgent(d.agent, d.ux, d.uy, d.col, d.sel, d.lying, offset, d.pose, d.seat);
+        else if (d.kind === "agent") this.drawIsoAgent(d.agent, d.ux, d.uy, d.col, d.sel, d.lying, offset, d.pose, d.seat, d.roomName);
       });
 
-      // ---- 5) UI / banner ----
+      // Embedded hosts already show the location and frame above the canvas.
+      if (this.embedded) {
+        if (focus) {
+          for (const r of arenaMeta) {
+            if (r !== focus) isoSurface(gU, r.x, r.y, r.w, r.h, offset, 0x142e29, 0.53);
+          }
+          const { x, y, w, h } = focus;
+          const corners = [iso(x,y), iso(x+w,y), iso(x+w,y+h), iso(x,y+h)];
+          gU.lineStyle(3, 0xffd27d, 1); gU.beginPath();
+          corners.forEach((p,i) => i ? gU.lineTo(p.sx + offset.sx, p.sy + offset.sy)
+            : gU.moveTo(p.sx + offset.sx, p.sy + offset.sy));
+          gU.closePath(); gU.strokePath();
+        }
+        const rooms = arenaMeta.map(({ name, meta }) => ({
+          name, key: meta.key, label: tree.layoutType === "home" ? name : (indoor?.roomLabel?.(meta, name) || name),
+        }));
+        // Some public buildings have multiple areas of the same type.
+        const labels = rooms.map(r => r.label);
+        rooms.forEach((room, i) => {
+          const label = labels[i];
+          if (labels.indexOf(label) !== labels.lastIndexOf(label)) {
+            room.label = label + " " + labels.slice(0, i + 1).filter(value => value === label).length;
+          }
+        });
+        if (this.onRooms) this.onRooms(rooms, this.residentPlacements, this.focusName);
+        if (!focus && scale >= 0.17) {
+          arenaMeta.forEach((room, i) => {
+            const corner = iso(room.x + room.w * 0.18, room.y + room.h * 0.18);
+            this.addTag(rooms[i].label, offset.sx + corner.sx, offset.sy + corner.sy, room.name, "room");
+          });
+        }
+        return;
+      }
       const bannerW = Math.min(W - 16, 520);
       gU.fillStyle(0x1c2630, 0.92);
       gU.fillRoundedRect(W / 2 - bannerW / 2, 12, bannerW, bannerH, 10);
@@ -700,6 +834,14 @@
       };
       plane(x + 4 * s, y + 5 * s, w, h, 0, 0x574934, 0.14);
       switch (kind) {
+        case "lamp":
+          part(0.2, 0.2, 0.6, 0.6, 0, 4, 0x826648);
+          part(0.45, 0.45, 0.1, 0.1, 4, 45, 0x68553e);
+          part(0, 0, 1, 1, 49, 4, 0xf5c977);
+          part(0.04, 0.04, 0.92, 0.92, 53, 12, 0xf6db99);
+          part(0.12, 0.12, 0.76, 0.76, 65, 5, cream);
+          top(0.27, 0.27, 0.46, 0.46, 70.2, 0xf5be68);
+          break;
         case "bed":
           part(0, 0, 1, 1, 0, 9, wood); part(0, 0, 1, 0.075, 0, 52, wood);
           part(0.03, 0.08, 0.94, 0.88, 9, 12, cream);
@@ -871,7 +1013,7 @@
       }
     }
 
-    drawIsoAgent(a, ux, uy, col, sel, lying, off, pose = "stand", seat = null) {
+    drawIsoAgent(a, ux, uy, col, sel, lying, off, pose = "stand", seat = null, roomName = null) {
       const g = this.gAgents, s = off.scale, u = 1.5 * s;
       const floor = iso(ux, uy), foot = { x: Math.round(off.sx + floor.sx), y: Math.round(off.sy + floor.sy) };
       const id = Math.abs(Number(a.agent_id) || 0);
@@ -925,12 +1067,42 @@
       if (id % 4 === 0) { pixel(8, 9, 4, 1, outline); pixel(14, 9, 4, 1, outline); pixel(12, 10, 2, 1, outline); }
       pixel(11, 22, 1, 1, shirtLight); pixel(11, 26, 1, 1, shirtLight);
       // At overview scale, show the artwork rather than overlapping tiny labels.
-      if (s < 0.20 && !sel) return;
+      if (this.focusName && this.focusName !== roomName) return;
+      if (s < (this.embedded ? 0.15 : 0.20) && !sel && !this.focusName) return;
       // Keep labels small; they follow the visible head rather than a detached anchor.
-      const text = `${Array.from(a.name || initials(a.name, a.agent_id)).slice(0, 9).join("")} · ${actEmoji(a.activity || a.scheduled_activity || a.action)}`;
+      const text = `${Array.from(a.name || initials(a.name, a.agent_id)).slice(0, 9).join("")} · ${actEmoji(a.activity || a.home_room?.activity || a.scheduled_activity || a.action)}`;
       const labelY = lying ? foot.y - 44 * s : bodyY - 8;
+      if (this.embedded) {
+        this.addTag(text, bodyX, labelY, roomName, sel ? "selected" : "resident");
+        return;
+      }
       const label = this.add.text(bodyX, labelY, text, { fontFamily: "VT323, PingFang SC, monospace", fontSize: "11px",
         color: "#344639", backgroundColor: "#fff8e3", padding: { x: 4, y: 2 } }).setOrigin(0.5, 1).setDepth(50);
+      this.labels.push(label);
+    }
+
+    // Tags are hit targets too. Keep the selected person's name legible in
+    // crowded rooms, leaving the complete list in the keyboard-accessible UI.
+    addTag(text, x, y, name, kind) {
+      const room = kind === "room", selected = kind === "selected";
+      if (x < 0 || x > this.scale.width || y < 0 || y > this.scale.height) return;
+      const label = this.add.text(0, 0, text, {
+        fontFamily: "PingFang SC, sans-serif", fontSize: room ? "11px" : "12px",
+        color: room ? "#fff7e6" : "#263c33",
+        backgroundColor: room ? "#42554b" : selected ? "#ffdc8e" : "#fff8e3",
+        padding: { x: 5, y: 2 },
+      }).setOrigin(0, 0).setDepth(selected ? 60 : room ? 30 : 50);
+      const width = label.width || 40, height = label.height || 18;
+      const left = Math.round(Phaser.Math.Clamp(x - width / 2, 3, this.scale.width - width - 3));
+      const top = Math.round(Math.max(3, y - height));
+      const bottom = top + height, right = left + width;
+      for (const hit of this.labelHits) {
+        if (hit.right + 3 < left || hit.left > right + 3 || hit.bottom + 3 < top || hit.top > bottom + 3) continue;
+        if (!selected) { label.destroy(); return; }
+        hit.label.visible = false;
+      }
+      label.x = left; label.y = top;
+      this.labelHits.unshift({ left, top, right, bottom, name, label });
       this.labels.push(label);
     }
 
@@ -1033,18 +1205,26 @@
       state.trace = data; state.frames = data.frames || []; state.agents = data.agents || [];
       state.frameIdx = Math.min(state.frameIdx, Math.max(0, state.frames.length - 1));
       const sl = $("timelineSlider"); if (sl) { sl.max = Math.max(0, state.frames.length - 1); sl.value = state.frameIdx; }
-      if ($("statusBadge")) $("statusBadge").textContent = state.frames.length ? "已载入" : "无帧";
+      if ($("statusBadge")) $("statusBadge").textContent = state.frames.length ? "回放已载入" : "暂无可回放的记录";
       if (App.village) App.village.rebuild();
       updateFrameUI();
     } catch (e) {
-      if ($("statusBadge")) $("statusBadge").textContent = "加载失败";
+      if ($("statusBadge")) $("statusBadge").textContent = "无法读取回放，请检查文件路径后刷新";
       console.warn("loadTrace:", e.message);
     }
   }
+  function indoorTarget() {
+    const nodes = state.trace?.map?.nodes || [];
+    const agent = state.frames[state.frameIdx]?.agents?.find(a => a.agent_id === state.selectedId);
+    const chosen = agent?.resolved_location || agent?.location;
+    return (nodes.find(n => n.id === chosen) || nodes.find(n => n.kind === "hub") || nodes[0])?.id;
+  }
   function updateFrameUI() {
+    if ($("viewIndoorBtn")) $("viewIndoorBtn").disabled = indoorTarget() == null;
+    if ($("playBtn")) $("playBtn").disabled = state.frames.length < 2;
     const f = state.frames[state.frameIdx];
-    if ($("frameBadge")) $("frameBadge").textContent = "Frame " + state.frameIdx;
-    if (f && $("frameTitle")) $("frameTitle").textContent = `Day ${f.day ?? "—"} · ${f.time || ""} ${f.weekday || ""}`;
+    if ($("frameBadge")) $("frameBadge").textContent = state.frames.length ? (state.frameIdx + 1) + " / " + state.frames.length : "—";
+    if (f && $("frameTitle")) $("frameTitle").textContent = `第 ${f.day ?? "—"} 天 · ${f.time || ""} ${f.weekday || ""}`;
     if (f && $("timelineLabel")) $("timelineLabel").textContent = `${f.date || ""} ${f.time || ""}`;
   }
   function setFrame(i) {
@@ -1052,7 +1232,7 @@
     const sl = $("timelineSlider"); if (sl) sl.value = state.frameIdx;
     updateFrameUI();
   }
-  function play() { state.playing = true; if ($("playBtn")) $("playBtn").textContent = "暂停"; }
+  function play() { if (state.frames.length < 2) return; state.playing = true; if ($("playBtn")) $("playBtn").textContent = "暂停"; }
   function pause() { state.playing = false; if ($("playBtn")) $("playBtn").textContent = "播放"; }
 
   function wire() {
@@ -1076,11 +1256,8 @@
     $("viewVillageBtn") && $("viewVillageBtn").addEventListener("click", () => { if (state.view === "indoor") exitIndoor(); });
     $("viewIndoorBtn") && $("viewIndoorBtn").addEventListener("click", () => {
       if (state.view === "village") {
-        // enter the location of the selected agent, else first hub
-        const f = state.frames[state.frameIdx]; let loc = null;
-        if (f && state.selectedId != null) { const a = f.agents.find((x) => x.agent_id === state.selectedId); if (a) loc = a.resolved_location || a.location; }
-        if (!loc && state.trace.map) { const hub = state.trace.map.nodes.find((n) => n.kind === "hub"); loc = hub && hub.id; }
-        if (loc) enterIndoor(loc);
+        const loc = indoorTarget();
+        if (loc != null) enterIndoor(loc);
       }
     });
     $("liveToggle") && $("liveToggle").addEventListener("change", (e) => { state.live = e.target.checked; setupPolling(); });
@@ -1110,8 +1287,8 @@
   // Embedded consumers own the frame and building. They never start village
   // playback, polling or global keyboard handlers.
   function createIndoorRenderer(host, opts = {}) {
-    const viewState = { trace: null, frames: [], frameIdx: 0, selectedId: null };
-    const scene = new IndoorScene({ state: viewState, embedded: true, onZoom: opts.onZoom });
+    const viewState = { trace: null, frames: [], frameIdx: 0, selectedId: null, occupants: null };
+    const scene = new IndoorScene({ state: viewState, embedded: true, onZoom: opts.onZoom, onRooms: opts.onRooms });
     const game = new Phaser.Game({
       type: Phaser.AUTO, parent: host, backgroundColor: "#30463d",
       // Console tabs and city/indoor modes hide their parent with display:none.
@@ -1122,7 +1299,7 @@
       render: { pixelArt: true, antialias: false }, scene: [scene],
     });
     let sourceTrace = null;
-    let customTree = null;
+    let customTree = null, viewKey = null;
     return {
       render(trace, frame, node, selectedId, options) {
         const opts2 = options || {};
@@ -1130,14 +1307,18 @@
         const nextTree = opts2.tree || null;
         if (sourceTrace !== trace || scene.nodeId !== id || customTree !== nextTree) {
           scene.tree = null; scene.node = null; scene.wander = {};
-          if (scene.nodeId !== id) { scene.zoom = 1; scene.pan = { x: 0, y: 0 }; }
         }
+        // Polling replaces trace objects. Only a new place, flat or run
+        // should interrupt a room inspection.
+        const nextKey = opts2.viewKey ?? id;
+        if (viewKey !== nextKey) scene.resetCamera();
+        viewKey = nextKey;
         sourceTrace = trace;
         customTree = nextTree;
-        const nodes = (trace && trace.map && trace.map.nodes) || [];
-        viewState.trace = node && !nodes.some(n => n.id === id)
-          ? { ...trace, map: { ...trace && trace.map, nodes: [...nodes, node] } } : trace;
+        viewState.trace = trace;
+        viewState.node = node;
         viewState.frames = frame ? [frame] : []; viewState.selectedId = selectedId;
+        viewState.occupants = opts2.occupants;
         scene.nodeId = id;
         // A custom floor plan (the resident's own home) replaces the building's
         // layout; the node still decides which residents are drawn.
@@ -1146,8 +1327,8 @@
           scene.node = node || { id: customTree.sector, label: customTree.sector };
         }
         if (scene.g) scene.draw();
-        if (opts.onZoom) opts.onZoom(scene.zoom || 1);
       },
+      focusRoom(name) { if (scene.g) scene.focusRoom(name); },
       setZoom(value) { if (scene.g) scene.setZoom(value); },
       resize() {
         const width = host.clientWidth, height = host.clientHeight;

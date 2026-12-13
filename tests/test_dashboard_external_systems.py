@@ -104,6 +104,40 @@ class OverviewTests(unittest.TestCase):
 
 
 class ConfigPatchTests(unittest.TestCase):
+    def test_world_edits_preserve_the_global_layer_and_other_worlds(self):
+        from gaworld import worlds
+        from gaworld.accounts.context import WORLD
+
+        with _TempRepo() as repo:
+            api.create_government({"id": "shared", "name": "共享政府"})
+            api.save_config({"economy": {"macro": {"initial_inflation_rate": 0.04}}})
+            original = repo.config()
+            active, other = "w00000001", "w00000002"
+            for wid in (active, other):
+                world_paths.atomic_write_json(worlds.config_path(repo.root, wid), {"city": "", "seed": 12})
+
+            token = WORLD.set({"id": active})
+            try:
+                api.save_config({"economy": {"macro": {"initial_unemployment_rate": 0.09}}})
+                api.create_government({"id": "local", "name": "本地政府", "base": "shared"})
+                stored = worlds.read_config(repo.root, active)
+                self.assertEqual({"initial_unemployment_rate": 0.09}, stored["economy"]["macro"])
+                self.assertEqual(12, stored["seed"])
+                self.assertEqual({"local"}, set(stored["public_sector"]["governments"]))
+                govs = {item["id"]: item for item in api.public_runtime()["governments"]}
+                self.assertFalse(govs["local"]["inherited"])
+                self.assertTrue(govs["shared"]["inherited"])
+                api.save_config({"public_sector": {"governments": {"shared": {"name": "本地名称"}}}})
+                with self.assertRaisesRegex(ValueError, "shared"):
+                    api.delete_government({"id": "shared"})
+                api.delete_government({"id": "local"})
+                stored = worlds.read_config(repo.root, active)
+                self.assertEqual({"shared": {"name": "本地名称"}}, stored["public_sector"]["governments"])
+                self.assertEqual({"city": "", "seed": 12}, worlds.read_config(repo.root, other))
+                self.assertEqual(original, repo.config())
+            finally:
+                WORLD.reset(token)
+
     def test_unknown_keys_are_dropped_and_reported(self):
         with _TempRepo():
             patch, dropped = api.sanitize_config_patch(
@@ -263,6 +297,40 @@ class RoutingTests(unittest.TestCase):
         payload, status = self._get("/api/external-systems/overview")
         self.assertEqual(200, status)
         self.assertIn("currency", payload)
+        self.assertEqual({"world_id": "", "can_edit": True}, payload["context"])
+
+    def test_overview_permissions_follow_the_http_guard_and_active_world(self):
+        from gaworld import worlds
+
+        world = {"id": "w00000001", "owner_id": 7, "visibility": "private"}
+        store = mock.Mock()
+        store.get_world.return_value = world
+        headers = {"Cookie": f"{ds.accounts_api.SESSION_COOKIE}=test; {ds.WORLD_COOKIE}={world['id']}"}
+        base = f"http://127.0.0.1:{self.port}/api/external-systems"
+        cases = [("member", True, False), ("admin", False, False), ("admin", True, True)]
+        with mock.patch.object(ds.accounts, "enabled_store", return_value=store):
+            for role, verified, can_edit in cases:
+                store.session_user.return_value = {"id": 7, "role": role, "email_verified": verified}
+                request = urllib.request.Request(f"{base}/overview", headers=headers)
+                with urllib.request.urlopen(request, timeout=10) as response:
+                    context = json.load(response)["context"]
+                self.assertEqual({"world_id": world["id"], "can_edit": can_edit}, context)
+                body = json.dumps({"config": {"economy": {"enabled": False}}}).encode()
+                # A page still pointed at the shared default cannot change this world.
+                headers["X-GAWorld-World"] = "" if can_edit else world["id"]
+                request = urllib.request.Request(f"{base}/config", data=body, headers=headers)
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    urllib.request.urlopen(request, timeout=10)
+                self.assertEqual(409 if can_edit else 403, caught.exception.code)
+                self.assertEqual({}, worlds.read_config(self.repo.root, world["id"]))
+                if can_edit:
+                    headers["X-GAWorld-World"] = context["world_id"]
+                    request = urllib.request.Request(f"{base}/config", data=body, headers=headers)
+                    with urllib.request.urlopen(request, timeout=10) as response:
+                        self.assertTrue(json.load(response)["saved"])
+                    saved = worlds.read_config(self.repo.root, world["id"])
+                    self.assertEqual({"economy": {"enabled": False}}, saved)
+            self.assertFalse(os.path.exists(world_paths.DASHBOARD_CONFIG_PATH))
 
     def test_config_post_is_served_and_persists(self):
         payload, status = self._post(
@@ -356,6 +424,28 @@ class PublicSectorTests(unittest.TestCase):
         self.assertEqual(1, len(runtime["daily"]))
         self.assertEqual(1, len(runtime["changes"]))
         self.assertEqual({"pension_daily": 10.0}, runtime["transfer_totals"])
+
+    def test_new_run_hides_previous_fiscal_opinion_and_elections_only_in_overview(self):
+        with _TempRepo() as repo, mock.patch.object(world_paths, "records_dir", return_value=repo.root):
+            tables = {
+                "fiscal": "fiscal",
+                "metrics": "metrics",
+                "commitment": "commitments",
+                "opinion": "opinion",
+                "election": "elections",
+            }
+            for table in ["change", *tables]:
+                with open(os.path.join(repo.root, f"public_sector.{table}.jsonl"), "w", encoding="utf-8") as f:
+                    f.write(json.dumps({"run": "old", "day": 2}) + "\n")
+                    if table != "election":
+                        f.write(json.dumps({"run": "current", "day": 1}) + "\n")
+            runtime = api.public_runtime()
+            for key in tables.values():
+                expected = [] if key == "elections" else ["current"]
+                self.assertEqual(expected, [row["run"] for row in runtime[key]])
+                body, status = api.handle_get(f"/api/external-systems/public/{key}")
+                self.assertEqual(200, status)
+                self.assertEqual("old", body["rows"][0]["run"])
 
     def test_picking_a_government_for_the_next_run(self):
         with _TempRepo() as repo:

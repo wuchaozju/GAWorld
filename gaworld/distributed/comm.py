@@ -191,6 +191,7 @@ class DistributedRelayClient:
         relay_cfg = cfg.get("relay", {}) if isinstance(cfg.get("relay"), dict) else {}
         self.enabled = bool(cfg.get("enabled", False))
         self.cluster = str(cfg.get("cluster", "default")).strip() or "default"
+        self.run_id = str(cfg.get("run_id") or "").strip()
         self.node_id = str(cfg.get("node_id", "")).strip() or self._default_node_id()
         self.base_url = str(relay_cfg.get("base_url", "http://127.0.0.1:8877")).rstrip("/")
         self.timeout = max(0.5, _to_float(relay_cfg.get("timeout", 3), 3.0))
@@ -208,6 +209,7 @@ class DistributedRelayClient:
         self._lock = RLock()
         self._last_seen = {}
         self._directory = {}
+        self._directory_version = 0
         self._local_agent_ids = set()
         self.last_error = ""
 
@@ -217,6 +219,11 @@ class DistributedRelayClient:
 
     def _request_json(self, method, path, payload=None, params=None):
         url = f"{self.base_url}{path}"
+        if self.run_id:
+            if method.upper() == "GET":
+                params = {**(params or {}), "run_id": self.run_id}
+            else:
+                payload = {**(payload or {}), "run_id": self.run_id}
         try:
             response = requests.request(
                 method=method.upper(),
@@ -239,10 +246,12 @@ class DistributedRelayClient:
                 raise
         return {}
 
-    def _update_directory(self, agents):
+    def _update_directory(self, agents, version=None):
         if not isinstance(agents, list):
             return
         with self._lock:
+            if version is not None and _to_int(version, 0) < self._directory_version:
+                return
             merged = {}
             for item in agents:
                 if not isinstance(item, dict):
@@ -252,6 +261,7 @@ class DistributedRelayClient:
                     continue
                 merged[aid] = dict(item)
             self._directory = merged
+            self._directory_version = _to_int(version, 0)
 
     def register_agents(self, agents):
         if not self.enabled:
@@ -293,14 +303,14 @@ class DistributedRelayClient:
             "timestamp": time.time(),
         }
         data = self._request_json("POST", "/register", payload=payload)
-        self._update_directory(data.get("directory", []))
+        self._update_directory(data.get("directory"), data.get("directory_version"))
         return bool(data.get("ok"))
 
     def refresh_directory(self):
         if not self.enabled:
             return {}
         data = self._request_json("GET", "/directory", params={"cluster": self.cluster})
-        self._update_directory(data.get("agents", []))
+        self._update_directory(data.get("agents"), data.get("directory_version"))
         return self.directory_snapshot()
 
     def directory_snapshot(self):
@@ -331,30 +341,25 @@ class DistributedRelayClient:
             "since": since,
             "limit": max(10, self.max_inbound_per_step * max(1, len(grouped))),
         }
+        if self.run_id:
+            payload["directory_version"] = self._directory_version
         data = self._request_json("POST", "/message/poll", payload=payload)
+        self._update_directory(data.get("directory"), data.get("directory_version"))
         messages = data.get("messages", [])
-        next_since = data.get("next_since", {})
-        if isinstance(next_since, dict):
-            with self._lock:
-                for key, value in next_since.items():
-                    aid = _to_int(key, 0)
-                    if aid <= 0:
-                        continue
-                    cur = _to_int(self._last_seen.get(str(aid), 0), 0)
-                    nxt = _to_int(value, cur)
-                    if nxt > cur:
-                        self._last_seen[str(aid)] = nxt
-        per_agent_count = dict.fromkeys(grouped, 0)
-        for msg in messages if isinstance(messages, list) else []:
-            if not isinstance(msg, dict):
-                continue
-            aid = _to_int(msg.get("to_agent"), 0)
-            if aid not in grouped:
-                continue
-            if per_agent_count[aid] >= self.max_inbound_per_step:
-                continue
-            grouped[aid].append(msg)
-            per_agent_count[aid] += 1
+        # The relay returns messages in ID order. Its next_since covers the
+        # entire page, including any messages deferred by the per-resident cap.
+        with self._lock:
+            for msg in messages if isinstance(messages, list) else []:
+                if not isinstance(msg, dict):
+                    continue
+                aid = _to_int(msg.get("to_agent"), 0)
+                if aid not in grouped or len(grouped[aid]) >= self.max_inbound_per_step:
+                    continue
+                message_id = _to_int(msg.get("id"), 0)
+                if message_id <= self._last_seen.get(str(aid), 0):
+                    continue
+                grouped[aid].append(msg)
+                self._last_seen[str(aid)] = message_id
         return grouped
 
     def update_tick(self, day, time_str, background=""):

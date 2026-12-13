@@ -9,6 +9,7 @@ tests/test_gaworld_config.py
 
 # C-02 LLM 路由、跨 provider 降级、输出修复
 tests/test_gaworld_llm_fallback.py
+tests/test_resident_models.py
 tests/test_llm_output_truncation.py::TestTruncation
 tests/test_llm_output_truncation.py::TestRepairIsIdentityOnValidJson
 tests/test_mock_llm_fixture.py
@@ -22,7 +23,14 @@ tests/test_kernel_plugin_e2e.py
 
 # C-05 认知管线与消融
 tests/test_sim_pipeline.py
+tests/test_cognition_cache.py
+tests/test_cognition_cache_settings.py
+tests/test_action_cache.py
 tests/test_pipeline_ablation.py
+tests/test_daily_behavior.py
+tests/test_schedule_continuity.py
+tests/test_situated_actions.py
+tests/test_travel_continuity.py
 
 # C-06 Agent 适配与并发执行
 tests/test_gaworld_core_agent.py
@@ -105,6 +113,11 @@ tests/test_cluster.py::SyncPluginTest
 tests/test_cluster.py::RemoteSpeechTest
 tests/test_cluster.py::ClusterHttpTest
 tests/test_cluster.py::NodeRunnerTest
+tests/test_cluster_recovery.py
+tests/test_cluster_delivery.py
+tests/test_cluster_multinode.py
+tests/test_cluster_environment.py
+tests/test_distributed_comm.py
 tests/test_teacher_console.py
 tests/test_openapi.py
 tests/test_client.py

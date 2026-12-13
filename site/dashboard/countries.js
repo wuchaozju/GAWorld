@@ -6,6 +6,8 @@
   const all = "/api/countries";
   let data;
   let busy = false;
+  let dirty = true;
+  let requestedCountry = null;
 
   function options(select, pairs, preferred) {
     select.replaceChildren(...pairs.map(([value, label]) => new Option(label, value)));
@@ -67,11 +69,19 @@
     const cities = country ? country.cities : data.unassigned;
     const count = country ? country.population : cities.reduce((sum, c) => sum + c.population, 0);
     el("countryTotals").textContent = format("totals", {cities: cities.length, people: count});
+    requestedCountry = el("countrySelect").value;
+    window.GAWorldCityViews.countrySelected(requestedCountry);
     el("noCities").hidden = cities.length !== 0;
     el("worldScope").hidden = data.world_city === null;
     const rows = cities.map(city => {
       const row = document.createElement("tr");
-      row.append(node("td", cityName(city)), node("td", city.population), receiptCell(city));
+      const cityCell = node("td", "");
+      const link = node("a", cityName(city));
+      link.className = "city-place-link";
+      link.href = "city.html?" + new URLSearchParams({city: city.slug});
+      link.dataset.memberCity = city.slug;
+      cityCell.append(link);
+      row.append(cityCell, node("td", city.population), receiptCell(city));
       return row;
     });
     el("countryCities").replaceChildren(...rows);
@@ -116,27 +126,28 @@
   async function refresh(url, body) {
     if (busy) return;
     busy = true;
-    const selectedBefore = data ? el("countrySelect").value : new URLSearchParams(location.search).get("country");
     const controls = [el("countryTools"), el("countrySelect"), el("refresh")];
     controls.forEach(control => { control.inert = true; });
     status(t("loading"));
     let saved = false;
     try {
-      let preferred = selectedBefore;
       if (url) {
         const result = await request(url, body);
         saved = true;
         if (url === all) {
-          preferred = result.id;
+          requestedCountry = result.id;
           el("createForm").reset();
-        } else if (url === "/api/countries/assign" && result.country) {
-          preferred = result.country;
+        } else if (url === "/api/countries/assign") {
+          requestedCountry = result.country;
+          window.GAWorldCityViews.refreshAffiliation(body.city);
         }
       }
+      dirty = false;
       data = await request(all);
-      render(preferred);
+      render(requestedCountry);
       status(saved ? t("saved") : "");
     } catch (error) {
+      dirty = true;
       status((saved ? t("refreshFailed") + " " : "") + error.message, true);
     } finally {
       controls.forEach(control => { control.inert = false; });
@@ -162,5 +173,15 @@
     refresh("/api/countries/policy", {country: selected().id, lever: el("lever").value, daily});
   });
   document.addEventListener("locale-changed", () => render(el("countrySelect").value));
-  refresh();
+  window.GAWorldCountries = {
+    show(preferred) {
+      if (preferred !== null) requestedCountry = preferred;
+      if (!data || dirty) refresh();
+      else if (!busy && requestedCountry !== el("countrySelect").value) render(requestedCountry);
+    },
+    cityListChanged() {
+      dirty = true;
+      if (!el("countryPane").hidden && !busy) refresh();
+    }
+  };
 })();

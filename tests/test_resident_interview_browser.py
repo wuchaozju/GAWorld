@@ -34,6 +34,8 @@ def test_console_interview_follow_up_retry_export_and_switch():
                 data = {}
                 if path == "/api/worlds":
                     data = {"mode": "accounts", "current": {"id": SCOPE["world"]}, "worlds": []}
+                elif path == "/api/resident-projects":
+                    data = {"jobs": []}
                 elif path == "/api/agents":
                     data = {"agents": ROSTER, "scope": SCOPE}
                 elif path == "/api/city/catalogue":
@@ -58,15 +60,23 @@ def test_console_interview_follow_up_retry_export_and_switch():
         pw.expect(dialog.locator("h2")).to_contain_text("张宁")
         pw.expect(studio.locator("#agentSelect")).to_have_value("2")
 
+        pw.expect(dialog.locator("#depthQuestion")).to_be_focused()
+        pw.expect(dialog.locator("#depthOutline")).to_be_hidden()
+        dialog.locator('[data-panel="backgroundOpen"] summary').click()
         dialog.locator("#depthBackground").fill("通勤")
+        dialog.get_by_text("按提纲提问", exact=True).click()
+        next_question = dialog.get_by_role("button", name="发送这道题")
+        pw.expect(next_question).to_be_disabled()
         dialog.locator("#depthOutline").fill("昨天怎么回家？\n用了多久？")
-        next_question = dialog.locator('[data-act="next"]')
+        pw.expect(dialog.locator("#depthPreview")).to_contain_text("昨天怎么回家？")
         next_question.click()
         pw.expect(dialog.locator('[role="status"]')).to_contain_text("未收到有效回答")
         pw.expect(dialog.locator("#depthOutline")).to_have_value("昨天怎么回家？\n用了多久？")
         next_question.click()
         pw.expect(dialog.locator("#depthOutline")).to_have_value("用了多久？")
+        pw.expect(dialog.locator("#depthPreview")).to_contain_text("用了多久？")
         dialog.locator('[data-ref="0"]').click()
+        pw.expect(dialog.get_by_role("textbox", name="追问第 1 条回答")).to_be_focused()
         dialog.locator("#depthQuestion").fill("为什么？")
         dialog.locator('[data-act="ask"]').click()
         pw.expect(dialog.locator("li")).to_have_count(2)
@@ -82,16 +92,32 @@ def test_console_interview_follow_up_retry_export_and_switch():
         )
         next_question.click()
         pw.expect(next_question).to_be_disabled()
-        dialog.locator('[data-act="close"]').click()
+        dialog.get_by_role("button", name="关闭", exact=True).click()
         studio.locator("#agentSelect").select_option("1")
         studio.locator("#openDepthInterview").click()
         pw.expect(dialog.locator("h2")).to_contain_text("林青")
         pw.expect(dialog.locator("li")).to_have_count(0)
         pending[0].fulfill(json={"returncode": 0, "answers": [{"answer": "二十分钟"}]})
         pw.expect(dialog.locator("li")).to_have_count(0)
-        dialog.locator('[data-act="close"]').click()
+        dialog.get_by_role("button", name="关闭", exact=True).click()
         studio.locator("#agentSelect").select_option("2")
         studio.locator("#openDepthInterview").click()
         pw.expect(dialog.locator("li").last).to_contain_text("二十分钟")
+        dialog.get_by_role("button", name="关闭", exact=True).click()
+        studio.get_by_role("button", name="分配任务").click()
+        project = studio.locator("dialog.resident-project")
+        project.locator('[name="brief"]').fill("保留任务草稿")
+        pw.expect(project.get_by_role("button", name="关闭")).to_be_visible()
+        page.evaluate("setLocale('en')")
+        pw.expect(project.get_by_role("heading", level=2)).to_contain_text("Assign a task to 张宁")
+        pw.expect(project.locator('[name="brief"]')).to_have_value("保留任务草稿")
+        project.get_by_role("button", name="Close", exact=True).click()
+        pw.expect(studio.get_by_role("button", name="Assign task")).to_be_focused()
+        studio.get_by_role("button", name="Interview resident").click()
+        pw.expect(dialog.get_by_role("button", name="Send question", exact=True)).to_be_visible()
+        dialog.get_by_role("button", name="Close").click()
+        page.goto("http://studio.test/site/terminal/studio.html")
+        page.get_by_role("button", name="Assign task").click()
+        page.locator("dialog.resident-project").get_by_role("button", name="Close").click()
         assert not errors
         browser.close()

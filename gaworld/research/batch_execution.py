@@ -77,6 +77,7 @@ def start(record: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
     if not check["ok"]:
         batches.save(record)
         raise ValueError("跑前检查没有通过：" + "；".join(check["errors"]))
+    previous = copy.deepcopy(record)
     for cell in record["cells"]:
         if cell["status"] in {"cancelled", "queued"}:
             cell["status"] = "pending"
@@ -95,10 +96,15 @@ def start(record: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
         "owner_id": record.get("owner_id"),
         "current_study": "",
     }
-    api._ACTIVE[batch_id] = handle
     record["status"] = "running"
     batches.save(record)
-    ownership.spawn(run, batch_id, handle, name=f"research-batch-{batch_id}")
+    api._ACTIVE[batch_id] = handle
+    try:
+        ownership.spawn(run, batch_id, handle, name=f"research-batch-{batch_id}")
+    except RuntimeError as exc:
+        api._ACTIVE.pop(batch_id, None)
+        batches.save(previous)
+        raise api._research().StudyBusy("无法启动批次，原任务记录已保留，请稍后重试") from exc
     return {"batch_id": batch_id, "status": "running"}
 
 
@@ -107,13 +113,13 @@ def control(record: dict[str, Any], action: str) -> dict[str, Any]:
     handle = api._ACTIVE.get(record["id"])
     if not handle:
         raise ValueError("批次没有正在运行的任务")
+    if action != "stop" and handle["stop"].is_set():
+        raise ValueError("批次正在停止，不能暂停或继续")
     if action == "pause":
         handle["pause"].set()
         handle["timing"].set_paused(True)
         record["status"] = "paused"
     elif action == "resume":
-        if handle["stop"].is_set():
-            raise ValueError("批次正在停止，不能继续")
         handle["pause"].clear()
         handle["timing"].set_paused(False)
         record["status"] = "running"
@@ -236,6 +242,7 @@ def run(batch_id: str, handle: dict[str, Any]) -> None:
             batches.save(record)
     finally:
         with api._LOCK:
+            api._ACTIVE.pop(batch_id, None)
             record = batches.load(batch_id)
             for cell in record["cells"]:
                 if cell["status"] in {"pending", "queued"} and handle["stop"].is_set():
@@ -253,4 +260,3 @@ def run(batch_id: str, handle: dict[str, Any]) -> None:
             completed = sum(c["status"] == "done" for c in record["cells"])
             record["timing"] = handle["timing"].snapshot(completed / len(record["cells"]))
             batches.save(record)
-            api._ACTIVE.pop(batch_id, None)

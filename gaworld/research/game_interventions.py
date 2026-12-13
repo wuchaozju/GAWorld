@@ -10,7 +10,9 @@ from gaworld.research.game_rules import finite
 
 
 def visible(events: list[dict[str, Any]], role_id: str = "", *, host: bool = False) -> list[dict[str, Any]]:
-    return [copy.deepcopy(e) for e in events if host or e["visibility"] in ("public", role_id)]
+    # "public" is a legitimate role id. Only an unprefixed "public" is a broadcast.
+    scopes = {"public", role_id, f"role:{role_id}"}
+    return [copy.deepcopy(e) for e in events if host or e["visibility"] in scopes]
 
 
 def enqueue(session: dict[str, Any], payload: dict[str, Any]) -> None:
@@ -24,7 +26,7 @@ def enqueue(session: dict[str, Any], payload: dict[str, Any]) -> None:
     if len(session["intervention_queue"]) >= 20 or len(session["interventions"]) >= 100:
         raise ValueError("本局干预数量达到上限")
     scope = str(payload.get("visibility", "public"))
-    if scope not in {"public", *(r["id"] for r in session["spec"]["roles"])}:
+    if scope != "public" and scope.removeprefix("role:") not in {r["id"] for r in session["spec"]["roles"]}:
         raise ValueError("干预可见范围无效")
     changes = payload.get("indicator_changes", {})
     if not isinstance(changes, dict) or set(changes) - set(session["indicators"]):

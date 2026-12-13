@@ -671,25 +671,12 @@ def run_timeslip(
         raise ValueError(f"一次穿越最多 {MAX_AGENTS} 位")
     picked_set = set(agent_ids)
     dynasty = resolve_dynasty(dynasty_id, custom)
-    stage_texts = list(dynasty["stages"])
-    # A dynasty has a fixed bank of stage prompts. If the caller wants more
-    # than that, wrap the bank cyclically; never silently drop stages, never
-    # silently clamp below what they asked for. (Capping at MAX_STAGES still
-    # applies so the prompt size and the LLM bill stay predictable.)
-    if stages:
-        target_stages = max(MIN_STAGES, min(int(stages), MAX_STAGES))
-    else:
-        target_stages = min(len(stage_texts), MAX_STAGES)
-        target_stages = max(target_stages, MIN_STAGES)
-    if not stage_texts:
+    bank = dynasty["stages"]
+    if not bank:
         raise ValueError("穿越剧本至少要有一幕场景")
-    if len(stage_texts) < target_stages:
-        # Cycle the bank; label each wrapped stage so the prompt reader knows
-        # which lap it sits on.
-        extended: list[str] = []
-        for offset in range(target_stages):
-            extended.append(stage_texts[offset % len(stage_texts)])
-        stage_texts = extended
+    # Honor short runs too. Each scene spends one model call for the entire cast.
+    target_stages = max(MIN_STAGES, min(int(stages or len(bank)), MAX_STAGES))
+    stage_texts = [bank[i % len(bank)] for i in range(target_stages)]
 
     if cards is None:
         cards = _load_personas(city, agent_ids)
@@ -817,8 +804,9 @@ def start_run(payload: dict[str, Any]) -> str:
     if len(agent_ids) > MAX_AGENTS:
         raise ValueError(f"一次穿越最多 {MAX_AGENTS} 位")
     custom = payload.get("custom") if isinstance(payload.get("custom"), dict) else None
-    resolve_dynasty(str(payload.get("dynasty_id") or ""), custom)
-    stages = int(payload.get("stages") or DEFAULT_STAGES)
+    dynasty = resolve_dynasty(str(payload.get("dynasty_id") or ""), custom)
+    # Requests without a count historically played the full bank, at least four scenes.
+    stages = int(payload.get("stages") or max(DEFAULT_STAGES, len(dynasty["stages"])))
 
     return _JOBS.run(
         lambda progress: run_timeslip(

@@ -376,7 +376,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
     refreshHud() {
       const m = state.map; if (!m) return;
-      let t = `${m.nodes.length} 节点 · ${m.edges.length} 道路`;
+      let t = `${m.nodes.length} 个地点 · ${m.edges.length} 段道路`;
       if (state.frames.length) { t += ` · 第 ${state.frameIdx + 1}/${state.frames.length} 帧`; }
       $("hud").textContent = t;
     }
@@ -837,7 +837,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   function buildAgentList() {
     const el = $("agent-list");
     const agents = state.trace && state.trace.agents ? state.trace.agents : [];
-    if (!agents.length) { el.className = "empty-hint small"; el.textContent = "该轨迹无 agent"; return; }
+    if (!agents.length) { el.className = "empty-hint small"; el.textContent = "这份轨迹没有居民名单。"; return; }
     el.className = ""; el.innerHTML = gwHTML("");
     const live = liveAgents();
     agents.forEach((a, i) => {
@@ -850,7 +850,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         color = rec ? (AGENT_STATE_HEX[agentStateOf(rec)] || AGENT_STATE_HEX.out) : "#5a6675";
       }
       const pill = document.createElement("div"); pill.className = "agent-pill";
-      pill.innerHTML = gwHTML(`<span class="dot" style="background:${color}"></span><div><div>${a.name || "#" + a.id}</div><div class="small">家 ${a.home || "?"} · 班 ${a.workplace || "?"}</div></div>`);
+      pill.innerHTML = gwHTML(`<span class="dot" style="background:${color}"></span><div><div>${a.name || "#" + a.id}</div><div class="small">住处 ${a.home || "未知"} · 工作地 ${a.workplace || "未知"}</div></div>`);
       pill.addEventListener("click", () => {
         state.selAgent = state.selAgent === a.id ? null : a.id;
         [...el.children].forEach((c) => c.classList.remove("sel"));
@@ -863,10 +863,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   // ---- load map / trace ---------------------------------------------------
   function loadMap(raw, label) {
     state.map = normalizeMap(raw); if (!state.map) return;
-    $("map-meta").textContent = label || `${state.map.nodes.length} 节点 · ${state.map.edges.length} 道路 · ${state.map.metro_lines.length} 地铁线`;
+    $("map-meta").textContent = label || `${state.map.nodes.length} 个地点 · ${state.map.edges.length} 段道路 · ${state.map.metro_lines.length} 条地铁线`;
     buildCatFilter();
     if (App.map) App.map.buildAll();
-    $("data-status").textContent = "地图已载入：" + (label || "");
+    $("data-status").textContent = "已载入地图 " + (label || "") + "。要回放居民活动，请载入轨迹文件。";
   }
   function loadTrace(raw) {
     state.trace = raw; state.frames = raw.frames || [];
@@ -876,8 +876,8 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     if (state.frames.length) {
       tp.classList.remove("hidden");
       $("scrub").max = state.frames.length - 1; setFrame(0);
-      $("data-status").textContent = `轨迹已载入：${state.frames.length} 帧 · ${(raw.agents || []).length} agent`;
-    } else { tp.classList.add("hidden"); $("data-status").textContent = "该轨迹无帧数据"; }
+      $("data-status").textContent = `已载入 ${state.frames.length} 个时刻的记录，包含 ${(raw.agents || []).length} 名居民。按空格键播放。`;
+    } else { tp.classList.add("hidden"); $("data-status").textContent = "文件中没有可回放的记录。请载入含有模拟记录的 simulation_trace.json。"; }
   }
   function setFrame(i) {
     state.frameIdx = Math.max(0, Math.min(state.frames.length - 1, i));
@@ -896,7 +896,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   function readJSON(file, cb) {
     if (!file) return;
     const fr = new FileReader();
-    fr.onload = () => { try { cb(JSON.parse(fr.result), file.name); } catch (e) { alert("解析失败: " + e.message); } };
+    fr.onload = () => { try { cb(JSON.parse(fr.result), file.name); } catch (e) { alert("无法读取文件，请检查 JSON 格式。详情为 " + e.message); } };
     fr.readAsText(file);
   }
 
@@ -914,8 +914,8 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       const hint = $("color-mode-hint");
       if (hint) {
         hint.textContent = state.colorMode === "state"
-          ? "颜色 = 此刻的状态；轨迹颜色与地图上的头像一致。"
-          : "颜色 = 居民身份（每人固定）；下方的居民列表就是图例。";
+          ? "颜色随居民当前状态变化。轨迹与头像同色。"
+          : "每位居民使用固定颜色。对照下方名单即可找到对应的居民。";
       }
       buildLegend(); buildAgentList();
     });
@@ -958,9 +958,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       if (raw && raw[0] === "{") embedded = JSON.parse(raw);
     } catch (e) { /* ignore */ }
     if (embedded) { state.map = normalizeMap(embedded);
-      $("map-meta").textContent = `${state.map.nodes.length} 节点 · ${state.map.edges.length} 道路`;
+      $("map-meta").textContent = `${state.map.nodes.length} 个地点 · ${state.map.edges.length} 段道路`;
       buildCatFilter();
-    } else { $("map-meta").textContent = "请载入地图 JSON"; }
+    } else { $("map-meta").textContent = "请点击「载入地图 JSON」选择地图文件。"; }
 
     App.game = new Phaser.Game({
       type: Phaser.AUTO, parent: "game", backgroundColor: "#0c0f14",

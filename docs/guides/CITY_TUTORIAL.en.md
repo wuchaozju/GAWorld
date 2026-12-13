@@ -1,11 +1,11 @@
 # City Tutorial (Cities)
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-10 | [Document Index](../README.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-13 | [Document Index](../README.en.md)
 > English | [中文](CITY_TUTORIAL.md)
 
 > Give it a place name, and it builds a city that can run simulations.
 >
-> Panel: Console **City** tab ｜ Engine: `gaworld/city/` ｜ Backend: `gaworld/apps/city_api.py`
+> Panel: Console **Cities & population** tab ｜ Engine: `gaworld/city/` ｜ Backend: `gaworld/apps/city_api.py`
 > CLI: `python -m gaworld.city create "绍兴柯桥"`
 
 ---
@@ -405,7 +405,7 @@ python -m gaworld.city culture 杭州临安 --rebuild  # Conduct fresh research 
 
 ## Country membership and governance
 
-Open **Cities → Countries and governance** and select a country to see its cities and combined seed population. Personal copies of a city do not add to that population. Existing cities are grouped by the two-letter code in their geographic data. Cities without a code appear under **Unassigned**.
+Open **Cities & population → Countries and governance** and select a country to see its cities and combined seed population. Personal copies of a city do not add to that population. Existing cities are grouped by the two-letter code in their geographic data. Cities without a code appear under **Unassigned**.
 
 1. Open **Create country** and enter a name. A real country can use a two-letter code. A fictional country can leave it blank.
 2. Under **Change city affiliation**, choose a city and a country, then save. Choose **Use geographic affiliation** to remove a manual assignment.
@@ -549,19 +549,24 @@ The map layer’s built-in constants are calibrated for Hangzhou (approximately 
 
 ## 6. Panel guide
 
-Console City tab → `http://127.0.0.1:8766/site/dashboard/city.html`
+**City management** (`/console#city`) lets you search by name, region or city ID and sort by population. The “In use” marker indicates which city the next simulation will use. Browsing a city or choosing an import destination leaves this setting unchanged.
 
-**Left column**: new city form (place name / scale / initial population / population template / random seed / offline toggle), followed by the city list. Each item shows the map source (real / procedural), scale, and number of agents; the currently running city is marked “Running.”
+Choose **New city** to use a real place or design a fictional one. Enter 0 for the initial population to start with an empty city. In the city details you can generate residents using the city profile, add one person or migrate a resident. Bulk generation appends by default. Replacing the population overwrites existing resident profiles.
 
-**Middle of the left column** (appears after selecting a city): City map preview. Scroll to zoom, drag to pan, and double-click to reset. It uses the same renderer as the console map panel and simulation replay (`site/dashboard/citymap-view.js`), so the map shown here is exactly the same as the one used when running. A row below lists the map source, number of locations, number of roads, rivers, and subway.
+**Population** (`/console#city?tab=population`) also opens from the old `/console#population` link.
+
+1. Choose **Design population** in a city's details to select that destination. You can also open Population directly and leave the destination blank.
+2. Choose a template, population size and random seed. Adjust household, age and employment settings in step 2. Generate and review the roster. Regenerate after changing the inputs.
+3. Simulate groups, validate results or export files independently. These actions leave city rosters unchanged. The default dataset cannot receive a sample.
+4. Under **Add to a city**, check the destination and counts, then confirm. Residents retain their names, ages, jobs and initial states. IDs continue from the city's highest ID, and each household receives a local address. The same sample can only be added once to a given roster. Existing personal world copies stay unchanged.
+
+**City map** supports wheel zoom, dragging to pan and double-clicking to reset. It uses the same renderer as the console map panel and simulation replay (`site/dashboard/citymap-view.js`), so the map shown here is exactly the same as the one used when running. A row below lists the map source, number of locations, number of roads, rivers, and subway.
 
 The preview always shows the actual map the city will use—a real map when a real OSM package is available and a procedural map otherwise—so there is never a case of “previewing one map and running another.” The map is cached on the server using `(路径, mtime)`, and regenerating a city automatically invalidates the cache.
 
 Below the map are three cards: **City Knowledge Base** (what this city does), **Regional Profile** (the place itself: terrain, climate hazards, local customs and dialect, food and transportation, and residents’ daily habits), and **Cultural Profile** (how people here interact: family structure, etiquette, workplace rules, festivals, and identity). All three have a “Rebuild Online” button: rebuilding the Knowledge Base only changes the profile; rebuilding the Regional Profile also refreshes the city’s weather event pool—the disasters and rhythms in the profile entirely replace those for the latitude band. Rebuilding the Cultural Profile refreshes the portion of the event pool into which local festivals are added.
 
-**Bottom of the left column** (appears after selecting a city): City Residents. The city’s population is read directly from the city package, so it can be viewed without first switching to the current city. Search by name / occupation / residence / ID, with each row’s “View in Workbench” link carrying `?city=<slug>&agent=<id>` into Agent Studio—IDs must travel with the city; see [Agent IDs are numbered separately for each city](#agent-ids-are-numbered-separately-for-each-city).
-
-**Right column** (appears after selecting a city): details (coordinates, map source, origin, administrative district), “Run with This City” / “Delete City,” and three forms for adding agents.
+**City residents** includes paginated search results. The city’s population is read directly from the city package, so it can be viewed without first switching to the current city. Search by name / occupation / residence / ID, with each row’s “View in Workbench” link carrying `?city=<slug>&agent=<id>` into Agent Studio—IDs must travel with the city; see [Agent IDs are numbered separately for each city](#agent-ids-are-numbered-separately-for-each-city).
 
 ### Switching cities in Agent Studio
 
@@ -574,8 +579,6 @@ The workbench always edits only the current city, because:
 - Editing two cities simultaneously would write changes made to resident 3 in City A under resident 3 in City B.
 
 When entering from the city panel via “View in Workbench” (`?city=<slug>&agent=<id>`), it is only read-only browsing and will not change the current city; clicking the “Set as current city” button on the panel switches to that city and enters edit mode. Newly initiated simulations will also use this city.
-
-> The map is placed in a wide left column rather than beside the details panel: a city with 174 locations turns into a blur in a 380px sidebar.
 
 Online creation takes 20–60 seconds (depending on the Overpass mirror’s status); the form is disabled and displays progress text during the process.
 
@@ -637,7 +640,8 @@ python -m gaworld.city delete <city> --yes
 | GET | `/api/config` | Contains `city` (current) and `cities` (optional list, with population and map mode) |
 | POST | `/api/run/start` | `config.city` Specify which city this run uses; an unknown slug or out-of-range Agent IDs returns 400 |
 | POST | `/api/city/create` | `{name, scale?, offline?, force?, seed?, size?, preset?}`; if `description` or `image` (data URL) is provided, take the fictional route |
-| POST | `/api/city/population` | `{city, size, preset?, seed?, replace?}` |
+| POST | `/api/city/population` | Send `{city, size, preset?, seed?, replace?}` for direct generation or `{city, population_job_id}` to append a reviewed sample. The two modes are mutually exclusive. |
+| GET | `/api/population/export` | Supply `population_job_id` and `format` (csv, md, json) to export that job's sample. |
 | POST | `/api/city/agent` | `{city, name, age, gender?, job?, ...}` |
 | POST | `/api/city/migrate` | `{city, agent_id, from_city?, rehome?}` |
 | POST | `/api/city/select` | `{city}` or `{clear: true}` |

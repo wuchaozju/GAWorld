@@ -34,7 +34,7 @@ def main():
                             "<script>\n" + phaser_js + "\n</script>")
     street_js = (HERE.parent / "dashboard" / "street-route.js").read_text(encoding="utf-8")
     html = html.replace('<script src="../dashboard/street-route.js"></script>', "<script>\n" + street_js + "\n</script>")
-    html = html.replace("__APP_JS__", app_js)
+    html = html.replace('<script src="app.src.js"></script>', "<script>\n" + app_js + "\n</script>")
     html = html.replace("__EMBEDDED_MAP__", embedded)
 
     out_path.write_text(html, encoding="utf-8")

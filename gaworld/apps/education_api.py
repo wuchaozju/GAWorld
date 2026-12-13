@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from gaworld.apps import world_paths
-from gaworld.education.reporting import report
+from gaworld.education.reporting import report, university_report
 
 
 def handle_get(path, query):
@@ -14,7 +14,17 @@ def handle_get(path, query):
     try:
         if path == "/api/education/schools":
             cohort = int(query["cohort"][0]) if query.get("cohort") else None
-            data = report(file, cohort=cohort)
+            view = query.get("view", [""])[0]
+            if view == "university":
+                program = query.get("program", [None])[0]
+                config = world_paths.effective_config().get("education") or {}
+                data = university_report(file, config, cohort=cohort, program=program)
+                if program is not None and not data["programs"]:
+                    return {"error": "Unknown university program"}, 404
+                return data, 200
+            if view or "program" in query:
+                return {"error": "Use view=university to select a university program"}, 400
+            data = report(file, cohort=cohort, school_summary=True)
             return {k: data[k] for k in ("date", "day", "next_opening", "programs", "cohorts")}, 200
         if path == "/api/education/resident":
             raw = int(query.get("id", [""])[0])
@@ -25,6 +35,7 @@ def handle_get(path, query):
                 return {"error": "No education record for this resident"}, 404
             return {
                 "student": data["students"][0],
+                "eligible_programs": data["eligible_programs"],
                 "events": data["events"],
                 "bills": data["bills"],
                 "date": data["date"],

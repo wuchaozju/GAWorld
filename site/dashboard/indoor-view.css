@@ -1,0 +1,133 @@
+/* Shared by the simulation monitor and the archive player. The monitor
+   may itself be a narrow pane inside the console. */
+.scene-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+[data-scene-workspace] [hidden] { display: none !important; }
+.iv-host {
+  container: indoor / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  min-width: 0;
+  gap: 10px;
+  color: var(--ink);
+}
+.iv-head, .iv-scene, .iv-controls, .iv-rooms, .iv-detail, .iv-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.iv-head { justify-content: space-between; }
+.iv-title { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.iv-position { display: block; font-size: 15px; line-height: 1.45; margin-bottom: 3px; }
+.iv-scene { color: var(--muted); font-size: 13px; row-gap: 2px; }
+.iv-stats { font-variant-numeric: tabular-nums; }
+.iv-place { color: var(--green-deep); font-weight: 600; }
+.iv-place::after { content: ""; border-inline-end: 1px solid var(--line-strong); padding-inline-end: 8px; }
+.iv-head .iv-building { width: min(100%, 208px); min-height: 36px; font-size: 13px; text-overflow: ellipsis; }
+.iv-body {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.iv-plan { min-width: 0; container: plan / inline-size; }
+.iv-stage { position: relative; border-radius: var(--radius); overflow: hidden; }
+.iv-viewport {
+  width: 100%;
+  height: clamp(260px, 64cqw, 520px);
+  background: #30463d;
+  touch-action: none;
+  cursor: grab;
+}
+.iv-viewport:active { cursor: grabbing; }
+.iv-viewport canvas { display: block; image-rendering: pixelated; }
+.iv-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  gap: 0;
+  flex-wrap: nowrap;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  padding: 2px;
+}
+.iv-host .iv-tool, .iv-host .iv-room {
+  border: 1px solid transparent;
+  box-shadow: none;
+  border-radius: 6px;
+  font: 550 13px/1.25 var(--font-sans, sans-serif);
+  color: var(--ink-soft);
+  background: transparent;
+  min-height: 34px;
+  cursor: pointer;
+}
+.iv-host .iv-tool { font-size: 18px; min-width: 34px; padding: 0; }
+.iv-host .iv-tool:disabled { opacity: .45; cursor: default; }
+.iv-host .iv-tool:last-child { border-inline-start-color: var(--line); }
+.iv-zoom { min-width: 4ch; text-align: center; font: 600 12px var(--font-mono); }
+.iv-host .iv-tool:enabled:hover, .iv-host .iv-room:hover { background: var(--surface-alt); border-color: var(--line-strong); }
+.iv-host :is(.iv-tool, .iv-room):focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.iv-rooms { margin-top: 9px; gap: 5px; }
+.iv-host .iv-room {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+  gap: 5px;
+  padding: 5px 9px;
+  border-color: var(--line);
+  overflow-wrap: anywhere;
+}
+.iv-count {
+  font: 600 11px/18px var(--font-mono);
+  color: var(--green-deep);
+  background: var(--green-soft);
+  border-radius: 6px;
+  min-width: 18px;
+  padding-inline: 3px;
+}
+.iv-room.is-current .iv-count { color: var(--amber); background: var(--amber-soft); }
+.iv-host .iv-room[aria-pressed="true"] { background: var(--accent, var(--green)); color: var(--on-accent); }
+.iv-host .iv-room[aria-pressed="true"] .iv-count { background: var(--card); color: var(--ink); }
+.iv-host .iv-room[aria-pressed="true"]:focus-visible { outline-color: var(--on-accent); outline-offset: -4px; }
+.iv-detail {
+  margin-top: 10px;
+  padding-block: 8px;
+  border-block: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  max-height: 110px;
+  overflow: auto;
+}
+.iv-detail-room { color: var(--green-deep); }
+.iv-person { gap: 4px; min-width: 0; color: var(--ink-soft); }
+.iv-person::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.iv-person.is-selected { font-weight: 650; color: var(--ink); }
+.iv-person.is-selected::before { background: var(--amber); }
+.iv-quiet, .iv-note, .iv-estimate { color: var(--muted); font-size: 12px; font-weight: 400; }
+.iv-estimate { background: var(--surface-alt); padding: 1px 5px; border-radius: 4px; }
+.iv-note { margin-top: 6px; }
+.iv-card { min-width: 0; }
+.iv-card:empty { display: none; }
+@container indoor (min-width: 740px) {
+  .iv-body:has(.iv-card:not(:empty, [hidden])) {
+    grid-template-columns: minmax(0, 1fr) clamp(265px, 33cqw, 350px);
+  }
+  .iv-card { height: 0; min-height: 100%; overflow-y: auto; }
+}
+@container indoor (max-width: 460px) {
+  .iv-head .iv-building { width: 100%; }
+  .iv-title { flex-basis: 100%; }
+  .iv-controls { top: 6px; right: 6px; }
+}
+@container plan (max-width: 420px) {
+  .iv-host .iv-room { gap: 3px; padding-inline: 5px; }
+  .iv-rooms { gap: 4px; }
+}
+@media (pointer: coarse) {
+  .iv-host .iv-room, .iv-host .iv-tool { min-height: 40px; }
+  .iv-host .iv-tool { min-width: 40px; }
+}

@@ -3,79 +3,237 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="用 GAWorld 上一堂社会调查课。可打印的 45 分钟教案、采访题目、评价标准与分组活动。">
-  <title data-en="Teaching with GAWorld">GAWorld 教学指南</title>
+  <meta name="description" content="用 GAWorld 上社会调查、新闻传播、政策统计和公共管理课。四份可打印教案，配有分步投影、虚构样例和学生记录单。">
+  <title>教学指南 · GAWorld</title>
   <link rel="icon" href="/site/auth/brand/gaworld-symbol-a.png">
   <script src="/site/theme.js"></script>
+  <link rel="stylesheet" href="/site/brand.css">
   <link rel="stylesheet" href="teaching.css">
-  <script src="teaching.js" defer></script>
+  <script src="teaching.js" type="module"></script>
 </head>
 <body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="paper" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5v6h5M9 12h6m-6 4h5"/></symbol>
+    <symbol id="printer" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 14h12v7H6zM18 11h1"/></symbol>
+    <symbol id="projector" viewBox="0 0 24 24"><path d="M2 3h20M4 3v13h16V3m-8 13v5m0-4-5 4m5-4 5 4"/><path d="m10 7 4 2.5-4 2.5z" fill="currentColor"/></symbol>
+    <symbol id="cap" viewBox="0 0 24 24"><path d="m1 9 11-5 11 5-11 5zM5 11v6q7 5 14 0v-6M22 10v6"/></symbol>
+    <symbol id="talk" viewBox="0 0 24 24"><path d="M5 14 2 17l.8-6A7 7 0 0 1 9 2h2a7 7 0 0 1 6.8 5.4M6.5 8H13"/><path d="M16 10a6 6 0 0 1 5.7 7.7L22 22l-4-1.1A6 6 0 1 1 16 10Z"/></symbol>
+    <symbol id="network" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/><path d="m10 8-4 7m8-7 4 7M8 18h8"/></symbol>
+    <symbol id="worlds" viewBox="0 0 24 24"><circle cx="8.5" cy="12" r="7.5"/><circle cx="15.5" cy="12" r="7.5"/></symbol>
+    <symbol id="people" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.5"/><path d="M5.5 21v-2a6.5 6.5 0 0 1 13 0v2M5 5a3 3 0 0 0 0 6m14-6a3 3 0 0 1 0 6M1 19v-2q0-3 4-3m18 5v-2q0-3-4-3"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18l-7-7m7 7-7 7"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V3H3v13h2"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z" fill="currentColor"/></symbol>
+  </svg>
+
   <header class="topbar">
     <div class="wrap topline">
-      <a class="brand" href="/"><img src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="32" height="32">GAWorld</a>
-      <nav aria-label="课堂导航" data-en-label="Teaching navigation">
-        <a href="#lesson" data-en="Lesson plan">课堂流程</a>
-        <a href="#extensions" data-en="More activities">延伸活动</a>
-        <a href="/" data-en="Home ↗">返回首页 ↗</a>
+      <div class="identity">
+        <a class="brand brand-on-dark" href="/"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="36" height="36">GAWorld</a>
+        <span class="section-name" data-en="Teaching">教学指南</span>
+      </div>
+      <nav aria-label="教学导航" data-en-label="Teaching navigation">
+        <a class="teacher-link" href="#lesson" data-en="Lesson plan">课堂流程</a>
+        <a class="teacher-link" href="#resources" data-en="Resources">教学资源</a>
+        <a class="sheet-link" id="back" href="index.html" hidden data-en="Lesson plan">查看教案</a>
+        <a class="home-link" href="/"><span data-en="Home">返回首页</span><svg><use href="#external"/></svg></a>
+        <button id="language" type="button" aria-label="Switch to English" data-en-label="切换为中文" hidden><svg><use href="#globe"/></svg><span data-en="中文">EN</span></button>
       </nav>
     </div>
   </header>
-  <main>
-    <section class="board">
+  <noscript>
+    <div class="wrap">
+      <h1>给模拟居民做一次采访</h1>
+      <p>社区阅览室拟将闭馆时间从 18:00 推迟到 20:00。写下预测，统一问法，采访模拟居民并统计，再用引文讨论局限。</p>
+      <p>请开启 JavaScript 使用四份教案、投影计时和记录单。Enable JavaScript for lesson plans, slides and worksheets.</p>
+      <a href="gaworld-interview-lesson.pptx" download>下载课件 PPTX</a> ·
+      <a href="gaworld-interview-lesson.mp4" download>下载视频 MP4</a> · <a href="/console#survey">打开群体采访</a>
+    </div>
+  </noscript>
+  <main id="guide" hidden>
+    <div class="board">
       <div class="wrap spread">
-        <div>
-          <p class="kicker" data-en="Teaching guide · Social research">教学指南 · 社会调查</p>
-          <h1 data-en="Interview a simulated city">给模拟居民做一次采访</h1>
-          <p class="intro" data-en="In 45 minutes, students write a neutral question, interview residents and use their replies to revisit a prediction. One projector is enough for the whole class.">用一节 45 分钟的课，让学生拟一道中立的问题，采访一组居民，再用回答检验自己的猜想。全班共用一台投影就能开展。</p>
-          <div class="actions"><a class="cta" href="/console#survey" data-en="Open group interview ↗">打开群体采访 ↗</a><button id="print" type="button" hidden data-en="Print lesson plan">打印教案</button></div>
+        <div class="headline" aria-live="polite" aria-atomic="true">
+          <p class="eyebrow"><svg><use href="#cap"/></svg><span id="subject"></span></p>
+          <h1 id="title"></h1>
+          <p class="intro" id="intro"></p>
+          <div class="actions">
+            <button class="primary" id="start"><svg><use href="#projector"/></svg><span></span></button>
+            <a class="outline" id="worksheet" href="?view=sheet"><svg><use href="#paper"/></svg><span data-en="Worksheet">学生记录单</span></a>
+            <button id="print"><svg><use href="#printer"/></svg><span data-en="Print plan">打印教案</span></button>
+          </div>
         </div>
-        <aside class="notice" aria-labelledby="notice-title">
-          <p class="notice-label" data-en="Scenario for projection">课堂投影材料</p>
-          <h2 id="notice-title" data-en="Community reading room">社区阅览室</h2>
-          <div class="hours"><div><small data-en="Closes today">现行闭馆时间</small><b>18:00</b></div><span aria-hidden="true">→</span><div><small data-en="Proposed closing">拟议闭馆时间</small><b>20:00</b></div></div>
-          <p data-en="Would you support these longer hours? What matters most to you?">你支持延长开放时间吗？你最在意的是什么？</p>
-        </aside>
+        <img class="art" src="book-city.svg" alt="" width="560" height="336">
       </div>
-    </section>
+      <div class="wrap topics" id="extensions" role="group" aria-label="选择课程" data-en-label="Choose a lesson">
+        <button value="interview"><svg><use href="#talk"/></svg><span data-en="Interviews">居民采访</span></button>
+        <button value="rumor"><svg><use href="#network"/></svg><span data-en="Rumors">传闻追踪</span></button>
+        <button value="worlds"><svg><use href="#worlds"/></svg><span data-en="Parallel worlds">平行世界</span></button>
+        <button value="negotiation"><svg><use href="#people"/></svg><span data-en="Negotiation">方案协商</span></button>
+      </div>
+    </div>
     <div class="wrap lesson-grid" id="lesson">
       <section aria-labelledby="plan-title">
-        <p class="kicker" data-en="Class schedule · 45 minutes">课堂安排 · 45 分钟</p>
-        <h2 id="plan-title" data-en="From prediction to evidence">从猜想到证据</h2>
-        <ol class="schedule">
-          <li><span class="time">0–5 <small data-en="min">分</small></span><div><h3 data-en="Make a prediction">写下预测</h3><p data-en="Show the proposal and the roster. Each group predicts who might support it, and writes down one observation that would change its mind.">投影提案和居民名单。每组预判哪些人可能支持，再写下一种会让自己改变判断的结果。</p></div></li>
-          <li><span class="time">5–12 <small data-en="min">分</small></span><div><h3 data-en="Agree on the questions">敲定问法</h3><p data-en="Use one common choice item (support, oppose, undecided), followed by an open question asking for the main reason. Read both aloud and remove any wording that suggests an answer.">全班统一一道选择题，选项为「支持、反对、未决定」，再用一道开放题追问主要理由。读一遍题目，删掉暗示答案的措辞。</p></div></li>
-          <li><span class="time">12–22 <small data-en="min">分</small></span><div><h3 data-en="Conduct the interview">采访并计数</h3><p data-en="The teacher runs the interview. Students record the number invited, valid responses and count for each choice. Inspect any reply the tool could not classify.">教师运行群体采访。学生记录受访人数、有效选择数和各选项人数，打开未能归类的回答，看清分母。</p></div></li>
-          <li><span class="time">22–35 <small data-en="min">分</small></span><div><h3 data-en="Compare the reasons">回到居民原话</h3><p data-en="Find two residents who chose the same option. Do their reasons match? Quote both. If the replies are too vague, write the follow-up question you would ask.">找两位选择相同的居民，逐句比较各自的理由。若回答太笼统，就写下还需要追问的那句话。</p></div></li>
-          <li><span class="time">35–45 <small data-en="min">分</small></span><div><h3 data-en="Hand in an evidence card">交一张结论卡</h3><p data-en="Give one finding, one quotation, one limitation and one next question. Start with “Among the simulated residents we interviewed…”. Name the real people you would consult about this proposal.">写下一个发现、一条原话、一个局限和一个后续问题。用「在本次受访的模拟居民中……」开头，再指出要了解真实社区还应访问谁。</p></div></li>
-        </ol>
+        <div class="section-row">
+          <h2 id="plan-title" data-en="Lesson plan">课堂流程</h2>
+          <div class="duration" role="group" aria-label="选择课时" data-en-label="Lesson length">
+            <svg><use href="#clock"/></svg>
+            <button value="20" data-en="20 min">20 分钟</button>
+            <button value="45" data-en="45 min">45 分钟</button>
+            <button value="90" data-en="90 min">90 分钟</button>
+          </div>
+        </div>
+        <p id="pace" role="status"></p>
+        <ol class="schedule"></ol>
       </section>
-      <aside class="notes" aria-labelledby="prep">
-        <h2 id="prep" data-en="Before class">课前准备</h2>
-        <a class="lesson-download" href="gaworld-interview-lesson.pptx" download data-en="Download teaching slides (Chinese, PPTX)">下载教学课件（PPTX，8 页）</a>
-        <figure class="lesson-video">
-          <figcaption data-en="Class video · 2 min · Synthesized Mandarin narration and Chinese captions">课堂导入视频 · 2 分钟 · 普通话合成旁白与中文字幕</figcaption>
-          <video controls playsinline preload="metadata" aria-label="GAWorld 群体采访教学视频" data-en-label="GAWorld group interview lesson video" src="gaworld-interview-lesson.mp4"></video>
-          <a href="gaworld-interview-lesson.mp4" download data-en="Download the video (MP4)">下载视频（MP4）</a>
-        </figure>
-        <p data-en="Choose 8–12 individual residents from one city. Note how you chose them and keep the same roster for every group.">在同一座城市选择 8–12 位个体居民，记下入选标准，让各组共用一份名单。</p>
-        <p data-en="Check the estimated model calls, run a trial and download the full Markdown report so you can discuss the replies offline.">查看预计模型调用数，试跑一次并下载完整 Markdown。课堂上也可以直接投影这份回答记录。</p>
-        <a href="/site/home/docs/interviews.html" data-en="Interview instructions ↗">群体采访操作说明 ↗</a>
-        <h2 data-en="Marking · 10 points">评分参考 · 10 分</h2>
-        <dl><div><dt data-en="Clear, neutral question">提问清楚中立</dt><dd>2</dd></div><div><dt data-en="Counts with denominators">统计交代分母</dt><dd>2</dd></div><div><dt data-en="Quotation supports the finding">原话支持解释</dt><dd>3</dd></div><div><dt data-en="Limits and next evidence">局限与后续取证</dt><dd>3</dd></div></dl>
+      <aside>
+        <div class="notice">
+          <p class="eyebrow" data-en="Discussion starter">课堂情境</p>
+          <h2 id="question"></h2>
+          <p id="scenario"></p>
+          <div class="links">
+            <button class="show-sample"><svg><use href="#paper"/></svg><span data-en="View sample">查看课堂样例</span></button>
+            <a class="cta" href="/console#survey"><span></span><svg><use href="#external"/></svg></a>
+          </div>
+        </div>
+        <div class="grading">
+          <div class="section-row">
+            <h2 data-en="Marking guide">评分参考</h2>
+            <span data-en="10 points">10 分制</span>
+          </div>
+          <dl id="rubric"></dl>
+        </div>
       </aside>
     </div>
-    <section class="extensions" id="extensions">
+    <section class="resources" id="resources">
       <div class="wrap">
-        <h2 data-en="Adapt the lesson to your course">换一门课，怎样用？</h2>
-        <div class="activities">
-          <article><p class="kicker" data-en="Media studies">新闻传播</p><h3 data-en="Trace a campus rumor">追踪一条校园传闻</h3><p data-en="Trace a fictional rumor through the network. Label who shared or checked it, and identify one motive the record leaves open. Hand in an annotated transmission tree.">沿传播树标出谁转发、谁求证，再圈出一处仅凭记录无法判断的动机。提交一张带注释的传播图。</p><a href="/site/dashboard/rumor.html" data-en="Open rumor spread ↗">打开谣言扩散局 ↗</a></article>
-          <article><p class="kicker" data-en="Policy and statistics">公共政策与统计</p><h3 data-en="Change one condition">比较两座平行城市</h3><p data-en="Start two worlds with the same residents. Change one condition, specify an outcome and repeat with another seed. Report whether the difference changes direction.">让同一批居民从相同起点出发，只改一项设置。预先写下指标，换随机种子复查，报告差异方向是否一致。</p><a href="/site/dashboard/research.html?tab=worlds" data-en="Open parallel worlds ↗">打开平行世界 ↗</a></article>
-          <article><p class="kicker" data-en="Public administration">协商与公共管理</p><h3 data-en="Negotiate the proposal">协商一份开放方案</h3><p data-en="Assign residents, staff and venue operators to students or agents. Negotiate in rounds, then quote one remark and show how it changed the next proposal.">让学生或模拟居民扮演读者、社区工作人员和场馆运营方。分轮协商，复盘时引用一次发言，说明下一轮方案如何修改。</p><a href="/site/dashboard/research.html?tab=game" data-en="Open serious games ↗">打开严肃游戏 ↗</a></article>
+        <h2 data-en="Teaching resources">教学资源</h2>
+        <div class="resource-grid">
+          <div class="preparation">
+            <h3 data-en="Before class">课前准备</h3>
+            <ul id="prep"></ul>
+            <div class="links">
+              <button id="share"><svg><use href="#copy"/></svg><span data-en="Copy worksheet link">复制记录单链接</span></button>
+              <a id="docs" href="/site/home/docs/interviews.html"><span data-en="Tool instructions">操作说明</span><svg><use href="#external"/></svg></a>
+            </div>
+            <p id="local-note" hidden data-en="This link only works on this computer. Print the worksheet or open this page on a server your students can reach.">当前链接仅限本机使用。跨设备上课时，请打印记录单，或在学生能访问的服务器上打开此页。</p>
+            <details id="questions">
+              <summary data-en="Sample interview questions">群体采访题目模板</summary>
+              <p data-en="Choose residents in Group interview. Copy each field into the question editor and add a third option to the choice question.">在群体采访中先选受访者，再把各项填入出题页，给单选题加上第三个选项。</p>
+              <div id="fields"></div>
+            </details>
+          </div>
+          <div class="materials">
+            <div id="media">
+              <h3 data-en="Interview video · 2 min">采访导入视频 · 2 分钟</h3>
+              <video controls playsinline preload="none" poster="book-city.svg" aria-label="GAWorld 群体采访教学视频" data-en-label="GAWorld interview lesson video" src="gaworld-interview-lesson.mp4"></video>
+              <p data-en="Synthesized Mandarin narration and Chinese captions">普通话合成旁白与中文字幕</p>
+              <div class="links">
+                <a href="gaworld-interview-lesson.pptx" download data-en="Slides in Chinese (PPTX)">下载课件（PPTX，8 页）</a>
+                <a href="gaworld-interview-lesson.mp4" download data-en="Download video (MP4)">下载视频（MP4）</a>
+              </div>
+            </div>
+            <div id="practice">
+              <h3 data-en="Paper exercise">纸笔练习</h3>
+              <p id="practice-title"></p>
+              <p data-en="Print a copy of the fictional sample for each group. Discuss the evidence before showing the teaching notes. No model calls are needed.">给每组打印一份虚构样例。先请学生解读证据，再展开参考解读。使用样例无需调用模型。</p>
+              <button class="show-sample"><svg><use href="#paper"/></svg><span data-en="View and print sample">查看和打印样例</span></button>
+            </div>
+          </div>
         </div>
-        <div class="classroom"><div><h3 data-en="Teaching a whole class">全班上机</h3><p data-en="Teachers can issue invitations and set usage limits in the teacher console. For independent runs, students create their own worlds from the same city. For role-play, open a shared world and give players time between ticks.">教师可在教师控制台发邀请码并设置用量上限。做对照实验时，学生从同一座城市各建自己的世界。做角色扮演时，开放一个共享世界，调长每步等待玩家的时间。</p></div><a href="/site/home/docs/deployment.html" data-en="Classroom setup ↗">查看课堂部署说明 ↗</a></div>
+        <div id="teacher-notes" class="print-only">
+          <h3 data-en="Fictional sample · Teaching notes">虚构样例 · 参考解读</h3>
+          <p></p>
+        </div>
+        <div class="classroom">
+          <h3 data-en="Classroom setup">全班上机</h3>
+          <p data-en="Use the teacher console for invitations and usage limits. Have groups create their own worlds from the same city for comparisons, or use a shared world for role-play. Live simulations may incur model costs.">教师可在教师控制台发邀请码、设置用量上限。做对照实验时，各组从同一座城市创建独立世界。做角色扮演时，可开放共享世界。运行仿真可能产生模型费用。</p>
+          <a href="/site/home/docs/deployment.html"><span data-en="Deployment guide">课堂部署说明</span><svg><use href="#external"/></svg></a>
+        </div>
       </div>
     </section>
   </main>
+
+  <main class="wrap" id="sheet" hidden>
+    <div class="section-row">
+      <p class="eyebrow" data-en="Student worksheet">学生记录单</p>
+      <span class="print-only" data-en="Group _____________">小组 _____________</span>
+    </div>
+    <h1 id="sheet-title"></h1>
+    <p id="sheet-scenario"></p>
+    <div class="sheet-actions">
+      <button class="show-sample"><svg><use href="#paper"/></svg><span data-en="View sample">查看课堂样例</span></button>
+      <button id="print-sheet"><svg><use href="#printer"/></svg><span data-en="Print worksheet">打印记录单</span></button>
+      <button id="export" class="primary" data-en="Download Markdown">下载记录单（MD）</button>
+    </div>
+    <p id="save-state" role="status"></p>
+    <ol id="prompts"></ol>
+    <div class="sheet-actions">
+      <button id="clear" data-en="Clear this worksheet">清空本课记录</button>
+      <button id="download" class="primary" data-en="Download Markdown">下载记录单（MD）</button>
+    </div>
+  </main>
+
+  <dialog id="projection" aria-labelledby="stage-title">
+    <div class="stage-bar">
+      <div><span id="stage-lesson"></span><b id="step-count"></b></div>
+      <button id="exit"><span data-en="Exit">退出授课</span><svg><use href="#close"/></svg></button>
+    </div>
+    <div id="step-progress"></div>
+    <div class="stage-body">
+      <div aria-live="polite">
+        <p id="stage-context"></p>
+        <h2 id="stage-title"></h2>
+        <p id="stage-instruction"></p>
+        <p id="stage-prompt"></p>
+      </div>
+      <div class="timer">
+        <time id="counter" role="timer"></time>
+        <p id="time-up" role="status"></p>
+        <div>
+          <button id="toggle-timer" class="primary" autofocus></button>
+          <button id="reset" data-en="Reset">重置</button>
+        </div>
+      </div>
+    </div>
+    <div class="stage-bar controls">
+      <button class="show-sample"><svg><use href="#paper"/></svg><span data-en="View sample">查看课堂样例</span></button>
+      <div>
+        <button id="prev"><svg><use href="#arrow"/></svg><span data-en="Previous">上一步</span></button>
+        <button class="outline" id="next"><span></span><svg><use href="#arrow"/></svg></button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="sample" aria-labelledby="sample-title">
+    <div class="section-row">
+      <p class="eyebrow" data-en="Fictional classroom sample">课堂虚构样例</p>
+      <button id="close-sample" aria-label="关闭样例" data-en-label="Close sample" autofocus><svg><use href="#close"/></svg></button>
+    </div>
+    <h2 id="sample-title"></h2>
+    <p id="sample-context"></p>
+    <div id="reveal" hidden>
+      <span id="batch" role="status"></span>
+      <button id="more-evidence"></button>
+      <button id="all-evidence" data-en="Show all">全部展开</button>
+    </div>
+    <dl id="evidence"></dl>
+    <section class="print-only" id="memo">
+      <h3 data-en="Discussion notes">小组讨论记录</h3>
+      <p></p>
+      <div class="writing-lines" aria-hidden="true"></div>
+    </section>
+    <details id="answer">
+      <summary data-en="Teaching notes">参考解读</summary>
+      <p></p>
+    </details>
+    <button id="print-sample"><svg><use href="#printer"/></svg><span data-en="Print sample without notes">打印样例（不含解读）</span></button>
+  </dialog>
+  <div id="feedback" role="status"></div>
+  <input id="manual-copy" aria-label="手动复制" data-en-label="Copy manually" readonly hidden>
 </body>
 </html>

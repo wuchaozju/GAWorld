@@ -64,6 +64,24 @@ def _meta_block(meta: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _sample_notes(transcripts: list[Transcript]) -> list[str]:
+    notes = ["> 回答来自模拟居民，不能据此推断真实民意。"]
+    cohorts = [row.respondent for row in transcripts if row.respondent.kind == "cohort"]
+    if cohorts:
+        notes.append("> 群体智能体每题回答一次。统计选项占比时，有效回答按代表人数加权。")
+        members = {(group.city, str(member)) for group in cohorts for member in group.members}
+        individuals = {
+            (row.respondent.city, row.respondent.ref) for row in transcripts if row.respondent.kind == "agent"
+        }
+        overlap = len(members & individuals)
+        if overlap:
+            notes.append(
+                f"> 有 {overlap} 位居民既作为个体受访，也在同城受访群体中。"
+                "代表人数未去重，个体和群体均有效作答时会重复计入。"
+            )
+    return notes
+
+
 def _question_heading(question: Question, index: int) -> str:
     kind = KIND_LABELS.get(question.kind, question.kind)
     return f"### Q{index}. {question.text}\n\n*（{kind}，第 {question.round} 轮）*"
@@ -141,17 +159,20 @@ def _material_lines(question: Question) -> list[str]:
 def _answer_text(answer: Any, question: Question) -> str:
     if answer is None:
         return "*（未作答）*"
-    if answer.error:
-        return f"*（出错：{answer.error}）*"
     bits: list[str] = []
     if question.kind == "choice" and answer.choice:
         bits.append(f"**选择：{'、'.join(answer.choice)}**")
     elif question.kind == "boolean" and answer.boolean is not None:
         bits.append(f"**回答：{'是' if answer.boolean else '否'}**")
-    body = answer.text.strip() or answer.reason.strip()
+    body = answer.text.strip()
+    reason = answer.reason.strip()
     if body:
         bits.append(body)
-    if answer.unparsed:
+    if reason and reason != body:
+        bits.append(f"**理由**　{reason}")
+    if answer.error:
+        bits.append(f"*（出错：{answer.error}）*")
+    elif answer.unparsed:
         bits.append("*（未能按题型解析，未计入统计）*")
     if answer.degraded:
         bits.append(f"*（材料降级：{answer.degraded}）*")
@@ -186,6 +207,8 @@ def render_markdown(
     out: list[str] = [f"# {title or '群体采访结果'}", ""]
     out += _meta_block(meta)
     out.append("")
+    out += _sample_notes(transcripts)
+    out.append("")
     if context.strip():
         out += ["## 访谈背景", "", context.strip(), ""]
 
@@ -202,6 +225,8 @@ def render_markdown(
         if table:
             out += table
             out.append("")
+            if question.multi:
+                out += ["本题可多选，各项占比之和可能超过 100%。", ""]
         out.append(_coverage_line(stats))
         out.append("")
 
@@ -233,9 +258,9 @@ def render_markdown(
         out.append(f"*{kind}｜代表 {respondent.size} 人｜{'，'.join(tags)}*")
         out.append("")
         if transcript.error:
-            out.append(f"*（该受访者未能作答：{transcript.error}）*")
+            # The session keeps earlier answers when the latest round fails.
+            out.append(f"*（第 {meta['rounds']} 轮未能作答：{transcript.error}）*")
             out.append("")
-            continue
         answers = transcript.by_question()
         for index, question in enumerate(questions, start=1):
             out.append(f"**Q{index}. {question.text}**")
@@ -245,7 +270,7 @@ def render_markdown(
 
     failed = analysis.get("failed") or []
     if failed:
-        out += ["## 附录 A：未能作答的受访者", ""]
+        out += [f"## 附录 A：未能作答的受访者（第 {meta['rounds']} 轮）", ""]
         for item in failed:
             out.append(f"- {item.get('label') or item.get('uid')}：{item.get('error')}")
         out.append("")

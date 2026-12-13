@@ -24,6 +24,7 @@ import time
 
 from gaworld import accounts, worlds
 from gaworld.accounts import context as request_context
+from gaworld.apps import run_recaps
 from gaworld.apps import world_paths as paths
 from gaworld.logging_setup import get_logger
 from gaworld.parallel import runner as parallel_runner
@@ -248,6 +249,11 @@ def reserve(user_id, *, worker_id=None):
     """Claim the active world's run slot. Call with ``_RUNS_LOCK`` held; the
     reset and the launch then happen outside it."""
     state = run_state()
+    # The preceding process can exit between polls. Seal it before a managed
+    # worker or a new simulator reuses the slot and its log.
+    if pending := state.get("pending_recap"):
+        pending.finish(state, state["process"].poll())
+    state["simulation_id"] = None
     state["managed_worker_id"] = worker_id
     state["starting"] = True
     state["started_by"] = user_id
@@ -266,21 +272,29 @@ def launch_queued(entry):
         state["starting"] = False
 
 
-def run_status(log_offset=None):
+def run_status(log_offset=None, *, recap_after=None, recap_only=False):
     state = run_state()
-    proc = state.get("process")
-    running = bool(proc and proc.poll() is None)
-    code = None if not proc else proc.poll()
+    with _RUNS_LOCK:
+        proc = state.get("process")
+        code = proc.poll() if proc else None
+        running = bool(proc and code is None)
+        recap = run_recaps.snapshot(state, code, recap_after)
+        recap["recap_scope"] = f"{queue_key()}:{(request_context.USER.get() or {}).get('id', '')}"
+        if recap_only:
+            return recap
+        state = state.copy()
     log_path = state.get("log_path") or paths.run_log_path()
     chunk = run_log_slice(log_path, log_offset)
     schedule = state.get("schedule") or {}
     return {
+        **recap,
         "running": running,
         # Reserved and resetting: not running yet, but a second start is refused.
         "starting": bool(state.get("starting")),
         # A simulator in this world the dashboard did not start (see _foreign_simulator_pid).
         "foreign_pid": None if running else foreign_simulator_pid(),
         "returncode": code,
+        "stopped": code is not None and bool(state.get("stop_requested")),
         "started_at": state.get("started_at"),
         "log_path": state.get("log_path"),
         # Only a schedule that still holds a live timer is pending; one whose
@@ -449,7 +463,7 @@ def start_managed(payload, launcher, *, worker_id):
         state["starting"] = False
 
 
-def simulation_env():
+def simulation_env(*, cluster_overrides=None):
     from gaworld.accounts import usage
 
     env = usage.child_env(os.environ.copy())
@@ -466,9 +480,13 @@ def simulation_env():
         paths.deep_update(patch, worlds.overrides(world["id"]))
         # A world with nodes: this run is the hub's share of its residents,
         # talking to the nodes through the relay inside this dashboard.
-        port = LOCAL_PORT["port"] or 8766
-        paths.deep_update(patch, cluster_api.hub_overrides(world["id"], f"http://127.0.0.1:{port}"))
+        if cluster_overrides is None:
+            port = LOCAL_PORT["port"] or 8766
+            cluster_overrides = cluster_api.hub_overrides(world["id"], f"http://127.0.0.1:{port}")
         paths.deep_update(patch, load_env_override())
+        # The plan already includes effective environment overrides. Its
+        # allocation, resolved calendar and credentials must match the hub.
+        paths.deep_update(patch, cluster_overrides)
         env["GAWORLD_CONFIG_OVERRIDES"] = json.dumps(patch, ensure_ascii=False)
     return env
 
@@ -484,10 +502,18 @@ def validate_launch_config(config, *, reset=False):
 
 
 def launch(state, payload):
+    from gaworld.apps import cluster_api
+    from gaworld.cluster import hub, nodes
+
     state["managed_worker_id"] = None
     config = paths.effective_config()
     validate_launch_config(config, reset=bool(payload.get("reset")))
-    env = simulation_env()
+    world = paths.current_world()
+    prepared = None
+    if world:
+        port = LOCAL_PORT["port"] or 8766
+        prepared = cluster_api.prepare_run(world["id"], f"http://127.0.0.1:{port}")
+    env = simulation_env(cluster_overrides=prepared.overrides if prepared else {})
     # World-node overlays are written when launching; inspect their actual
     # runtime configuration before resetting or spawning a child process.
     overrides = json.loads(env.get("GAWORLD_CONFIG_OVERRIDES") or "{}")
@@ -512,26 +538,39 @@ def launch(state, payload):
             )
             if reset.returncode != 0:
                 raise RuntimeError("Reset failed; check dashboard run log")
+        if world:
+            # Invalidate prior storage even if the last node was removed for
+            # this reset. A later registration can reuse the same node ID.
+            hub.get(world["id"]).end_run()
+            nodes.mark_reset(paths.REPO_ROOT, world["id"])
         validate_launch_config(config)
     log_mode = "a" if payload.get("reset") else "w"
-    log_file = open(log_path, log_mode, encoding="utf-8")
-    log_file.write(f"\n[dashboard] run at {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
-    log_file.flush()
-    proc = subprocess.Popen(
-        [sys.executable, os.path.join(paths.REPO_ROOT, "generative_city_sim.py"), "run"],
-        cwd=paths.REPO_ROOT,
-        env=env,
-        stdout=log_file,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    state["process"] = proc
-    state["started_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
-    # A distributed world's run id: nodes start their share when they see it.
-    overrides = json.loads(env.get("GAWORLD_CONFIG_OVERRIDES") or "{}")
-    state["run_id"] = (overrides.get("cluster") or {}).get("run_id") or ""
-    state["log_path"] = log_path
-    state["started_by"] = limited_user_id()
+    recap = run_recaps.PendingRecap.prepare(log_path, config, env)
+    with open(log_path, log_mode, encoding="utf-8") as log_file:
+        log_file.write(f"\n[dashboard] run at {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+        log_file.flush()
+        proc = subprocess.Popen(
+            [sys.executable, os.path.join(paths.REPO_ROOT, "generative_city_sim.py"), "run"],
+            cwd=paths.REPO_ROOT,
+            env=env,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+    if prepared:
+        prepared.activate()
+    with _RUNS_LOCK:
+        # The cluster protocol owns run_id. Ordinary runs also need a unique
+        # identity even when two successive launches share the same second.
+        state["run_id"] = (overrides.get("cluster") or {}).get("run_id") or ""
+        state["simulation_id"] = recap.record["id"]
+        state["pending_recap"] = recap
+        state["stop_requested"] = False
+        state["process"] = proc
+        state["started_at"] = recap.record["started_at"]
+        state["log_path"] = log_path
+        state["started_by"] = limited_user_id()
+    recap.watch(state, proc, _RUNS_LOCK)
 
 
 def parse_schedule_time(raw):
@@ -623,8 +662,14 @@ def fire_scheduled_simulation():
 def stop_simulation():
     with _RUNS_LOCK:
         RUN_QUEUE[:] = [entry for entry in RUN_QUEUE if entry["world_id"] != queue_key()]
-    proc = run_state().get("process")
-    if proc and proc.poll() is None:
+        state = run_state()
+        proc = state.get("process")
+        running = bool(proc and proc.poll() is None)
+        if running:
+            state["stop_requested"] = True
+            if pending := state.get("pending_recap"):
+                pending.stopped = True
+    if running:
         proc.terminate()
         try:
             proc.wait(timeout=8)

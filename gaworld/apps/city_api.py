@@ -17,13 +17,23 @@ import json
 from pathlib import Path
 from typing import Any
 
-from gaworld.city.agents import AgentError, add_agent, add_population, city_districts, migrate_agent
-from gaworld.city.bundle import CityNotFoundError, delete_city, list_cities, resolve_city
+from gaworld import accounts
+from gaworld.accounts.context import USER
+from gaworld.city.agents import (
+    AgentError,
+    add_agent,
+    add_population,
+    append_generated_population,
+    city_districts,
+    migrate_agent,
+)
+from gaworld.city.bundle import CityNotFoundError, city_root, delete_city, list_cities, resolve_city
 from gaworld.city.create import CityCreationError, create_city
 from gaworld.city.geocode import SCALE_BBOX_HALF_DEG
 from gaworld.country.registry import snapshot as country_snapshot
 from gaworld.logging_setup import get_logger
 from gaworld.population.schema import PRESETS
+from gaworld.worlds import paths as world_paths
 
 _LOG = get_logger("gaworld.dashboard.city")
 
@@ -79,6 +89,18 @@ def _default_summary() -> dict[str, Any] | None:
     }
 
 
+def _can_populate(slug: str) -> bool:
+    user = USER.get()
+    if not slug:
+        return False
+    if user is None or user.get("role") == "admin":
+        return True
+    if not user.get("can_create_city"):
+        return False
+    store = accounts.enabled_store(world_paths.REPO_ROOT)
+    return bool(store and store.city_owner(slug) == user["id"])
+
+
 def overview() -> dict[str, Any]:
     """Every city plus which one the simulator is currently pointed at."""
     selected = _selected_city()
@@ -86,9 +108,12 @@ def overview() -> dict[str, Any]:
     default_summary = _default_summary()
     if default_summary is not None:
         cities.insert(0, default_summary)
+    for city in cities:
+        city["can_populate"] = _can_populate(city["slug"])
     return {
         "selected": selected,
         "cities": cities,
+        "population_import": True,
         "scales": sorted(SCALE_BBOX_HALF_DEG),
         "presets": sorted(PRESETS),
         "max_population_per_request": MAX_POPULATION_PER_REQUEST,
@@ -184,8 +209,8 @@ def agents(
     ref: str = "",
     *,
     query: str = "",
-    limit: int = AGENT_PAGE_SIZE,
-    offset: int = 0,
+    limit: int | str = AGENT_PAGE_SIZE,
+    offset: int | str = 0,
 ) -> dict[str, Any]:
     """Residents of *ref* — ``""`` is the default world, not an error."""
     from gaworld.interview.roster import load_population
@@ -526,6 +551,27 @@ def create(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def populate(payload: dict[str, Any]) -> dict[str, Any]:
+    if "population_job_id" in payload:
+        from gaworld.apps import population_api, population_scope
+
+        if payload.get("replace") or any(key in payload for key in ("size", "seed", "preset", "spec")):
+            raise AgentError("导入已生成人口只支持追加，请勿同时指定重新生成或替换参数")
+        slug = payload.get("city")
+        if not isinstance(slug, str) or not slug.strip():
+            raise AgentError("请选择要追加居民的城市")
+        bundle = next((entry for entry in list_cities() if entry.slug == slug), None)
+        if bundle is None or bundle.directory.resolve().parent != city_root().resolve():
+            raise CityNotFoundError("找不到目标城市，请刷新城市列表")
+        if not _can_populate(slug):
+            raise PermissionError("只能向有管理权限的城市追加居民")
+        job_id = payload["population_job_id"]
+        sample = population_api.generated_population(job_id)
+        population_scope.require_write(len(sample.people))
+        if len(sample.people) > MAX_POPULATION_PER_REQUEST:
+            raise AgentError(f"单次最多导入 {MAX_POPULATION_PER_REQUEST} 人")
+        result = append_generated_population(bundle, sample, job_id)
+        return {"city": bundle.summary(), "population": result}
+
     bundle = resolve_city(str(payload.get("city") or ""))
     size = int(payload.get("size") or 0)
     if size <= 0:
@@ -548,7 +594,7 @@ def add_one(payload: dict[str, Any]) -> dict[str, Any]:
     if not name:
         raise AgentError("姓名不能为空")
     try:
-        age = int(payload.get("age"))
+        age = int(payload.get("age", ""))
     except (TypeError, ValueError) as exc:
         raise AgentError("年龄必须是整数") from exc
     result = add_agent(
@@ -569,7 +615,7 @@ def add_one(payload: dict[str, Any]) -> dict[str, Any]:
 def migrate(payload: dict[str, Any]) -> dict[str, Any]:
     bundle = resolve_city(str(payload.get("city") or ""))
     try:
-        agent_id = int(payload.get("agent_id"))
+        agent_id = int(payload.get("agent_id", ""))
     except (TypeError, ValueError) as exc:
         raise AgentError("agent_id 必须是整数") from exc
 
@@ -608,12 +654,14 @@ def select(payload: dict[str, Any]) -> dict[str, Any]:
         except (OSError, json.JSONDecodeError):
             config = {}
 
+    from gaworld.settings.overrides import switch_agent_city
+
     ref = str(payload.get("city") or "").strip()
-    if not ref or payload.get("clear"):
+    selected = "" if not ref or payload.get("clear") else resolve_city(ref).slug
+    switch_agent_city(config, selected)
+    if not selected:
         config.pop("city", None)
-        selected = ""
     else:
-        selected = resolve_city(ref).slug
         config["city"] = selected
     DASHBOARD_CONFIG.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return {"selected": selected, "restart_required": True}
@@ -720,9 +768,19 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
     if handler is None:
         return {"error": "Unknown endpoint"}, 404
     try:
-        return handler(payload if isinstance(payload, dict) else {}), 200
+        payload = payload if isinstance(payload, dict) else {}
+        if handler in (populate, add_one, migrate):
+            from gaworld.apps.residents import SEED_LOCK
+
+            # Read the city manifest inside the same critical section as the
+            # seed write, including the check for a retried import.
+            with SEED_LOCK:
+                return handler(payload), 200
+        return handler(payload), 200
     except CityNotFoundError as exc:
         return {"error": str(exc)}, 404
+    except PermissionError as exc:
+        return {"error": str(exc)}, 403
     except (CityCreationError, AgentError, ValueError) as exc:
         return {"error": str(exc)}, 400
     except Exception as exc:

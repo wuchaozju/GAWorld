@@ -18,6 +18,13 @@ def validate_runtime_config(config):
         from gaworld.background.plugin import configured
 
         configured(config)
+    if (config.get("resident_feed") or {}).get("enabled"):
+        # Each distributed node has its own copy of the run's memory directory.
+        distributed = config.get("distributed") or {}
+        if (config.get("cluster") or {}).get("enabled") or (
+            distributed.get("enabled") and distributed.get("local_agent_ids")
+        ):
+            raise ValueError("线上社区需要同一世界的居民共享存储，目前支持单机仿真。")
     if config.get("real_routes"):
         from gaworld.world.street_routes import validate as validate_streets
 
@@ -84,12 +91,15 @@ def builtin_plugins(*, engine_mode="legacy"):
     from gaworld.organizations.plugin import OrganizationsPlugin
     from gaworld.personality.plugin import BigFivePlugin
     from gaworld.plugins.performance import PerformancePlugin
+    from gaworld.plugins.run_recap import RunRecapPlugin
     from gaworld.policy.plugin import InterventionPlugin
     from gaworld.population.lifecycle import ResidentLifecyclePlugin
     from gaworld.public_opinion.plugin import PublicOpinionPlugin
     from gaworld.public_sector.civic_window import CivicWindowPlugin
     from gaworld.public_sector.plugin import PublicSectorPlugin
+    from gaworld.sim.event_effect import CognitionCachePlugin
     from gaworld.skills.plugin import SkillsPlugin
+    from gaworld.social.feed_plugin import ResidentFeedPlugin
     from gaworld.social.plugin import DynamicFriendshipsPlugin
     from gaworld.travel.plugin import TravelPlugin
     from gaworld.work.plugin import RealWorkPlugin
@@ -115,6 +125,8 @@ def builtin_plugins(*, engine_mode="legacy"):
         HealthPlugin(),
         # Timing observes work without changing resident decisions.
         PerformancePlugin(),
+        CognitionCachePlugin(),
+        RunRecapPlugin(),
         CityIndicatorsPlugin(),
         # Media diets read Big Five openness, so they are built after traits
         # are seeded and before the simulator's own news bootstrap runs.
@@ -174,6 +186,7 @@ def builtin_plugins(*, engine_mode="legacy"):
         WorkTechnologyPlugin(),
         DynamicBehaviorPlugin(),
         DynamicFriendshipsPlugin(),
+        ResidentFeedPlugin(),
         SpatialPreferencesPlugin(),
         ImplicitLearningPlugin(),
         CabinetCreativityPlugin(),

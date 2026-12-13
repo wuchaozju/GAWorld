@@ -440,7 +440,7 @@ class LifeEventsPlugin(Plugin):
             "topic": str(event.get("template_key", "custom") or "custom"),
             "name": str(event.get("title", "人生事件") or "人生事件"),
             "description": str(event.get("description", "") or ""),
-            "severity": float(event.get("severity", 0.6) or 0.6),
+            "severity": float(event["severity"]) if event.get("severity") not in (None, "") else 0.6,
             "scope": "agent",
             "impact_tags": list(event.get("impact_tags", []) or []),
             "life_event": True,

@@ -173,6 +173,8 @@ celerybeat.pid
 !/site/assets/**
 !/site/home/
 /site/home/*
+!/site/home/city-scene.js
+!/site/home/benchmark/
 !/site/home/teaching/
 !/site/home/media/
 !/site/home/media/**
@@ -258,6 +260,9 @@ fos/test_results/
 !/site/documentation/_static/media/**
 !/site/home/docs/
 /site/home/docs/*
+!/site/home/docs/_images/
+/site/home/docs/_images/*
+!/site/home/docs/_images/docs-city.svg
 !/site/home/docs/_static/
 /site/home/docs/_static/*
 !/site/home/docs/_static/media/

@@ -31,6 +31,27 @@ test('research links stay within the original workbench and legacy worlds work',
   assert.equal(N.resolve('worlds', tabs).src, '/site/dashboard/research.html?tab=worlds');
 });
 
+test('job board links open in the console without nesting a second shell', () => {
+  assert.equal(N.consoleUrl('/site/dashboard/job-board.html?embedded=1'), '/console#job-board');
+  assert.equal(N.consoleUrl('/console#job-board'), '/console#job-board');
+});
+
+test('city and population links share one frame and preserve the target city', () => {
+  const cityTabs = [...tabs, {id:'city', src:'/site/dashboard/city.html'}];
+  assert.equal(N.canonicalHash('#population'), 'city?tab=population');
+  assert.equal(N.consoleUrl('/console#population'), '/console#city?tab=population');
+  assert.equal(N.consoleUrl('/site/dashboard/population.html'), '/console#city?tab=population');
+  assert.equal(N.consoleUrl('/site/dashboard/city.html?tab=countries'), '/console#city?tab=countries');
+  const route = N.resolve('population?city=东港&tab=countries&seed=9', cityTabs);
+  assert.equal(route.id, 'city');
+  const src = new URL(route.src, 'http://localhost');
+  assert.equal(src.pathname, '/site/dashboard/city.html');
+  assert.deepEqual(Object.fromEntries(src.searchParams), {city:'东港', tab:'population', seed:'9'});
+  assert.equal(N.resolve('population?city=', cityTabs).src, '/site/dashboard/city.html?city=&tab=population');
+  assert.equal(N.resolve('population/extra', cityTabs).id, 'dashboard');
+  assert.equal(N.canonicalHash('city?tab=countries&country=c1'), 'city?tab=countries&country=c1');
+});
+
 test('navigation never accepts foreign or arbitrary iframe destinations', () => {
   for (const url of ['https://evil.test/workspace', '//evil.test/explore', '/api/community/publications', '/workspace/other']) {
     assert.equal(N.consoleUrl(url), null, url);
@@ -43,6 +64,15 @@ test('navigation never accepts foreign or arbitrary iframe destinations', () => 
 
 test('legacy static workspace entry uses the same integrated views', () => {
   assert.equal(N.consoleUrl('/site/community/workspace.html?view=account'), '/console#account');
+});
+
+test('organization links open the same university or TV tab in the console', () => {
+  const orgTabs = [...tabs, {id:'organizations', src:'/site/dashboard/organizations.html'}];
+  for (const tab of ['university', 'tv']) {
+    const url = N.consoleUrl('/site/dashboard/organizations.html?embedded=1&tab=' + tab);
+    assert.equal(url, '/console#organizations?tab=' + tab);
+    assert.equal(N.resolve(url.split('#')[1], orgTabs).src, '/site/dashboard/organizations.html?tab=' + tab);
+  }
 });
 
 test('replay and analytics links share one view and keep run/cursor parameters', () => {

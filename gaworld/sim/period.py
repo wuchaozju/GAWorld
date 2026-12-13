@@ -223,6 +223,7 @@ def settle_digest(
     jitter: bool = True,
     decay: bool = True,
     stateful: bool = False,
+    persist_memory: bool = True,
     state_history: dict[Any, dict[str, list]] | None = None,
     rng: Any = None,
 ) -> Settlement:
@@ -338,7 +339,9 @@ def settle_digest(
         text = str(line or "").strip()
         if not text:
             continue
-        _append_memory_record(agent, text, entry_type="memory", day=day, time_str=memory_time)
+        # A private runner commits memory_lines to its own store with the day.
+        if persist_memory:
+            _append_memory_record(agent, text, entry_type="memory", day=day, time_str=memory_time)
         out.memory_lines.append(text)
 
     # 6) Relationship decay + Dunbar prune. Decay is driven by the day gap

@@ -382,7 +382,7 @@ setTimeout(function () {
     ["seed replicates are part of the shared setup", shared.indexOf('data-spec="replicates"') >= 0],
     ["the comparison world can be switched", (compare.match(/<option/g) || []).length === 3 &&
       compare.indexOf('value="base" selected') >= 0],
-    ["verdict counts are summarized", verdicts.indexOf("站得住") >= 0 && verdicts.indexOf("看不出差别") >= 0],
+    ["verdict counts are summarized", verdicts.indexOf("差异稳健") >= 0 && verdicts.indexOf("看不出差别") >= 0],
     ["a missing placebo is called out", verdicts.indexOf("对照事件") >= 0],
     ["forest plot draws one interval per estimate", (forest.match(/<circle/g) || []).length === 2],
     ["estimates table shows CI, p and q",
@@ -391,7 +391,7 @@ setTimeout(function () {
     ["heterogeneity is fetched and drawn by attribute",
       requested.join(" ").indexOf("/heterogeneity") >= 0 && hte.indexOf("性别") >= 0 &&
       hte.indexOf("低于中位") >= 0],
-    ["replication pools the seeds", replication.indexOf("各次重复都复现") >= 0 && replication.indexOf("3/3") >= 0],
+    ["replication pools the seeds", replication.indexOf("各次方向一致，区间不含 0") >= 0 && replication.indexOf("3/3") >= 0],
     ["a seed from another code epoch is named, not silently dropped",
       replication.indexOf("随机起点 45") >= 0 && replication.indexOf("代码版本") >= 0],
     ["dose-response renders its slope", dose.indexOf("+0.0900") >= 0],
@@ -399,8 +399,8 @@ setTimeout(function () {
     ["the cached interpretation is loaded and drawn",
       requested.join(" ").indexOf("/interpretation") >= 0 && interpretation.indexOf("显著推高了压力") >= 0],
     ["each finding carries its row's verdict", interpretation.indexOf("稳健") >= 0],
-    ["a finding on a non-robust row is cautioned", interpretation.indexOf("没有被判为「稳健」") >= 0],
-    ["a finding that points at no row does not count", interpretation.indexOf("不作数") >= 0],
+    ["a finding on a non-robust row is cautioned", interpretation.indexOf("未达到稳健标准") >= 0],
+    ["a finding that points at no row does not count", interpretation.indexOf("缺少对应数据") >= 0],
     ["limitations and next experiments are listed",
       interpretation.indexOf("没有安慰剂世界") >= 0 && interpretation.indexOf("加安慰剂") >= 0],
     ["the interpretation can be re-run", els.pwInterpretRun.textContent === "重新解读"],

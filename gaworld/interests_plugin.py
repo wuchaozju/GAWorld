@@ -81,7 +81,7 @@ class InterestsPlugin(Plugin):
                 "cache_path", "output/memory/growth_profiles.json"
             ),
             memory_dir=sim.config.get("memory_dir", "output/memory"),
-            llm=lambda prompt: sim.llm(prompt, task="growth_profile", agent_id=None),
+            llm=lambda prompt, agent_id=None: sim.llm(prompt, task="growth_profile", agent_id=agent_id),
             max_items=self._max_items,
             stateful=bool(sim.config.get("stateful", False)),
             city_hint=city.growth_hint(),

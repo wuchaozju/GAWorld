@@ -10,9 +10,10 @@
   line-height: 1.7;
 }
 
-.studio-main {
+.population-main {
+  margin-top: 14px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) minmax(275px, 27%);
   gap: 18px;
   align-items: start;
 }
@@ -70,7 +71,7 @@
 
 .pop-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px,100%), 1fr));
   gap: 12px 20px;
 }
 
@@ -173,7 +174,7 @@
 
 .pop-charts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px,100%), 1fr));
   gap: 16px;
 }
 
@@ -332,7 +333,7 @@
 
 .pop-q:hover {
   background: var(--accent, #2563eb);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .pop-field input[type="range"],
@@ -372,7 +373,7 @@
 
 .pop-actionbar .btn.primary {
   background: var(--accent, #2563eb);
-  color: #fff;
+  color: var(--on-accent);
   border-color: transparent;
   font-weight: 600;
 }
@@ -394,13 +395,23 @@
   border-left: 4px solid var(--accent, #2563eb);
   border-radius: 0 10px 10px 0;
   padding: 12px 14px;
-  background: rgba(37, 99, 235, 0.03);
+  background: var(--green-pale);
 }
 
-.pop-presetcard h4 {
+.pop-presetcard h3 {
   margin: 0 0 6px;
   font-size: 14px;
 }
+
+.pop-targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+  gap: 12px;
+  margin: 10px 0;
+}
+.pop-targets > div { display: flex; flex-direction: column; justify-content: space-between; }
+.pop-targets dt { font-size: 12px; color: var(--muted); }
+.pop-targets dd { margin: 3px 0 0; color: var(--green-deep); font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; }
 
 .pop-presetcard p {
   margin: 0 0 6px;
@@ -417,7 +428,7 @@
   margin-top: 12px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.03);
+  background: var(--sunken);
   font-size: 12px;
   line-height: 1.8;
   color: var(--ink, #374151);
@@ -566,7 +577,7 @@
 
 .pop-files {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px,100%), 1fr));
   gap: 12px;
 }
 
@@ -627,7 +638,7 @@
 .pop-pre {
   max-height: 220px;
   overflow: auto;
-  background: rgba(0, 0, 0, 0.03);
+  background: var(--sunken);
   border-radius: 6px;
   padding: 8px 10px;
   margin: 6px 0 0;
@@ -639,7 +650,7 @@
    codes do not answer on their own. */
 .pop-usecase {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px,100%), 1fr));
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -760,4 +771,63 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
   color: var(--ink, #111827);
+}
+
+/* The population wizard shares the city's form and action rhythm. */
+#popSteps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#popSteps .step { min-width: 0; justify-content: center; white-space: normal; }
+.pop-side, .pop-side-card, .pop-card, .pop-field, .pop-chart, .pop-grid, .pop-file { min-width: 0; }
+.pop-panel { grid-template-columns: minmax(0, 1fr); }
+.pop-card { overflow-wrap: anywhere; }
+.pop-card:has([data-path="preset"]) .pop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pop-field :is(select, input) { min-width: 0; }
+.pop-field input[type="range"] { min-height: 20px; margin: 0; }
+.pop-side { max-height: calc(100dvh - 28px); overflow: auto; scrollbar-width: thin; }
+.city-transfer { display: grid; gap: 9px; }
+.city-transfer :is(h3, .pop-hint, .city-status) { margin: 0; }
+.city-transfer select { min-width: 0; font-size: 13px; }
+.city-transfer .city-text-action { justify-self: start; }
+.city-transfer .button { white-space: normal; padding-block: 7px; }
+.pop-side-card > :last-child > p:last-child { margin-bottom: 0; }
+.pop-card .pop-table { overflow-wrap: normal; }
+.pop-rostertools { flex-wrap: wrap; }
+.pop-rostertools .pop-hint { white-space: normal; }
+#populationPane .btn {
+  display: inline-flex; justify-content: center; align-items: center; padding: 8px 14px;
+  min-height: 38px; font-size: 13px; font-weight: 600; text-decoration: none;
+  border-radius: var(--radius-sm); border: 1px solid var(--green); cursor: pointer;
+  background: var(--green); color: var(--on-accent);
+}
+#populationPane .btn:hover:not(:disabled) { background: var(--green-deep); }
+#populationPane .btn.ghost { background: transparent; color: var(--green-deep); border-color: var(--line-strong); }
+#populationPane .btn.ghost:hover:not(:disabled) { background: var(--green-pale); }
+#populationPane .btn:disabled { opacity: .5; cursor: not-allowed; }
+#populationPane .studio-foot { position: sticky; bottom: 6px; box-shadow: var(--shadow); gap: 8px; z-index: 3; }
+#popProgress { min-width: 0; overflow-wrap: anywhere; }
+#popProgress:empty { display: none; }
+.pop-actions { margin-inline-start: auto; }
+@media (max-width: 860px) {
+  .population-main { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pop-side { position: static; max-height: none; overflow: visible; }
+  .pop-side, .pop-panel { display: contents; }
+  .city-transfer { order: 1; }
+  .pop-side-card:not(.city-transfer) { order: 2; }
+  #popBatchResults { order: 3; }
+  .pop-card { padding: 14px; }
+  #popSteps .step { font-size: 12px; padding: 8px 3px; gap: 4px; }
+  #populationPane .studio-foot { padding: 8px 10px; }
+  .pop-table { display: block; overflow: auto; white-space: nowrap; max-height: 55vh; }
+  .pop-table .pop-roster-detail { white-space: normal; }
+}
+@media (max-width: 600px) {
+  .pop-targets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #popSteps .step { flex-direction: column; line-height: 1.3; font-size: 11px; }
+  #popSteps { padding: 4px; gap: 2px; }
+  .pop-card:has([data-path="preset"]) .pop-grid { grid-template-columns: minmax(0, 1fr); }
+  .pop-actionbar .btn { flex: 1 0 auto; }
+  .pop-progress:not(:empty) { flex-basis: 100%; }
+  .pop-actions { width: 100%; justify-content: space-between; }
+  .pop-card > .pop-lede, .pop-presetcard p { line-height: 1.5; }
+  .pop-card, .pop-side-card { overflow-x: auto; }
+  .pop-field { gap: 6px; }
 }

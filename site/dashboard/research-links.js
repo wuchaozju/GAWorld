@@ -3,10 +3,10 @@
 (function () {
   "use strict";
   const keys = {
-    plan: ["plan_id", "study_id"], manuscript: ["manuscript_study"],
-    policy: ["run"], replication: ["rep"], forecast: ["fc"],
-    worlds: ["experiment", "resident"], "organization-intelligence": ["comparison"],
-    game: ["session", "seat"],
+    plan: ["plan_id", "design", "study_id", "batch_id"], manuscript: ["manuscript_study"],
+    policy: ["policy_mode", "policy_job", "run"], replication: ["rep"], forecast: ["fc"],
+    worlds: ["experiment", "resident"], "organization-intelligence": ["comparison", "oi", "oi2", "handover"],
+    game: ["session", "seat"], governance: ["gov", "gov_job", "gov_scenario"],
   };
   const allKeys = new Set(Object.values(keys).flat());
   const records = new URLSearchParams(location.search);

@@ -130,6 +130,58 @@ class Outlet:
         }
 
 
+class UnknownOutlet(ValueError):
+    """A publication targeted an outlet absent from this world."""
+
+
+class DisabledOutlet(ValueError):
+    """Publication is unavailable on a retired outlet."""
+
+
+def publication(
+    outlets: dict[str, Outlet],
+    *,
+    title: str = "",
+    outlet: str = "",
+    body: str = "",
+    topic: str = "社会",
+    tone: float = 0.0,
+    importance: float = 0.5,
+    broadcast: bool = False,
+) -> dict[str, Any]:
+    """Validate the same manual publication before enqueue and at application."""
+    if not isinstance(title, str) or not title.strip() or len(title) > 160:
+        raise ValueError("title must contain 1 to 160 characters")
+    if not isinstance(body, str) or len(body) > 4000:
+        raise ValueError("body must contain at most 4000 characters")
+    if topic not in TOPICS:
+        raise ValueError("unknown media topic")
+    if type(tone) not in (int, float) or not -1 <= tone <= 1:
+        raise ValueError("tone must be a number between -1 and 1")
+    if type(importance) not in (int, float) or not 0 <= importance <= 1:
+        raise ValueError("importance must be a number between 0 and 1")
+    if not isinstance(broadcast, bool):
+        raise ValueError("broadcast must be a boolean")
+    if not isinstance(outlet, str):
+        raise ValueError("outlet must be a string")
+    key = outlet.strip() or next((o.id for o in outlets.values() if o.enabled), "")
+    if not key:
+        raise DisabledOutlet("no media outlet is enabled")
+    if key not in outlets:
+        raise UnknownOutlet(f"unknown outlet {key!r}")
+    if not outlets[key].enabled:
+        raise DisabledOutlet(f"outlet {key!r} is disabled")
+    return {
+        "outlet": key,
+        "title": title.strip(),
+        "body": body.strip(),
+        "topic": topic,
+        "tone": float(tone),
+        "importance": float(importance),
+        "broadcast": broadcast,
+    }
+
+
 @dataclass(frozen=True)
 class Message:
     """One published item.
@@ -220,6 +272,9 @@ __all__ = [
     "OUTLET_KINDS",
     "POLICY_TOPICS",
     "TOPICS",
+    "DisabledOutlet",
     "Message",
     "Outlet",
+    "UnknownOutlet",
+    "publication",
 ]

@@ -182,6 +182,18 @@ class WorkQueue:
         with self._lock:
             return list(self._briefs.values())
 
+    def skill_results_for(self, agent_id: int) -> list[tuple[WorkBrief, WorkResult]]:
+        """Join executed skills to their submission time without draining the queue."""
+        with self._lock:
+            return [
+                (brief, result)
+                for task_id, result in self._results.items()
+                if result.skill_ids
+                and result.agent_id == agent_id
+                and (brief := self._briefs.get(task_id)) is not None
+                and brief.agent_id == agent_id
+            ]
+
     def status_of(self, task_id: str) -> str:
         with self._lock:
             return self._status.get(task_id, "unknown")

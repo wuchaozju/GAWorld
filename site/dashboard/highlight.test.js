@@ -102,3 +102,13 @@ test("snippetOf 无命中返回空串", () => {
   assert.equal(hl.snippetOf("无任何关键词", "ollama"), "");
   assert.equal(hl.snippetOf("有 fast", ""), "");
 });
+
+test("highlight matches literal characters without splitting an escaped entity", () => {
+  assert.equal(hl.highlight("<a&b>", "< &"), '<mark class="doc-mark">&lt;</mark>a<mark class="doc-mark">&amp;</mark>b&gt;');
+  assert.equal(hl.highlight("<a>", "lt"), "&lt;a&gt;");
+});
+
+test("snippetOf keeps a late hit in a long row visible", () => {
+  const snippet = hl.snippetOf("x".repeat(135) + " MATCH here", "match");
+  assert.match(snippet, /^…x+ MATCH here$/);
+});

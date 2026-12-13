@@ -6,7 +6,9 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize("script", ["studio-actions.test.js", "survey.test.js"])
+@pytest.mark.parametrize(
+    "script", ["studio-actions.test.js", "studio-async.test.js", "studio-picker.test.js", "survey.test.js"]
+)
 def test_dashboard_input_regressions(script):
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run(

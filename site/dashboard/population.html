@@ -1,87 +1,17 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+  <meta charset="utf-8">
   <script src="/site/theme.js"></script>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title data-i18n="population.page_title">GAWorld · 人口与群体</title>
-  <meta name="description" data-i18n-content="population.meta_description" content="GAWorld 人口生成与群体模拟工作台" />
-  <link rel="stylesheet" href="/site/dashboard/styles.css" />
-  <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
-  <link rel="stylesheet" href="/site/dashboard/population.css" />
-  <link rel="stylesheet" href="/site/brand.css" />
-  <link rel="stylesheet" href="/site/city-lab.css" />
-  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
+  <title>GAWorld · 人口与群体</title>
+  <script>
+    const target = new URL("city.html", location.href);
+    target.search = location.search;
+    target.searchParams.set("tab", "population");
+    target.hash = location.hash;
+    location.replace(target);
+  </script>
+  <link rel="stylesheet" href="/site/city-lab.css">
 </head>
-<body class="studio-body">
-  <main class="studio-shell">
-    <header class="studio-top">
-      <div class="brand">
-        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
-        <div class="brand-copy">
-          <p class="kicker" data-i18n="population.kicker">GAWorld 人口与群体</p>
-          <h1 data-i18n="population.headline">造一座小镇，然后让它运转起来</h1>
-          <p class="sub" data-i18n="population.sub">
-            设定人口结构 → 生成几百个居民 → 按群体低成本模拟 → 检查结果可不可信。
-            全程可以先不花钱试跑。
-          </p>
-        </div>
-      </div>
-      <div class="pop-topmeta" id="popTopMeta"></div>
-    </header>
-
-    <nav class="studio-steps" id="popSteps">
-      <button class="step is-active" data-step="1" data-i18n-title="population.step1_hint" title="选一个人口模板，设定规模和随机种子"><i>1</i><span data-i18n="population.step1">选模板</span></button>
-      <button class="step" data-step="2" data-i18n-title="population.step2_hint" title="设定年龄、家庭、就业、收入，然后生成这批人"><i>2</i><span data-i18n="population.step2">人口结构</span></button>
-      <button class="step" data-step="3" data-i18n-title="population.step3_hint" title="设定居民的情绪、压力、安全感等心理状态"><i>3</i><span data-i18n="population.step3">心理状态</span></button>
-      <button class="step" data-step="4" data-i18n-title="population.step4_hint" title="按群体模拟若干天，可选择使用哪个模型"><i>4</i><span data-i18n="population.step4">跑模拟</span></button>
-      <button class="step" data-step="5" data-i18n-title="population.step5_hint" title="用对照实验检查这次近似可不可信"><i>5</i><span data-i18n="population.step5">检查结果</span></button>
-    </nav>
-
-    <section class="studio-main">
-      <div class="pop-panel" id="popPanel">
-        <div class="pop-card"><p class="pop-hint" data-i18n="population.loading">正在加载…</p></div>
-      </div>
-      <aside class="pop-side">
-        <div class="pop-side-card">
-          <h3><span data-i18n="population.checkup">参数体检</span> <span class="pop-q" data-i18n-title="population.checkup_hint" title="纯数学检查，不会生成任何人，跟着滑块实时更新。参数互相矛盾时会告诉你该改哪一个。">?</span></h3>
-          <div id="popIssues" class="pop-issues"></div>
-        </div>
-        <div class="pop-side-card">
-          <h3 data-i18n="population.enrich_title">LLM 丰富画像</h3>
-          <p class="pop-hint">对已写入的居民，用 LLM 撰写叙述画像；结构事实（姓名/年龄/户籍/居住地等）锁定不可更改，模型只写叙述。选「全部」会按居民人数逐个调用模型，注意成本。</p>
-          <div>范围：<select id="enrichScope">
-            <option value="selected">选定居民</option>
-            <option value="focal_n">前 N 名</option>
-            <option value="all">全部（成本警告）</option>
-          </select></div>
-          <div><input id="enrichIds" placeholder="居民编号，逗号分隔，如 3,7" style="width:100%"></div>
-          <div><input id="enrichN" type="number" min="1" value="5" style="width:100%;display:none"></div>
-          <div><input id="enrichProvider" placeholder="模型提供商（留空用默认路由）" style="width:100%"></div>
-          <div>
-            <button class="btn" id="enrichStartBtn">开始丰富</button>
-            <button class="btn ghost" id="enrichRetryBtn" style="display:none">只重试失败的</button>
-          </div>
-          <div id="enrichStatus"></div>
-          <div id="enrichAgents"></div>
-        </div>
-        <div class="pop-side-card">
-          <h3 data-i18n="population.current_batch">当前这批人</h3>
-          <div id="popSummary" class="pop-summary"></div>
-        </div>
-      </aside>
-    </section>
-
-    <footer class="studio-foot">
-      <div class="pop-progress" id="popProgress"></div>
-      <div class="pop-actions">
-        <button class="btn ghost" id="popPrev" data-i18n="population.prev">← 上一步</button>
-        <button class="btn ghost" id="popNext" data-i18n="population.next">下一步 →</button>
-      </div>
-    </footer>
-  </main>
-  <script src="/site/dashboard/i18n.js"></script>
-  
-  <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/population-runtime.js"></script><script src="/site/dashboard/population.js"></script>
-</body>
+<body><a href="city.html?tab=population">人口与群体</a></body>
 </html>

@@ -26,7 +26,7 @@ from typing import Any
 
 from gaworld.apps import residents
 from gaworld.logging_setup import get_logger
-from gaworld.settings import CONFIG
+from gaworld.worlds import paths
 
 _LOG = get_logger("gaworld.dashboard.dossier")
 
@@ -81,15 +81,10 @@ def gather(agent_id: int) -> dict[str, Any]:
 
     life_events: list[dict[str, Any]] = []
     try:
-        from gaworld.events.life import list_life_events
+        from gaworld.events.life import consumed_life_events_for_agent, list_life_events
 
-        all_events = list_life_events(CONFIG, include_consumed=True) or []
-        for ev in all_events:
-            try:
-                if int(ev.get("agent_id") or ev.get("resident_id") or 0) == int(agent_id):
-                    life_events.append(ev)
-            except (TypeError, ValueError):
-                continue
+        all_events = list_life_events(paths.life_event_queue_config())
+        life_events = consumed_life_events_for_agent(all_events, agent_id)
     except Exception:
         _LOG.warning("dossier: could not read life events for agent %s", agent_id, exc_info=True)
 
@@ -285,7 +280,7 @@ def format(materials: dict[str, Any]) -> str:
             if not isinstance(ev, dict):
                 lines.append(f"- {safe_text(ev, limit=200)}")
                 continue
-            label = ev.get("template_key") or ev.get("key") or ev.get("title") or "事件"
+            label = ev.get("title") or ev.get("template_key") or ev.get("key") or "事件"
             day = ev.get("triggered_day") or ev.get("day")
             when = f"[{day}] " if day is not None else ""
             lines.append(f"- {when}{label}")

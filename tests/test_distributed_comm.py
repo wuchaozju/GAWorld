@@ -1,9 +1,12 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
+
+import requests
 
 from gaworld.apps.distributed_comm_server import DistributedRelayBackend
-from gaworld.distributed.comm import format_inbox_context
+from gaworld.distributed.comm import DistributedRelayClient, format_inbox_context
 
 
 class TestDistributedComm(unittest.TestCase):
@@ -44,6 +47,76 @@ class TestDistributedComm(unittest.TestCase):
             second = backend.poll_messages("demo", recipient_ids=[2], since_map=next_since, limit=10)
             self.assertTrue(second.get("ok"))
             self.assertEqual(len(second.get("messages", [])), 0)
+
+    def test_poll_advances_each_resident_only_through_delivered_messages(self):
+        backend = DistributedRelayBackend()
+        client = DistributedRelayClient({"enabled": True, "cluster": "demo", "max_inbound_per_step": 2})
+        for recipient in [2, 2, 2, 3, 2, 3, 3, 2, 2, 2, 3, 2]:
+            backend.send_message("demo", "n1", {"from_agent": 1, "to_agent": recipient, "text": "收到"})
+
+        def poll(method, path, payload):
+            self.assertEqual((method, path), ("POST", "/message/poll"))
+            return backend.poll_messages(
+                payload["cluster"], payload["recipient_ids"], payload["since"], payload["limit"]
+            )
+
+        # Both the relay's page limit (10) and the per-resident limit (2) apply.
+        with mock.patch.object(client, "_request_json", side_effect=poll):
+            for expected in (
+                {2: [1, 2], 3: [4, 6]},
+                {2: [3, 5], 3: [7, 11]},
+                {2: [8, 9], 3: []},
+                {2: [10, 12], 3: []},
+                {2: [], 3: []},
+            ):
+                inbox = client.poll_messages([2, 3])
+                self.assertEqual({aid: [m["id"] for m in rows] for aid, rows in inbox.items()}, expected)
+
+    def test_poll_timeout_and_replayed_page_preserve_delivery_cursors(self):
+        client = DistributedRelayClient({"enabled": True, "max_inbound_per_step": 1})
+        page = mock.Mock()
+        page.json.return_value = {
+            "ok": True,
+            "messages": [{"id": 1, "to_agent": 2}, {"id": 2, "to_agent": 3}, {"id": 3, "to_agent": 2}],
+            "next_since": {"2": 3, "3": 2},
+        }
+        replies = [page, requests.Timeout("offline"), page, page]
+        with mock.patch("gaworld.distributed.comm.requests.request", side_effect=replies) as send:
+            for expected in ({2: [1], 3: [2]}, {2: [], 3: []}, {2: [3], 3: []}, {2: [], 3: []}):
+                inbox = client.poll_messages([2, 3])
+                self.assertEqual({aid: [m["id"] for m in rows] for aid, rows in inbox.items()}, expected)
+            self.assertEqual(
+                [call.kwargs["json"]["since"] for call in send.call_args_list],
+                [{"2": 0, "3": 0}, {"2": 1, "3": 2}, {"2": 1, "3": 2}, {"2": 3, "3": 2}],
+            )
+
+    def test_relay_requests_include_run_id_only_for_managed_runs(self):
+        for run_id in ("r1", ""):
+            config = {"enabled": True, "cluster": "demo", "peer_agent_ids": [2], "send_probability": 1.0}
+            if run_id:
+                config["run_id"] = run_id
+            client = DistributedRelayClient(config)
+            with self.subTest(run_id=run_id), mock.patch("gaworld.distributed.comm.requests.request") as send:
+                send.return_value.json.return_value = {"ok": True}
+                client.register_agents([{"id": 1}])
+                client.refresh_directory()
+                client.poll_messages([1])
+                client.send_agent_messages({"id": 1}, 1, "08:00", "工作", "", "")
+                client.update_tick(1, "08:00")
+                self.assertEqual(send.call_count, 5)
+                for call in send.call_args_list:
+                    args = call.kwargs
+                    if args["method"] == "GET":
+                        self.assertIsNone(args["json"])
+                        self.assertEqual(args["params"]["cluster"], "demo")
+                        fields = args["params"]
+                    else:
+                        self.assertIsNone(args["params"])
+                        fields = args["json"]
+                    if run_id:
+                        self.assertEqual(fields["run_id"], run_id)
+                    else:
+                        self.assertNotIn("run_id", fields)
 
     def test_format_inbox_context(self):
         text = format_inbox_context(

@@ -62,10 +62,9 @@
       // Prefer the i18n key over the rendered text so locale switches
       // rerender the resting label correctly.
       const i18nKey = btn.getAttribute("data-i18n") || "";
+      btn.dataset[ORIGINAL_TEXT] = btn.textContent;
       if (i18nKey) {
         btn.dataset[ORIGINAL_KEY] = i18nKey;
-      } else {
-        btn.dataset[ORIGINAL_TEXT] = btn.textContent;
       }
       // Also snapshot the resting disabled state so release restores it
       // verbatim (some buttons start disabled by design, e.g. ride-along
@@ -77,6 +76,8 @@
     btn.classList.add("is-busy");
     btn.setAttribute("aria-busy", "true");
     if (busyKey || busyFallback) {
+      if (busyKey) btn.setAttribute("data-i18n", busyKey);
+      else btn.removeAttribute("data-i18n");
       btn.textContent = t(busyKey || "", busyFallback);
     }
     let released = false;
@@ -96,8 +97,10 @@
       // Restore resting label.
       const origKey = btn.dataset[ORIGINAL_KEY];
       if (origKey) {
+        btn.setAttribute("data-i18n", origKey);
         btn.textContent = t(origKey, btn.dataset[ORIGINAL_TEXT] || "");
       } else if (btn.dataset[ORIGINAL_TEXT] !== undefined) {
+        btn.removeAttribute("data-i18n");
         btn.textContent = btn.dataset[ORIGINAL_TEXT];
       }
       // Restore resting disabled (default: enabled).

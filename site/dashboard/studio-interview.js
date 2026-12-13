@@ -7,7 +7,8 @@ window.StudioInterview = (() => {
   let subject = null;
 
   function fresh() {
-    return { background: "", outline: "", question: "", turns: [], reference: null, busy: false, error: "" };
+    return { background: "", outline: "", question: "", turns: [], reference: null, busy: false, error: "",
+      outlineOpen: false, backgroundOpen: false };
   }
 
   function attach(scope, id, name) {
@@ -28,7 +29,7 @@ window.StudioInterview = (() => {
     if (!subject || dialog.open) return;
     render();
     dialog.showModal();
-    dialog.querySelector(subject.session.turns.length ? "#depthQuestion" : "#depthBackground").focus();
+    if (!subject.session.busy) dialog.querySelector("#depthQuestion").focus();
   }
 
   function render() {
@@ -37,24 +38,32 @@ window.StudioInterview = (() => {
     const turns = s.turns.map((turn, index) => `
       <li><h3>${esc(turn.question)}</h3>
         ${turn.reference != null ? `<small>${esc(__f("depth.reference", { n: turn.reference + 1 }))}</small>` : ""}
-        <p class="depth-answer">${esc(turn.answer)}</p>
+        <p class="depth-answer" tabindex="-1">${esc(turn.answer)}</p>
         <button class="button" type="button" data-ref="${index}" ${locked}>${esc(__("depth.follow"))}</button></li>`).join("");
     dialog.innerHTML = gwHTML(`
       <header class="depth-header"><div><h2 id="depthTitle">${esc(__f("depth.title", { name }))}</h2><small>#${esc(id)}</small></div>
-        <button type="button" class="button" data-act="close">${esc(__("studio.close"))}</button></header>
+        <button type="button" class="button small studio-secondary" data-act="close" data-i18n="sd.close">${esc(__("sd.close", "关闭"))}</button></header>
       <div class="depth-body">
-        <label class="field"><span>${esc(__("depth.background"))}</span>
-          <textarea id="depthBackground" data-field="background" maxlength="4000" rows="2" ${s.busy || s.turns.length ? "readonly" : ""}>${esc(s.background)}</textarea></label>
-        <label class="field"><span>${esc(__("depth.outline"))}</span>
-          <textarea id="depthOutline" data-field="outline" rows="3" ${locked}>${esc(s.outline)}</textarea></label>
-        <button class="button" type="button" data-act="next" ${locked}>${esc(__("depth.next"))}</button>
-        ${turns ? `<ol class="depth-turns">${turns}</ol>` : ""}
-        ${s.reference != null ? `<p>${esc(__f("depth.reference", { n: s.reference + 1 }))}
-          <button class="button" data-act="unref" ${locked}>${esc(__("depth.unref"))}</button></p>` : ""}
-        <label class="field"><span>${esc(__("depth.question"))}</span>
-          <textarea id="depthQuestion" data-field="question" rows="2" maxlength="2000" ${locked}>${esc(s.question)}</textarea></label>
-        <button class="button primary" type="button" data-act="ask" ${locked}>${esc(__("depth.ask"))}</button>
-        <p role="status" class="depth-status">${esc(s.busy ? __("sd.interview_running") : s.error)}</p>
+        ${turns ? `<section><h3 class="depth-history-title">${esc(__("depth.history"))}</h3><ol class="depth-turns">${turns}</ol></section>` : ""}
+        <label class="field"><span>${esc(s.reference == null ? __("depth.question") : __f("depth.reference", { n: s.reference + 1 }))}</span>
+        <textarea id="depthQuestion" data-field="question" rows="2" maxlength="2000" placeholder="${esc(__(s.reference == null ? "depth.example" : "depth.followExample"))}" ${locked}>${esc(s.question)}</textarea></label>
+        <div class="depth-send">
+          <button class="button primary" type="button" data-act="ask" ${locked}>${esc(__(s.reference == null ? "depth.ask" : "depth.sendFollow"))}</button>
+          ${s.reference != null ? `<button class="button small studio-secondary" data-act="unref" ${locked}>${esc(__("depth.unref"))}</button>` : ""}
+        </div>
+        <details class="depth-option" data-panel="outlineOpen" ${s.outlineOpen ? "open" : ""}>
+          <summary>${esc(__("depth.outlineMode"))}</summary>
+          <label class="field"><span>${esc(__("depth.outline"))}</span>
+            <textarea id="depthOutline" data-field="outline" rows="3" placeholder="${esc(__("depth.outlineExample"))}" ${locked}>${esc(s.outline)}</textarea></label>
+          <div class="depth-queued"><p id="depthPreview"></p>
+            <button class="button" type="button" data-act="next" aria-describedby="depthPreview" ${locked}>${esc(__("depth.next"))}</button></div>
+        </details>
+        <details class="depth-option" data-panel="backgroundOpen" ${s.backgroundOpen ? "open" : ""}>
+          <summary>${esc(__("depth.background"))}</summary>
+          <label class="field"><span>${esc(__(s.turns.length ? "depth.backgroundLocked" : "depth.backgroundHint"))}</span>
+            <textarea id="depthBackground" data-field="background" maxlength="4000" rows="2" ${s.busy || s.turns.length ? "readonly" : ""}>${esc(s.background)}</textarea></label>
+        </details>
+        <p role="status" class="depth-status">${esc(s.busy ? __("depth.waiting") : s.error)}</p>
       </div>
       <footer class="depth-footer"><small>${esc(__("depth.retention"))}</small>
         <div><button class="button" data-act="export" ${s.turns.length ? "" : "disabled"}>${esc(__("depth.export"))}</button>
@@ -64,14 +73,21 @@ window.StudioInterview = (() => {
 
   function syncButtons() {
     const s = subject.session;
+    const nextQuestion = outlineQuestions(s.outline)[0];
     dialog.querySelector('[data-act="ask"]').disabled = s.busy || !s.question.trim();
-    dialog.querySelector('[data-act="next"]').disabled = s.busy || !s.outline.trim();
+    dialog.querySelector('[data-act="next"]').disabled = s.busy || !nextQuestion;
+    dialog.querySelector("#depthPreview").textContent = nextQuestion ? __f("depth.preview", { question: nextQuestion }) : "";
+    dialog.querySelector('[data-act="reset"]').disabled = s.busy || !(s.turns.length || s.question || s.background || s.outline);
+  }
+
+  function outlineQuestions(outline) {
+    return outline.trim().split(/\r?\n/);
   }
 
   async function ask(fromOutline) {
     const { scope, id, session: s } = subject;
     if (s.busy) return;
-    const lines = s.outline.trim().split(/\r?\n/);
+    const lines = outlineQuestions(s.outline);
     const question = (fromOutline ? lines.shift() : s.question).trim();
     if (!question) return;
     if (question.length > 2000) {
@@ -99,7 +115,8 @@ window.StudioInterview = (() => {
       s.busy = false;
       if (subject?.session === s && dialog.open) {
         render();
-        dialog.querySelector(fromOutline && s.outline ? '[data-act="next"]' : "#depthQuestion").focus();
+        const focusTarget = s.error ? (fromOutline ? "#depthOutline" : "#depthQuestion") : ".depth-turns li:last-child .depth-answer";
+        dialog.querySelector(focusTarget).focus();
       }
     }
   }
@@ -122,6 +139,11 @@ window.StudioInterview = (() => {
   }
 
   launch.addEventListener("click", open);
+  dialog.addEventListener("toggle", event => {
+    if (subject && event.target.matches("details[data-panel]")) {
+      subject.session[event.target.dataset.panel] = event.target.open;
+    }
+  }, true);
   dialog.addEventListener("input", event => {
     const key = event.target.dataset.field;
     if (key && subject) { subject.session[key] = event.target.value; syncButtons(); }
@@ -146,7 +168,7 @@ window.StudioInterview = (() => {
         subject.session = fresh();
         sessions.set(subject.key, subject.session);
         render();
-        dialog.querySelector("#depthBackground").focus();
+        dialog.querySelector("#depthQuestion").focus();
     }
   });
   document.addEventListener("locale-changed", () => { if (dialog.open && subject) render(); });

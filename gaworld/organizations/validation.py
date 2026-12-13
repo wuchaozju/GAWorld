@@ -15,6 +15,8 @@ def validate_config(config: Mapping[str, Any]) -> None:
     block = config.get("organizations") or {}
     if not isinstance(block, Mapping):
         raise ValueError("organizations must be a configuration object")
+    if type(block.get("enabled", False)) is not bool:
+        raise ValueError("organizations.enabled must be boolean")
     if not block.get("enabled", False):
         return
     governance = block.get("governance", {})
@@ -24,6 +26,88 @@ def validate_config(config: Mapping[str, Any]) -> None:
         from gaworld.organizations.governance import validate_policy
 
         validate_policy({k: v for k, v in governance.items() if k != "enabled"})
+    for section, bounds in (
+        ("participation", (("petition_percent", 1, 100), ("petition_days", 1, 365))),
+        ("founding", (("minimum_members", 2, 100000), ("recruitment_days", 1, 365))),
+        (
+            "business",
+            (
+                ("capacity", 1, 10**6),
+                ("unit_cost_cents", 1, 10**9),
+                ("price_cents", 1, 10**9),
+                ("equipment_cents", 1, 10**9),
+                ("bankruptcy_days", 1, 3650),
+            ),
+        ),
+        ("norms", (("window_days", 2, 365), ("threshold_percent", 51, 100))),
+        ("factions", ()),
+        ("elections", (("term_days", 3, 3650), ("voting_days", 1, 365))),
+        ("diffusion", (("visible_days", 1, 365),)),
+        ("opinions", (("minimum", 3, 100000),)),
+        ("agenda", (("slots", 1, 1000), ("days", 1, 365))),
+        ("collective", (("workers", 1, 100000), ("cost_cents", 1, 10**9), ("duration", 1, 365))),
+        ("mobility", ()),
+        ("labor", (("days", 1, 365),)),
+        (
+            "delivery",
+            (
+                ("budget_cents", 1, 10**9),
+                ("grant_cents", 1, 10**9),
+                ("capacity", 1, 100000),
+                ("days", 2, 365),
+            ),
+        ),
+        ("migration", ()),
+        ("budget", (("budget_cents", 1, 10**9),)),
+        ("spillover", (("seed", 0, 10**9), ("amount_cents", 1, 10**9))),
+        ("agreements", (("decision_days", 1, 365),)),
+    ):
+        options = block.get(section, {})
+        if not isinstance(options, Mapping) or type(options.get("enabled", False)) is not bool:
+            raise ValueError(f"organizations.{section} requires a boolean enabled")
+        if not options.get("enabled"):
+            continue
+        if section == "agenda" and options.get("ranking", "fifo") not in ("fifo", "recent", "support"):
+            raise ValueError("invalid organizations.agenda.ranking")
+        if section == "diffusion" and type(options.get("observe", True)) is not bool:
+            raise ValueError("organizations.diffusion.observe must be boolean")
+        if section == "norms" and any(
+            type(options.get(k, True)) is not bool for k in ("observe", "feedback")
+        ):
+            raise ValueError("organizations.norms observe and feedback must be booleans")
+        if section == "opinions" and type(options.get("feedback", False)) is not bool:
+            raise ValueError("organizations.opinions.feedback must be boolean")
+        if section == "mobility" and type(options.get("bequests", False)) is not bool:
+            raise ValueError("organizations.mobility.bequests must be boolean")
+        if section == "migration":
+            from gaworld.organizations.schemas import identifier
+
+            cities = options.get("cities", ["east", "west"])
+            if (
+                not isinstance(cities, list)
+                or len(cities) < 2
+                or len({identifier(c) for c in cities}) != len(cities)
+            ):
+                raise ValueError("migration requires distinct city identifiers")
+        if section not in {
+            "spillover",
+            "migration",
+            "delivery",
+            "labor",
+            "mobility",
+            "business",
+            "norms",
+            "opinions",
+            "collective",
+        } and not governance.get("enabled"):
+            raise ValueError(f"organizations.{section} requires governance.enabled")
+        for key, minimum, maximum in bounds:
+            if key in options and (type(options[key]) is not int or not minimum <= options[key] <= maximum):
+                raise ValueError(
+                    f"organizations.{section}.{key} must be an integer from {minimum} to {maximum}"
+                )
+        if section == "elections" and options.get("term_days", 30) < options.get("voting_days", 3) + 2:
+            raise ValueError("organizations.elections must allow nomination before voting")
     economy = config.get("economy") or {}
     if not isinstance(economy, Mapping) or not economy.get("enabled", True):
         raise ValueError("organizations requires economy.enabled=true")
@@ -34,7 +118,10 @@ def validate_config(config: Mapping[str, Any]) -> None:
     for key in ("distributed", "cluster"):
         mode = config.get(key) or {}
         if isinstance(mode, Mapping) and mode.get("enabled", False):
-            raise ValueError("organizations does not support distributed worlds")
+            raise ValueError(
+                "organizations does not support distributed worlds. "
+                "持久组织仅支持单机运行，请在配置 → 持久组织中关闭分布式中继，并使用未分配节点的世界。"
+            )
     seeds = block.get("seeds", [])
     if not isinstance(seeds, list) or any(not isinstance(seed, Mapping) for seed in seeds):
         raise ValueError("organizations.seeds must be a list of organization definitions")

@@ -19,6 +19,7 @@ import os
 import re
 from typing import Any, Callable
 
+from gaworld.llm.providers import bind_resident
 from gaworld.logging_setup import get_logger
 from gaworld.personality import personality_line
 
@@ -321,7 +322,7 @@ def bootstrap_goals(agents: list, *, llm: LlmFn, memory_dir: str,
         stored = load_agent_goals(agent_id, memory_dir) if stateful else {}
         goals = normalize_goals(stored, config=cfg, day=day) if stored else {}
         if not goals:
-            goals = derive_goals(agent, llm=llm, day=day, config=cfg)
+            goals = derive_goals(agent, llm=bind_resident(llm, agent_id), day=day, config=cfg)
             if stateful:
                 save_agent_goals(agent_id, goals, memory_dir)
         agent["goals"] = goals

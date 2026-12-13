@@ -1,0 +1,137 @@
+/* Resident controls share the same dialog as the apartment's furniture. */
+#rHousehold { container-type: inline-size; width: 100%; min-width: 0; }
+#rHousehold .ra-head, #rActionDialog .ra-head, #rActionDialog .ra-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+#rHousehold .ra-head { margin-bottom: 10px; }
+#rHousehold h3 { margin: 0; font-size: 15px; }
+#rHousehold button, #rActionDialog button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  min-height: 38px;
+  min-width: 0;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+#rHousehold #rGroupBtn { color: var(--green-deep); background: var(--green-soft); border-color: transparent; }
+#rGroupBtn svg {
+  width: 18px; height: 18px;
+  stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; fill: none;
+}
+#rHousehold button:disabled { cursor: default; }
+#rHousehold #rGroupBtn:disabled, #rActionDialog button:disabled { opacity: .55; cursor: default; }
+.ra-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#rHousehold .ra-card {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  align-content: start;
+  gap: 1px 8px;
+  padding: 10px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+#rHousehold .ra-card:hover:not(:disabled), #rHousehold #rGroupBtn:hover:not(:disabled),
+#rActionDialog button:hover:not(:disabled) {
+  background: var(--green-pale); border-color: var(--green);
+}
+.ra-initial {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  height: 32px;
+  background: var(--green-soft);
+  color: var(--green-deep);
+  font: 750 16px/1 var(--font-sans);
+  clip-path: polygon(0 4px,4px 4px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 4px,100% 4px,
+    100% calc(100% - 4px),calc(100% - 4px) calc(100% - 4px),calc(100% - 4px) 100%,
+    4px 100%,4px calc(100% - 4px),0 calc(100% - 4px));
+}
+.ra-card:nth-child(3n+2) .ra-initial { background: var(--amber-soft); color: var(--amber); }
+.ra-card:nth-child(3n) .ra-initial { background: var(--red-soft); color: var(--red); }
+.ra-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; }
+.ra-mood { font-size: 11px; color: var(--muted); font-weight: 500; }
+.ra-mood.ra-low { color: var(--red); }
+.ra-mood.ra-high { color: var(--green); }
+.ra-place, .ra-note {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  align-self: start;
+}
+.ra-note { color: var(--amber); }
+@container (min-width: 490px) {
+  .ra-list:not([data-count="2"]):not([data-count="4"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 625px) {
+  .ra-list[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+#rActionDialog {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: clamp(14px, 4vw, 24px);
+  color: var(--ink);
+  background: var(--card);
+  width: min(464px, calc(100vw - 24px));
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--shadow-lg);
+}
+#rActionDialog::backdrop { background: #05272299; }
+#rActionDialog h2 { font-size: 20px; margin: 0; }
+#rActionDialog .ra-head b { color: var(--green-deep); font-size: 13px; }
+#rActionDialog fieldset { padding: 0; border: 0; margin: 18px 0 0; min-width: 0; }
+#rActionDialog legend { margin: 0 0 8px; padding: 0; font-weight: 650; font-size: 13px; }
+#rActionDialog .ra-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr));
+  gap: 7px;
+}
+#rActionDialog .ra-people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#rActionDialog .ra-people button {
+  flex-direction: column;
+  gap: 2px;
+  align-items: start;
+  text-align: start;
+  overflow-wrap: anywhere;
+  position: relative;
+  padding-inline-end: 28px;
+}
+#rActionDialog .ra-people button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  top: calc(50% - 6px);
+  width: 5px;
+  height: 10px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+#rActionDialog .ra-people small { font-weight: 500; color: var(--muted); font-size: 12px; }
+#rActionDialog button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-deep);
+}
+#rActionDialog #rActionNote { color: var(--muted); font-size: 13px; margin: 14px 0; }
+#rActionDialog .ra-footer { justify-content: flex-end; }
+#rActionDialog #rAssignBtn { background: var(--green); color: var(--on-accent); border-color: transparent; }
+#rActionDialog #rAssignBtn:hover:not(:disabled) { background: var(--green-deep); }

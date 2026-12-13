@@ -11,8 +11,7 @@
 
   // ------------------------------------------------------------ escape
 
-  // HTML 特殊字符转义。escape 是 highlight() 的前置：needle 和正文都先过这里，
-  // 再用正则替换插入 <mark>，保证即便 needle 含 `<` `&` 也不会被当成标签吞掉。
+  // HTML 特殊字符转义。escape 是 highlight() 的前置：先匹配原文，再转义每一段，避免拆开实体。
   function escapeHtml(text) {
     return String(text)
 .replace(/&/g, "&amp;")
@@ -27,8 +26,7 @@
   // 把 query 拆成多个 needle token（按空白分）。空 token 丢掉。返回小写数组，
   // 调用方拿到数组后可再按 minLen 过滤。
   //
-  // 多 token 是 OR 关系：任何一个命中都标记，现在的 docs UI 也只展示「命中
-  // 多少篇」，不分匹配强度。
+  // 每个 token 独立高亮，文档筛选与排序交给使用方。
   function tokensOf(queryString) {
     if (!queryString) return [];
     return String(queryString)
@@ -40,7 +38,7 @@
   // ------------------------------------------------------------ mark
 
   // 给定一段文本和一个 needle，返回一段 HTML：所有出现的 token 被
-  // `<wrapTag class="wrapClass">` 包起来；正文先 escapeHtml()，所以调用方
+  // `<wrapTag class="wrapClass">` 包起来；按段 escapeHtml()，所以调用方
   // 直接把返回值赋给 innerHTML 即可，不用担心 XSS。
   //
   // 选项：
@@ -58,13 +56,16 @@
     var tokens = tokensOf(needle).filter(function (t) { return t.length >= minLen; });
     if (!tokens.length) return escapeHtml(text);
 
-    var escaped = escapeHtml(text);
+    var source = String(text);
     var pattern = tokens
       .map(function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); })
       .join("|");
     var re = new RegExp("(" + pattern + ")", "gi");
-    var replacement = "<" + wrapTag + ' class="' + wrapClass + '">$1</' + wrapTag + ">";
-    return escaped.replace(re, replacement);
+    var chunks = source.split(re);
+    return chunks.map(function (chunk, index) {
+      if (index % 2 === 0) return escapeHtml(chunk);
+      return "<" + wrapTag + ' class="' + wrapClass + '">' + escapeHtml(chunk) + "</" + wrapTag + ">";
+    }).join("");
   }
 
   // ------------------------------------------------------------ snippet
@@ -82,7 +83,15 @@
       var line = lines[i];
       if (tokens.some(function (t) { return line.toLowerCase().indexOf(t) >= 0; })) {
         var trimmed = line.trim();
-        return trimmed.length > 90 ? trimmed.slice(0, 90) + "…" : trimmed;
+        if (trimmed.length <= 90) return trimmed;
+        var lower = trimmed.toLowerCase();
+        var first = Math.min.apply(null, tokens.map(function (token) {
+          var offset = lower.indexOf(token);
+          return offset < 0 ? Infinity : offset;
+        }));
+        var start = Math.max(0, first - 26);
+        return (start ? "…" : "") + trimmed.slice(start, start + 90)
+          + (trimmed.length > start + 90 ? "…" : "");
       }
     }
     return "";

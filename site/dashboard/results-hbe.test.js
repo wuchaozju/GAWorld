@@ -132,8 +132,11 @@ test('refreshing a console HBE deep link reads the saved resident and leaves leg
   context.window.__f = key=>key;
   context.window.GAWorldURL = {path: value => value.replace(/^\/classroom/, ''), url: value => '/classroom' + value};
   const parentLocation=new URL('http://local/classroom/console#analytics?view=hbe');
-  context.window.parent={location:parentLocation, history:{replaceState(_a,_b,url){parentLocation.href=url;}},
-    document:{getElementById:()=>null}};
+  context.window.parent={postMessage(message, origin){
+    assert.equal(origin,parentLocation.origin);
+    assert.equal(message.type,'gaworld-results-view');
+    parentLocation.hash='analytics?'+message.query;
+  }};
   vm.runInNewContext(read('results-hbe.js'),context);
   vm.runInNewContext(read('results-workbench.js'),context);
   await flush(); await flush();

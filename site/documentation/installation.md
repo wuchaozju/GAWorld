@@ -52,7 +52,11 @@ python -m pip show gaworld
 gaworld --help
 ```
 
+检查通过后，可先用[第一次仿真](quickstart.md)开头的群体练习验证安装。无需密钥，也无需先创建城市。
+
 ## 创建工作区
+
+通过 GitHub 安装包的用户，可以选一个新的空目录作为工作区。
 
 ```bash
 gaworld init ./my-world
@@ -60,15 +64,17 @@ cd my-world
 gaworld dashboard
 ```
 
-在浏览器打开 <http://127.0.0.1:8766>。工作区保存运行代码、数据、配置和输出。
+在浏览器打开 [本地控制台](http://127.0.0.1:8766/console)。保持终端运行。工作区保存运行代码、数据、配置和输出。
+
+从源码进行可编辑安装时，仓库本身就是工作区。在项目根目录直接运行 `gaworld dashboard` 即可。
 
 ```{note}
-直接运行 `gaworld dashboard` 时，首次启动会创建默认工作区 `~/.local/share/gaworld/workspaces/default`。使用 `gaworld init` 可以为不同项目指定各自的目录。
+使用安装包并在工作区外运行 `gaworld dashboard` 时，启动器会准备默认工作区 `~/.local/share/gaworld/workspaces/default`。使用 `gaworld init` 可以为不同项目指定各自的目录。
 ```
 
 ## 配置模型
 
-本地单人使用在启动控制台的终端设置模型密钥；团队服务器用户登录后保存个人密钥。按 [模型与运行配置](models.md) 选择对应路径、测试连接，再设置默认模型与日程模型。
+浏览控制台和文档无需模型密钥。准备生成居民的个人行动时，按[模型与运行配置](models.md)测试后端，再设置默认模型和日程模型。使用云服务时，真实请求可能收费。
 
 ## 升级
 

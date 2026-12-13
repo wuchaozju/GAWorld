@@ -11,20 +11,31 @@
   <link rel="stylesheet" href="/site/brand.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
   <link rel="stylesheet" href="/site/dashboard/results-workbench.css" />
+  <link rel="stylesheet" href="/site/dashboard/indoor-view.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
 </head>
 <body data-results-workbench>
   <main class="shell results-shell">
     <header class="results-masthead">
       <div class="results-heading">
-        <div><p class="results-kicker">GAWORLD / RUN OBSERVATORY</p>
+        <div class="results-title">
           <h1 data-i18n="results.title">回放与分析</h1>
-          <p class="results-sub" data-i18n="results.subtitle">沿着时间，观察居民与城市的变化。</p>
+          <p class="results-sub" data-i18n="results.subtitle">先选择一次模拟。拖动时间轴查看当时发生了什么，或打开分析查看全程统计。</p>
         </div>
         <div class="results-header-actions" id="legacyHeaderActions">
-          <button id="anRefreshBtn" type="button" data-i18n="analytics.refresh">刷新数据</button>
+          <button id="copyReplay" type="button" data-i18n-title="results.copy_link" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2"/></svg>
+            <span data-i18n="results.copy_link">复制定位链接</span>
+          </button>
+          <button id="anRefreshBtn" type="button" data-i18n-title="analytics.refresh">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8.5 8.5 0 1 0-1.5 7M20 4v6h-6"/></svg>
+            <span data-i18n="analytics.refresh">刷新数据</span>
+          </button>
           <details class="an-export" id="anExport">
-          <summary class="button small" data-i18n="analytics.export">导出结果</summary>
+          <summary class="button small">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+            <span data-i18n="analytics.export">导出结果</span>
+          </summary>
           <div class="an-export-menu">
             <p id="exportState" class="results-export-state" role="status" data-i18n="results.export_wait">正在读取所选运行的专题数据，请稍后导出。</p>
             <button type="button" data-export="html"><span data-i18n="analytics.export_html">HTML 报告</span><em data-i18n="analytics.export_html_note">含全部图表，可离线打开 / 打印成 PDF</em></button>
@@ -43,45 +54,86 @@
       </nav>
     </header>
     <section id="legacyRunbar" class="results-runbar" data-i18n-aria="results.run_controls" aria-label="运行选择">
+      <button id="runFilters" type="button" aria-expanded="false" aria-controls="runSearch runKind" data-i18n="results.filters">筛选</button>
       <label class="results-search"><span data-i18n="results.search">查找运行</span><input id="runSearch" type="search" data-i18n-placeholder="results.search_placeholder" placeholder="城市、场景或日期" /></label>
       <label><span data-i18n="results.source">来源</span><select id="runKind"><option value="" data-i18n="results.all_runs">全部运行</option><option value="live" data-i18n="results.current_source">当前数据源</option><option value="archive" data-i18n="results.archives">历史存档</option><option value="scenario" data-i18n="results.scenarios">场景运行</option></select></label>
       <label class="results-run-select"><span id="runCount" data-i18n="analytics.run">运行</span><select id="anRunSelect"></select></label>
+      <div class="results-summary" id="runSummary"></div>
       <div id="runHealth" class="results-health" role="status"></div>
     </section>
-    <div id="legacyMessage"><p id="resultsMessage" class="results-message" role="status" hidden></p></div>
-    <section id="resultsReplay" role="tabpanel" aria-labelledby="replayTab" data-results-pane="replay">
-      <div class="results-summary" id="runSummary"></div>
+    <div id="linkStatus" role="status" hidden></div>
+    <div id="legacyMessage" hidden><p id="resultsMessage" class="results-message" role="status" hidden></p></div>
+    <section id="resultsReplay" data-empty="true" role="tabpanel" aria-labelledby="replayTab" data-results-pane="replay">
+      <div class="results-blank">
+        <p id="blankTitle" data-i18n="results.loading">正在读取所选运行…</p>
+        <button type="button" id="latestRecording" hidden data-i18n="results.latest">打开最近有记录的运行</button>
+        <button type="button" id="emptyAnalysis" hidden data-i18n="results.try_analysis">查看可用的专题数据</button>
+      </div>
+      <div class="results-reading" id="frameReading" hidden></div>
       <div class="results-stage" data-scene-workspace>
         <section class="results-scene">
           <header class="results-panel-head"><div><span class="results-eyebrow" data-i18n="results.scene">城市现场</span><strong id="frameStamp">—</strong></div>
             <div class="scene-modes" role="group" data-i18n-aria="results.scene_mode" aria-label="场景模式"><button type="button" data-scene-mode="city" aria-pressed="true" data-i18n="results.city">地图</button><button type="button" data-scene-mode="indoor" aria-pressed="false" data-i18n="results.indoor">室内</button></div>
           </header>
-          <div class="results-map" data-city-view><canvas id="mapCanvas" width="1200" height="650" aria-label="Simulation map"></canvas></div>
-          <div id="indoorView" class="results-indoor" hidden></div>
-          <div class="results-scene-caption"><span id="sceneCaption">—</span><label><input id="thoughtsToggle" type="checkbox" checked /><span data-i18n="results.thought_bubbles">显示想法</span></label></div>
+          <div class="results-map" data-city-view><canvas id="mapCanvas" width="1200" height="650" aria-label="Simulation map"></canvas>
+            <div id="placeFallback" class="results-places"></div>
+          </div>
+          <div id="indoorView" class="results-indoor" data-trace-home hidden></div>
+          <div class="results-scene-caption"><button type="button" id="sceneCaption" disabled>—</button><label><input id="thoughtsToggle" type="checkbox" checked /><span data-i18n="results.thought_bubbles">显示想法</span></label></div>
         </section>
         <aside class="results-inspector">
           <header class="results-panel-head"><span class="results-eyebrow" data-i18n="results.resident">观察居民</span><span id="residentCount"></span></header>
           <label class="results-agent-picker"><span class="sr-only" data-i18n="results.pick_resident">选择居民</span><select id="residentSelect"></select></label>
+          <div class="results-comparison">
+            <span id="comparisonLabel"></span>
+            <button type="button" id="pinFrame" aria-pressed="false" disabled data-i18n="results.pin">固定对比帧</button>
+          </div>
           <div id="residentDetail" class="results-resident-detail"></div>
+          <button type="button" id="analyzeResident" hidden data-i18n="results.analyze_resident">查看这位居民的全程统计 →</button>
         </aside>
       </div>
       <section class="results-signals">
         <header class="results-panel-head"><div><span class="results-eyebrow" data-i18n="results.signals">状态轨迹</span><span id="signalScope" class="results-muted"></span></div><span class="results-muted" data-i18n="results.chart_hint">点击曲线定位时刻</span></header>
         <div class="results-metrics" id="metricPicker" role="group" data-i18n-aria="results.metrics" aria-label="显示指标"></div>
+        <div id="chartLegend" class="results-chart-legend" hidden></div>
         <div id="signalCharts" class="results-charts"></div>
       </section>
-      <section class="results-events">
-        <header class="results-panel-head"><div><span class="results-eyebrow" data-i18n="results.events">事件与环境</span><span id="eventCount" class="results-muted"></span></div><label><span class="sr-only" data-i18n="results.search_events">搜索事件</span><input type="search" id="eventSearch" data-i18n-placeholder="results.search_events" placeholder="搜索事件" /></label></header>
+      <section class="results-events" id="replayEvents">
+        <header class="results-panel-head"><div><span class="results-eyebrow" data-i18n="results.events">事件与环境</span><span id="eventCount" class="results-muted"></span></div>
+          <div class="event-filters">
+            <label><span class="sr-only" data-i18n="results.event_type">事件类型</span><select id="eventType"></select></label>
+            <label><span class="sr-only" data-i18n="results.search_events">搜索事件</span><input type="search" id="eventSearch" data-i18n-placeholder="results.search_events" placeholder="搜索事件" /></label>
+            <button type="button" id="clearEvents" data-i18n="results.clear" hidden>清除筛选</button>
+          </div>
+        </header>
         <div id="eventList" class="results-event-list"></div>
         <details class="results-context"><summary data-i18n="results.context">查看当前环境记录</summary><p id="frameContext"></p></details>
       </section>
     </section>
     <section id="resultsAnalysis" role="tabpanel" aria-labelledby="analysisTab" data-results-pane="analysis" hidden>
-      <div class="results-analysis-note"><p data-i18n="results.analysis_note">以下为所选运行的全程统计或最后保存的快照，不随回放游标变化。</p><span id="anStatus" class="an-status" role="status" data-i18n="results.analysis_pending">专题数据待加载</span></div>
-    <p id="anRunNote" class="an-run-note" hidden></p>
+      <div class="results-analysis-note"><p data-i18n="results.analysis_note">以下统计覆盖整次运行，部分指标只保存了最后一次记录。移动回放时间轴不会改变这些数据。</p><span id="anStatus" class="an-status" role="status" data-i18n="results.analysis_pending">专题数据待加载</span></div>
+    <div id="anTopics" class="an-topics" role="group" data-i18n-aria="analytics.topics" aria-label="选择专题" hidden>
+      <button type="button" data-an-topic="overview" aria-controls="anTopicOverview"><span data-i18n="analytics.overview">运行总览</span><small></small></button>
+      <button type="button" data-an-topic="city" aria-controls="anTopicCity"><span data-i18n="cityobs.title">城市指标</span><small></small></button>
+      <button type="button" data-an-topic="history" aria-controls="anTopicHistory"><span data-i18n="analytics.topic_history">居民状态</span><small></small></button>
+      <button type="button" data-an-topic="economy" aria-controls="anTopicEconomy"><span data-i18n="analytics.economy">经济轨迹</span><small></small></button>
+      <button type="button" data-an-topic="social" aria-controls="anTopicSocial"><span data-i18n="analytics.topic_social">社交关系</span><small></small></button>
+      <button type="button" data-an-topic="behavior" aria-controls="anTopicBehavior"><span data-i18n="analytics.topic_behavior">行为分布</span><small></small></button>
+      <button type="button" data-an-topic="events" aria-controls="anTopicEvents"><span data-i18n="analytics.topic_events">环境与政策</span><small></small></button>
+    </div>
+    <p id="anRunNote" class="an-run-note" role="status" hidden></p>
+    <div id="anResidents" class="an-pickers an-residents" hidden>
+      <div class="an-find">
+        <label for="anAgentSearch" data-i18n="analytics.compare">对比居民</label>
+        <input type="search" id="anAgentSearch" aria-controls="anAgentPicker" data-i18n-placeholder="analytics.find_agent" placeholder="姓名或编号" />
+        <span id="anAgentCount" role="status"></span>
+        <button id="anAgentClear" type="button" data-i18n="analytics.clear_agents">清空选择</button>
+        <button id="anAgentReset" type="button" data-i18n="analytics.reset_agents">恢复默认</button>
+      </div>
+      <div id="anAgentPicker" class="an-chips" role="group" data-i18n-aria="analytics.pick_agent" aria-label="居民"></div>
+    </div>
 
-    <section class="panel" aria-labelledby="cityIndicatorsTitle">
+    <section class="panel" id="anTopicCity" data-an-panel="city" aria-labelledby="cityIndicatorsTitle" hidden>
       <div class="section-head">
         <h2 id="cityIndicatorsTitle" data-i18n="cityobs.title">城市指标</h2>
         <label><span data-i18n="cityobs.period">观测日</span> <select id="cityObservationDay"></select></label>
@@ -95,86 +147,87 @@
       </details>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="anTopicOverview" data-an-panel="overview" hidden>
       <div class="section-head">
         <div>
           <p class="kicker">Overview</p>
           <h2 data-i18n="analytics.overview">运行总览</h2>
         </div>
-        <span class="help-tip" data-i18n-help="analytics.overview_hint" data-help="本次仿真产出的规模概览，以及变化最剧烈的状态指标（按全体智能体首末差值的均值排序）。可在页首切换要分析的运行：当前运行、历史归档运行或场景对比运行。"></span>
+        <span class="help-tip" data-i18n-help="analytics.overview_hint" data-help="在页首选择当前运行、历史记录或对比实验。下方列出记录规模和变化最大的指标。先算每位居民最后一次与第一次记录的差值，再取平均。"></span>
       </div>
+      <div id="anOverviewReading" class="an-reading"></div>
       <div id="anOverview" class="an-kpis"></div>
       <div class="an-two">
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.top_movers">变化最显著的状态指标</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.top_movers">平均变化最大的状态指标</h3></header>
           <div id="anMovers"></div>
         </article>
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.run_params">运行参数</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.run_params">运行参数</h3></header>
           <dl id="anRunMeta" class="an-meta"></dl>
         </article>
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="anTopicHistory" data-an-panel="history" hidden>
       <div class="section-head">
         <div>
           <p class="kicker">Agent State</p>
-          <h2 data-i18n="analytics.state">智能体状态变化</h2>
+          <h2 data-i18n="analytics.state">居民状态变化</h2>
         </div>
-        <span class="help-tip" data-i18n-help="analytics.state_hint" data-help="每个指标一张折线图，横轴为仿真采样步，纵轴为 [0,1] 归一化状态值，每条线是一位居民。下方为首末差值对比与最终状态雷达图。"></span>
+        <span class="help-tip" data-i18n-help="analytics.state_hint" data-help="每条曲线按该居民的记录顺序绘制。同一横向位置可能对应不同时间。Δ 表示所选居民从首次到末次记录的平均变化。雷达图最多显示前 9 项指标。"></span>
       </div>
+      <div id="anStateReading" class="an-reading"></div>
       <div class="an-pickers">
         <div>
           <span class="an-picker-label" data-i18n="analytics.pick_metric">状态指标</span>
           <div id="anMetricPicker" class="an-chips"></div>
         </div>
-        <div>
-          <span class="an-picker-label" data-i18n="analytics.pick_agent">居民</span>
-          <div id="anAgentPicker" class="an-chips"></div>
-        </div>
       </div>
+      <div class="an-legend" id="anStateLegend"></div>
       <div id="anStateGrid" class="an-grid"></div>
-      <div class="an-two">
+      <div class="an-two" id="anStateSummary">
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.first_last">首末变化（起始 → 结束）</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.first_last">首末变化（起始 → 结束）</h3></header>
           <div id="anStateDelta"></div>
         </article>
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.final_profile">最终状态画像</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.final_profile">最终状态画像</h3></header>
           <div id="anStateRadar"></div>
         </article>
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="anTopicEconomy" data-an-panel="economy" hidden>
       <div class="section-head">
         <div>
           <p class="kicker">Economy</p>
           <h2 data-i18n="analytics.economy">经济轨迹</h2>
         </div>
-        <span class="help-tip" data-i18n-help="analytics.economy_hint" data-help="来自 output/economy 的逐日账本：资产、收支、储蓄与投资随天数的变化，以及最终财富排名与宏观周期状态。居民筛选沿用上方状态区的选择。"></span>
+        <span class="help-tip" data-i18n-help="analytics.economy_hint" data-help="居民状态和经济曲线共用居民选择。财富排名与宏观数据按整次运行统计。"></span>
       </div>
-      <div class="an-pickers">
+      <div id="anEconReading" class="an-reading"></div>
+      <div id="anEconControls" class="an-pickers">
         <div>
           <span class="an-picker-label" data-i18n="analytics.pick_econ">经济指标</span>
           <div id="anEconSeriesPicker" class="an-chips"></div>
         </div>
       </div>
+      <div class="an-legend" id="anEconLegend"></div>
       <div id="anEconGrid" class="an-grid"></div>
       <div class="an-two">
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.wealth_rank">最终财富排名</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.wealth_rank">最终财富排名</h3></header>
           <div id="anEconWealth"></div>
         </article>
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.macro">宏观与货币守恒</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.macro">宏观与货币守恒</h3></header>
           <dl id="anEconMacro" class="an-meta"></dl>
         </article>
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="anTopicSocial" data-an-panel="social" hidden>
       <div class="section-head">
         <div>
           <p class="kicker">Social Graph</p>
@@ -185,66 +238,67 @@
       <div id="anSocialGraph" class="an-graph-wrap"></div>
       <div class="an-two">
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.dunbar">邓巴分层</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.dunbar">邓巴分层</h3></header>
           <div id="anSocialTiers"></div>
         </article>
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.roles">关系角色分布</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.roles">关系角色分布</h3></header>
           <div id="anSocialRoles"></div>
         </article>
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="anTopicBehavior" data-an-panel="behavior" hidden>
       <div class="section-head">
         <div>
           <p class="kicker">Behavior &amp; Space</p>
           <h2 data-i18n="analytics.behavior">行为与空间分布</h2>
         </div>
-        <span class="help-tip" data-i18n-help="analytics.behavior_hint" data-help="居民实际去过的地点、出行方式偏好、按时段×情境累积的习惯强度热力图，以及日程活动的时间分布。"></span>
+        <span class="help-tip" data-i18n-help="analytics.behavior_hint" data-help="查看模拟居民去过哪里、怎样出行，以及一天中各项活动的时间分布。热力图按时段和情境显示习惯强度。"></span>
       </div>
       <div class="an-two">
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.places">高频地点</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.places">高频地点</h3></header>
           <div id="anPlaces"></div>
         </article>
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.modes">出行方式</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.modes">出行方式</h3></header>
           <div id="anModes"></div>
         </article>
       </div>
       <div class="an-two">
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.heatmap">习惯强度热力图（时段 × 情境）</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.heatmap">习惯强度热力图（时段 × 情境）</h3></header>
           <div id="anHeatmap"></div>
         </article>
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.hours">日程活动的时间分布</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.hours">日程活动的时间分布</h3></header>
           <div id="anHours"></div>
         </article>
       </div>
       <article class="an-card">
-        <header class="an-card-head"><h4 data-i18n="analytics.habits">最强习惯</h4></header>
+        <header class="an-card-head"><h3 data-i18n="analytics.habits">最强习惯</h3></header>
         <div id="anHabits" class="an-table-wrap"></div>
       </article>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="anTopicEvents" data-an-panel="events" hidden>
       <div class="section-head">
         <div>
           <p class="kicker">Events</p>
           <h2 data-i18n="analytics.events">环境与政策事件</h2>
         </div>
-        <span class="help-tip" data-i18n-help="analytics.events_hint" data-help="按事件类型分泳道排列的时间线，圆点大小表示事件强度。可与上方状态曲线对照，观察事件冲击对居民状态的影响。"></span>
+        <span class="help-tip" data-i18n-help="analytics.events_hint" data-help="时间线按事件类型分组。圆点越大，事件强度越高。"></span>
       </div>
+      <p class="an-event-note" data-i18n="analytics.events_scope">同一编号的环境事件只计首次出现，回放则按连续出现的区间展示。下方列表列出最近 30 个有事件或政策记录的帧。</p>
       <div id="anEventTimeline"></div>
       <div class="an-two">
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.event_types">事件类型分布</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.event_types">事件类型分布</h3></header>
           <div id="anEventTypes"></div>
         </article>
         <article class="an-card">
-          <header class="an-card-head"><h4 data-i18n="analytics.event_impacts">影响标签分布</h4></header>
+          <header class="an-card-head"><h3 data-i18n="analytics.event_impacts">影响标签分布</h3></header>
           <div id="anEventImpacts"></div>
         </article>
       </div>
@@ -292,7 +346,7 @@
           <p class="kicker">System</p>
           <h2 data-i18n="analytics.system_heading">系统分析 · 综合面板</h2>
         </div>
-        <span class="help-tip" data-i18n-help="analytics.system_hint" data-help="整个 GAWorld 系统的整体观察：当前世界、本世界内的运行 KPI，以及跨世界汇总（城市 / 平行世界研究 / 研究工作台 / 群体采访 / 人物画像 / 实验 / 立法会成员等）。每张卡片可点击展开查看详细列表。"></span>
+        <span class="help-tip" data-i18n-help="analytics.system_hint" data-help="查看当前世界的运行情况，以及各世界的城市、研究、采访和实验记录。点击任一卡片展开明细。"></span>
       </div>
       <div id="anSystemKpis" class="an-kpis"></div>
       <div id="anSystemHealth" class="an-system-health"></div>
@@ -301,20 +355,27 @@
     </section>
     <footer class="results-transport" id="resultsTransport">
       <div class="results-playback">
-        <button type="button" id="firstFrame" data-i18n-title="results.first" title="第一帧" data-i18n-aria="results.first" aria-label="第一帧">|‹</button>
-        <button type="button" id="previousFrame" data-i18n-title="results.previous" title="上一帧" data-i18n-aria="results.previous" aria-label="上一帧">‹</button>
-        <button type="button" id="playBtn" class="results-play" data-i18n="results.play">播放</button>
-        <button type="button" id="nextFrame" data-i18n-title="results.next" title="下一帧" data-i18n-aria="results.next" aria-label="下一帧">›</button>
-        <button type="button" id="lastFrame" data-i18n-title="results.last" title="最后一帧" data-i18n-aria="results.last" aria-label="最后一帧">›|</button>
+        <button type="button" id="firstFrame" data-i18n-title="results.first" title="第一帧" data-i18n-aria="results.first" aria-label="第一帧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5l-9 7 9 7z"/></svg></button>
+        <button type="button" id="previousFrame" data-i18n-title="results.previous" title="上一帧" data-i18n-aria="results.previous" aria-label="上一帧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-8 7 8 7"/></svg></button>
+        <button type="button" id="playBtn" aria-pressed="false" class="results-play" data-i18n="results.play">播放</button>
+        <button type="button" id="nextFrame" data-i18n-title="results.next" title="下一帧" data-i18n-aria="results.next" aria-label="下一帧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l8 7-8 7"/></svg></button>
+        <button type="button" id="lastFrame" data-i18n-title="results.last" title="最后一帧" data-i18n-aria="results.last" aria-label="最后一帧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 5l9 7-9 7z"/></svg></button>
       </div>
-      <div class="results-timeline"><label for="timeline"><span id="timeLabel">—</span><span id="framePosition">0 / 0</span></label><input id="timeline" type="range" min="0" max="0" value="0" data-i18n-aria="results.timeline" aria-label="回放时间轴" /></div>
+      <div class="results-timeline" data-i18n-title="results.mark_hint"><label for="timeline"><span id="timeLabel">—</span><span id="framePosition">0 / 0</span></label><input id="timeline" type="range" min="0" max="0" value="0" data-i18n-aria="results.timeline" aria-label="回放时间轴" />
+        <div class="results-marks" id="eventMarks" aria-hidden="true"></div>
+      </div>
+      <div class="results-event-steps">
+        <button type="button" id="prevEvent" data-i18n-aria="results.prev_event" data-i18n-title="results.prev_event" aria-label="上一个事件时刻">‹</button>
+        <button type="button" id="openEvents" data-i18n="results.event_short">事件</button>
+        <button type="button" id="nextEvent" data-i18n-aria="results.next_event" data-i18n-title="results.next_event" aria-label="下一个事件时刻">›</button>
+      </div>
       <label class="results-speed"><span class="sr-only" data-i18n="results.speed">播放速度</span><select id="speedSelect"><option value="2000">0.5×</option><option value="1000" selected>1×</option><option value="500">2×</option><option value="250">4×</option></select></label>
       <label class="results-jump"><span class="sr-only" data-i18n="results.jump">跳转时间</span><select id="timeJump" data-i18n-aria="results.jump" aria-label="跳转时间"></select></label>
     </footer>
   </main>
   <script src="/site/dashboard/i18n.js"></script>
-  
-  <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/help.js"></script>
+  <script src="/site/dashboard/_button-busy.js"></script>
+  <script src="/site/dashboard/help.js"></script>
   <script src="/site/dashboard/analytics-export.js"></script>
   <script src="/site/dashboard/agent-thought.js"></script>
   <script src="/site/dashboard/street-route.js"></script>
@@ -322,6 +383,7 @@
   <script src="/site/simviz/spatial-tree.js"></script>
   <script src="/site/vendor/phaser.min.js"></script>
   <script src="/site/simviz/phaser-app.js" data-indoor-only></script>
+  <script src="/site/dashboard/home-layout.js"></script>
   <script src="/site/dashboard/indoor-view.js"></script>
   <script src="/site/dashboard/results-core.js"></script>
   <script src="/site/dashboard/city-indicators.js"></script>

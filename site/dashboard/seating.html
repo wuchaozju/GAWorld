@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <script src="/site/theme.js"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title data-i18n="games.seating_page">GAWorld · 同桌计划</title>
+  <meta name="description" data-i18n-content="games.seating_tagline" content="六位客人，五个心愿。有人想挨着坐，有人想隔开。你能只换三次座，就让所有人满意吗？" />
+  <link rel="stylesheet" href="/site/dashboard/styles.css" />
+  <link rel="stylesheet" href="/site/brand.css" />
+  <link rel="stylesheet" href="/site/dashboard/quick-games.css" />
+  <link rel="stylesheet" href="/site/dashboard/seating.css" />
+  <link rel="stylesheet" href="/site/city-lab.css" />
+  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
+</head>
+<body class="quick-page">
+  <main class="quick-shell">
+    <nav class="q-nav">
+      <a href="/site/dashboard/games.html" target="_top">
+        <svg class="q-icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#arrow"/></svg>
+        <span data-i18n="quick.back">返回游戏场</span>
+      </a>
+      <button id="quickRules" type="button" aria-haspopup="dialog" data-i18n="playground.rules">怎么玩</button>
+      <button id="quickShare" type="button" aria-haspopup="dialog" data-i18n="quick.share">分享同一局</button>
+      <button id="gameExportBtn" type="button" data-i18n="quick.export" hidden>下载回顾</button>
+    </nav>
+    <header class="q-header">
+      <svg class="q-mark" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#seating"/></svg>
+      <div class="q-heading">
+        <h1 data-i18n="games.seating_title">同桌计划</h1>
+        <p data-i18n="games.seating_meta">6 位居民 · 逻辑推理 · 无需模型</p>
+      </div>
+      <div id="quickSetup"></div>
+    </header>
+    <div id="quickStatus" role="status"></div>
+    <p hidden id="quickRuleText" data-i18n="games.seating_rules">依次点选两位客人交换座位，直到五条线索全部满足。三步内完成得满分，多换一次扣 5 分，每次提示扣 10 分。撤销可以收回步数。</p>
+    <div id="gameBoard"></div>
+    <footer data-i18n="quick.note">游戏在当前浏览器中结算。居民的喜好和策略只用于本局，城市里的居民档案不会改变。</footer>
+  </main>
+  <script src="/site/dashboard/i18n.js"></script>
+  <script src="/site/dashboard/game-export.js"></script>
+  <script src="/site/dashboard/quick-games.js"></script>
+  <script src="/site/dashboard/seating.js"></script>
+</body>
+</html>

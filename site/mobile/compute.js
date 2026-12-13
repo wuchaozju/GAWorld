@@ -75,18 +75,18 @@
       );
     el("computeInvite").disabled = stopped;
     el("computeToggle").disabled = stopped;
-    el("computeToggle").textContent = session?.paused ? "继续领取" : "暂停领取";
+    el("computeToggle").textContent = session?.paused ? "继续接收任务" : "暂停接收任务";
   }
   function showCounts(info) {
     const counts = info.counts;
     el("computeWorld").textContent =
-      (worldName || info.world_id) + " · " + (info.mode === "trusted" ? "受信设备" : "双算对照");
+      (worldName || info.world_id) + " · " + (info.mode === "trusted" ? "允许采用手机结果" : "只核对");
     el("computeResidents").textContent =
       "参与居民 " + info.agents.map((a) => Number(a.slice(1)) + 1).join("、");
     el("computeAccepted").textContent = counts.accepted || 0;
     el("computeFallback").textContent = counts.fallback || 0;
     el("computeCompared").textContent =
-      "对照一致 " + (counts.matched || 0) + " 次 · 差异 " + (counts.mismatch || 0) + " 次";
+      "与服务器一致 " + (counts.matched || 0) + " 次 · 不同 " + (counts.mismatch || 0) + " 次";
     el("computeSync").textContent = "最近同步 " + new Date().toLocaleTimeString();
   }
   function compute(tasks) {
@@ -96,7 +96,7 @@
       worker.onerror = () => {
         worker.terminate();
         worker = null;
-        reject(new Error("计算器未能启动，请刷新重试。"));
+        reject(new Error("手机未能开始计算，请刷新页面重试。"));
       };
       worker.postMessage(tasks);
     });
@@ -107,9 +107,9 @@
   }
   const waiting = new Set(["leased", "received", "selected"]);
   const verdicts = {
-    accepted: "已采纳",
-    matched: "对照一致",
-    mismatch: "对照有差异",
+    accepted: "已采用手机结果",
+    matched: "与服务器一致",
+    mismatch: "与服务器不同",
     expired: "已过期",
     fallback: "服务器已接手",
     conflict: "结果冲突",
@@ -118,7 +118,7 @@
     const pending = session.pending.filter((task) => {
       const outcome = states[task.id];
       if (!outcome || waiting.has(outcome)) return true;
-      el("computeReceipt").textContent = "最近回执 · " + task.id + " · " + (verdicts[outcome] || outcome);
+      el("computeReceipt").textContent = "最近一次任务 · " + task.id + " · " + (verdicts[outcome] || outcome);
       return false;
     });
     if (pending.length !== session.pending.length) {
@@ -162,7 +162,7 @@
     }
     status(
       session.paused
-        ? "已暂停领取，服务器继续运行。"
+        ? "已暂停接收任务，服务器继续运行。"
         : info.status === "queued"
           ? "世界正在排队。"
           : "已连接，等待下一批居民行动。",
@@ -221,8 +221,8 @@
     if (ownedRun) {
       el("ownedRunInfo").textContent =
         ownedRun.mobile_population +
-        " 位合成居民 · " +
-        (ownedRun.mobile_mode === "trusted" ? "受信设备" : "双算对照");
+        " 位模拟居民 · " +
+        (ownedRun.mobile_mode === "trusted" ? "允许采用手机结果" : "只核对");
       el("rejoinScope").value = "1-" + ownedRun.mobile_population;
     }
   }

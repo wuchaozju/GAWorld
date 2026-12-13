@@ -1226,3 +1226,157 @@ def test_statistics_report_is_available_while_model_interpretation_waits(stubbed
     finally:
         release.set()
     assert _await_job(compiled["run_job_id"])["status"] == "done"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"design_index": True},
+        {"design_index": 1.1},
+        {"autopilot": "false"},
+        {"call_budget": -1},
+        {"http_budget": 0},
+        {"execution_mode": "oops"},
+    ],
+)
+def test_compile_rejects_invalid_settings_before_starting_a_model_job(stubbed_api, monkeypatch, bad):
+    plan = workbench.load_plan(PLAN["id"])
+    plan["designs"] = [{**PLAN["design"], "name": name} for name in ("甲", "乙")]
+    workbench.save_plan(workbench.ResearchPlan.from_dict(plan))
+    workers = []
+    monkeypatch.setattr(runtime, "_JOBS", {})
+    monkeypatch.setattr(runtime, "_run_in_background", lambda jid, work: workers.append(jid))
+    body, status = research_api.handle_post("/api/research/studies", {"plan_id": PLAN["id"], **bad})
+    assert status == 400, body
+    assert not workers
+
+
+def test_request_identity_is_bound_to_design_and_run_consent(stubbed_api, monkeypatch):
+    plan = workbench.load_plan(PLAN["id"])
+    plan["designs"] = [{**PLAN["design"], "name": name} for name in ("甲", "乙")]
+    workbench.save_plan(workbench.ResearchPlan.from_dict(plan))
+    workers = []
+    monkeypatch.setattr(runtime, "_JOBS", {})
+    monkeypatch.setattr(runtime, "_run_in_background", lambda jid, work: workers.append(jid))
+    payload = {"plan_id": PLAN["id"], "request_id": "compile-once", "design_index": 0}
+    url = "/api/research/studies"
+    first, code = research_api.handle_post(url, payload)
+    assert code == 202
+    assert research_api.handle_post(url, {**payload, "autopilot": False})[0] == first
+    assert research_api.handle_post(url, {**payload, "design_index": 1})[1] == 409
+    assert research_api.handle_post(url, {**payload, "autopilot": True})[1] == 409
+    assert workers == [first["job_id"]]
+
+
+@pytest.mark.parametrize("action", ["reset", "approve"])
+def test_string_false_never_launches_or_mutates_a_study(stubbed_api, monkeypatch, action):
+    body = research_api.start_study({"plan_id": PLAN["id"]})
+    sid = _await_job(body["job_id"])["result"]["study_id"]
+    before = study_mod.load_study(sid)
+    monkeypatch.setattr(runtime, "_launch_run", lambda *args: "unexpected")
+    response, code = research_api.handle_post(f"/api/research/studies/{sid}/{action}", {"run": "false"})
+    assert code == 400, response
+    assert study_mod.load_study(sid) == before
+
+
+def test_reset_cannot_turn_preflight_into_consent(stubbed_api):
+    body = research_api.start_study({"plan_id": PLAN["id"]})
+    sid = _await_job(body["job_id"])["result"]["study_id"]
+    assert study_mod.load_study(sid).preflight["ok"]
+    result = runtime.reset_study(sid, {"run": True})
+    assert result["stage"] == "protocol" and not result.get("run_job_id")
+    assert not study_mod.load_study(sid).approval
+
+
+def test_stale_running_snapshot_cannot_overwrite_a_completed_run(isolated_root):
+    record = study_mod.new_study(PLAN, {}, {})
+    record.set_stage("running")
+    study_mod.save_study(record)
+    stale = study_mod.load_study(record.id)
+    record.set_stage("reported")
+    record.report_markdown = "completed"
+    study_mod.save_study(record)
+    assert runtime._heal_interrupted(stale).stage == "reported"
+    assert study_mod.load_study(record.id).report_markdown == "completed"
+
+
+def test_history_scans_once_without_loading_reports(isolated_root, monkeypatch):
+    from pathlib import Path
+
+    record = study_mod.new_study(PLAN, {}, {})
+    record.set_stage("reported")
+    record.report_markdown = "long report"
+    study_mod.save_study(record)
+    original = Path.read_text
+    files = []
+
+    def tracked(path, *args, **kwargs):
+        files.append(path.name)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", tracked)
+    assert runtime.studies()["studies"][0]["id"] == record.id
+    assert files.count("study.json") == 1
+    assert "report.md" not in files
+
+
+def _approved_for_admission_test():
+    body = research_api.start_study({"plan_id": PLAN["id"]})
+    sid = _await_job(body["job_id"])["result"]["study_id"]
+    runtime.approve_study(sid, {})
+    return sid
+
+
+def test_full_capacity_does_not_probe_models_or_freeze_inputs(stubbed_api, monkeypatch):
+    from gaworld.research import provider_check
+
+    sid = _approved_for_admission_test()
+    runtime._ACTIVE_STUDIES.update({str(i): {"study_id": str(i)} for i in range(4)})
+    probes = []
+    original = provider_check.inspect_provider
+
+    def probe(*args, **kwargs):
+        probes.append(True)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(provider_check, "inspect_provider", probe)
+    assert research_api.handle_post(f"/api/research/studies/{sid}/run", {})[1] == 409
+    assert not probes
+    assert not (study_mod.study_dir(sid) / "attempt_1" / "providers.sqlite").exists()
+    assert study_mod.load_study(sid).stage == "approved"
+
+
+@pytest.mark.parametrize("where", ["spawn", "worker"])
+def test_early_worker_failure_releases_slot_and_allows_retry(stubbed_api, monkeypatch, where):
+    sid = _approved_for_admission_test()
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("could not start worker")
+
+    with monkeypatch.context() as patch:
+        if where == "spawn":
+            patch.setattr(runtime.ownership, "spawn", fail)
+        else:
+            patch.setattr(runtime, "_run_study", fail)
+        body, code = research_api.handle_post(f"/api/research/studies/{sid}/run", {})
+        assert code == 202, body
+        assert _await_job(body["job_id"])["status"] == "error"
+        assert sid not in runtime._ACTIVE_STUDIES
+        assert study_mod.load_study(sid).stage == "error"
+    next_job = runtime.reset_study(sid, {"run": True})["run_job_id"]
+    assert _await_job(next_job)["status"] == "done"
+
+
+def test_failure_to_save_run_does_not_reserve_a_slot(stubbed_api, monkeypatch):
+    sid = _approved_for_admission_test()
+    monkeypatch.setattr(runtime, "_JOBS", {})
+
+    def fail(*args):
+        raise OSError("failed to write study")
+
+    monkeypatch.setattr(study_mod, "save_study", fail)
+    body, code = research_api.handle_post(f"/api/research/studies/{sid}/run", {})
+    assert code != 202 and body.get("error")
+    assert sid not in runtime._ACTIVE_STUDIES
+    assert not any(job["status"] == "running" for job in runtime._JOBS.values())
+    assert study_mod.load_study(sid).stage == "approved"

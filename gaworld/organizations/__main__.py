@@ -27,9 +27,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--world", help="Existing local world id (omitted: the configured default city/world)"
     )
-    parser.add_argument("--generation", help="Read a historical generation (list/detail/history only)")
+    parser.add_argument("--generation", help="Read a historical generation (list/charters/detail/history)")
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("list", help="List persisted organizations")
+    commands.add_parser("charters", help="List recruitment and founding decisions")
     detail = commands.add_parser("detail", help="Read identity, account, members, jobs, and applications")
     detail.add_argument("organization_id")
     history = commands.add_parser("history", help="Read applied history")
@@ -73,13 +74,15 @@ def main(argv: list[str] | None = None) -> int:
             if not os.path.isfile(config_path):
                 raise ValueError(f"Unknown local world: {args.world}")
             token = context.WORLD.set({"id": args.world})
-        if args.generation and args.action not in {"list", "detail", "history"}:
-            raise ValueError("--generation is only available for list/detail/history")
+        if args.generation and args.action not in {"list", "charters", "detail", "history"}:
+            raise ValueError("--generation is only available for list/detail/history and charters")
         store = OrganizationStore(
             os.path.join(world_paths.memory_base_dir(), "organizations.sqlite"), generation_id=args.generation
         )
         if args.action == "list":
             result = store.list_organizations()
+        elif args.action == "charters":
+            result = store.rows("charters")
         elif args.action == "commands":
             result = store.commands()
         elif args.action == "status":

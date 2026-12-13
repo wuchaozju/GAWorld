@@ -1,80 +1,83 @@
-<p align="center"><img src="docs/assets/github-cover-british-blue.svg" width="100%" alt="GAWorld — Generative Social Simulation" /></p>
+<p align="center"><img src="docs/assets/github-city.svg" width="100%" alt="GAWorld — Residents and their morning commute in a lakeside city" /></p>
 
 <p align="center">
-<a href="https://s2014628.github.io/gaworld-bench/world/">项目主页 / Website</a> ·
-<a href="https://s2014628.github.io/gaworld-bench/">GAWorld Bench</a> ·
-<a href="docs/FEATURES.md">能力目录 / Features</a> ·
-<a href="README.md">中文</a>
+<a href="README.md">中文</a> ·
+<a href="#quick-start">Quick start</a> ·
+<a href="site/home/media/gaworld-intro-zh-music.mp4">Video (3 min, ZH)</a> ·
+<a href="https://s2014628.github.io/gaworld-bench/world/">Website</a> ·
+<a href="docs/README.en.md">Docs</a> ·
+<a href="https://s2014628.github.io/gaworld-bench/">Bench</a>
 </p>
 
-<p align="center">
-<img src="https://img.shields.io/badge/Python-3.11%2B-142f43?style=flat-square" alt="Python 3.11+" />
-<img src="https://img.shields.io/badge/Install-pip%20from%20GitHub-86534e?style=flat-square" alt="Install with pip from GitHub" />
-<a href="https://github.com/wuchaozju/GAWorld/graphs/contributors"><img src="https://img.shields.io/github/contributors/wuchaozju/GAWorld?color=142f43&amp;style=flat-square" alt="GitHub contributors" /></a>
-</p>
+# GAWorld · Social Simulation
 
-# GAWorld · Generative Social Simulation
+**How would rush-hour restrictions affect stress across a city? Whose experience might the average hide?**
 
-**Model resident behavior in cities and compare event or policy conditions.**
+GAWorld simulates city life with generative agents. Each resident has memories, a daily schedule and a network of relationships. Replay a resident’s day, interview a group, or try different policies in parallel worlds and compare outcomes for the same people.
 
-GAWorld is a generative multi-agent platform for social simulation. Resident profiles, personality, family obligations and past experiences provide the context for decisions. Cities, economies, weather and social networks define the environment and affect action outcomes. Researchers can inspect traces, interview residents and compare policy or event conditions across parallel worlds.
+## Quick start
 
-Cultural context is a design commitment; fidelity remains a question to test.
-
-## Contributors
-
-<p align="center">
-<a href="https://github.com/wuchaozju"><img src="https://avatars.githubusercontent.com/u/597007?v=4&amp;s=128" width="64" height="64" alt="wuchaozju" /></a>
-<a href="https://github.com/s2014628"><img src="https://avatars.githubusercontent.com/u/71760715?v=4&amp;s=128" width="64" height="64" alt="s2014628" /></a>
-<a href="https://github.com/justinmiller1104"><img src="https://avatars.githubusercontent.com/u/30886201?v=4&amp;s=128" width="64" height="64" alt="justinmiller1104" /></a>
-<a href="https://github.com/G-luckily"><img src="https://avatars.githubusercontent.com/u/189572350?v=4&amp;s=128" width="64" height="64" alt="G-luckily" /></a>
-<a href="https://github.com/Luciddreamzz"><img src="https://avatars.githubusercontent.com/u/102663609?v=4&amp;s=128" width="64" height="64" alt="Luciddreamzz" /></a>
-</p>
-
-<p align="center"><a href="https://github.com/wuchaozju">wuchaozju</a> · <a href="https://github.com/s2014628">s2014628</a> · <a href="https://github.com/justinmiller1104">justinmiller1104</a> · <a href="https://github.com/G-luckily">G-luckily</a> · <a href="https://github.com/Luciddreamzz">Luciddreamzz</a></p>
-
-Thank you for the code, reviews and questions. These accounts come from the repository's real GitHub contribution history; no individual project roles are inferred.
-[All contributors](https://github.com/wuchaozju/GAWorld/graphs/contributors) · [Collaboration workflow](CONTRIBUTING.md) · [Issues](https://github.com/wuchaozju/GAWorld/issues)
-
-## Install with one pip command
-
-Requires **Python 3.11+** and **Git**. A virtual environment is recommended.
+You need **Python 3.11+** and **Git**. In a virtual environment, install GAWorld and simulate one day for 50 residents **without an API key**.
 
 ```bash
 python -m pip install "git+https://github.com/wuchaozju/GAWorld.git@main"
-gaworld dashboard
+python -m gaworld.group --size 50 --days 1 --no-llm
 ```
 
-Open **http://127.0.0.1:8766**. The first launch prepares a writable workspace at `~/.local/share/gaworld/workspaces/default`, including the console, default city and runtime source. Existing workspaces and resident data are preserved.
+Look for `群体模拟完成` (simulation complete) and `LLM 调用（实测）：0` (zero model calls). This [group simulation](docs/guides/GROUP_SIMULATION_TUTORIAL.en.md) uses a temporary population. It leaves your city’s residents untouched and produces no hourly replay.
 
-To choose a workspace:
+### Open the console
 
 ```bash
-gaworld init ./my-world
-cd my-world
 gaworld dashboard
 ```
 
-Configure your own model endpoint and API key under **Settings → Models**, test connectivity, then start a simulation. Cloud model calls may incur provider charges. Installation and browsing the console do not require a shared key.
+Keep the terminal running and open the [local console](http://127.0.0.1:8766/console). You can explore the interface without a key. To generate actions and interview responses, open **Settings → Language models**, configure a provider and select **Test connection**. Cloud providers may charge for both the test and the simulation.
 
-Distribution is currently through GitHub, not PyPI. Existing workspaces retain their runtime version; initialize a new directory after upgrading the package, then migrate your data separately.
+The default workspace lives at `~/.local/share/gaworld/workspaces/default`. For a separate workspace, run `gaworld init ./my-world` with an empty destination, then start the dashboard from that directory. Existing workspaces keep their runtime version when you upgrade the package.
 
-## Platform capabilities
+## Your first experiment
 
-| Module | Capabilities | Guide |
-| --- | --- | --- |
-| **Residents and memory** | Resident portraits, Big Five personality, episodic memory, long-term goals and household obligations | [Complete guide](docs/guides/PROJECT_GUIDE.en.md) |
-| **City environments** | Cities from place names; geography, movement, weather, work and an auditable economy | [Cities](docs/guides/CITY_TUTORIAL.md) |
-| **Population and participation** | Population creation, crowd interviews, social games, shared and distributed participation | [Interviews](docs/guides/GROUP_INTERVIEW_TUTORIAL.md) · [Games](docs/guides/PLAYGROUND_TUTORIAL.md) |
-| **Controlled experiments** | Parallel worlds, interventions, paired outcomes and uncertainty analysis | [Research workbench](docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md) · [Parallel worlds](docs/guides/PARALLEL_WORLDS_TUTORIAL.md) |
+Open [Research Workbench → Parallel Worlds](http://127.0.0.1:8766/site/dashboard/research.html?tab=worlds) and choose **交通限行强度** (traffic restriction intensity). All three worlds share the same residents, model and random seed.
 
-## GAWorld Bench · Functional validity and human validity
+| World | Scenario at 7 a.m. on day 2 |
+| --- | --- |
+| Baseline | No traffic announcement |
+| Mild restrictions | Odd and even plates alternate at rush hour. Commutes take slightly longer. |
+| Strict restrictions | Major roads face strict controls. Commutes take much longer and some residents cannot get to work. |
 
-**Functional validity** asks whether tasks and mechanisms work. **Human validity** compares responses and behavior against matched human references. [Explore the benchmark](https://s2014628.github.io/gaworld-bench/).
+1. **Run two days.** For a first pass, select **Fast mode**, then **Run parallel worlds**. Fast mode simplifies residents’ decisions and may still make model calls.
+2. **Compare average stress.** In **Trajectory Comparison**, choose stress (`压力`). Check whether the lines already differ on day 1, then follow the gap after the announcement.
+3. **Check individual outcomes.** In **Who Changed**, switch between the two restrictions. Find the residents who differ most from their baseline. The table shows each resident’s largest change, which may be in stress, mood or another measure.
 
-The axes are reported separately. Current A35/A37 native Q&A uses one agent per item and does not establish full multi-agent collaboration or long-horizon city validity. Historical FOS mechanism and multi-role protocols retain their own denominators and interpretation.
+**Longer commutes are a scenario assumption.** The experiment explores how simulated residents respond to the announcement. Estimating real policy effects requires independent evidence.
 
-## Develop and extend
+The [Parallel Worlds guide](docs/guides/PARALLEL_WORLDS_TUTORIAL.en.md) explains how to add a placebo, repeat the study with different seeds and read confidence intervals.
+
+## Explore the console
+
+| Agent Studio · Resident profile | Parallel Worlds · Rent subsidy example |
+| --- | --- |
+| ![Resident profile and state in Agent Studio, Chinese interface](docs/handbook/images/05-agent-studio.jpg) | ![Comparing rent subsidy scenarios in the research workbench, Chinese interface](docs/handbook/images/22-parallel-worlds.jpg) |
+
+| What would you like to do? | Guides |
+| --- | --- |
+| Build a city and assign homes and jobs | [Cities](docs/guides/CITY_TUTORIAL.en.md) · [Resident profiles](docs/guides/PROJECT_GUIDE.en.md) |
+| Interview residents or watch them interact | [Group interviews](docs/guides/GROUP_INTERVIEW_TUTORIAL.en.md) · [Playground](docs/guides/PLAYGROUND_TUTORIAL.en.md) |
+| Study group decisions | [Organizations](docs/guides/ORGANIZATIONS_TUTORIAL.md) · [Collective intelligence](docs/guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md) (Chinese) |
+| Turn a paper into a repeatable experiment | [Research Workbench](docs/guides/RESEARCH_WORKBENCH_TUTORIAL.en.md) · [Classic experiments](docs/guides/CLASSIC_EXPERIMENTS.md) (Chinese) |
+
+**More resources**  [Tutorial](docs/guides/TUTORIAL.en.md) · [Documentation index](docs/README.en.md) · [Feature catalog (Chinese)](docs/FEATURES.md) · [Generate residents from a group (Dev)](https://github.com/wuchaozju/GAWorld/blob/Dev/docs/guides/COHORT_TUTORIAL.en.md)
+
+## What the benchmark measures
+
+[GAWorld Bench](https://s2014628.github.io/gaworld-bench/) reports two measures separately. **Functional validity** asks whether mechanisms such as memory and tool use work on a task. **Human validity** compares simulated responses and behavior with matched human data.
+
+A35 and A37 use one agent per native Q&A item. Those scores cannot establish how well the system models collaboration or long-term city dynamics. The FOS mechanism and multi-role experiments each use their own protocols and counting rules.
+
+[Human similarity benchmark design (Chinese)](docs/guides/HUMANLIKE_BENCH_TUTORIAL.md) · [System paper draft (PDF)](paper/arxiv_gaworld_system_v2/main.pdf)
+
+## Development
 
 ```bash
 git clone https://github.com/wuchaozju/GAWorld.git
@@ -83,14 +86,20 @@ python -m pip install -e ".[dev]"
 python -m pytest --suite core
 ```
 
-[Plugin authoring](docs/dev/PLUGIN_AUTHORING.md) · [Development workflow](CONTRIBUTING.md) · [Deployment](docs/ops/SERVER_DEPLOYMENT.md)
+Add new subsystems through [kernel plugins](docs/dev/PLUGIN_AUTHORING.en.md). Use the [HTTP API](docs/reference/API_REFERENCE.en.md) or [external system integrations](docs/guides/EXTERNAL_SYSTEMS_TUTORIAL.en.md) to connect other software.
 
-## Documentation and boundaries
+[Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/wuchaozju/GAWorld/issues) · [Deployment (Chinese)](docs/ops/SERVER_DEPLOYMENT.md) · [Package license metadata](pyproject.toml) (`Proprietary`)
 
-**[Docs index](docs/README.en.md)** — the one entry point to every document, organised by what you want to do. ([中文](docs/README.md))
+### Contributors
 
-[Complete English guide](docs/guides/PROJECT_GUIDE.en.md) · [中文完整指南](docs/guides/PROJECT_GUIDE.zh-CN.md) · [Capability catalog](docs/FEATURES.md)
+<p align="center">
+<a href="https://github.com/wuchaozju"><img src="https://avatars.githubusercontent.com/u/597007?v=4&amp;s=128" width="48" height="48" alt="wuchaozju" /></a>
+<a href="https://github.com/s2014628"><img src="https://avatars.githubusercontent.com/u/71760715?v=4&amp;s=128" width="48" height="48" alt="s2014628" /></a>
+<a href="https://github.com/justinmiller1104"><img src="https://avatars.githubusercontent.com/u/30886201?v=4&amp;s=128" width="48" height="48" alt="justinmiller1104" /></a>
+<a href="https://github.com/G-luckily"><img src="https://avatars.githubusercontent.com/u/189572350?v=4&amp;s=128" width="48" height="48" alt="G-luckily" /></a>
+<a href="https://github.com/Luciddreamzz"><img src="https://avatars.githubusercontent.com/u/102663609?v=4&amp;s=128" width="48" height="48" alt="Luciddreamzz" /></a>
+</p>
 
-Core tutorials (English): [Tutorial](docs/guides/TUTORIAL.en.md) · [Cities](docs/guides/CITY_TUTORIAL.en.md) · [Parallel Worlds](docs/guides/PARALLEL_WORLDS_TUTORIAL.en.md) · [Research Workbench](docs/guides/RESEARCH_WORKBENCH_TUTORIAL.en.md) · [Playground](docs/guides/PLAYGROUND_TUTORIAL.en.md) · [Group Simulation](docs/guides/GROUP_SIMULATION_TUTORIAL.en.md) · [Group Interview](docs/guides/GROUP_INTERVIEW_TUTORIAL.en.md) · [External Systems](docs/guides/EXTERNAL_SYSTEMS_TUTORIAL.en.md) · [API Reference](docs/reference/API_REFERENCE.en.md) · [Plugin Authoring](docs/dev/PLUGIN_AUTHORING.en.md)
+<p align="center"><a href="https://github.com/wuchaozju">wuchaozju</a> · <a href="https://github.com/s2014628">s2014628</a> · <a href="https://github.com/justinmiller1104">justinmiller1104</a> · <a href="https://github.com/G-luckily">G-luckily</a> · <a href="https://github.com/Luciddreamzz">Luciddreamzz</a></p>
 
-The full guides preserve the existing commands, configuration and experimental notes. Simulation outputs are research artifacts produced by models and configurations, not validated predictions of real populations. Existing package metadata declares `Proprietary`; this update does not change licensing.
+Thank you to [everyone who contributes](https://github.com/wuchaozju/GAWorld/graphs/contributors) code, reviews, documentation and bug reports.

@@ -13,7 +13,7 @@ def test_roommate_pixel_frontend():
         pytest.skip("Node is needed for the browser renderer's offline tests")
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run(
-        [node, "--test", "tests/roommate-pixel.test.js"],
+        [node, "--test", "tests/roommate-pixel.test.js", "site/dashboard/roommate-actions.test.js"],
         cwd=root,
         capture_output=True,
         text=True,

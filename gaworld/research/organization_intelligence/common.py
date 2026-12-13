@@ -142,13 +142,16 @@ def model_info(name=""):
     llm = config.get("llm") or {}
     name = name or (llm.get("routing") or {}).get("default", "")
     settings = (llm.get("providers") or {}).get(name)
-    if not isinstance(settings, dict) or not settings.get("model"):
+    if not isinstance(settings, dict) or (
+        not settings.get("model") and settings.get("type") != "chatgpt_subscription"
+    ):
         raise ValueError("选择的模型不存在或未配置；不会自动切换模型")
     safe = {k: v for k, v in settings.items() if k in _SAFE_PROVIDER_KEYS}
     return {
         "name": name,
         "type": settings.get("type"),
-        "model": settings["model"],
+        # This backend accepts an empty model and delegates selection to the signed-in CLI.
+        "model": settings.get("model") or "Codex CLI default (version unspecified)",
         "fingerprint": digest(safe),
     }
 

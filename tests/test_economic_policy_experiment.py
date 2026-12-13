@@ -1,5 +1,7 @@
 """Paired policy accounting and the research workbench endpoint."""
 
+from unittest.mock import Mock
+
 import pytest
 
 from gaworld.apps import research_api
@@ -29,7 +31,82 @@ def test_direct_transfer_and_budget_boundary(monkeypatch):
     assert report["delta"]["transfers"] == 600
     assert (report["gained"], report["unchanged"], report["lost"]) == (1, 2, 0)
     assert report["within_budget"]
+    assert report["recommended_value"] == 20
+    assert len(report["options"]) == 1
     assert not run(monkeypatch, budget=599.99)[0]["within_budget"]
+
+
+def test_options_share_baseline_and_keep_primary_report(monkeypatch):
+    population = Mock(return_value=PEOPLE)
+    config = Mock(return_value=CFG)
+    arm = Mock(wraps=ep._arm)
+    monkeypatch.setattr(ep, "economic_population", population)
+    monkeypatch.setattr(ep, "base_config", config)
+    monkeypatch.setattr(ep, "_arm", arm)
+    report = ep.experiment(
+        {
+            "city": "sample",
+            "lever": "unemployment_benefit_daily",
+            "value": 20,
+            "alternatives": [0, 10, 12.01, 12, 8],
+            "budget": 360,
+        }
+    )
+    population.assert_called_once_with("sample")
+    config.assert_called_once_with()
+    assert arm.call_count == 6  # baseline and five unique changes
+    assert not report["within_budget"]
+    assert report["recommended_value"] == 12
+    options = report["options"]
+    assert [r["value"] for r in options] == [20, 0, 10, 12.01, 12, 8]
+    assert options[0] == {k: v for k, v in report.items() if k not in {"options", "recommended_value"}}
+    assert [r["delta"]["disposable"] for r in options] == [600, 0, 300, 360.30, 360, 240]
+    assert [r["within_budget"] for r in options] == [False, True, True, False, True, True]
+    assert all(r["control"] == report["control"] for r in options)
+    assert all((r["included"], r["excluded"]) == (3, 1) for r in options)
+    assert options[1]["unchanged"] == 3
+    assert options[4]["groups"] == [
+        {"status": "employed", "n": 1, "mean_change": 0},
+        {"status": "retired", "n": 1, "mean_change": 0},
+        {"status": "unemployed", "n": 1, "mean_change": 360},
+    ]
+
+
+def test_tax_candidates_can_improve_at_zero_and_ties_use_input_order(monkeypatch):
+    report, status = run(monkeypatch, lever="income_tax_rate_scale", value=1.2, alternatives=[0.8, 0])
+    assert status == 200
+    assert report["recommended_value"] == 0
+    report, status = run(monkeypatch, lever="income_tax_exemption", value=11000, alternatives=[9500, 9000])
+    assert status == 200
+    assert report["recommended_value"] == 11000
+
+
+def test_equal_gains_favor_fewer_losses_then_lower_cost(monkeypatch):
+    def arm(economy, rules, residents):
+        # Isolate the tie-breaks with synthetic outcomes, in cents.
+        value = rules.get("unemployment_benefit_daily", 0)
+        incomes, cost = {
+            0: ([100, 100, 100], 0),
+            1: ([99, 101, 110], 8),
+            2: ([100, 100, 110], 10),
+            3: ([100, 100, 110], 9),
+        }[value]
+        return {"disposable": sum(incomes), "tax": 0, "transfers": cost, "net_cost": cost}, incomes
+
+    monkeypatch.setattr(ep, "_arm", arm)
+    report, status = run(monkeypatch, value=1, alternatives=[2, 3])
+    assert status == 200
+    assert report["recommended_value"] == 3
+
+
+def test_no_recommendation_without_affordable_gain(monkeypatch):
+    report, status = run(monkeypatch, budget=299.99, alternatives=[0, 10])
+    assert status == 200
+    assert report["recommended_value"] is None
+    report, status = run(monkeypatch, lever="income_tax_exemption", value=4500, alternatives=[0, 5000])
+    assert status == 200
+    assert all(r["within_budget"] for r in report["options"])
+    assert report["recommended_value"] is None
 
 
 def test_baseline_and_reduction(monkeypatch):
@@ -47,6 +124,7 @@ def test_baseline_and_reduction(monkeypatch):
     assert report["candidate"]["transfers"] == 120
     assert report["lost"] == 3
     assert report["delta"]["net_cost"] == -900
+    assert report["recommended_value"] is None
 
 
 def test_tax_and_paired_null(monkeypatch):
@@ -68,6 +146,18 @@ def test_tax_and_paired_null(monkeypatch):
         {"value": 10001},
         {"budget": None},
         {"budget": -1},
+        {"budget": 0.001},
+        {"alternatives": None},
+        {"alternatives": "1,2"},
+        {"alternatives": [1, 2, 3, 4, 5, 6, 7, 8]},
+        {"alternatives": [1, 1.0]},
+        {"alternatives": [20.0]},
+        {"alternatives": [True]},
+        {"alternatives": ["3"]},
+        {"alternatives": [-0.01]},
+        {"alternatives": [0.001]},
+        {"alternatives": [float("inf")]},
+        {"lever": "income_tax_rate_scale", "value": 0.5, "alternatives": [2.01]},
         {"city": "../private"},
     ],
 )

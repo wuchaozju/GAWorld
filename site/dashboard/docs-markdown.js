@@ -60,38 +60,74 @@
       .replace(/\s/g, "-");
   }
 
-  function renderInline(text, options) {
-    const codes = [];
-    let out = String(text).replace(/`([^`]+)`/g, function (_match, code) {
-      codes.push("<code>" + escapeHtml(code) + "</code>");
-      return "\u0000" + (codes.length - 1) + "\u0000";
-    });
-    out = escapeHtml(out);
+  // 仅允许相对地址、HTTP(S) 和邮件链接。改写前后都要检查，最后再转义属性。
+  function safeTarget(href) {
+    if (typeof href !== "string" || !href || /[\x00-\x20\x7f<>"\\]/.test(href) || href.startsWith("//")) return false;
+    return !/^[a-z][a-z0-9+.-]*:/i.test(href) || /^(?:https?:\/\/|mailto:)/i.test(href);
+  }
 
-    const resolve = (options && options.resolveLink) || function (href) { return href; };
+  function renderLink(href, label, options, image) {
+    if (!safeTarget(href)) return label;
+    const target = options && options.resolveLink ? options.resolveLink(href) : href;
+    if (!safeTarget(target)) return label;
+    const value = escapeHtml(target);
+    if (image) {
+      return '<img src="' + value + '" alt="' + label + '" loading="lazy" />';
+    }
+    const external = /^https?:/i.test(target);
+    return '<a href="' + value + '"'
+      + (external ? ' target="_blank" rel="noopener"' : "")
+      + ">" + label + "</a>";
+  }
 
-    out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, function (_match, alt, href) {
-      return '<img src="' + resolve(href) + '" alt="' + alt + '" loading="lazy" />';
+  function renderInline(text, options, inLabel) {
+    // 先保护代码与整个链接，避免星号等格式标记被应用到生成的 HTML 属性上。
+    const tokens = [];
+    const pattern = inLabel ? /`([^`]+)`/g
+      : /`([^`]+)`|(!?)\[([^\]]*)\]\(([^)\s]+)[^)]*\)|<(https?:\/\/[^\s<>]+)>|<br\s*\/?>/gi;
+    const raw = String(text).replace(/\0/g, "\uFFFD");
+    const source = raw.replace(pattern, function (_match, code, bang, label, href, url) {
+      let html;
+      if (code) {
+        html = "<code>" + escapeHtml(code) + "</code>";
+      } else if (url) {
+        html = renderLink(url, escapeHtml(url), options);
+      } else if (href) {
+        const content = bang ? escapeHtml(label) : renderInline(label, options, true);
+        html = renderLink(href, content, options, bang);
+      } else {
+        html = "<br />";
+      }
+      tokens.push(html);
+      return "\u0000" + (tokens.length - 1) + "\u0000";
     });
-    out = out.replace(/\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, function (_match, label, href) {
-      const target = resolve(href);
-      const external = /^https?:/i.test(target);
-      return '<a href="' + target + '"'
-        + (external ? ' target="_blank" rel="noopener"' : "")
-        + ">" + label + "</a>";
-    });
-    out = out.replace(
-      /&lt;(https?:\/\/[^\s&]+)&gt;/g,
-      '<a href="$1" target="_blank" rel="noopener">$1</a>',
-    );
 
-    out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
-    out = out.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+    return escapeHtml(source)
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+      .replace(/~~([^~]+)~~/g, "<del>$1</del>")
+      .replace(/\n/g, "<br />")
+      .replace(/\u0000(\d+)\u0000/g, function (_match, index) { return tokens[Number(index)]; });
+  }
 
-    return out.replace(/\u0000(\d+)\u0000/g, function (_match, index) {
-      return codes[Number(index)];
-    });
+  // 项目 README 的居中段只提取链接文字、本地封面及徽章的替代文字。
+  // 不透传 HTML，也不请求外站的头像或徽章。遇到其他结构就按普通文字显示。
+  function renderCentered(text, options) {
+    const match = /^<p align="center">([\s\S]*)<\/p>$/.exec(text);
+    if (!match) return null;
+    const parts = [];
+    for (const part of match[1].trim().split(/\s*·\s*|\n+/)) {
+      const link = /^<a href="([^"]+)">(.+)<\/a>$/.exec(part);
+      const body = link ? link[2] : part;
+      const image = /^<img src="([^"]+)"(?: (?:width|height)="\d+%?")* alt="([^"]*)"\s*\/?>$/.exec(body);
+      if (!image && (!link || /[<>]/.test(body))) return null;
+      let label = escapeHtml(image ? image[2] : body);
+      if (image && /^(?:\.\/)?docs\/assets\/[\w.-]+\.(?:svg|png|jpe?g|webp)$/i.test(image[1])) {
+        label = renderLink(image[1], label, options, true);
+      }
+      parts.push(link ? renderLink(link[1], label, options) : label);
+    }
+    return '<p class="md-centered">' + parts.join(" · ") + "</p>";
   }
 
   function leadingSpaces(line) {
@@ -108,9 +144,14 @@
   }
 
   function splitRow(line) {
-    return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(function (cell) {
-      return cell.trim();
-    });
+    // API 参考中既有转义的分隔符，也有 `id|custom` 这样的行内代码。
+    const cells = [""];
+    const row = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+    for (const part of row.match(/`[^`]+`|\\\||[^|`\\]+|./g) || []) {
+      if (part === "|") cells.push("");
+      else cells[cells.length - 1] += part.replace(/\\\|/g, "|");
+    }
+    return cells.map(cell => cell.trim());
   }
 
   function alignOf(spec) {
@@ -143,6 +184,7 @@
       const marker = LIST_RE.exec(line);
 
       if (marker && marker[1].length === indent) {
+        if (/\d/.test(marker[2]) !== ordered) break;
         childIndent = marker[0].length - marker[3].length;
         items.push([marker[3]]);
         i += 1;
@@ -157,8 +199,10 @@
         const continues = (nextMarker && nextMarker[1].length >= indent)
           || leadingSpaces(lines[next]) >= childIndent;
         if (!continues) break;
-        if (items.length) items[items.length - 1].push("");
-        i = next;
+        while (i < next) {
+          items[items.length - 1].push("");
+          i += 1;
+        }
         continue;
       }
       if (items.length && leadingSpaces(line) > indent) {
@@ -179,7 +223,9 @@
       return "<li>" + text + "</li>";
     }).join("");
 
-    out.push(ordered ? "<ol>" + body + "</ol>" : "<ul>" + body + "</ul>");
+    const number = parseInt(first[2], 10);
+    const attr = ordered && number !== 1 ? ' start="' + number + '"' : "";
+    out.push(ordered ? "<ol" + attr + ">" + body + "</ol>" : "<ul>" + body + "</ul>");
     return i;
   }
 
@@ -196,11 +242,12 @@
 
       const fence = FENCE_RE.exec(line);
       if (fence) {
-        const closing = new RegExp("^\\s*" + fence[1].charAt(0) + "{3,}\\s*$");
+        const closing = new RegExp("^\\s*" + fence[1][0] + "{" + fence[1].length + ",}\\s*$");
+        const indent = leadingSpaces(line);
         const body = [];
         i += 1;
         while (i < lines.length && !closing.test(lines[i])) {
-          body.push(lines[i]);
+          body.push(dedent(lines[i], indent));
           i += 1;
         }
         i += 1; // 收尾的围栏
@@ -272,9 +319,14 @@
         para.push(lines[i].trim());
         i += 1;
       }
-      out.push("<p>" + para.map(function (text) {
-        return renderInline(text, ctx.options);
-      }).join("<br />") + "</p>");
+      const text = para.join("\n");
+      const centered = renderCentered(text, ctx.options);
+      if (centered) {
+        // README 的头像行和紧随其后的署名行去掉图片后内容相同。
+        if (out[out.length - 1] !== centered) out.push(centered);
+      } else {
+        out.push("<p>" + renderInline(text, ctx.options) + "</p>");
+      }
     }
 
     return out.join("\n");
@@ -289,9 +341,10 @@
       options: options || {},
       uniqueSlug: function (base) {
         const key = base || "section";
-        const seen = slugs[key] || 0;
-        slugs[key] = seen + 1;
-        return seen ? key + "-" + seen : key;
+        let slug = key;
+        while (slug in slugs) slug = key + "-" + (++slugs[key]);
+        slugs[slug] = 0;
+        return slug;
       },
     };
     const lines = String(text).replace(/\r\n?/g, "\n").split("\n");

@@ -214,15 +214,22 @@ def effective_config(root: str | None = None, *, city: str | None = None) -> dic
     """
     from gaworld.city.config import apply_city
     from gaworld.settings.defaults import build_default_config
-    from gaworld.settings.overrides import load_env_override, load_environment_config
+    from gaworld.settings.overrides import (
+        apply_agent_concurrency,
+        load_env_override,
+        load_environment_config,
+        scoped_dashboard_config,
+    )
 
     base = root or REPO_ROOT
     cfg = build_default_config()
     env_override = load_env_override()
     world = current_world()
-    deep_update(cfg, dashboard_config(root))
-    if world:
-        deep_update(cfg, worlds.read_config(REPO_ROOT, world["id"]))
+    scope = env_override if city is None else {"city": city, **env_override}
+    dashboard = scoped_dashboard_config(dashboard_config(root), scope, world=bool(world))
+    world_layer = worlds.read_config(REPO_ROOT, world["id"]) if world else {}
+    deep_update(cfg, dashboard)
+    deep_update(cfg, world_layer)
     if city is not None:
         cfg["city"] = city
     deep_update(cfg, env_override)
@@ -232,6 +239,7 @@ def effective_config(root: str | None = None, *, city: str | None = None) -> dic
         # Last but the environment: a world's paths beat the city's run root.
         deep_update(cfg, worlds.overrides(world["id"]))
     deep_update(cfg, env_override)
+    apply_agent_concurrency(cfg, dashboard, world_layer, env_override)
     return cfg
 
 

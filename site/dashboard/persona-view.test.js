@@ -162,13 +162,13 @@ test("the archive lists each portrait with its model count", () => {
     { slug: "wang", name: "王某", confidence: "low", mental_models: 0 },
   ]);
   assert.ok(html.includes('data-slug="li-mou"'));
-  assert.ok(html.includes("已落地 #81"));
+  assert.ok(html.includes("已创建居民 #81"));
   assert.ok(html.includes("王某"));
-  assert.ok(!html.includes("已落地 #undefined"), "an undeployed portrait claimed an agent id");
+  assert.ok(!html.includes("已创建居民 #undefined"), "an undeployed portrait claimed an agent id");
 });
 
 test("an empty archive says so", () => {
-  assert.ok(view.archiveList([]).includes("还没有蒸馏过任何人"));
+  assert.ok(view.archiveList([]).includes("还没有生成过人物画像"));
 });
 
 /* ------------------------------------------------------------------- the form */

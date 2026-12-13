@@ -1,605 +1,433 @@
-/* 研究工作台 · 未来预测 — 选城市 + 目标时刻 + 事件 → 用仿真（不是讨论）预测这件事会不会发生、会怎么发生。
- *
- * GET  /api/research/forecast           事件库、时间跨度、限额、历史运行
- * POST /api/research/forecast/run       开一个后台任务，返回 job_id
- * GET  /api/research/forecast/jobs/<id> 轮询任务
- * GET  /api/research/forecast/<run_id>  读一次运行
- *
- * 三条证据轨并排呈现：机制轨（城市自己会不会长出来）、冲击轨（注入之后会怎样）、
- * 居民轨（他们自己怎么说）。数字由后端从仿真产物里算出来，页面只负责摆出来。
- * Tab 切换由 serious-game.js 统一管理。
- */
+/* 未来预测. The controls describe the next run. All result labels and
+ * calculations belong to the saved run, including when the form changes. */
 (function () {
   "use strict";
 
-  var JOB_POLL_MS = 1500;
+  const $ = id => document.getElementById(id);
+  const t = key => window.__("forecast." + key);
+  const fmt = (key, params) => window.__f("forecast." + key, params);
+  const root = "/api/research/forecast";
+  const state = {overview: null, run: null, busy: false, settings: ""};
+  const fields = ".fc-setup select, .fc-setup input, .fc-setup textarea";
 
-  /* The forecast's own keys carry their own prefix ("forecast.…"), so this
-     helper looks them up verbatim — a missing key shows up in the page as the
-     key itself, and the panel test fails on it. */
-  function t(key, fallback) {
-    if (typeof window === "undefined" || typeof window.__ !== "function") return fallback;
-    var value = window.__(key);
-    return value && value !== key ? value : fallback;
-  }
+  // Surface event-specific limitations without the event bank's implementation terms.
+  const limitations = {
+    cold_wave: "limit_weather", rainstorm_flood: "limit_weather", heat_wave: "limit_health",
+    air_quality: "limit_health", industry_slowdown: "limit_industry", employment_policy: "limit_policy",
+    earthquake: "limit_damage", outbreak: "limit_outbreak", war: "limit_war",
+    factory_accident: "limit_region", mass_layoff: "limit_layoff",
+  };
 
-  function tf(key, fallback, params) {
-    var text = t(key, fallback);
-    Object.keys(params || {}).forEach(function (name) {
-      text = text.split("{" + name + "}").join(String(params[name]));
-    });
-    return text;
-  }
-
-  function $(id) {
-    return document.getElementById(id);
-  }
-
-  function esc(text) {
-    return String(text == null ? "" : text)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+  function esc(value) {
+    return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
   function pct(value) {
-    if (value === null || value === undefined) return "—";
-    return Math.round(Number(value) * 100) + "%";
+    return value == null ? "—" : Math.round(value * 100) + "%";
   }
 
-  function num(value, digits) {
-    if (value === null || value === undefined) return "—";
-    return Number(value).toFixed(digits === undefined ? 3 : digits);
+  function num(value) {
+    return value == null ? "—" : Number(value).toFixed(3);
   }
 
-  function api(method, path, body) {
-    return fetch(path, {
-      method: method,
-      headers: { "Content-Type": "application/json" },
-      body: body ? JSON.stringify(body) : undefined,
-    })
-      .then(function (res) {
-        return res
-          .json()
-          .catch(function () {
-            throw new Error("HTTP " + res.status);
-          })
-          .then(function (data) {
-            if (!res.ok) throw new Error((data && data.error) || "HTTP " + res.status);
-            return data;
-          });
-      })
-      .catch(function (err) {
-        if (err instanceof TypeError) {
-          throw new Error(tf("forecast.no_backend", "连不上后端：{error}", { error: err.message }));
-        }
-        throw err;
-      });
-  }
-
-  var state = { overview: null, run: null, busy: false, jobTimer: null };
-
-  function queryParam(name) {
-    if (typeof window === "undefined" || !window.location) return "";
+  async function api(path, body) {
+    let response;
     try {
-      return new URLSearchParams(window.location.search || "").get(name) || "";
-    } catch (err) {
-      return "";
+      response = await fetch(root + path, body ? {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+      } : {method: "GET"});
+    } catch (error) {
+      throw new Error(fmt("no_backend", {error: error.message}));
     }
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) throw new Error(data?.error || "HTTP " + response.status);
+    return data;
   }
 
-  function selectedHorizon() {
-    var overview = state.overview;
-    if (!overview) return null;
-    var wanted = $("fcHorizon") ? $("fcHorizon").value : "";
-    for (var i = 0; i < overview.horizons.length; i++) {
-      if (overview.horizons[i].key === wanted) return overview.horizons[i];
-    }
-    return overview.horizons[0] || null;
-  }
-
-  /* The same formula the server uses (gaworld/forecast/scenario.py):
-   * one brief per resident per step per world, one environment generation
-   * per step per world, one appraisal per resident per shocked world, one
-   * near-miss judgement per world, and one rehearsal call per resident. */
-  function estimateCalls() {
-    var horizon = selectedHorizon();
-    if (!horizon) return null;
-    var seeds = Number(($("fcSeeds") || {}).value || 3);
-    var residents = Number(($("fcSample") || {}).value || 12);
-    var worlds = seeds * 2;
-    var briefs = worlds * horizon.total_steps * residents;
-    var environment = worlds * horizon.total_steps;
-    var appraisal = seeds * residents;
-    var judgement = worlds;
-    var rehearsal = residents;
-    return {
-      worlds: worlds,
-      steps: horizon.total_steps,
-      briefs: briefs,
-      total: briefs + environment + appraisal + judgement + rehearsal,
-    };
-  }
-
-  function renderEstimate() {
-    var box = $("fcEstimate");
-    if (!box) return;
-    var estimate = estimateCalls();
-    if (!estimate) {
-      box.textContent = "";
-      return;
-    }
-    box.innerHTML =
-      "<p>" +
-      esc(tf("forecast.estimate", "预计约 {calls} 次模型调用（{worlds} 个世界 × {steps} 步 × {residents} 位居民）。开跑前请确认。",
-        { calls: estimate.total, worlds: estimate.worlds, steps: estimate.steps, residents: Number(($("fcSample") || {}).value || 12) })) +
-      "</p>";
+  function option(value, label) {
+    return '<option value="' + esc(value) + '">' + esc(label) + '</option>';
   }
 
   function renderBank() {
-    var select = $("fcEvent");
-    if (!select) return;
-    var overview = state.overview;
-    var chosen = select.value;
-    var endogenous = (overview.events || []).filter(function (item) { return item.origin === "endogenous"; });
-    var exogenous = (overview.events || []).filter(function (item) { return item.origin === "exogenous"; });
-    var html = "<option value=\"custom\">" + esc(t("forecast.custom", "自定义事件…")) + "</option>";
-    html += "<optgroup label=\"" + esc(t("forecast.endogenous", "内生（城市可能自己长出来）")) + "\">";
-    endogenous.forEach(function (item) {
-      html += "<option value=\"" + esc(item.id) + "\">" + esc(item.name) + "</option>";
-    });
-    html += "</optgroup><optgroup label=\"" + esc(t("forecast.exogenous", "外生（只能注入）")) + "\">";
-    exogenous.forEach(function (item) {
-      html += "<option value=\"" + esc(item.id) + "\">" + esc(item.name) + "</option>";
-    });
-    html += "</optgroup>";
-    select.innerHTML = html;
-    /* A fresh page has no choice yet, and "自定义事件…" is the first
-       option — leaving it there would open the custom-event fields on a
-       run the reader never asked for. Default to a bank event instead. */
-    if (chosen) select.value = chosen;
-    if (select.value !== chosen) {
-      var fallback = (endogenous[0] && endogenous[0].id) || (exogenous[0] && exogenous[0].id) || "custom";
-      select.value = fallback;
-    }
-    renderEventNote();
+    const select = $("fcEvent");
+    const chosen = select.value;
+    const events = state.overview.events || [];
+    select.innerHTML = ["endogenous", "exogenous"].map(origin => {
+      const list = events.filter(event => event.origin === origin);
+      if (!list.length) return "";
+      return '<optgroup label="' + esc(t(origin)) + '">' +
+        list.map(event => option(event.id, event.name)).join("") + '</optgroup>';
+    }).join("") + option("custom", t("custom"));
+    if (chosen === "custom" || events.some(item => item.id === chosen)) select.value = chosen;
   }
 
-  function renderEventNote() {
-    var box = $("fcEventNote");
-    if (!box) return;
-    var select = $("fcEvent");
-    var id = select ? select.value : "";
-    var custom = $("fcCustomWrap");
-    if (custom) custom.hidden = id !== "custom";
-    var overview = state.overview;
-    var found = null;
-    (overview.events || []).forEach(function (item) {
-      if (item.id === id) found = item;
-    });
-    if (!found) {
-      box.innerHTML = "";
-      return;
-    }
-    box.innerHTML =
-      "<p class=\"fc-note\">" + esc(found.summary) + "</p>" +
-      "<p class=\"fc-note fc-note-dim\">" + esc(found.honest_note) + "</p>";
-  }
-
-  /* The bands the verdict uses, with the run's own band marked. The
-     thresholds come from the server (gaworld/forecast/verdict.py), so the
-     table on the page cannot drift away from the bands the verdict
-     actually applies. */
-  function renderBands(run) {
-    var box = $("fcBands");
-    if (!box) return;
-    var bands = (state.overview && state.overview.bands) || [];
-    if (!bands.length) {
-      box.innerHTML = "";
-      return;
-    }
-    var current = ((run && run.verdict) || {}).key || "";
-    box.innerHTML = bands
-      .map(function (band) {
-        var here = band.key === current;
-        var gloss = t("forecast.band_" + band.key, "");
-        return (
-          "<li class=\"fc-band" + (here ? " is-current" : "") + "\">" +
-          "<span class=\"fc-band-range\">" + esc(band.range_label || "") + "</span>" +
-          "<span class=\"fc-band-label\">" + esc(band.label || "") + "</span>" +
-          (gloss ? "<span class=\"fc-band-gloss\">" + esc(gloss) + "</span>" : "") +
-          (here ? "<span class=\"fc-band-now\">" + esc(t("forecast.band_now", "这次落在这一档")) + "</span>" : "") +
-          "</li>"
-        );
-      })
-      .join("");
-  }
-
-  function renderVerdict(run) {
-    var box = $("fcVerdict");
-    if (!box) return;
-    if (!run) {
-      box.innerHTML = "";
-      return;
-    }
-    var verdict = run.verdict || {};
-    var bands = (state.overview && state.overview.bands) || [];
-    var band = null;
-    for (var i = 0; i < bands.length; i++) {
-      if (bands[i].key === verdict.key) band = bands[i];
-    }
-    var reading = "";
-    if (band) {
-      var gloss = t("forecast.band_" + band.key, "");
-      reading =
-        "<p class=\"fc-verdict-reading\">" +
-        esc(tf("forecast.verdict_reading", "这次落在「{range}」这一档。", { range: band.range_label || "" })) +
-        (gloss ? esc(gloss) : "") +
-        "</p>";
-    }
-    box.innerHTML =
-      "<h3>" + esc(verdict.label || "—") + "</h3>" +
-      reading +
-      "<p class=\"fc-disclaimer\">" +
-      esc(tf("forecast.disclaimer", "这是在 {seeds} 组种子、这套模型、这组设定下的经验频率，不是校准过的概率。",
-        { seeds: run.seeds || 0 })) +
-      "</p>";
-  }
-
-  function renderTracks(run) {
-    var box = $("fcTracks");
-    if (!box) return;
-    if (!run) {
-      box.innerHTML = "";
-      return;
-    }
-    var mechanism = run.mechanism || {};
-    var resident = run.resident || {};
-    var exogenous = (run.event || {}).origin === "exogenous";
-    /* The agreement is about the two tracks, so it sits with them — one band
-       across both columns, above them. */
-    var agreement = run.agreement || "unknown";
-    var agreementLabel = agreement === "consistent"
-      ? t("forecast.agree_same", "两轨一致")
-      : agreement === "divergent"
-        ? t("forecast.agree_diff", "两轨分歧")
-        : t("forecast.agree_unknown", "无法比较");
-    var suspectHtml = "";
-    if (mechanism.suspects) {
-      suspectHtml = "<p class=\"fc-note\">" + esc(tf("forecast.suspects", "另有 {n} 条疑似，不计入命中数。", { n: mechanism.suspects })) + "</p>";
-      (mechanism.suspect_events || []).forEach(function (item) {
-        (item.suspects || []).forEach(function (suspect) {
-          suspectHtml += "<p class=\"fc-note fc-note-dim\">" + esc(suspect.name || "") +
-            "（第 " + esc(suspect.day || 0) + " 天，严重度 " + esc(num(suspect.severity)) + "）</p>";
-        });
-      });
-    }
-    /* A world that never finished is a result of its own — it is not
-       "the event did not happen", so the page has to say which seeds are
-       missing before it quotes the frequency. */
-    var missing = (mechanism.quiet_worlds || 0) - (mechanism.ok_worlds || 0);
-    var incompleteHtml = "";
-    if (missing > 0) {
-      incompleteHtml = "<p class=\"fc-note fc-warn\">" +
-        esc(tf("forecast.incomplete_note",
-          "有 {missing} 组种子没跑完，频率只来自剩下的 {ok} 组。世界没跑完是一种结果，不算「这件事没发生」。",
-          { missing: missing, ok: mechanism.ok_worlds || 0 })) +
-        "</p>";
-    }
-    /* The evidence behind the number: the events the quiet worlds grew,
-       with the day each one happened on. */
-    var hitHtml = "";
-    (mechanism.hit_events || []).forEach(function (world) {
-      (world.matches || []).forEach(function (match) {
-        hitHtml += "<li>" + esc(match.name || "") +
-          "<span class=\"fc-hit-meta\">第 " + esc(match.day || 0) + " 天 · 严重度 " +
-          esc(num(match.severity, 2)) + "</span></li>";
-      });
-    });
-    if (hitHtml) {
-      hitHtml = "<details class=\"fc-more fc-hit\"><summary>" +
-        esc(tf("forecast.hits_list", "城市自己写出来的那些事（{n} 条）", { n: (mechanism.hit_events || []).length })) +
-        "</summary><ul class=\"fc-hits\">" + hitHtml + "</ul></details>";
-    }
-    /* An unreadable answer is not a dissenting one: the residents track
-       stops meaning anything once most of the answers are lost. */
-    var invalidHtml = "";
-    if (resident.invalid) {
-      invalidHtml = "<p class=\"fc-note\">" +
-        esc(tf("forecast.resident_invalid_note",
-          "其中 {bad} 位没读进来（答案没读懂），不是反对意见。有效回答太少时，这条轨就还不算数。",
-          { bad: resident.invalid || 0 })) +
-        "</p>";
-    }
-    var agreementReading = agreement === "consistent"
-      ? t("forecast.agree_same_reading", "两条轨说的不是同一件事，但方向一致，这时候值得把它当结论读。")
-      : agreement === "divergent"
-        ? t("forecast.agree_diff_reading", "两条轨方向相反。它们问的不是同一个问题，这是两个各自成立的观察。")
-        : t("forecast.agree_unknown_reading", "有一条轨没读出来，比较不了。");
-    box.innerHTML =
-      "<p class=\"fc-agreement\">" + esc(agreementLabel) + "</p>" +
-      "<p class=\"fc-note fc-note-dim\">" + esc(agreementReading) + "</p>" +
-      "<article class=\"fc-track\"><h4>" + esc(t("forecast.track_mechanism", "机制轨 · 城市自己会长出来吗")) + "</h4>" +
-      "<p class=\"fc-big\">" + esc(pct(mechanism.frequency)) + "</p>" +
-      "<p>" + esc(tf("forecast.hits", "{hits}/{ok} 个不注入的世界自己长出了这个事件。",
-        { hits: mechanism.hits || 0, ok: mechanism.ok_worlds || 0 })) + "</p>" +
-      "<p class=\"fc-note fc-note-dim\">" + esc(t("forecast.mechanism_reading",
-        "数的是「什么都没加」的那座城：它自己走到了这一步，才算命中。")) + "</p>" +
-      hitHtml +
-      incompleteHtml +
-      (exogenous
-        ? "<p class=\"fc-note fc-note-dim\">" + esc(t("forecast.exogenous_note", "这是外生事件，城市机制里长不出来，只能做冲击推演。")) + "</p>"
-        : "") +
-      suspectHtml +
-      "</article>" +
-      "<article class=\"fc-track\"><h4>" + esc(t("forecast.track_resident", "居民轨 · 他们自己怎么说")) + "</h4>" +
-      "<p class=\"fc-big\">" + esc(pct(resident.rate)) + "</p>" +
-      "<p>" + esc(tf("forecast.resident_n", "{n} 位有效回答，{bad} 位无效。",
-        { n: resident.n || 0, bad: resident.invalid || 0 })) + "</p>" +
-      "<p class=\"fc-note fc-note-dim\">" + esc(t("forecast.resident_reading",
-        "问的是居民此刻的直觉（他们说会发生就算数），不是预测结果。")) + "</p>" +
-      invalidHtml +
-      "</article>";
-  }
-
-  function renderImpact(run) {
-    var box = $("fcImpact");
-    if (!box) return;
-    if (!run) {
-      box.innerHTML = "";
-      return;
-    }
-    var effects = (run.impact || {}).effects || [];
-    if (!effects.length) {
-      box.innerHTML = "<p>" + esc(t("forecast.no_effects", "没有可比较的状态读数（世界可能没有跑完）。")) + "</p>";
-      return;
-    }
-    var replication = {
-      replicated: t("forecast.repl_replicated", "各组同向，且区间不含 0"),
-      consistent: t("forecast.repl_consistent", "各组同向"),
-      mixed: t("forecast.repl_mixed", "各组方向不一"),
-      single: t("forecast.repl_single", "只有一组")
-    };
-    var html = "<table class=\"rw-table\"><thead><tr><th>" + esc(t("forecast.metric", "指标")) +
-      "</th><th>" + esc(t("forecast.change", "平均变化")) + "</th><th>95% CI</th><th>" +
-      esc(t("forecast.pre_gap", "事件前差")) + "</th><th>" + esc(t("forecast.did", "DiD")) + "</th><th>" +
-      esc(t("forecast.seed_groups", "组数")) + "</th><th>" + esc(t("forecast.replication", "复现")) + "</th><th>" +
-      esc(t("forecast.n", "人数")) + "</th></tr></thead><tbody>";
-    var unbalanced = false;
-    effects.forEach(function (row) {
-      if (row.balanced === false) unbalanced = true;
-      html += "<tr><td>" + esc(row.metric_label || row.metric) + "</td><td>" + esc(num(row.mean)) + "</td><td>[" +
-        esc(num(row.ci_low)) + ", " + esc(num(row.ci_high)) + "]</td><td>" +
-        esc(num(row.pre_gap)) + "</td><td>" + esc(num(row.did)) + "</td><td>" +
-        esc(row.seeds || 1) + "</td><td>" + esc(replication[row.verdict] || "—") + "</td><td>" +
-        esc(row.n || 0) + "</td></tr>";
-    });
-    box.innerHTML = html + "</tbody></table>";
-    if (unbalanced) {
-      box.innerHTML += "<p class=\"fc-note\">" +
-        esc(t("forecast.unbalanced_note", "两个世界在事件之前就已经不一样，DiD 才是更该看的那一列。")) +
-        "</p>";
-    }
-  }
-
-  function renderResidents(run) {
-    var box = $("fcResidentTrack");
-    if (!box) return;
-    if (!run) {
-      box.innerHTML = "";
-      return;
-    }
-    var resident = run.resident || {};
-    var forms = resident.forms || {};
-    var responses = resident.responses || {};
-    var words = (resident.labels || {}).response || {};
-    var occursWords = (resident.labels || {}).occurs || {};
-    var html = "";
-    if (Object.keys(forms).length) {
-      html += "<p>" + esc(t("forecast.forms", "具体形式：")) + esc(
-        Object.keys(forms).map(function (name) { return name + "（" + forms[name] + "）"; }).join("、")) + "</p>";
-    }
-    if (Object.keys(responses).length) {
-      html += "<p>" + esc(t("forecast.responses", "应对方式：")) + esc(
-        Object.keys(responses).map(function (name) {
-          return (words[name] || name) + "（" + responses[name] + "）";
-        }).join("、")) + "</p>";
-    }
-    /* What each resident actually said. The share is the number; these
-       sentences are why a reader should believe it. */
-    var answers = resident.answers || [];
-    var answerHtml = "";
-    answers.forEach(function (answer) {
-      var says = answer.occurs ? (occursWords[answer.occurs] || answer.occurs) : "";
-      var who = answer.agent_name || ("#" + (answer.agent_id || ""));
-      answerHtml += "<li><span class=\"fc-answer-who\">" + esc(who) + "</span>" +
-        (says ? "<span class=\"fc-answer-says\">" + esc(says) + "</span>" : "") +
-        "<span class=\"fc-answer-line\">" + esc(answer.one_line || "") + "</span></li>";
-    });
-    if (answerHtml) {
-      html += "<details class=\"fc-more\"><summary>" +
-        esc(tf("forecast.answers_title", "他们自己怎么说（{n} 位）", { n: answers.length })) +
-        "</summary><ul class=\"fc-answers\">" + answerHtml + "</ul></details>";
-    }
-    box.innerHTML = html || "<p>" + esc(t("forecast.no_residents", "没有可读的居民回答。")) + "</p>";
-  }
-
-  /* The form and the run are two views of the same thing: when a run is
-     opened, the pickers move to what that run actually used, so the reader
-     is never looking at one event's results and another's settings. */
-  function syncForm(run) {
-    if (!run) return;
-    var city = $("fcCity");
-    if (city && run.city !== undefined) city.value = String(run.city);
-    var horizon = $("fcHorizon");
-    if (horizon && run.horizon) horizon.value = String(run.horizon);
-    var event = $("fcEvent");
-    if (event && run.event && run.event.id) event.value = String(run.event.id);
-    var seeds = $("fcSeeds");
-    if (seeds && run.seeds) seeds.value = String(run.seeds);
-    var sample = $("fcSample");
-    if (sample && run.residents) sample.value = String(run.residents);
-    renderEventNote();
-    renderEstimate();
-  }
-
-  function renderRun(run) {
-    state.run = run;
-    syncForm(run);
-    renderVerdict(run);
-    renderBands(run);
-    renderTracks(run);
-    renderImpact(run);
-    renderResidents(run);
-    window.GAWorldResearchLinks.update({fc: run?.id});
-  }
-
-  function setProgress(text, mode) {
-    var el = $("fcProgress");
-    if (!el) return;
-    el.textContent = text || "";
-    el.classList.toggle("is-error", mode === "error");
+  function fillForm(overview) {
+    const limits = overview.limits || {};
+    $("fcCity").innerHTML = (overview.cities || []).map(city =>
+      option(city.slug ?? city.id, city.name || city.slug || city.id)).join("");
+    $("fcHorizon").innerHTML = overview.horizons.map(h => option(h.key, h.label)).join("");
+    $("fcSeeds").innerHTML = (limits.seeds || []).map(n => option(n, n)).join("");
+    $("fcSample").innerHTML = (limits.residents || []).map(n => option(n, n)).join("");
+    $("fcSeeds").value = String(limits.default_seeds || 3);
+    $("fcSample").value = String(limits.default_residents || 12);
+    $("fcProvider").innerHTML = option("", window.__("sim.default_model")) +
+      (overview.providers || []).map(p => option(p.name || p.id,
+        [p.name || p.id, p.model].filter(Boolean).join(" · ") + (p.is_default ? " ★" : ""))).join("");
+    // Keep the first listed provider on a fresh form. A saved run can also use configured routing.
+    const first = overview.providers?.[0];
+    if (first) $("fcProvider").value = first.name || first.id || "";
+    renderBank();
   }
 
   function buildPayload() {
-    var eventId = $("fcEvent") ? $("fcEvent").value : "";
-    var payload = {
-      city: $("fcCity") ? $("fcCity").value : "",
-      horizon: $("fcHorizon") ? $("fcHorizon").value : "1w",
-      seeds: Number(($("fcSeeds") || {}).value || 3),
-      residents: Number(($("fcSample") || {}).value || 12),
-      provider: $("fcProvider") ? $("fcProvider").value : "",
+    const payload = {
+      city: $("fcCity").value, horizon: $("fcHorizon").value, event: $("fcEvent").value,
+      seeds: Number($("fcSeeds").value), residents: Number($("fcSample").value),
+      provider: $("fcProvider").value,
     };
-    if (eventId === "custom") {
+    if (payload.event === "custom") {
+      const origin = $("fcCustomOrigin").value;
       payload.event = "";
       payload.custom_event = {
-        name: $("fcCustomName") ? $("fcCustomName").value : "",
-        description: $("fcCustomDescription") ? $("fcCustomDescription").value : "",
-        origin: $("fcCustomOrigin") ? $("fcCustomOrigin").value : "exogenous",
-        keywords: ($("fcCustomKeywords") ? $("fcCustomKeywords").value : "")
-          .split(/[,，\s]+/)
-          .filter(Boolean),
+        name: $("fcCustomName").value.trim(), description: $("fcCustomDescription").value.trim(), origin,
+        keywords: origin === "endogenous" ? $("fcCustomKeywords").value.split(/[,，、\s]+/).filter(Boolean) : [],
       };
-    } else {
-      payload.event = eventId;
     }
     return payload;
   }
 
-  function pollJob(jobId) {
-    api("GET", "/api/research/forecast/jobs/" + jobId)
-      .then(function (record) {
-        if (record.status === "done") {
-          setProgress("");
-          state.busy = false;
-          var runId = (record.result || {}).run_id;
-          return api("GET", "/api/research/forecast/" + runId).then(renderRun);
-        }
-        if (record.status === "failed" || record.status === "error") {
-          setProgress(record.error || t("forecast.failed", "运行失败"), "error");
-          state.busy = false;
-          return null;
-        }
-        setProgress(record.message || t("forecast.running", "正在预测…"));
-        state.jobTimer = setTimeout(function () { pollJob(jobId); }, JOB_POLL_MS);
-        return null;
-      })
-      .catch(function (err) {
-        setProgress(err.message, "error");
-        state.busy = false;
-      });
+  function renderPlan() {
+    if (!state.overview) return;
+    const payload = buildPayload();
+    const horizon = state.overview.horizons.find(h => h.key === payload.horizon) || state.overview.horizons[0];
+    const custom = payload.custom_event;
+    const event = custom || state.overview.events.find(e => e.id === payload.event);
+    $("fcCustomWrap").hidden = !custom;
+    $("fcKeywordField").hidden = custom?.origin !== "endogenous";
+    $("fcChanged").hidden = !state.run || state.settings === JSON.stringify(payload);
+    if (!horizon || !event) return;
+
+    const external = event.origin === "exogenous";
+    const duration = fmt(horizon.unit === "day" ? "days" : "months", {n: horizon.after_steps});
+    const plan = {day: horizon.event_day, event: event.name || t("event_fallback"), seeds: payload.seeds, duration};
+    const scope = external ? t("exogenous_note") : fmt("watch_note", plan);
+    const compare = fmt(external ? "compare_external" : "compare_note", plan);
+    const limit = limitations[event.id];
+    $("fcEventNote").innerHTML =
+      '<div class="fc-plan"><strong>' + esc(t(external ? "scope" : "watch")) + '</strong><span>' +
+      esc(scope) + '</span><strong>' + esc(t("what_if")) + '</strong><span>' + esc(compare) + '</span></div>' +
+      (event.summary ? '<p class="fc-note">' + esc(event.name) + ' · ' + esc(event.summary) +
+        (limit ? " " + esc(t(limit)) : "") + '</p>' : "");
+
+    const {seeds, residents, provider} = payload;
+    const model = provider || window.__("sim.default_model");
+    $("fcSettingsSummary").textContent = fmt("settings_summary", {seeds, residents, model});
+    // Same as scenario.estimate_calls: briefs, environment, appraisals, judgement and interviews.
+    const worlds = seeds * 2;
+    const calls = worlds * horizon.total_steps * (residents + 1) + seeds * residents + worlds + residents;
+    $("fcEstimate").innerHTML = esc(fmt("run_count", {worlds})) + " · <strong>" +
+      esc(fmt("estimate", {calls})) + "</strong>";
   }
 
-  function start() {
-    if (state.busy) return;
-    state.busy = true;
-    setProgress(t("forecast.starting", "正在提交…"));
-    api("POST", "/api/research/forecast/run", buildPayload())
-      .then(function (data) {
-        setProgress(t("forecast.running", "正在预测…"));
-        pollJob(data.job_id);
-      })
-      .catch(function (err) {
-        setProgress(err.message, "error");
-        state.busy = false;
-      });
+  function syncForm(run) {
+    const event = run.event || {};
+    if (run.city != null) $("fcCity").value = run.city;
+    if (run.horizon && state.overview.horizons.some(h => h.key === run.horizon)) $("fcHorizon").value = run.horizon;
+    if (event.id?.startsWith("custom_")) {
+      $("fcEvent").value = "custom";
+      $("fcCustomName").value = event.name || "";
+      $("fcCustomDescription").value = event.summary === event.name ? "" : event.summary || "";
+      $("fcCustomOrigin").value = event.origin;
+      $("fcCustomKeywords").value = (event.signature?.keywords || []).join(", ");
+    } else if (event.id) {
+      $("fcEvent").value = event.id;
+    }
+    if (run.seeds) $("fcSeeds").value = String(run.seeds);
+    if (run.residents) $("fcSample").value = String(run.residents);
+    if (run.scenario?.provider != null) $("fcProvider").value = run.scenario.provider;
+    state.settings = JSON.stringify(buildPayload());
+    renderPlan();
   }
 
-  function fillOptions(el, items, valueOf, labelOf) {
-    if (!el) return;
-    el.innerHTML = items.map(function (item) {
-      return "<option value=\"" + esc(valueOf(item)) + "\">" + esc(labelOf(item)) + "</option>";
+  function renderVerdict(run) {
+    const title = [run.city_name || run.city, run.event?.name, run.horizon_label].filter(Boolean).join(" · ");
+    const meta = [run.scenario?.start_date && fmt("start_date", {date: run.scenario.start_date}),
+      fmt("simulation_count", {seeds: run.seeds}),
+      run.created_at && fmt("completed", {date: run.created_at})].filter(Boolean);
+    $("fcVerdict").innerHTML = '<h2><span>' + esc(t("results")) + '</span>' + esc(title) +
+      '</h2><p class="fc-note">' + esc(meta.join(" · ")) + '</p>';
+  }
+
+  function renderMethod(run) {
+    // A scenario-only event has no matching rule. A stored zero is not evidence of rarity.
+    const external = run.event?.origin === "exogenous";
+    const summary = $("fcMethodTitle");
+    const key = external ? "score_method" : "method";
+    summary.dataset.i18n = "forecast." + key;
+    summary.textContent = t(key);
+    if (external) {
+      $("fcMatchRule").textContent = "";
+      $("fcAgreement").textContent = "";
+      $("fcBands").innerHTML = "";
+      return;
+    }
+    const keywords = run.event?.signature?.keywords || [];
+    $("fcMatchRule").textContent = t("match_rule") + (keywords.length
+      ? " " + fmt("keywords", {words: keywords.join("、")}) : "");
+    const agreement = run.verdict?.key === "insufficient" ? "" :
+      run.agreement === "divergent" ? t("agree_diff") :
+      run.agreement === "consistent" ? t(run.mechanism?.frequency >= 0.5 ? "agree_high" : "agree_low") : "";
+    $("fcAgreement").textContent = agreement;
+    // Bounds are inclusive on the low end. Use the server's thresholds, not rounded percentages.
+    const bands = (state.overview.bands || []).filter(band => band.lower != null);
+    $("fcBands").innerHTML = bands.map((band, index) => {
+      const here = band.key === run.verdict?.key;
+      const params = {low: pct(band.lower), high: pct(bands[index - 1]?.lower)};
+      const range = fmt(!index ? "band_min" : band.lower === 0 ? "band_max" : "band_range", params);
+      return '<li class="fc-band' + (here ? " is-current" : "") + '"><span>' + esc(range) +
+        '</span> ' + esc(t("band_" + band.key)) + (here ? ' · ' + esc(t("band_now")) : "") + '</li>';
     }).join("");
   }
 
-  function load() {
-    api("GET", "/api/research/forecast")
-      .then(function (overview) {
-        state.overview = overview;
-        var limits = overview.limits || {};
-        fillOptions($("fcCity"), overview.cities || [],
-          function (item) { return item.slug === undefined ? item.id : item.slug; },
-          function (item) { return item.name || item.slug || item.id; });
-        fillOptions($("fcHorizon"), overview.horizons || [], function (item) { return item.key; },
-          function (item) { return item.label; });
-        fillOptions($("fcSeeds"), limits.seeds || [], function (item) { return item; },
-          function (item) { return item; });
-        fillOptions($("fcSample"), limits.residents || [], function (item) { return item; },
-          function (item) { return item; });
-        /* The registry hands back {name, type, model, is_default}, the
-         * same shape every other panel's model picker reads. */
-        fillOptions($("fcProvider"), overview.providers || [],
-          function (item) { return item.name || item.id || ""; },
-          function (item) {
-            var label = item.name || item.id || "";
-            if (item.model) label += " · " + item.model;
-            if (item.is_default) label += " ★";
-            return label;
-          });
-        if ($("fcSeeds")) $("fcSeeds").value = String(limits.default_seeds || 3);
-        if ($("fcSample")) $("fcSample").value = String(limits.default_residents || 12);
-        renderBank();
-        renderEstimate();
-        var wanted = queryParam("fc");
-        if (!wanted && (overview.runs || []).length) {
-          /* No run named in the URL: open the newest one, so the tab shows
-             something the moment it is switched to. */
-          wanted = overview.runs[0].id;
+  function recordList(worlds, key, label) {
+    const count = (worlds || []).reduce((n, w) => n + (w[key]?.length || 0), 0);
+    if (!count) return "";
+    const items = worlds.flatMap(world => (world[key] || []).map(record => {
+      const group = /^s(\d+)-/.exec(world.world_id || "");
+      const meta = fmt("record_meta", {day: record.day, severity: record.severity ?? "—"});
+      return '<li><strong>' + esc(record.name) + '</strong><span class="fc-note">' +
+        esc((group ? fmt("group", {n: group[1]}) + " · " : "") + meta) + '</span>' +
+        (record.description ? '<p>' + esc(record.description) + '</p>' : "") + '</li>';
+    })).join("");
+    return '<details class="fc-more"><summary>' + esc(fmt(label, {n: count})) +
+      '</summary><ul class="fc-list">' + items + '</ul></details>';
+  }
+
+  function renderTracks(run) {
+    const m = run.mechanism || {};
+    const resident = run.resident || {};
+    const external = run.event?.origin === "exogenous";
+    let html = "";
+    if (external) {
+      html = '<section><h3>' + esc(t("scope")) + '</h3><p>' + esc(t("exogenous_note")) + '</p></section>';
+    } else {
+      const missing = (m.quiet_worlds ?? run.seeds) - (m.ok_worlds || 0);
+      html += '<section><h3>' + esc(t("frequency")) + '</h3>';
+      if (m.ok_worlds) {
+        html += '<p class="fc-big">' + esc(fmt("hits", {hits: m.hits, ok: m.ok_worlds})) + '</p>';
+      }
+      const insufficient = !m.ok_worlds || m.frequency == null || run.verdict?.key === "insufficient";
+      html += '<p>' + esc(insufficient ? t("insufficient") : fmt("frequency_note", {rate: pct(m.frequency)})) + '</p>';
+      if (missing > 0) html += '<p class="fc-warn">' + esc(fmt("incomplete_note", {missing})) + '</p>';
+      html += recordList(m.hit_events, "matches", "hits_list");
+      if (m.suspects) {
+        html += recordList(m.suspect_events, "suspects", "suspects") ||
+          '<p>' + esc(fmt("suspects", {n: m.suspects})) + '</p>';
+      }
+      html += '</section>';
+    }
+    html += '<section><h3>' + esc(t("resident")) + '</h3>';
+    if (resident.n) {
+      // Older records may keep the total but omit part or all of the individual answers.
+      const totals = run.rehearsal || resident;
+      const answers = resident.answers || [];
+      const counts = ["yes", "partial", "no"].map(key =>
+        totals[key] ?? answers.filter(a => a.occurs === key).length);
+      const [yes, partial, no] = counts;
+      if (yes + partial + no === resident.n) {
+        html += '<p class="fc-big">' + esc(fmt("resident_counts", {yes, n: resident.n})) + '</p>' +
+          '<p>' + esc(fmt("resident_parts", {partial, no})) + '</p>';
+      } else {
+        html += '<p class="fc-big">' + esc(fmt("resident_n", {n: resident.n})) + '</p>';
+      }
+      if (resident.rate != null) {
+        html += '<p class="fc-note">' + esc(fmt("score", {rate: pct(resident.rate)})) + '</p>';
+      }
+    } else {
+      html += '<p>' + esc(t("no_residents")) + '</p>';
+    }
+    if (resident.invalid) {
+      html += '<p class="fc-warn">' + esc(fmt("resident_invalid_note", {bad: resident.invalid})) + '</p>';
+    }
+    $("fcTracks").innerHTML = html + '</section>';
+  }
+
+  function renderResidents(run) {
+    const resident = run.resident || {};
+    const answers = resident.answers || [];
+    const labels = resident.labels || {};
+    let html = "";
+    for (const key of ["responses", "forms"]) {
+      const items = Object.entries(resident[key] || {});
+      if (items.length) {
+        html += '<h4>' + esc(t(key)) + '</h4><p>' + items.map(([name, n]) =>
+          esc(key === "responses" ? labels.response?.[name] || name : name) + " (" + esc(n) + ")"
+        ).join(" · ") + '</p>';
+      }
+    }
+    if (answers.length) {
+      html += '<ul class="fc-list">' + answers.map(answer => {
+        const who = answer.agent_name || "#" + answer.agent_id;
+        const says = labels.occurs?.[answer.occurs] || answer.occurs || t("invalid_answer");
+        return '<li><strong>' + esc(who) + '</strong><span class="fc-note">' + esc(says) +
+          '</span><p>' + esc(answer.one_line) + '</p></li>';
+      }).join("") + '</ul>';
+    }
+    $("fcResidentTrack").innerHTML = html ? '<details class="fc-more"><summary>' +
+      esc(fmt("answers_title", {n: answers.length || resident.n})) + '</summary>' + html + '</details>' : "";
+  }
+
+  function signed(value) {
+    if (value == null) return "—";
+    const rounded = num(value);
+    if (value && Number(rounded) === 0) return value > 0 ? "< 0.001" : "> −0.001";
+    return (value > 0 ? "+" : "") + rounded;
+  }
+
+  function gap(value) {
+    if (value == null) return "—";
+    if (value === 0) return t("same_points");
+    if (Math.abs(value) < 0.001) return t("tiny_gap");
+    return fmt(value > 0 ? "higher_points" : "lower_points", {value: num(Math.abs(value))});
+  }
+
+  function direction(row) {
+    if (row.ci_low == null || row.ci_high == null) return t("no_interval");
+    if (row.ci_low === 0 && row.ci_high === 0) return t("no_gap");
+    if (row.ci_low <= 0 && row.ci_high >= 0) return t("unclear");
+    return t(row.ci_low > 0 ? "higher" : "lower");
+  }
+
+  function renderImpact(run) {
+    const effects = run.impact?.effects || [];
+    if (!effects.length) {
+      $("fcImpact").innerHTML = '<p>' + esc(t("no_effects")) + '</p>';
+      return;
+    }
+    // Keep the headline measures in their original units. No ranking across different scales.
+    const highlights = effects.filter(row => ["emotion", "stress", "econ_security"].includes(row.metric));
+    const shown = highlights.length ? highlights : effects.slice(0, 3);
+    let html = '<div class="fc-measures">' + shown.map(row =>
+      '<div><strong>' + esc(row.metric_label || row.metric) + '</strong><b>' + esc(gap(row.mean)) +
+      '</b><span class="fc-note">' + esc(direction(row)) + '</span></div>'
+    ).join("") + '</div>';
+    if (effects.some(row => row.balanced === false)) {
+      html += '<p class="fc-note fc-warn">' + esc(t("unbalanced_note")) + '</p>';
+    }
+    const columns = ["metric", "change", "ci", "pre_gap", "did", "seed_groups", "replication", "n"];
+    const headers = columns.map(key => '<th scope="col">' + esc(t(key)) + '</th>').join("");
+    const rows = effects.map(row => {
+      const ci = row.ci_low == null || row.ci_high == null ? "—" :
+        "[" + num(row.ci_low) + ", " + num(row.ci_high) + "]";
+      const cells = [signed(row.mean), ci, signed(row.pre_gap), signed(row.did), row.seeds ?? "—",
+        row.verdict ? t("repl_" + row.verdict) : "—", row.n ?? "—"];
+      return '<tr><th scope="row">' + esc(row.metric_label || row.metric) + '</th>' +
+        cells.map(cell => '<td>' + esc(cell) + '</td>').join("") + '</tr>';
+    }).join("");
+    $("fcImpact").innerHTML = html + '<details class="fc-more"><summary>' +
+      esc(fmt("details", {n: effects.length})) + '</summary><p class="fc-note">' + esc(t("cols_note")) +
+      '</p><p class="fc-note">' + esc(t("ci_note")) + '</p><div class="rw-table-scroll" tabindex="0">' +
+      '<table class="rw-table"><thead><tr>' + headers + '</tr></thead><tbody>' + rows +
+      '</tbody></table></div></details>';
+  }
+
+  function showResults(run) {
+    renderVerdict(run);
+    renderMethod(run);
+    renderTracks(run);
+    renderImpact(run);
+    renderResidents(run);
+    $("fcResults").hidden = false;
+  }
+
+  function openRun(run) {
+    state.run = run;
+    syncForm(run);
+    showResults(run);
+    window.GAWorldResearchLinks.update({fc: run.id});
+  }
+
+  function progress(text, error = false) {
+    $("fcProgress").textContent = text;
+    $("fcProgress").classList.toggle("is-error", error);
+  }
+
+  async function start() {
+    if (!state.overview || state.busy) return;
+    const payload = buildPayload();
+    const custom = payload.custom_event;
+    if (custom && (!custom.name || (custom.origin === "endogenous" && !custom.keywords.length))) {
+      progress(t(custom.name ? "keywords_needed" : "name_needed"), true);
+      $(custom.name ? "fcCustomKeywords" : "fcCustomName").focus();
+      return;
+    }
+    state.busy = true;
+    const release = window.setButtonBusy($("fcStart"), "forecast.running");
+    const controls = document.querySelectorAll(fields);
+    controls.forEach(field => { field.disabled = true; });
+    try {
+      progress(t("starting"));
+      const job = await api("/run", payload);
+      for (;;) {
+        const record = await api("/jobs/" + encodeURIComponent(job.job_id));
+        if (record.status === "done") {
+          openRun(await api("/" + encodeURIComponent(record.result.run_id)));
+          progress("");
+          break;
         }
-        if (wanted) {
-          return api("GET", "/api/research/forecast/" + wanted).then(renderRun).catch(function () { return null; });
-        }
-        return null;
-      })
-      .catch(function (err) {
-        setProgress(err.message, "error");
-      });
+        if (record.status === "failed" || record.status === "error") throw new Error(record.error || t("failed"));
+        progress(record.message || t("running"));
+        await new Promise(resolve => setTimeout(resolve, 1500));
+      }
+    } catch (error) {
+      progress(error.message, true);
+    } finally {
+      state.busy = false;
+      controls.forEach(field => { field.disabled = false; });
+      release();
+    }
+  }
+
+  async function load() {
+    const overview = await api("");
+    // Locale changes on other workbench tabs can arrive after a failed load.
+    if (!Array.isArray(overview?.horizons) || !Array.isArray(overview?.events)) {
+      throw new Error(t("load_failed"));
+    }
+    state.overview = overview;
+    fillForm(overview);
+    renderPlan();
+    const id = new URLSearchParams(window.location.search).get("fc") || overview.runs?.[0]?.id;
+    if (id) {
+      try {
+        const saved = overview.runs?.find(run => run.id === id);
+        openRun(saved?.mechanism ? saved : await api("/" + encodeURIComponent(id)));
+      } catch {
+        progress(t("load_failed"), true);
+      }
+    }
+    $("fcStart").disabled = false;
   }
 
   function boot() {
-    var startButton = $("fcStart");
-    if (startButton) startButton.addEventListener("click", start);
-    var eventSelect = $("fcEvent");
-    if (eventSelect) eventSelect.addEventListener("change", renderEventNote);
-    ["fcHorizon", "fcSeeds", "fcSample"].forEach(function (id) {
-      var el = $(id);
-      if (el) el.addEventListener("change", renderEstimate);
+    $("fcStart").addEventListener("click", start);
+    document.querySelectorAll(fields).forEach(field => {
+      field.addEventListener(field.tagName === "SELECT" ? "change" : "input", () => {
+        progress("");
+        renderPlan();
+      });
     });
-    /* i18n.js fires locale-changed on `document` with bubbles:false. The
-       panel's own strings are baked in at render time, so they have to
-       follow the language; the data does not change, so there is no
-       refetch. */
-    document.addEventListener("locale-changed", function () {
-      if (state.overview) renderBank();
-      if (state.run) renderRun(state.run);
+    document.addEventListener("locale-changed", () => {
+      if (!state.overview) return;
+      renderBank();
+      $("fcProvider").options[0].text = window.__("sim.default_model");
+      renderPlan();
+      if (state.run) showResults(state.run);
     });
-    load();
+    load().catch(error => progress(error.message, true));
   }
 
-  if (document.readyState === "complete" || document.readyState === "interactive") {
-    setTimeout(boot, 0);
-  } else {
-    document.addEventListener("DOMContentLoaded", boot);
-  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else setTimeout(boot, 0);
 })();

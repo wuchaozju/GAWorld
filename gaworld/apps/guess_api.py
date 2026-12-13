@@ -1,33 +1,20 @@
-"""Dashboard backend for 猜人局 (Read the Room), the playground's sixth game.
+"""Dashboard backend for 猜人局 (Read the Room).
 
-Everything else in the playground takes a minute and a pile of model calls.
-This one is a single call and a few seconds: you read one resident's file,
-you are handed a dilemma with three or four ways out, and you guess which one
-they take. Then they answer, and you find out whether you actually understood
-the person you have been simulating.
+The player reads a simulated resident's profile and guesses which option the
+model will pick in a dilemma. Dealing is free. Each answer costs one model
+call, and only the first answer determines the score.
 
-Three notes:
+Asking again compares choices for the same resident and dilemma. Agreement
+describes these model responses alone. It cannot establish personality
+traits or profile quality.
 
-* **One call per round, and the deal is free.** Dealing a round picks the
-  resident and the dilemma and returns the file — no model is touched until
-  you commit to a guess. So browsing costs nothing and a wrong guess costs
-  one call.
-* **Letters, not sentences.** The resident answers ``{"choice": "B", ...}``
-  against a fixed option list, which makes scoring exact and leaves nothing
-  for a judge to do.
-* **Asking again is the point, not a retry.** ``ask_again`` puts the same
-  dilemma to the same resident a second and third time and records what came
-  back. Three identical answers mean the persona is stable; three different
-  ones mean the file is thin — and that is a measurement of the bundle worth
-  having, produced by somebody playing a game.
-
-State lives in memory only, like every other game here, and nothing is ever
-written back to a city bundle.
+Rounds stay in memory and leave the city bundle untouched.
 """
 
 from __future__ import annotations
 
 import random
+import re
 import threading
 import time
 import uuid
@@ -42,7 +29,7 @@ _LOG = get_logger("gaworld.dashboard.guess_api")
 
 #: Rounds kept in memory. A round is small; this is about a session's worth.
 MAX_ROUNDS = 100
-#: Extra samples one round can collect, on top of the answer that scored it.
+#: Total answers per round, including the first answer that scored it.
 MAX_SAMPLES = 3
 #: How much of the profile the player is shown. Enough to have an opinion,
 #: short enough that reading it is part of the game rather than a chore.
@@ -187,19 +174,21 @@ def parse_choice(raw: str, options: list[dict[str, Any]]) -> dict[str, Any]:
     prose — "我会送到派出所" is a valid answer to a human, and losing the
     round to formatting would be the wrong lesson for the player.
     """
-    keys = {str(o["key"]).upper(): o for o in options}
+    keys = {str(o["key"]).upper() for o in options}
     text = str(raw or "").strip()
     payload = first_json_object(text)
-    picked = str(payload.get("choice") or "").strip().upper() if payload else ""
-    why = str(payload.get("why") or "").strip()[:200] if payload else ""
-
-    if picked not in keys:
-        picked = next((key for key in keys if key in picked), "")
-    if not picked:
-        haystack = text or ""
-        hit = next((o for o in options if o["text"] and o["text"] in haystack), None)
-        picked = str(hit["key"]).upper() if hit else ""
-    return {"choice": picked, "why": why or text[:120]}
+    choice = payload.get("choice")
+    choice = choice.strip() if isinstance(choice, str) else ""
+    why = str(payload.get("why") or "").strip()[:200]
+    # ASCII boundaries accept “我选A” while keeping "BAD" intact.
+    matches = keys.intersection(re.findall(r"\b[A-Z]\b", choice.upper(), re.ASCII))
+    if not payload and not text.startswith(("{", "[", "```")):
+        choice = text
+        why = text[:120]
+    if not matches:
+        # A reason can mention an option the resident rejected.
+        matches = {str(o["key"]).upper() for o in options if o["text"] and o["text"] in choice}
+    return {"choice": matches.pop() if len(matches) == 1 else "", "why": why}
 
 
 # ---------------------------------------------------------------------------
@@ -234,7 +223,11 @@ def reset_rounds() -> None:
 
 
 def scoreboard() -> dict[str, Any]:
-    """How the player is doing this session, plus the persona-stability read."""
+    """Report player scores and choice agreement across repeated rounds.
+
+    The legacy ``stable`` key counts rounds where every answer yielded the
+    same recognized choice. All repeated rounds contribute to ``resampled``.
+    """
     with _ROUNDS_LOCK:
         records = ownership.owned(_ROUNDS.values())
     played = [r for r in records if r["guess"]]
@@ -253,7 +246,7 @@ def scoreboard() -> dict[str, Any]:
         best = max(best, running)
 
     resampled = [r for r in played if len(r["samples"]) > 1]
-    stable = [r for r in resampled if len({s["choice"] for s in r["samples"]}) == 1]
+    matching = [r for r in resampled if r["choice"] and all(s["choice"] == r["choice"] for s in r["samples"])]
     return {
         "played": len(played),
         "correct": len(correct),
@@ -261,7 +254,7 @@ def scoreboard() -> dict[str, Any]:
         "streak": streak,
         "best_streak": best,
         "resampled": len(resampled),
-        "stable": len(stable),
+        "stable": len(matching),
         "history": [
             {
                 "id": r["id"],

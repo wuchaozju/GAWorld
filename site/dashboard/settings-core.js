@@ -181,8 +181,6 @@
   }
 
   /**
-
-  /**
    * 把一项配置变成渲染用的行模型。
    *
    * 关键取舍：**默认值的可见性**。面板以前只在 tooltip 里写「默认：3」，
@@ -238,22 +236,25 @@
     return hay.indexOf(q) >= 0;
   }
 
-  /**
-   * 一个分组（子树）在当前搜索下有没有可见的叶子。
-   * 用来决定搜索结果里哪些分组标题还该出现。
-   */
-  function subtreeMatches(node, path, doc, query, sources) {
-    if (node && typeof node === "object" && !Array.isArray(node) && Object.keys(node).length) {
-      if (matchesQuery(path, doc, query)) return true;
-      var keys = Object.keys(node);
-      for (var i = 0; i < keys.length; i++) {
-        if (subtreeMatches(node[keys[i]], pathKey(path, keys[i]), {}, query, sources)) {
-          return true;
-        }
+  // Walk once so section counts, expanded groups and individual rows agree.
+  // A matching group name includes its children, still respecting the source filter.
+  function visibleCounts(tree, docs, query, configuredSources) {
+    var counts = Object.create(null);
+    function visit(node, path, inherited) {
+      var keys = valueType(node) === "group" ? Object.keys(node) : [];
+      var match = inherited || matchesQuery(path, (docs || {})[path], query);
+      if (keys.length) {
+        counts[path] = keys.reduce(function (n, key) {
+          return n + visit(node[key], pathKey(path, key), match);
+        }, 0);
+      } else {
+        var included = !configuredSources || provenance(path, configuredSources).source !== "default";
+        counts[path] = match && included ? 1 : 0;
       }
-      return false;
+      return counts[path];
     }
-    return matchesQuery(path, doc, query);
+    Object.keys(tree).forEach(function (key) { visit(tree[key], key, false); });
+    return counts;
   }
 
   /* ------------------------------------------------------- 计数与统计 */
@@ -296,9 +297,9 @@
    * 面板以前只列路径和值。「你改了哪些、每项原来是多少」才是复盘时真正
    * 要问的，所以每条都带上原值，新旧并排。
    */
-  function pendingSummary(dirty, defaults, sources) {
+  function pendingSummary(dirty, saved, sources) {
     return Object.keys(dirty || {}).map(function (path) {
-      var original = at(defaults, path);
+      var original = at(saved, path);
       var prov = provenance(path, sources);
       return {
         path: path,
@@ -345,7 +346,7 @@
     shortDescription: shortDescription,
     fieldRow: fieldRow,
     matchesQuery: matchesQuery,
-    subtreeMatches: subtreeMatches,
+    visibleCounts: visibleCounts,
     countLeaves: countLeaves,
     countOverridden: countOverridden,
     pendingSummary: pendingSummary,

@@ -105,9 +105,25 @@ def build_spec(
 
 
 def patch_overrides(manifest: dict[str, Any], scenario: Any) -> None:
-    """Write the chosen step unit and horizon onto every world."""
+    """Pin both simulations to the sampled population and the same horizon."""
+    from gaworld import worlds
+    from gaworld.city.config import agent_file_overrides
+    from gaworld.forecast.residents import roster_city
+    from gaworld.settings.overrides import deep_update
+    from gaworld.worlds import paths
+
+    city = roster_city(scenario.city)
+    world = paths.current_world()
+    seed = None
+    if world and city == (paths.effective_config().get("city") or ""):
+        seed = worlds.seed_paths(world["id"])
     for entry in manifest["worlds"].values():
         overrides = entry["overrides"]
+        overrides["city"] = city
+        if seed:
+            # Only inherit inputs. Each simulation keeps its own output paths.
+            overrides["csv_path"], overrides["md_path"] = seed
+            deep_update(overrides, agent_file_overrides(os.path.dirname(seed[0])))
         overrides["long_run"] = {
             "enabled": True,
             "unit": scenario.unit,

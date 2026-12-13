@@ -323,7 +323,10 @@
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
-.refill-toolbar input[type="text"] { flex: 1 1 220px; min-width: 160px; }
+.refill-toolbar { align-items: end; }
+.refill-toolbar label { display: grid; gap: 4px; min-width: 0; color: var(--arena-muted); font-size: 13px; }
+.refill-toolbar label:first-child { flex: 1 1 180px; }
+.refill-toolbar input[type="number"] { width: 6rem; }
 
 /* ---- Inline status — mirrors Population's .pop-issue pattern ---- */
 .arena-status {

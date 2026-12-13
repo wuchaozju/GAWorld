@@ -16,8 +16,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 //     draws just animate residents and bubble positions.
 //   - Speech bubbles are HTML overlays anchored to resident sprite pixels
 //     by reading the canvas bounding rect, so they survive any zoom.
-//   - The clock ticks every 250 ms when the player presses play — much
-//     faster than the 1.5 s of v1, so a 6-hour session feels alive.
+//   - The next timer is armed after each response. Polling a pending
+//     conversation is read-only even when playback is paused.
 
 (function () {
   "use strict";
@@ -202,476 +202,508 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     }
   }
 
-  // Lookup room label by id from the session ROOMS array.
-  function roomLabelById(s, id) {
-    const found = (s.rooms || []).find((r) => r.id === id);
-    return found ? found.label : (id || "");
+  const tr = (key, fallback) => typeof __ === "function" ? __("roommate." + key, fallback) : fallback;
+  const fmt = (key, args, fallback) => {
+    const id = "roommate." + key;
+    const value = typeof __f === "function" ? __f(id, args) : id;
+    return value !== id ? value : fallback.replace(/\{(\w+)\}/g, (_, k) => args[k]);
+  };
+  const roomLabelById = (s, id) => window.RoommateActions?.roomLabel(id, s)
+    || (s.rooms || []).find(r => r.id === id)?.label || id || "";
+  const hourText = n => String(n).padStart(2, "0") + ":00";
+  const maxCast = () => state.catalogue?.max_agents || 6;
+  const complete = () => state.session && (state.session.finished || !state.session.running);
+  const state = {
+    city: null, agents: [], picked: new Set(), catalogue: null,
+    session: null, playing: false, speed: 1, pollTimer: null, busy: false,
+    sprites: {}, spritesPainted: false, rafId: null, frameStamp: 0,
+    bubbleTurnIdx: -1, bubbleTurnEventId: null, bubbleBuiltKey: null, bubbleTurnTimer: 0,
+    currentChat: null, kind: "all", who: "", modalPlaying: false, suspended: false,
+  };
+  let household;
+  let rosterVersion = 0;
+  let pendingSince = 0;
+  const path = "/api/games/roommate/";
+  const sessionPath = id => path + "sessions/" + encodeURIComponent(id);
+  async function api(url, body) {
+    const options = { cache: "no-store", signal: AbortSignal.timeout(15000) };
+    if (body) Object.assign(options, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const response = await fetch(url, options);
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) throw new Error(data?.error || "HTTP " + response.status);
+    return data;
   }
 
-  const state = {
-    city: null,
-    agents: [],
-    picked: new Set(),
-    filter: "",
-    catalogue: null,
-    session: null,
-    pollTimer: null,
-    playing: false,
-    spritesPainted: false,
-    // Per-resident on-screen position + animation state. Lives outside
-    // the session so it persists between ticks — the canvas smooths the
-    // jump from one server-reported room to the next.
-    sprites: {}, // agent_id -> {x, y, tx, ty, fromX, fromY, tStart, ms, walkFrame, isMoving, lastActivity, lastRoom}
-    rafId: null,
-    frameStamp: 0,
-    // Auto-tick speed multiplier — drives both the poll interval and
-    // the per-tick ``steps`` (see ``SPEED_TABLE``). Default 1×; the
-    // player can change it on the toolbar.
-    speed: 1,
-    // Bubble playback cursor — for the most recent ``interact`` /
-    // ``direct`` event with multiple ``turns``, we cycle through them
-    // at 2 s/turn so the player sees both sides of the conversation
-    // without scrolling the side panel. ``-1`` means no turn shown
-    // (single bubble or no turns).
-    bubbleTurnIdx: -1,
-    bubbleTurnEventId: null,
-    // Cache so ``renderBubbles`` only rebuilds the speech-bubble DOM
-    // when the highlighted event or turn cursor changes — not every
-    // frame. See ``renderBubbles`` for the payload-key format.
-    bubbleBuiltKey: null,
-    bubbleBuiltSeq: 0,
-    bubbleSlots: [],
-    bubbleTurnTimer: 0,
-    // Modal dialog state for "you clicked a piece of furniture; who
-    // should use it?". A flat object the bubble layer paints in a
-    // fixed overlay: { furniture: {kind, roomId, label, activity},
-    // residents: [{agent_id, name, emoji}], x, y }.
-    furnitureDialog: null,
-    furnitureDialogTimer: 0,
-    lastClickEventAt: 0,
+  function error(message = "") {
+    const box = $("#rError");
+    box.hidden = !message;
+    box.textContent = message;
+  }
+
+  const scenes = {
+    fresh: [8, "初次合租，大家刚搬进来，商量如何分配公共空间。"],
+    dinner: [18, "晚餐前，大家得商量谁掌勺、谁备菜、谁负责洗碗。"],
+    movie: [20, "周末晚上，室友想在客厅一起追剧，片单还没定。"],
+    quiet: [21, "有人要早睡，有人刚下班，大家需要商量夜间的作息。"],
   };
 
-  async function init() {
-    const filterHost = $("#roommateFilters");
-    fetch("/api/population/schema").then(resp => resp.json()).then(schema => {
-      filterHost.innerHTML = gwHTML(GAWorldResidentFilters.controls(schema, {}, "roommate", {query:false}));
-    }).catch(err => { $("#roommateFilterCount").textContent = String(err); });
-    ["input", "change"].forEach(event => filterHost.addEventListener(event, () => { renderAgents(); }));
-    $("#rStartBtn").addEventListener("click", startSession);
-    $("#rPickRandom").addEventListener("click", pickRandom);
-    $("#rPickNone").addEventListener("click", () => { state.picked.clear(); renderAgents(); });
-    $("#rCity").addEventListener("change", () => {
-      state.city = $("#rCity").value;
-      state.picked.clear();
-      loadAgents();
+  function init() {
+    const host = $("#roommateFilters");
+    window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+    household = RoommateActions.create({
+      host: $("#rHousehold"), onOpen: suspend, onClose: release, onAssign: assign,
     });
-    $("#rFilter").addEventListener("input", () => {
-      state.filter = $("#rFilter").value.trim().toLowerCase();
+    for (const type of ["input", "change"]) host.addEventListener(type, renderAgents);
+    $("#rStartBtn").onclick = startSession;
+    $("#rPickRandom").onclick = pickRandom;
+    $("#rPickNone").onclick = () => { state.picked.clear(); renderAgents(); };
+    $("#rCity").onchange = () => loadAgents($("#rCity").value);
+    $("#rFilter").oninput = renderAgents;
+    $("#rReset").onclick = () => {
+      $("#rFilter").value = "";
+      for (const input of host.querySelectorAll("[data-rf]")) input.value = "";
       renderAgents();
-    });
-    $("#rTick1Btn").addEventListener("click", () => requestTick(1));
-    $("#rTick6Btn").addEventListener("click", () => requestTick(6));
-    $("#rPauseBtn").addEventListener("click", pause);
-    $("#rResumeCtrl").addEventListener("click", resume);
-    // Speed selector: 4 buttons in a pill group, each calls setSpeed().
-    document.querySelectorAll(".speed-btn").forEach((b) => {
-      b.addEventListener("click", () => {
-        const v = parseFloat(b.getAttribute("data-speed"));
-        if (!Number.isNaN(v)) setSpeed(v);
-      });
-    });
-    $("#rEndBtn").addEventListener("click", endSession);
-    $("#rResumeBtn").addEventListener("click", resumeLastSession);
-    $("#rExportLink").addEventListener("click", exportMarkdown);
+    };
+    $("#rAgents").onchange = e => {
+      const el = e.target;
+      const id = Number(el.value);
+      if (el.checked && state.picked.size < maxCast()) state.picked.add(id);
+      else state.picked.delete(id);
+      updateSelection();
+    };
+    $("#rChosen").onclick = event => {
+      const button = event.target.closest("[data-remove]");
+      if (button) {
+        state.picked.delete(Number(button.dataset.remove));
+        updateSelection();
+        ($("#rChosen button") || $("#rFilter")).focus({preventScroll: true});
+      }
+    };
+    $("#rPresets").onclick = event => {
+      const scene = event.target.dataset.scene;
+      if (!scene) return;
+      const [hour, prompt] = scenes[scene];
+      if (!$("#rHour").disabled) $("#rHour").value = hour;
+      $("#rVibe").value = tr(scene + "Prompt", prompt);
+      highlight("#rPresets", "scene", scene);
+      preview();
+    };
+    $("#rHour").onchange = $("#rVibe").oninput = () => {
+      highlight("#rPresets", "scene", "");
+      preview();
+    };
 
-    // Player-driven furniture click → "let X use this". The canvas
-    // captures the click first; the bubble layer (siblings) only see
-    // synthetic events we dispatch when we open one.
-    const canvas = $("#rCanvas");
-    if (canvas) {
-      canvas.addEventListener("click", onCanvasClick);
-    }
-
-    await Promise.all([loadCities().then(loadAgents), loadCatalogue()]);
-    checkResume();
-    if (typeof ResizeObserver !== "undefined" && canvas) {
-      new ResizeObserver(() => { _geo.valid = false; }).observe(canvas);
-    }
+    $("#rResumeBtn").onclick = showRecords;
+    $("#rRecords").onclose = release;
+    $("#rBack").onclick = () => setup(false);
+    $("#rAgain").onclick = () => setup(true);
+    $("#rTick1Btn").onclick = () => requestTick(1);
+    $("#rTick6Btn").onclick = () => requestTick(6);
+    $("#rPauseBtn").onclick = pause;
+    $("#rResumeCtrl").onclick = play;
+    $(".speed-group").onclick = event => {
+      const speed = event.target.dataset.speed;
+      if (!speed) return;
+      state.speed = Number(speed);
+      highlight(".speed-group", "speed", speed);
+      schedule();
+    };
+    $("#rEndBtn").onclick = () => {
+      suspend();
+      $("#rEndDialog").returnValue = "";
+      $("#rEndDialog").showModal();
+    };
+    $("#rEndDialog").onclose = () => {
+      if ($("#rEndDialog").returnValue !== "end") return release();
+      state.modalPlaying = state.suspended = false;
+      change("end", () => api(path + "end", {session_id: state.session.id}));
+    };
+    $("#rExportLink").onclick = exportMarkdown;
+    $("#rCanvas").onclick = onCanvasClick;
+    $("#rZoom").onclick = () => setZoom(!$(".r-viewport").classList.contains("expanded"));
+    $("#rWho").onchange = e => { state.who = e.target.value; renderEvents(); };
+    $("#rKinds").onclick = e => {
+      if (e.target.dataset.kind) { state.kind = e.target.dataset.kind; renderEvents(); }
+    };
+    $("#rEvents").onclick = e => {
+      const btn = e.target.closest("[data-chat]");
+      if (btn) {
+        selectChat(Number(btn.dataset.chat));
+        $("#rConversation").scrollIntoView({block:"nearest"});
+      }
+    };
+    $("#rPrev").onclick = () => navigate(-1);
+    $("#rNext").onclick = () => navigate(1);
+    $("#rLatest").onclick = () => selectChat(null);
+    const resize = new ResizeObserver(() => {
+      _geo.valid = false;
+      if (state.session && !state.playing) renderBubbles();
+    });
+    resize.observe($("#rCanvas"));
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && state.session) {
+        state.modalPlaying = false;
+        pause();
+      } else schedule();
+    });
+    document.addEventListener("locale-changed", () => {
+      renderFilters();
+      renderAgents();
+      if (state.session) {
+        setZoom($(".r-viewport").classList.contains("expanded"));
+        renderAll();
+        if (!state.playing) paintPausedFrame();
+      }
+    });
+    api("/api/population/schema").then(data => { state.schema = data; renderFilters(); })
+      .catch(() => { $("#rAdvanced").hidden = true; });
+    loadCatalogue();
+    loadCities();
+    preview();
   }
 
-  // -- pickers ------------------------------------------------------------
-  async function loadCities() {
-    const sel = $("#rCity");
-    try {
-      const resp = await fetch("/api/city/catalogue");
-      const data = await resp.json();
-      const cities = data.cities || [];
-      sel.innerHTML = gwHTML(cities
-        .map((c) => '<option value="' + esc(c.slug) + '">' + esc(c.display_name || c.name || c.slug) + '</option>')
-        .join(""));
-      const preferred = data.selected != null ? data.selected : (cities[0] && cities[0].slug);
-      if (preferred != null) sel.value = preferred;
-      state.city = sel.value;
-    } catch (err) {
-      sel.innerHTML = gwHTML('<option value="">' + esc(String(err)) + '</option>');
-      state.city = "";
-    }
+  function highlight(selector, field, selected) {
+    for (const btn of document.querySelectorAll(selector + " button"))
+      btn.setAttribute("aria-pressed", String(btn.dataset[field] === selected));
+  }
+
+  function renderFilters() {
+    if (!state.schema) return;
+    const host = $("#roommateFilters");
+    host.innerHTML = gwHTML(GAWorldResidentFilters.controls(
+      state.schema, GAWorldResidentFilters.read(host), "roommate", {query:false}));
+  }
+
+  function preview() {
+    if (state.session) return;
+    const ctx = $("#rPreview").getContext("2d");
+    const hour = Number($("#rHour").value);
+    ctx.imageSmoothingEnabled = false;
+    paintApartment(ctx, hour);
+    const slots = [[272, 116], [113, 145], [101, 350], [442, 335], [355, 158], [545, 226]];
+    const people = new Map(state.agents.map(a => [a.id, a]));
+    Array.from(state.picked).forEach((id, i) => {
+      if (!people.has(id)) return;
+      const [x, y] = slots[i];
+      drawResident(ctx, x, y, {...people.get(id), agent_id: id, mood: 0}, "idle", 0, hour >= 22 || hour < 6);
+    });
   }
 
   async function loadCatalogue() {
+    try { state.catalogue = await api(path + "catalogue"); }
+    catch (_) { state.catalogue = null; }
+    const enabled = !!state.catalogue?.supports_start_hour;
+    const hour = $("#rHour");
+    if (enabled) {
+      hour.replaceChildren(...Array.from({length:24}, (_, i) => new Option(hourText(i), i)));
+      const selected = $('#rPresets [aria-pressed="true"]')?.dataset.scene;
+      hour.value = scenes[selected]?.[0] ?? state.catalogue.default_start_hour ?? 8;
+    }
+    hour.disabled = !enabled;
+    $("#rLegacy").hidden = enabled;
+    preview();
+  }
+
+  async function loadCities() {
+    const select = $("#rCity");
     try {
-      const resp = await fetch("/api/games/roommate/catalogue");
-      state.catalogue = await resp.json();
+      const data = await api("/api/city/catalogue");
+      select.replaceChildren(...(data.cities || []).map(c => new Option(c.display_name || c.name || c.slug, c.slug)));
+      if (data.cities?.some(c => c.slug === data.selected)) select.value = data.selected;
+      await loadAgents(select.value);
     } catch (err) {
-      state.catalogue = null;
+      error(err.message);
+      $("#rAgents").innerHTML = '<li><button class="button">' + esc(tr("retry","重试")) + '</button></li>';
+      $("#rAgents button").onclick = loadCities;
     }
   }
 
-  async function loadAgents() {
-    const list = $("#rAgents");
-    if (state.city === null) return;
-    list.innerHTML = gwHTML('<li class="roommate-empty">加载中...</li>');
+  async function loadAgents(city, initial = []) {
+    const version = ++rosterVersion;
+    state.city = city;
+    state.picked.clear();
+    state.agents = [];
+    state.loading = true;
+    error();
+    renderAgents();
     try {
-      const resp = await fetch("/api/games/agents?city=" + encodeURIComponent(state.city));
-      const data = await resp.json();
+      const data = await api("/api/games/agents?city=" + encodeURIComponent(city));
+      if (version !== rosterVersion) return;
       state.agents = data.agents || [];
+      state.picked = new Set(initial.filter(id => state.agents.some(a => a.id === id)));
+      state.loading = false;
       renderAgents();
     } catch (err) {
-      list.innerHTML = gwHTML('<li class="roommate-empty is-error">' + esc(String(err)) + '</li>');
+      if (version !== rosterVersion) return;
+      state.loading = false;
+      error(err.message);
+      $("#rAgents").innerHTML = '<li><button class="button">' + esc(tr("retry","重试")) + '</button></li>';
+      $("#rAgents button").onclick = () => loadAgents(city, initial);
     }
   }
 
   function matchingAgents() {
-    const host = $("#roommateFilters");
-    const filters = host ? GAWorldResidentFilters.read(host) : {};
-    filters.query = state.filter;
+    const filters = GAWorldResidentFilters.read($("#roommateFilters"));
+    filters.query = $("#rFilter").value.trim().toLowerCase();
     return state.agents.filter(a => GAWorldResidentFilters.matches(a, filters));
   }
 
   function renderAgents() {
     const list = $("#rAgents");
-    const max = (state.catalogue && state.catalogue.max_agents) || 6;
-    const filter = state.filter;
     const filtered = matchingAgents();
     $("#roommateFilterCount").textContent = GAWorldResidentFilters.count(filtered.length, state.agents.length);
-    if (!filtered.length) {
-      list.innerHTML = gwHTML('<li class="roommate-empty">' + esc(filter ? "没有匹配的居民" : "这座城市暂无居民") + '</li>');
-      $("#rPicked").textContent = String(state.picked.size);
-      return;
+    $("#rPickRandom").disabled = filtered.length < 2;
+    $("#rPickRandom").textContent = filtered.length < 2 ? tr("random","随机选 4 人") :
+      fmt("draw", {n: Math.min(4, filtered.length)}, "随机选 {n} 人");
+    const empty = state.loading ? tr("loading","正在载入…") : tr("empty","没有匹配的居民，试试换城市或调整筛选。");
+    list.innerHTML = gwHTML(filtered.map(a => {
+      const meta = [a.age ? fmt("age",{n:a.age},"{n}岁") : "", a.gender, a.job,
+        ...[a.education,a.student_status].filter(v => v && v !== "未知").map(v => GAWorldResidentFilters.valueLabel(v))].filter(Boolean).join(" · ");
+      return '<li><label title="' + esc(meta) + '"><input type="checkbox" value="' + esc(a.id) + '">'
+        + '<span><b>' + esc(a.name) + '</b> <small>#' + esc(a.id) + '</small>'
+        + '<span class="meta">' + esc(meta) + '</span></span></label></li>';
+    }).join("") || '<li class="room-note">' + esc(empty) + '</li>');
+    updateSelection();
+  }
+
+  function updateSelection() {
+    const picked = state.picked;
+    for (const input of document.querySelectorAll("#rAgents input")) {
+      input.checked = picked.has(Number(input.value));
+      input.disabled = !input.checked && picked.size >= maxCast();
     }
-    list.innerHTML = gwHTML(filtered
-      .map((a) => {
-        const meta = [a.age ? a.age + "岁" : "", a.gender || "", a.job || "", GAWorldResidentFilters.valueLabel(a.education || "未知"), GAWorldResidentFilters.valueLabel(a.student_status || "未知")].filter(Boolean).join(" · ");
-        const picked = state.picked.has(a.id);
-        const on = picked ? " checked" : "";
-        const cls = picked ? " is-picked" : "";
-        return '<li><label class="' + (picked ? "is-picked" : "").trim() + '">'
-          + '<input type="checkbox" value="' + a.id + '"' + on + ' />'
-          + '<span class="who">#' + a.id + ' ' + esc(a.name) + '</span>'
-          + '<span class="meta">' + esc(meta) + '</span>'
-          + '</label></li>';
-      })
-      .join(""));
-    Array.from(list.querySelectorAll("li > label")).forEach((label) => {
-      const box = label.querySelector("input[type=checkbox]");
-      label.addEventListener("click", (ev) => {
-        // The label click already toggles the checkbox; just reflect state
-        // on the surrounding chip. Guard against the synthetic click the
-        // browser fires when the inner checkbox is the actual target.
-        if (ev.target === box) return;
-      });
-      box.addEventListener("change", () => {
-        const id = parseInt(box.value, 10);
-        if (box.checked) state.picked.add(id);
-        else state.picked.delete(id);
-        if (state.picked.size > max) {
-          state.picked.delete(id);
-          box.checked = false;
-          alert("最多 " + max + " 人");
-        }
-        label.classList.toggle("is-picked", box.checked);
-        $("#rPicked").textContent = String(state.picked.size);
-      });
-    });
-    $("#rPicked").textContent = String(state.picked.size);
+    $("#rPicked").textContent = picked.size;
+    $("#rPickNone").disabled = !picked.size;
+    $("#rStartBtn").disabled = picked.size < 2 || picked.size > maxCast();
+    $("#rChosen").innerHTML = gwHTML(Array.from(picked).map(id => {
+      const name = state.agents.find(a => a.id === id)?.name || "#" + id;
+      return '<button data-remove="' + esc(id) + '" aria-label="' + esc(fmt("remove",{name},"移除{name}"))
+        + '">' + esc(name) + ' <span aria-hidden="true">×</span></button>';
+    }).join("") || '<span class="room-note">' + esc(tr("choose","选 2–6 位室友，也可以随机抽取。")) + '</span>');
+    preview();
   }
 
   function pickRandom() {
-    const pool = matchingAgents().slice();
-    for (let i = pool.length - 1; i > 0; i -= 1) {
+    const pool = matchingAgents();
+    for (let i = pool.length - 1; i > 0; --i) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
-    state.picked = new Set(pool.slice(0, Math.min(4, pool.length)).map((a) => a.id));
+    state.picked = new Set(pool.slice(0, 4).map(a => a.id));
     renderAgents();
   }
 
-  // -- start / resume -----------------------------------------------------
   async function startSession() {
-    const ids = Array.from(state.picked);
-    if (ids.length < 2) return alert("至少选 2 位居民");
-    const tick = parseInt($("#rTick").value, 10) || 5;
-    const hours = parseInt($("#rHours").value, 10) || 24;
-    const body = {
-      city: state.city,
-      agent_ids: ids,
-      vibe: $("#rVibe").value.trim(),
-      tick_minutes: tick,
-      max_hours: hours,
+    if (state.busy || state.picked.size < 2 || !$("#rTick").reportValidity() || !$("#rHours").reportValidity()) return;
+    const body = { city: state.city, agent_ids: Array.from(state.picked), vibe: $("#rVibe").value.trim(),
+      tick_minutes: Number($("#rTick").value), max_hours: Number($("#rHours").value) };
+    if (!$("#rHour").disabled) body.start_hour = Number($("#rHour").value);
+    state.busy = $("#rSetup").inert = true;
+    error();
+    try {
+      const session = await api(path + "start", body);
+      enterSession(session, $("#rAuto").checked);
+    } catch (err) { error(err.message); }
+    finally {
+      state.busy = $("#rSetup").inert = false;
+      if (state.session) { renderClock(); schedule(); }
+    }
+  }
+
+  async function showRecords() {
+    if (state.busy) return;
+    const dialog = $("#rRecords");
+    const box = $("#rSessions");
+    suspend();
+    dialog.showModal();
+    box.textContent = tr("loading","正在载入…");
+    try {
+      const { sessions } = await api(path + "sessions");
+      box.innerHTML = gwHTML(sessions.map(s => {
+        const title = (s.residents || []).join(" · ");
+        const created = s.created_at && new Date(s.created_at * 1000).toLocaleString(getLocale() || "zh-CN",
+          {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+        const when = created ? fmt("created", {time: created}, "{time} 创建") : "";
+        const info = [when, s.virtual_clock, s.city, s.vibe].filter(Boolean).join(" · ");
+        return '<button data-session="' + esc(s.id) + '"><span><b>' + esc(title) + '</b><small>' + esc(info)
+          + '</small></span><strong>' + esc(s.finished ? tr("review","回看") : tr("resume","继续")) + ' →</strong></button>';
+      }).join("") || '<p>' + esc(tr("noSessions","还没有公寓记录。")) + '</p>');
+    } catch (err) { box.textContent = err.message; }
+    box.onclick = async e => {
+      const id = e.target.closest("button")?.dataset.session;
+      if (!id || state.busy) return;
+      state.busy = true;
+      try {
+        const session = await api(sessionPath(id));
+        if (!dialog.open) return;
+        state.modalPlaying = false;
+        dialog.close();
+        enterSession(session, false);
+      } catch (err) { box.textContent = err.message; }
+      finally {
+        state.busy = false;
+        if (state.session) { renderClock(); schedule(); }
+      }
     };
-    $("#rStartBtn").disabled = true;
-    try {
-      const resp = await fetch("/api/games/roommate/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data.error || "HTTP " + resp.status);
-      enterSession(data);
-    } catch (err) {
-      alert(String(err.message || err));
-    } finally {
-      $("#rStartBtn").disabled = false;
-    }
   }
 
-  async function checkResume() {
-    try {
-      const resp = await fetch("/api/games/roommate/sessions");
-      const data = await resp.json();
-      const sessions = (data.sessions || []).filter((s) => !s.finished);
-      if (sessions.length) {
-        $("#rResumeBtn").hidden = false;
-        $("#rResumeBtn").dataset.id = sessions[0].id;
-      }
-    } catch (err) {
-      // silent
+  function setup(again) {
+    if (state.busy) return;
+    const s = state.session;
+    state.playing = state.modalPlaying = false;
+    clearTimeout(state.pollTimer);
+    stopFrameLoop();
+    state.session = null;
+    household.close();
+    error();
+    $("#rBubbles").replaceChildren();
+    showLive(false);
+    if (again) {
+      $("#rCity").value = s.city;
+      $("#rVibe").value = s.vibe || "";
+      $("#rTick").value = s.tick_minutes;
+      $("#rHours").value = s.max_hours;
+      $("#rHour").value = s.start_hour ?? 8;
+      highlight("#rPresets", "scene", "");
+      $("#rReset").click();
+      loadAgents(s.city, s.residents.map(r => r.agent_id));
     }
+    preview();
+    window.scrollTo(0, 0);
   }
 
-  async function resumeLastSession() {
-    const id = $("#rResumeBtn").dataset.id;
-    if (!id) return;
-    try {
-      const resp = await fetch("/api/games/roommate/sessions/" + encodeURIComponent(id));
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || "HTTP " + resp.status);
-      enterSession(data);
-    } catch (err) {
-      alert(String(err.message || err));
-    }
+  function showLive(live) {
+    $("#rSetup").hidden = $("#rIntro").hidden = live;
+    $("#rLive").hidden = $("#rExportLink").hidden = $("#rBack").hidden = $("#rAptVibe").hidden = !live;
+    $("#rAgain").hidden = !live || !complete();
   }
 
-  function enterSession(session) {
-    state.session = session;
-    state.spritesPainted = false;
-    state.bubbleBuiltKey = null;
-    state.bubbleBuiltSeq = 0;
-    state.bubbleSlots = [];
-    state.furnitureDialog = null;
-    _geo.valid = false;
-    // Seed every resident's sprite position inside their starting room.
-    state.sprites = {};
-    const now = performance.now();
-    (session.residents || []).forEach((r) => {
-      const pos = pickRoomSpot(r.room || "living", r.agent_id, r.activity);
-      state.sprites[r.agent_id] = {
-        x: pos.x, y: pos.y,
-        tx: pos.x, ty: pos.y,
-        fromX: pos.x, fromY: pos.y,
-        tStart: now, ms: 0,
-        walkFrame: 0, isMoving: false,
-        lastActivity: r.activity || "", lastRoom: r.room || "living",
-        lastSpot: pos,
-      };
+  function enterSession(session, auto) {
+    clearTimeout(state.pollTimer);
+    stopFrameLoop();
+    pendingSince = 0;
+    Object.assign(state, {
+      session, playing: auto && !document.hidden && !session.finished,
+      currentChat: null, kind: "all", who:"", sprites: {}, spritesPainted: false,
+      bubbleTurnEventId:null, bubbleBuiltKey:null, bubbleTurnIdx:-1,
     });
-    $("#rSetup").hidden = true;
-    $("#rLive").hidden = false;
-    paintApartmentOnce();
+    error();
+    showLive(true);
+    $("#rBubbles").replaceChildren();
+    $("#rWho").replaceChildren(new Option(tr("everyone","所有室友"), ""),
+      ...session.residents.map(r => new Option(r.name, r.agent_id)));
+    setZoom(false);
+    $("#rEvents").scrollTop = 0;
+    $("#rRelations").replaceChildren();
+    $("#rRelations").dataset.signature = "";
+    paintPausedFrame();
     renderAll();
-    $("#rAptVibe").textContent = session.vibe ? "「" + session.vibe + "」" : "";
-    $("#rAptTitle").textContent = "🏠 公寓 · " + session.residents.length + " 位居民";
-    // Auto-start: no waiting for the player to press play.
-    // Defer play() and startFrameLoop() one tick so the click handler
-    // that opened the session returns first. Without this defer, on a
-    // slow first paint the user perceives the click as having "frozen"
-    // the page — the click handler is still on the stack when the
-    // 60 fps RAF loop starts up.
-    setTimeout(() => {
-      play();
-      startFrameLoop();
-    }, 80);
+    if (state.playing) startFrameLoop();
+    window.scrollTo(0, 0);
   }
 
-  // -- tick / play loop ---------------------------------------------------
-  async function requestTick(steps) {
-    if (!state.session) return;
-    // Drop overlapping requests — never queue more than one tick. A
-    // 250 ms poll timer that fires while the previous tick is still
-    // in flight would otherwise pile up against a slow model call.
-    if (state.tickInFlight) {
-      // If we already have one in flight, remember this request and
-      // fire it after the current one returns — keeps the player's
-      // pace (they clicked +6, they get +6) without piling up.
-      state.pendingTick = { steps: steps };
-      return;
-    }
-    // Use a counter (not a promise) so the flag is reliable across
-    // microtask boundaries.
-    state.tickInFlight = { steps: steps };
-    try {
-      const ctrl = new AbortController();
-      // Hard 8-second timeout per tick. A hung LLM should not freeze the
-      // browser tab forever — the watchdog on the server side will emit a
-      // fallback event, and we move on.
-      const timer = setTimeout(() => ctrl.abort(), 8000);
-      const resp = await fetch("/api/games/roommate/tick", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: state.session.id, steps: steps }),
-        signal: ctrl.signal,
-      });
-      clearTimeout(timer);
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || "HTTP " + resp.status);
-      state.session = data;
-      renderAll();
-      if (state.session.finished) {
-        pause();
-        $("#rStatus").textContent = "已结束";
-        $("#rStatus").classList.add("is-done");
-      }
-    } catch (err) {
-      // AbortError from the timeout above: keep playing, the server
-      // emitted whatever it could.
-      if (err && err.name === "AbortError") {
-        $("#rStatus").textContent = "模型响应慢,跳过本轮";
-        $("#rStatus").classList.add("is-error");
+  // Only one write or snapshot read may be in flight. Newer commands never race a late tick.
+  function schedule() {
+    clearTimeout(state.pollTimer);
+    const s = state.session;
+    if (!s || state.busy || complete() || document.hidden || state.suspended) return;
+    if (s.interaction_status === "generating") {
+      if (!pendingSince) pendingSince = Date.now();
+      if (Date.now() - pendingSince < 92000) {
+        state.pollTimer = setTimeout(() => change("read", () => api(sessionPath(s.id))), 1200);
         return;
       }
-      pause();
-      $("#rStatus").textContent = String(err.message || err);
-      $("#rStatus").classList.add("is-error");
-    } finally {
-      state.tickInFlight = null;
-    }
-    // If another tick was requested while this one was in flight, fire
-    // it now so the player still sees progress at their pace. The
-    // setInterval timer will pick up the next round on its own.
-    if (state.pendingTick) {
-      const pending = state.pendingTick;
-      state.pendingTick = null;
-      // Schedule on next microtask so we don't recursively fill the
-      // stack when many clicks queued while the model was hanging.
-      Promise.resolve().then(() => requestTick(pending.steps));
-    }
+      // The server checks the dialogue watchdog on the next tick.
+    } else pendingSince = 0;
+    if (state.playing) state.pollTimer = setTimeout(() => requestTick(1), 6000 / state.speed);
   }
 
-  //: Speed knobs for the auto-tick loop. The interval halves (and the
-//: per-tick ``steps`` doubles) for every notch above 1×. The poll
-//: interval is clamped so even at 4× we never tick more often than every
-//: 1.5 s — that gives the model a chance to reply before the next
-//: request lands.
-const SPEED_TABLE = {
-  0.5: { intervalMs: 12000, steps: 1 },
-  1:   { intervalMs: 6000,  steps: 1 },
-  2:   { intervalMs: 3000,  steps: 1 },
-  4:   { intervalMs: 1500,  steps: 2 },
-};
-
-function play() {
+  function play() {
+    if (!state.session || complete() || state.suspended || document.hidden) return;
     state.playing = true;
-    $("#rPauseBtn").hidden = false;
-    $("#rResumeCtrl").hidden = true;
-    $("#rStatus").textContent = "运行中";
-    $("#rStatus").classList.remove("is-error", "is-done");
-    if (state.pollTimer) clearInterval(state.pollTimer);
-    const { intervalMs, steps } = SPEED_TABLE[state.speed] || SPEED_TABLE[1];
-    // Pace the auto-tick aggressively low when the LLM is unresponsive
-    // — even at 4× we still wait 1.5 s between ticks so a 30 s model
-    // hang backs up at most 20 requests, which fetch can keep up with.
-    state.pollTimer = setInterval(() => {
-      // Don't queue a timer tick on top of an in-flight manual click —
-      // the manual click's pendingTick will fire on return.
-      if (!state.tickInFlight && !state.pendingTick) requestTick(steps);
-    }, intervalMs);
-    // Repaint so the status label / dashboard reflect the new state
-    // immediately. Without this, the button toggles but ``renderClock``
-    // would not run again until the next tick lands, leaving the
-    // "已暂停" → "运行中" label stale.
-    renderAll();
-    // Restart the per-frame redraw — ``pause`` stopped it; the resident
-    // sprites are still walking between ticks.
+    error();
+    renderClock();
     startFrameLoop();
-  }
-
-  // Change the auto-tick cadence while the simulation is running. Reuses
-  // ``play()`` so the timer, status label, and frame loop all stay in
-  // sync with the new speed. Safe to call when paused — it only takes
-  // effect on the next ``play()``.
-  function setSpeed(mult) {
-    if (!(mult in SPEED_TABLE)) return;
-    state.speed = mult;
-    // Update the pill group so the active speed is highlighted.
-    document.querySelectorAll(".speed-btn").forEach((b) => {
-      b.classList.toggle("speed-btn-active", String(mult) === b.getAttribute("data-speed"));
-    });
-    if (state.playing) play();
+    schedule();
   }
 
   function pause() {
     state.playing = false;
-    if (state.pollTimer) clearInterval(state.pollTimer);
-    state.pollTimer = null;
-    $("#rPauseBtn").hidden = true;
-    $("#rResumeCtrl").hidden = false;
-    // Pause the per-frame redraw — without ticking the simulation,
-    // the apartment is a still image. Re-paint once so the label
-    // shows "已暂停" and the button swap is visible.
-    stopFrameLoop();
-    renderAll();
-  }
-
-  function resume() {
-    if (state.session && state.session.running && !state.session.finished) {
-      play();
-    } else {
-      requestTick(1);
-    }
-  }
-
-  async function endSession() {
     if (!state.session) return;
+    paintPausedFrame();
+    renderClock();
+    schedule();
+  }
+
+  function suspend() {
+    state.modalPlaying = state.playing;
+    state.suspended = true;
     pause();
+  }
+
+  function release() {
+    state.suspended = false;
+    if (state.modalPlaying) play();
+    else schedule();
+    state.modalPlaying = false;
+  }
+
+  function requestTick(steps) {
+    return change("tick", () => api(path + "tick", { session_id: state.session.id, steps }));
+  }
+
+  async function change(kind, run) {
+    if (!state.session || complete() || state.busy) return;
+    state.busy = true;
+    clearTimeout(state.pollTimer);
+    renderClock();
+    error();
+    const seq = state.session.last_seq || 0;
     try {
-      const resp = await fetch("/api/games/roommate/end", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: state.session.id }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || "HTTP " + resp.status);
-      state.session = data;
-      renderAll();
-      $("#rStatus").textContent = "已结束";
-      $("#rStatus").classList.add("is-done");
+      state.session = await run();
+      const gotChat = state.session.events?.some(e => e.seq > seq && e.kind === "interact" && e.turns?.length);
+      if (complete() || (gotChat && $("#rStopOnChat").checked)) {
+        state.playing = state.modalPlaying = false;
+      }
     } catch (err) {
-      alert(String(err.message || err));
+      state.playing = state.modalPlaying = false;
+      error(err.message);
+    } finally {
+      state.busy = false;
+      renderAll();
+      if (!state.playing) paintPausedFrame();
+      if (!$("#rError").textContent) schedule();
+      else $("#rError").scrollIntoView({block:"nearest"});
     }
   }
 
-  // -- rendering: canvas + bubbles + events + dashboard -------------------
+  async function assign(ids, action) {
+    await change("direct", async () => {
+      // Each command has its own server event. Keep prior successes visible if a later command fails.
+      for (const agent_id of ids) {
+        state.session = await api(sessionPath(state.session.id) + "/direct", {agent_id, ...action});
+      }
+      return state.session;
+    });
+  }
+
+  function setZoom(zoom) {
+    $(".r-viewport").classList.toggle("expanded", zoom);
+    $("#rZoom").setAttribute("aria-pressed", String(zoom));
+    $("#rZoom").textContent = zoom ? tr("fit","适应屏幕") : tr("zoom","放大公寓");
+    _geo.valid = false;
+  }
+
   function renderAll() {
     if (!state.session) return;
     renderClock();
+    household.render(state.session);
     renderConversation();
     renderEvents();
     renderDashboard();
     renderActivityLine();
-    renderFurnitureDialog();
-    // The frame loop already paints the canvas + bubbles every frame,
-    // so we only need to refresh the side panels here.
   }
 
   // ---- player-driven furniture click ----------------------------------
@@ -705,251 +737,46 @@ function play() {
     return null;
   }
 
-  function onCanvasClick(ev) {
-    if (!state.session || !state.session.running) return;
-    // Throttle — two clicks within 200 ms is a double-click on the same
-    // furniture, treat the second as a re-open.
-    const now = performance.now();
-    if (now - (state.lastClickEventAt || 0) < 200) return;
-    state.lastClickEventAt = now;
-    const canvas = ev.currentTarget;
+  function onCanvasClick(event) {
+    if (state.busy || !state.session || complete()) return;
     _refreshGeometry();
-    const rect = _geo.rect;
-    const cx = (ev.clientX - rect.left) / _geo.scaleX;
-    const cy = (ev.clientY - rect.top) / _geo.scaleY;
-    if (cx < 0 || cy < 0 || cx >= CANVAS_W || cy >= CANVAS_H) return;
-    const hit = hitTestFurniture(cx, cy);
-    if (!hit) {
-      // Click outside any furniture — close any open dialog.
-      state.furnitureDialog = null;
-      renderFurnitureDialog();
-      return;
-    }
-    openFurnitureDialog(hit, ev);
-  }
-
-  function openFurnitureDialog(hit, ev) {
+    const hit = hitTestFurniture((event.clientX - _geo.rect.left) / _geo.scaleX, (event.clientY - _geo.rect.top) / _geo.scaleY);
+    if (!hit) return;
     const action = FURNITURE_ACTION[hit.item.kind];
-    const roomId = hit.room.id;
-    // The natural room for the chosen activity — the table knows, not
-    // the click. Falls back to the room the furniture lives in.
-    const activities = action.activities.filter(a => a !== "帮忙备菜" ||
-      state.session.residents.some(r => r.activity === "做晚餐" && r.room === "kitchen"));
-    // Default activity: first in the list (most likely what the player
-    // wants). For multi-purpose pieces (books / sofa_table / fridge)
-    // we still default to the first.
-    const activity = activities[0];
-    // Compute the dialog overlay position from the click coords.
-    _refreshGeometry();
-    const fx = _geo.offsetX + (hit.item.x + hit.item.w / 2) * _geo.scaleX;
-    const fy = _geo.offsetY + (hit.item.y + hit.item.h) * _geo.scaleY;
-    state.furnitureDialog = {
-      kind: hit.item.kind,
-      roomId,
-      label: action.label,
-      activity,
-      activities,
-      // If the table specifies an explicit room (sofa_table → "kitchen")
-      // honour it, otherwise keep the activity's natural room.
-      room: roomId,
-      anchor: { x: fx, y: fy },
-      // List of residents to pick from. Filter out anyone settled already.
-      residents: (state.session.residents || []).filter((r) => r.name),
-    };
-    renderFurnitureDialog();
-  }
-
-  function renderFurnitureDialog() {
-    const layer = $("#rBubbles");
-    if (!layer) return;
-    // Drop any dialog whose session went away or is paused/finished.
-    if (!state.session || !state.session.running) {
-      state.furnitureDialog = null;
-    }
-    // Find a previous dialog DOM node so we can replace it in place.
-    let node = document.getElementById("rFurnitureDialog");
-    if (!state.furnitureDialog) {
-      if (node) node.remove();
-      return;
-    }
-    const d = state.furnitureDialog;
-    if (!node) {
-      node = document.createElement("div");
-      node.id = "rFurnitureDialog";
-      node.className = "furniture-dialog";
-      layer.appendChild(node);
-    }
-    _maybeRefreshGeometry();
-    const key = JSON.stringify([d.kind,d.roomId,d.activity,d.anchor.x,d.anchor.y,_geo.stage?.width,_geo.stage?.height,
-      d.residents.map(r => [r.agent_id,r.name,r.emoji])]);
-    if (node.dataset.renderKey === key) return;
-    node.dataset.renderKey = key;
-    const residentsHtml = d.residents.map((r) =>
-      '<button type="button" class="furniture-pick" data-agent-id="' + r.agent_id + '">'
-      + '<span class="furniture-pick-emoji">' + esc(r.emoji || "🙂") + '</span>'
-      + '<span class="furniture-pick-name">' + esc(r.name) + '</span>'
-      + '</button>'
-    ).join("");
-    const actsHtml = d.activities.map((a) =>
-      '<button type="button" class="furniture-act' + (a === d.activity ? " furniture-act-active" : "") + '" data-activity="' + esc(a) + '">' + esc(a) + '</button>'
-    ).join("");
-
-    node.innerHTML =
-      gwHTML('<header>' + esc(d.label) + '<button type="button" class="furniture-close" aria-label="关闭">×</button></header>'
-      + '<p class="furniture-room">在 <b>' + esc(roomLabelById(state.session, d.roomId) || d.roomId) + '</b> 房间里</p>'
-      + '<div class="furniture-acts">' + actsHtml + '</div>'
-      + '<p class="furniture-pick-label">让谁过去?</p>'
-      + '<div class="furniture-picks">' + residentsHtml + '</div>');
-    // Clamp the entire menu inside the dollhouse at every screen size.
-    _maybeRefreshGeometry();
-    const w=node.offsetWidth, h=node.offsetHeight;
-    const width=_geo.stage?.width || layer.clientWidth;
-    const height=_geo.stage?.height || layer.clientHeight;
-    node.style.left=Math.max(w/2+8,Math.min(width-w/2-8,d.anchor.x))+"px";
-    node.style.top=Math.max(0,Math.min(height-h-16,d.anchor.y))+"px";
-    // Wire up the buttons. Use a fresh listener each time the dialog
-    // re-renders so we don't pile up handlers.
-    Array.from(node.querySelectorAll(".furniture-close")).forEach((b) => {
-      b.addEventListener("click", () => {
-        state.furnitureDialog = null;
-        renderFurnitureDialog();
-      });
-    });
-    Array.from(node.querySelectorAll(".furniture-act")).forEach((b) => {
-      b.addEventListener("click", () => {
-        if (!state.furnitureDialog) return;
-        state.furnitureDialog.activity = b.getAttribute("data-activity") || state.furnitureDialog.activity;
-        // Re-paint so the active pill moves.
-        renderFurnitureDialog();
-      });
-    });
-    Array.from(node.querySelectorAll(".furniture-pick")).forEach((b) => {
-      b.addEventListener("click", () => {
-        const agentId = parseInt(b.getAttribute("data-agent-id"), 10);
-        const dlg = state.furnitureDialog;
-        if (!dlg) return;
-        submitDirect(agentId, dlg);
-      });
-    });
-  }
-
-  async function submitDirect(agentId, dlg) {
-    if (!state.session || !state.session.id) return;
-    const sid = state.session.id;
-    const payload = {
-      agent_id: agentId,
-        activity: dlg.activity,
-        note: "玩家让 " + (state.session.residents.find((r) => r.agent_id === agentId) || {}).name + " "
-          + dlg.activity,
-      };
-    if (dlg.room) payload.room = dlg.room;
-    // Hide the dialog immediately so the user sees their click "took".
-    state.furnitureDialog = null;
-    renderFurnitureDialog();
-    try {
-      const resp = await fetch("/api/games/roommate/sessions/" + encodeURIComponent(sid) + "/direct", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!resp.ok) {
-        const errBody = await resp.json().catch(() => ({}));
-        showTransientNotice("指令被拒:" + (errBody.error || resp.status));
-        return;
-      }
-      state.session = await resp.json();
-      renderAll();
-    } catch (err) {
-      showTransientNotice("网络错误:" + String(err));
-    }
-  }
-
-  function showTransientNotice(text) {
-    let bar = document.getElementById("rTransientNotice");
-    if (!bar) {
-      bar = document.createElement("div");
-      bar.id = "rTransientNotice";
-      bar.className = "transient-notice";
-      const layer = $("#rBubbles");
-      if (layer && layer.parentElement) layer.parentElement.appendChild(bar);
-    }
-    bar.textContent = text;
-    bar.classList.add("transient-notice-show");
-    clearTimeout(showTransientNotice._t);
-    showTransientNotice._t = setTimeout(() => bar.classList.remove("transient-notice-show"), 2200);
-  }
-
-  // ---- relationship detail modal --------------------------------------
-  // Each cell in the relationship matrix opens a small dialog with the
-  // three dimension scores, the current stage, and a chronological log
-  // of stage transitions + the latest events that nudged the scores.
-  // The dialog is a single shared DOM node — we re-render in place
-  // when the player clicks a different cell, and close on backdrop.
-  function openRelDetail(aId, bId) {
-    if (!state.session) return;
-    const a = state.session.residents.find((r) => r.agent_id === aId);
-    const b = state.session.residents.find((r) => r.agent_id === bId);
-    if (!a || !b) return;
-    const rec = (((state.session.relationships || {})[aId] || {})[bId]) || {};
-    const dims = [
-      { key: "affinity",  label: "好感" },
-      { key: "trust",     label: "信任" },
-      { key: "closeness", label: "亲密" },
-    ];
-    const stage = rec.stage || "陌生人";
-    const header = '<header><b>' + esc(a.name) + '</b> ↔ <b>' + esc(b.name) + '</b>'
-      + '<button type="button" class="furniture-close" aria-label="关闭">×</button></header>';
-    const body = '<div class="rel-detail-stage ' + (stage === "敌对" ? "rel-stage-hostile" : (stage === "恋人" || stage === "亲密" ? "rel-stage-close" : (stage === "好友" || stage === "朋友" ? "rel-stage-warm" : ""))) + '">' + esc(stage) + '</div>'
-      + '<div class="rel-detail-dims">'
-      + dims.map((d) => {
-          const v = Number(rec[d.key] || 0);
-          return '<div class="rel-detail-dim"><span class="rel-detail-label">' + esc(d.label) + '</span><span class="rel-detail-num">' + v.toFixed(1) + '</span></div>';
-        }).join("")
-      + '</div>';
-    const history = rec.history || [];
-    const historyHtml = history.length
-      ? '<ol class="rel-detail-history">' + history.map((h) =>
-            '<li><span class="rel-detail-tick">第 ' + (h.tick || 0) + ' 刻</span> '
-            + esc(h.stage || "") + ' · 好感 ' + (h.affinity || 0).toFixed(0)
-            + ' 信任 ' + (h.trust || 0).toFixed(0)
-            + ' 亲密 ' + (h.closeness || 0).toFixed(0)
-            + (h.note ? ' <span class="rel-detail-note">— ' + esc(h.note) + '</span>' : '')
-            + '</li>').join("") + '</ol>'
-      : '<p class="muted">还没有互动记录。</p>';
-    let overlay = document.getElementById("rRelDetail");
-    if (!overlay) {
-      overlay = document.createElement("div");
-      overlay.id = "rRelDetail";
-      overlay.className = "rel-detail-overlay";
-      const layer = $("#rBubbles");
-      if (layer && layer.parentElement) layer.parentElement.appendChild(overlay);
-    }
-    overlay.innerHTML = gwHTML('<div class="rel-detail-modal">' + header
-      + '<div class="rel-detail-body">' + body + historyHtml + '</div></div>');
-    overlay.classList.add("rel-detail-overlay-show");
-    overlay.addEventListener("click", (ev) => {
-      if (ev.target === overlay) closeRelDetail();
-    }, { once: true });
-    overlay.querySelector(".furniture-close").addEventListener("click", closeRelDetail);
-  }
-
-  function closeRelDetail() {
-    const overlay = document.getElementById("rRelDetail");
-    if (overlay) overlay.classList.remove("rel-detail-overlay-show");
+    const activities = action.activities.map(a =>
+      a === "看窗外" && !state.catalogue?.supports_start_hour ? "发呆" : a);
+    household.furniture({room:action.room || hit.room.id, label:action.label, activities});
   }
 
   function renderClock() {
     const s = state.session;
+    const done = complete();
+    const label = done ? tr("ended","已结束") : state.playing ? tr("running","播放中") : tr("paused","已暂停");
     $("#rClock").textContent = s.virtual_clock;
-    if (state.playing === false && s.running && !s.finished) {
-      $("#rStatus").textContent = "已暂停";
-    } else if (s.finished) {
-      $("#rStatus").textContent = "已结束";
-      $("#rStatus").classList.add("is-done");
-    } else {
-      $("#rStatus").textContent = "运行中";
-      $("#rStatus").classList.remove("is-error", "is-done");
+    $("#rStatus").textContent = label;
+    $("#rStatus").classList.toggle("running", state.playing);
+    $("#rAptVibe").textContent = s.vibe || tr("daily","没有预设剧情，让室友们自由相处。");
+    $("#rAgain").hidden = !done;
+    $("#rSummary").hidden = !done;
+    if (done) $("#rSummary").textContent = summary(s);
+    $("#rPauseBtn").hidden = done || !state.playing;
+    $("#rResumeCtrl").hidden = done || state.playing;
+    $("#rHint").hidden = $(".r-transport").hidden = $("#rEndBtn").hidden = $("#rStopOnChat").parentElement.hidden = done;
+    const elapsed = s.virtual_clock_minutes - (s.opening_clock_minutes ?? 480);
+    const limit = s.max_hours * 60;
+    $("#rProgress").max = limit;
+    $("#rProgress").value = elapsed;
+    for (const count of [1, 6]) {
+      const btn = $("#rTick" + count + "Btn");
+      btn.textContent = fmt("minutes", {n: Math.min(count * s.tick_minutes, Math.max(0, limit - elapsed))}, "+{n} 分钟");
+      btn.disabled = state.busy || done;
     }
+    for (const id of ["#rBack", "#rEndBtn", "#rResumeBtn", "#rAgain"]) $(id).disabled = state.busy;
+    $("#rHousehold").inert = state.busy;
+    const pending = s.interaction_status === "generating";
+    $("#rPending").hidden = !pending && s.interaction_status !== "failed";
+    $("#rPending").textContent = pending ? tr("generating","室友正在交谈，等待对话生成…")
+      : tr("failed","上次对话未生成，详情见公寓日记。");
   }
 
   // ----- pixel art -----
@@ -961,40 +788,92 @@ function play() {
     return canvas.getContext("2d");
   }
 
-  // When the server reports a new ``resident.room``, snap the sprite to
-  // a slot in the new room and animate a walk from its current position
-  // along a fixed path (room spot → door → hallway → door → target spot).
-  // Called from :func:`renderAll`.
-  function retargetSprites() {
-    if (!state.session) return;
-    const now = performance.now();
-    (state.session.residents || []).forEach((r) => {
-      const sp = state.sprites[r.agent_id];
-      if (!sp) return;
-      const movedRoom = r.room !== sp.lastRoom;
-      const dest = pickRoomSpot(r.room, r.agent_id, r.activity);
-      const changedSpot = !sp.lastSpot || dest.x !== sp.lastSpot.x || dest.y !== sp.lastSpot.y;
-      if (movedRoom || changedSpot) {
-        const curSpot = {x: sp.x, y: sp.y};
-        const physicalRoom = ROOMS.find(room => sp.x>=room.x && sp.x<=room.x+room.w &&
-          sp.y>=room.y && sp.y<=room.y+room.h);
-        const path = computePath(physicalRoom?.id || "hallway", curSpot, r.room, dest);
-        sp.path = path;
-        sp.pathIdx = 0;
-        sp.fromX = sp.x;
-        sp.fromY = sp.y;
-        sp.tx = path[0].x;
-        sp.ty = path[0].y;
-        sp.tStart = now;
-        // Time per waypoint scales with distance so fast walks look brisk.
-        const segLen = Math.hypot(sp.tx - sp.fromX, sp.ty - sp.fromY);
-        sp.ms = Math.max(450, Math.min(1400, segLen * 6));
-        sp.isMoving = true;
-        sp.lastRoom = r.room;
-        sp.lastSpot = dest;
+  // Space out guests whose shared activity would assign the same chair, hob or bed.
+  // Prefer the original furniture spot, then the nearest free patch in the same room.
+  function residentTargets(residents) {
+    const taken = [];
+    const targets = new Map();
+    for (const resident of residents) {
+      const {room, agent_id: id, activity} = resident;
+      const target = pickRoomSpot(room, id, activity);
+      const width = pickPose(resident, false, false) === "sleeping" ? 15 : 18;
+      const clear = p => !taken.some(q => Math.abs(q.x-p.x) < width && Math.abs(q.y-p.y) < 31);
+      let spot = target;
+      if (!clear(target)) {
+        let distance = Infinity;
+        for (const candidate of floorSpots(room)) {
+          const d = (target.x-candidate.x)**2 + (target.y-candidate.y)**2;
+          if (d < distance && clear(candidate)) {
+            distance = d;
+            spot = candidate;
+          }
+        }
       }
-      sp.lastActivity = r.activity || sp.lastActivity;
-    });
+      taken.push(spot);
+      targets.set(id, spot);
+    }
+    return targets;
+  }
+
+  function retargetSprites(snap = false) {
+    const session = state.session;
+    if (!session) return;
+    // Each server response replaces the session object. Only plan paths once per update.
+    if (!snap && state.targetSession === session) return;
+    state.targetSession = session;
+    const now = performance.now();
+    const residents = session.residents || [];
+    const targets = residentTargets(residents);
+    for (const r of residents) {
+      const sp = state.sprites[r.agent_id] ||= {};
+      const dest = targets.get(r.agent_id);
+      const moved = !sp.lastSpot || dest.x !== sp.lastSpot.x || dest.y !== sp.lastSpot.y;
+      if (snap || sp.x == null) {
+        Object.assign(sp, dest, {tx: dest.x, ty: dest.y, path: null, isMoving: false, walkFrame: 0});
+      } else if (r.room !== sp.lastRoom || moved) {
+        const curSpot = {x: sp.x, y: sp.y};
+        const physicalRoom = ROOMS.find(room => sp.x >= room.x && sp.x <= room.x+room.w &&
+          sp.y >= room.y && sp.y <= room.y+room.h);
+        const path = computePath(physicalRoom?.id || "hallway", curSpot, r.room, dest);
+        // Use distance along the whole route. A short turn through a doorway must
+        // not take as long as walking down the corridor, especially at 4× speed.
+        let length = 0;
+        let from = curSpot;
+        sp.path = path.map(p => {
+          length += Math.hypot(p.x - from.x, p.y - from.y);
+          from = p;
+          return {x: p.x, y: p.y, length};
+        });
+        sp.origin = curSpot;
+        sp.tStart = now;
+        sp.ms = Math.max(240, Math.min(2200, length * 5)) / Math.sqrt(state.speed);
+        sp.isMoving = length > 0;
+      }
+      sp.lastRoom = r.room;
+      sp.lastSpot = dest;
+      sp.lastActivity = r.activity;
+    }
+  }
+
+  function walk(sp, now) {
+    const t = Math.max(0, Math.min((now - sp.tStart) / sp.ms, 1));
+    if (t === 1) {
+      Object.assign(sp, sp.lastSpot, {path: null, isMoving: false, walkFrame: 0});
+      return;
+    }
+    const distance = sp.path.at(-1).length * t * t * (3 - 2 * t);
+    let from = sp.origin;
+    for (const to of sp.path) {
+      if (to.length > distance) {
+        const start = from.length || 0;
+        const f = (distance - start) / (to.length - start);
+        sp.x = from.x + (to.x - from.x) * f;
+        sp.y = from.y + (to.y - from.y) * f;
+        sp.walkFrame = Math.floor(distance / 11) % 2;
+        break;
+      }
+      from = to;
+    }
   }
 
   // Dimming helper: shift a hex colour towards a target by `amt` (0..1).
@@ -1013,23 +892,24 @@ function play() {
     return "#" + ((r << 16) | (g << 8) | b).toString(16).padStart(6, "0");
   }
 
-  // Offscreen cache for the static parts of the apartment (floor, walls,
-// furniture, room labels, waypoint dots). Built once per session so the
-// per-frame repaint only draws residents, bubbles and the night overlay.
+  // Cache the house between updates. Switch window views, lamps and room labels
+  // with the simulation clock and display language, without repainting every frame.
   let _bgCache = null;
   function getBgCache() {
-    if (_bgCache) return _bgCache;
-    const off = document.createElement("canvas");
-    off.width = CANVAS_W;
-    off.height = CANVAS_H;
-    const c = off.getContext("2d");
-    c.imageSmoothingEnabled = false;
-    paintApartment(c);
-    _bgCache = off;
-    return off;
+    const hour = Math.floor((state.session?.virtual_clock_minutes ?? 480) / 60) % 24;
+    const lang = document.documentElement?.lang;
+    if (_bgCache?.hour === hour && _bgCache.lang === lang) return _bgCache.canvas;
+    const canvas = document.createElement("canvas");
+    canvas.width = CANVAS_W;
+    canvas.height = CANVAS_H;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    paintApartment(ctx, hour);
+    _bgCache = {canvas, hour, lang};
+    return canvas;
   }
 
-  function paintApartment(ctx) {
+  function paintApartment(ctx, hour = 8) {
     ctx.fillStyle = "#443d3c";
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     for (const r of ROOMS) {
@@ -1042,7 +922,7 @@ function play() {
       paintAtmosphere(ctx, r);
       ctx.restore();
       paintWalls(ctx, r);
-      if (r.id !== "hallway") paintWallDecor(ctx, r);
+      if (r.id !== "hallway") paintWallDecor(ctx, r, hour);
       for (const it of SPRITES[r.id] || []) if (it.kind !== "rug") SPRITE_DRAW[it.kind]?.(ctx, it);
       paintRoomLabel(ctx, r);
     }
@@ -1059,7 +939,60 @@ function play() {
       ctx.fillStyle = "#e7d9bc"; ctx.fillRect(531+i*24, 271, 4, 3);
     }
     paintRoomLabel(ctx, entry);
+    paintWindows(ctx, Number(hour));
     paintWaypointOverlay(ctx);
+  }
+
+  function paintWindows(ctx, hour) {
+    const night = hour >= 20 || hour < 6;
+    const dusk = hour >= 17 || hour < 8;
+    function skyline(x, y, w, h) {
+      ctx.fillStyle = night ? "#22305a" : dusk ? "#e58867" : "#87c9e0";
+      ctx.fillRect(x,y,w,h);
+      ctx.fillStyle = night ? "#4e5982" : dusk ? "#ffc676" : "#f9e8c0";
+      ctx.fillRect(x,y+Math.floor(h*.4),w,Math.ceil(h*.6));
+      const unit = w > 50 ? 2 : 1;
+      const cx = x+Math.floor(w*.65), cy = y+Math.floor(h*.22);
+      ctx.fillStyle = "#fff5bc";
+      ctx.fillRect(cx-unit*2,cy-unit*3,4*unit,6*unit);
+      ctx.fillRect(cx-unit*3,cy-unit*2,6*unit,4*unit);
+      ctx.fillStyle = night ? "#fcdfba" : "#fff8ed";
+      for (let i=3; i<w-4; i+=13) ctx.fillRect(x+i,y+(i*7)%9+2,night?1:4,1);
+      for (let i=0;i<w;i+=8) {
+        const height = Math.floor(h*(.22 + (i*3%19)/50));
+        const width = Math.min(w-i,8);
+        ctx.fillStyle = night ? (i%16 ? "#182844" : "#253659") : (i%16 ? "#577c8f" : "#689994");
+        ctx.fillRect(x+i,y+h-height,width,height);
+        if (width<6) continue;
+        ctx.fillStyle = night ? "#f6ba72" : "#b1d6d0";
+        for(let j=3;j<height;j+=5) ctx.fillRect(x+i+2+(j+i)%3,y+h-j,2,2);
+      }
+    }
+    for (const room of ROOMS) {
+      const window = SPRITES[room.id].find(it => it.kind === "window");
+      if (!window) continue;
+      const {x,y,w,h} = window;
+      const offset = room.id === "living" ? 10 : 0;
+      skyline(x+offset,y,w-offset,h);
+      ctx.fillStyle="#795348"; ctx.fillRect(x+w/2-1,y,2,h);
+    }
+    // The cutaway beside the bedrooms opens to the neighbourhood.
+    skyline(532,102,80,82);
+    ctx.fillStyle = "#3e3845";
+    ctx.fillRect(532,168,80,3);
+    for (let i=534;i<612;i+=8) ctx.fillRect(i,171,2,13);
+    if (night || dusk) {
+      ctx.fillStyle = night ? "rgba(23,33,79,.24)" : "rgba(255,119,61,.09)";
+      ctx.fillRect(0,0,CANVAS_W,CANVAS_H);
+      for(const [x,y] of [[62,48],[258,48],[374,74],[518,20],[604,20],[518,110],[42,289],[594,270]]) {
+        for (let i=5;i>0;i--) {
+          ctx.fillStyle = "rgba(255,203,91,.075)";
+          ctx.fillRect(x-i*5,y-i*3,10*i,7*i);
+        }
+        ctx.fillStyle = "#fff0a3";
+        ctx.fillRect(x-4,y,8,3);
+      }
+    }
   }
 
   function paintApartmentOnce() {
@@ -1075,7 +1008,7 @@ function play() {
   // Wall-mounted decorations: framed paintings, wall clock, hanging
   // calendar, etc. Drawn after the furniture so they sit on top of the
   // back wall. Each room gets 1–3 props selected deterministically.
-  function paintWallDecor(ctx, r) {
+  function paintWallDecor(ctx, r, hour) {
     if (r.id === "kitchen") {
       // Hanging spice rack on the back wall.
       const x = r.x + 6, y = r.y + 12;
@@ -1103,14 +1036,13 @@ function play() {
         const ty = y + 6 + Math.sin(a) * 5;
         ctx.fillRect(Math.round(tx), Math.round(ty), 1, 1);
       }
-      // Hands — current time.
-      const d = new Date();
-      const sec = d.getSeconds() / 60;
-      const min = (d.getMinutes() + sec) / 60;
-      const hr = (d.getHours() + min) / 12;
+      // The apartment clock follows the simulated hour.
+      const angle = hour * Math.PI / 6;
       ctx.fillStyle = "#1a120a";
-      ctx.fillRect(x + 5, y + 2, 1, 4); // hour hand (up = 12)
-      ctx.fillRect(x + 6, y + 4, 4, 1); // minute hand (right = 3)
+      ctx.fillRect(x + 6, y + 2, 1, 4);
+      for (let i=1; i<=3; i++) {
+        ctx.fillRect(x+6+Math.round(Math.sin(angle)*i), y+6-Math.round(Math.cos(angle)*i), 1, 1);
+      }
       ctx.fillStyle = "#b45c3c";
       ctx.fillRect(x + 6, y + 6, 1, 1); // centre
       // Big framed painting right of the clock.
@@ -1263,10 +1195,15 @@ function play() {
         ctx.fillRect(r.x, r.y + yy, r.w, 1);
       }
       // A centre runner rug in the hallway.
-      ctx.fillStyle = "rgba(180, 60, 60, 0.4)";
+      ctx.fillStyle = "#ba6850";
       ctx.fillRect(r.x + 8, r.y + 24, r.w - 16, 12);
-      ctx.fillStyle = "rgba(220, 200, 120, 0.5)";
-      ctx.fillRect(r.x + 8, r.y + 28, r.w - 16, 1);
+      ctx.fillStyle = "#ebaf6d";
+      ctx.fillRect(r.x + 8, r.y + 25, r.w - 16, 1);
+      ctx.fillRect(r.x + 8, r.y + 34, r.w - 16, 1);
+      for (let xx=14; xx<r.w-12; xx+=22) {
+        ctx.fillRect(r.x+xx, r.y+29, 6, 2);
+        ctx.fillRect(r.x+xx+2, r.y+27, 2, 6);
+      }
     } else if (r.id === "balcony") {
       // Outdoor deck with horizontal boards and a low outer railing.
       ctx.fillStyle = "rgba(170, 170, 170, 0.4)";
@@ -1330,8 +1267,8 @@ function play() {
   // grain and grout. Each room gets its own seed offset so the pattern
   // doesn't repeat across the whole apartment.
   function paintFloor(ctx, r) {
-    const tileColors = ["#d9b783", "#d3ad76", "#cba46b", "#b88f55"];
-    const grout = "#7d5e3a";
+    const tileColors = ["#edc997", "#e5bd8d"];
+    const grout = "#b58765";
     ctx.fillStyle = tileColors[0];
     ctx.fillRect(r.x, r.y, r.w, r.h);
     // Plank rows: every 3rd tile is a slightly darker row.
@@ -1341,11 +1278,11 @@ function play() {
     }
     // Plank seams: short dark line every ~24 px so it reads as wood.
     const seed = r.id.charCodeAt(0);
-    for (let xx = 0; xx < r.w; xx += TILE) {
-      const seamY = r.y + TILE - 1 + ((seed + xx) % 12);
-      if (seamY < r.y + r.h - 2) {
-        ctx.fillStyle = grout;
-        ctx.fillRect(r.x + xx, seamY, TILE - 2, 1);
+    for (let yy = TILE; yy < r.h; yy += TILE) {
+      for (let xx = (seed + yy*3) % 56; xx < r.w; xx += 56) {
+        ctx.fillStyle = "rgba(135,72,56,.22)";
+        ctx.fillRect(r.x+xx, r.y+yy-TILE, 1, TILE);
+        ctx.fillRect(r.x+xx+2, r.y+yy-2, 6, 1);
       }
     }
     // Vertical seams every 32 px.
@@ -1403,12 +1340,14 @@ function play() {
   }
 
   function paintRoomLabel(ctx, r) {
-    // A small chip in the top-left of each room — readable but unobtrusive.
-    ctx.fillStyle = "rgba(26, 18, 10, 0.7)";
-    ctx.fillRect(r.x + 8, r.y + r.h - 15, r.label.length * 9 + 8, 11);
-    ctx.fillStyle = "#f3e7c3";
-    ctx.font = "9px monospace";
-    ctx.fillText(r.label, r.x + 11, r.y + r.h - 7);
+    const name = (r.id !== "entry" && window.RoommateActions?.roomLabel?.(r.id, state.session)) ||
+      (r.id === "entry" && document.documentElement?.lang === "en" ? "Entry" : r.label);
+    ctx.font = "600 10px sans-serif";
+    const width = Math.min(r.w-10, Math.ceil(ctx.measureText(name).width) + 8);
+    ctx.fillStyle = "#51403c";
+    ctx.fillRect(r.x + 5, r.y + r.h - 14, width, 13);
+    ctx.fillStyle = "#ffefcf";
+    ctx.fillText(name, r.x + 9, r.y + r.h - 4, width-8);
   }
 
   function paintSprites(ctx, roomId) {
@@ -1958,18 +1897,14 @@ function play() {
   // 2-frame walk cycle while moving and a breathing idle frame while
   // standing still.
   function startFrameLoop() {
-    if (state.rafId) cancelAnimationFrame(state.rafId);
-    const tick = (now) => {
-      state.frameStamp = now;
-      try {
-        paintFrame(now);
-      } catch (err) {
-        // Defensive — a single broken frame must not stop the loop.
-        const sig = (err && (err.stack || err.message)) || String(err);
-        if (window.__RM_FRAME_ERR !== sig) {
-          window.__RM_FRAME_ERR = sig;
-          console.error("paintFrame error:", sig);
-        }
+    stopFrameLoop();
+    const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const tick = now => {
+      const still = motion?.matches;
+      // Keep speech turns advancing even when spatial animation is disabled.
+      if (state.targetSession !== state.session || now - state.frameStamp >= (still ? 250 : 32)) {
+        state.frameStamp = now;
+        paintFrame(now, still);
       }
       state.rafId = requestAnimationFrame(tick);
     };
@@ -1981,33 +1916,22 @@ function play() {
     state.rafId = null;
   }
 
-  function paintFrame(now) {
+  function paintPausedFrame() {
+    stopFrameLoop();
+    _geo.valid = false;
+    paintFrame(performance.now(), true);
+  }
+
+  function paintFrame(now, still = false) {
     const ctx = getCtx();
     if (!ctx || !state.session) return;
-    try {
-      retargetSprites();
-      // Static apartment is cached on an offscreen canvas — paint it as
-      // a single image blit, then layer the moving pieces on top.
-      const cache = getBgCache();
-      ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = "#1a120a";
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-      ctx.drawImage(cache, 0, 0);
-      paintAmbient(now);
-      paintResidentsOnce(now);
-      paintNightOverlay();
-      // Repaint speech bubbles too — they depend on which residents are
-      // chatting, and the anchor can shift as the sprite moves.
-      renderBubbles();
-    } catch (err) {
-      // A single broken frame must not stop the loop — log once per
-      // error class so we can spot a runaway bug without spamming.
-      const sig = (err && (err.stack || err.message)) || String(err);
-      if (window.__RM_LAST_ERR !== sig) {
-        window.__RM_LAST_ERR = sig;
-        console.error("paintFrame error:", sig);
-      }
-    }
+    retargetSprites(still);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(getBgCache(), 0, 0);
+    paintAmbient(still ? 0 : now);
+    paintNightOverlay();
+    paintResidentsOnce(now, still);
+    renderBubbles();
   }
 
   // Animated ambient details drawn on top of the cached apartment each
@@ -2030,63 +1954,28 @@ function play() {
     ctx.fillRect(tv.x+3, tv.y+3+((now/90)%(tv.h-8)|0), tv.w-6, 1);
   }
 
-  // Resident positions: each frame, ease the sprite toward its current
-  // target, advance to the next waypoint when arrived, then draw.
-  function paintResidentsOnce(now) {
+  // Draw the nearest bodies last, then arrange all nameplates together so a
+  // guest in front cannot cover the name of the person behind them.
+  function paintResidentsOnce(now, still) {
     const ctx = getCtx();
-    if (!ctx) return;
-    const residents = [...(state.session.residents || [])].sort((a,b) =>
-      (state.sprites[a.agent_id]?.y || 0) - (state.sprites[b.agent_id]?.y || 0));
+    const residents = [...(state.session.residents || [])];
+    const occupied = [];
+    const pos = r => state.sprites[r.agent_id];
     for (const r of residents) {
-      const sp = state.sprites[r.agent_id];
-      if (!sp) continue;
-      // Clamp the sprite to the apartment bounds — defensive against any
-      // path that briefly steps outside (e.g. mid-corridor between two
-      // doors). Without this, a path that lands off-screen leaves the
-      // sprite walking into the void.
-      sp.x = Math.max(12, Math.min(CANVAS_W - 12, sp.x));
-      sp.y = Math.max(36, Math.min(CANVAS_H - 10, sp.y));
-      // Advance toward the current waypoint.
-      if (sp.isMoving) {
-        const elapsed = (now - sp.tStart) / sp.ms;
-        const t = Math.min(1, Math.max(0, elapsed));
-        const ease = t * t * (3 - 2 * t); // smoothstep
-        sp.x = sp.fromX + (sp.tx - sp.fromX) * ease;
-        sp.y = sp.fromY + (sp.ty - sp.fromY) * ease;
-        sp.walkFrame = Math.floor((now / 220) % 2);
-        if (t >= 1) {
-          // Waypoint reached — advance to the next leg or finish.
-          sp.pathIdx = (sp.pathIdx || 0) + 1;
-          sp.x = sp.tx;
-          sp.y = sp.ty;
-          // Defensive cap: a path that's longer than 32 hops is almost
-          // certainly broken. Bail out so we don't paint forever.
-          if (sp.path && sp.pathIdx < sp.path.length && sp.pathIdx < 32) {
-            const next = sp.path[sp.pathIdx];
-            const samePoint = (next.x === sp.x && next.y === sp.y);
-            if (samePoint && sp.pathIdx + 1 < sp.path.length) {
-              sp.pathIdx += 1;
-            }
-            const nxt = sp.path[sp.pathIdx];
-            sp.fromX = sp.x;
-            sp.fromY = sp.y;
-            sp.tx = nxt.x;
-            sp.ty = nxt.y;
-            sp.tStart = now;
-            const segLen = Math.hypot(sp.tx - sp.fromX, sp.ty - sp.fromY);
-            sp.ms = Math.max(300, Math.min(1200, segLen * 6));
-          } else {
-            sp.isMoving = false;
-            sp.path = null;
-          }
-        }
-      } else {
-        // Idle bob: ±1 px vertical.
-        sp.bob = Math.sin(now / 600) * 1.0;
-      }
-      const isNight = !!state.session.is_night;
-      const pose = pickPose(r, sp.isMoving, isNight);
-      drawResident(ctx, sp.x, sp.y + (sp.isMoving ? 0 : (sp.bob || 0)), r, pose, sp.walkFrame, isNight);
+      const sp = pos(r);
+      if (sp.isMoving) walk(sp, now);
+      occupied.push({x: sp.x-8,y: sp.y-30,w: 16,h: 32});
+    }
+    residents.sort((a,b) => pos(a).y-pos(b).y);
+    for (const r of residents) {
+      const sp = pos(r);
+      const bob = still || sp.isMoving ? 0 : Math.sin(now/600 + Number(r.agent_id));
+      const night = !!state.session.is_night;
+      drawResident(ctx, sp.x, sp.y + bob, r, pickPose(r, sp.isMoving, night), sp.walkFrame, night, false);
+    }
+    for (const r of residents) {
+      const sp = pos(r);
+      paintResidentName(ctx, sp.x, sp.y-37, r, occupied);
     }
   }
 
@@ -2106,7 +1995,7 @@ function play() {
 
   function residentAppearance(r) {
     const id = Math.abs(Number(r.agent_id) || 0);
-    const shirts = ["#6f9190", "#bd785b", "#7786b0", "#87966b", "#b58ba0", "#c3a365"];
+    const shirts = ["#2a9c96", "#d9674c", "#527cca", "#77a73e", "#cc6595", "#ed9d2f"];
     const skins = ["#edc5a5", "#d8aa86", "#f0cfb3", "#c99673"];
     return {skin: skins[id%skins.length], hair: Number(r.age)>=60 ? "#aaa8a1" :
       ["#342d2c", "#6a4938", "#493e3b"][id%3], shirt: shirts[id%shirts.length],
@@ -2117,7 +2006,7 @@ function play() {
   // reading / cooking frames share a head + torso template and swap in
   // different arms, props (book / pan / phone), or rotation. ``walkFrame``
   // is 0 or 1 and flips the legs.
-  function drawResident(ctx, x, y, r, pose, walkFrame, isNight) {
+  function drawResident(ctx, x, y, r, pose, walkFrame, isNight, withLabel = true) {
     const look = residentAppearance(r);
     const skin = look.skin;
     const skinShade = shade(skin, 0.24, "#754d3b");
@@ -2144,7 +2033,7 @@ function play() {
       ctx.fillStyle = shade(shirt,0.25,"#e8dbc8"); ctx.fillRect(bx-1,by+10,14,16);
       ctx.fillStyle = shirtLight; ctx.fillRect(bx-1,by+10,14,2);
       ctx.fillStyle = shirtShade; ctx.fillRect(bx+2,by+14,1,9); ctx.fillRect(bx+9,by+14,1,9);
-      paintResidentName(ctx,x+10,by-6,r);
+      if (withLabel) paintResidentName(ctx,x+10,by-6,r);
       return;
     }
 
@@ -2349,18 +2238,36 @@ function play() {
     ctx.fillRect(x + 6, y + 8, 2, 1);
     ctx.fillRect(x + 12, y + 8, 2, 1);
 
-    paintResidentName(ctx, x+10, y-11, r);
-    // Mood bar above head (10 wide, 3 tall)
+    if (withLabel) paintResidentName(ctx, x+10, y-7, r);
     drawMoodBar(ctx, x + 5, y - 4, r.mood, moodColor(r.mood), "#f3e7c3");
   }
 
-  function paintResidentName(ctx, x, y, r) {
-    const name = String(r.name || "").slice(0,6);
-    ctx.font = "8px sans-serif";
-    const w = Math.ceil(ctx.measureText(name).width)+6;
-    ctx.fillStyle = "rgba(46,42,42,0.78)"; ctx.fillRect(Math.round(x-w/2),Math.round(y)-7,w,10);
-    ctx.fillStyle = "#fff3d9"; ctx.textAlign = "center";
-    ctx.fillText(name,Math.round(x),Math.round(y)); ctx.textAlign = "start";
+  function paintResidentName(ctx, x, y, r, occupied = []) {
+    const chars = Array.from(r.name || "");
+    const name = chars.length > 6 ? chars.slice(0,5).join("") + "…" : chars.join("");
+    ctx.font = "bold 11px sans-serif";
+    const w = Math.min(70, Math.ceil(ctx.measureText(name).width) + 8);
+    const h = 15;
+    let box;
+    // A row of close seats may require alternating label heights.
+    for (const dy of [0,-17,56,-34,73,-51]) {
+      for (const dx of [0,-10,10,-22,22]) {
+        const left = Math.max(1, Math.min(CANVAS_W-w-1,Math.round(x-w/2)+dx));
+        const top = Math.max(1, Math.min(CANVAS_H-h-1,Math.round(y)-12+dy));
+        if (occupied.some(p => left < p.x+p.w+1 && left+w+1 > p.x && top < p.y+p.h+1 && top+h+1 > p.y)) continue;
+        box = {x:left,y:top,w,h};
+        break;
+      }
+      if (box) break;
+    }
+    if (!box) box = {x:Math.round(x-w/2),y:Math.max(1,Math.round(y)-12),w,h};
+    occupied.push(box);
+    ctx.fillStyle = "#132c35";
+    ctx.fillRect(box.x, box.y, w, h);
+    ctx.fillStyle = "#fff9df";
+    ctx.fillText(name, box.x+4, box.y+11, w-8);
+    ctx.fillStyle = residentAppearance(r).shirt;
+    ctx.fillRect(box.x,box.y+1,2,h-2);
   }
 
   function drawMoodBar(ctx, x, y, mood, color, light) {
@@ -2438,315 +2345,180 @@ function play() {
     node.style.top=Math.max(size.h+8,anchor.y)+"px";
   }
 
+  // One bubble per utterance, even when the same resident speaks more than once.
   function renderBubbles() {
     const layer = $("#rBubbles");
     if (!layer || !state.session) return;
-    // Pick the most recent conversation-shaped event (interact / direct).
-    const events = state.session.events || [];
-    const last = events.slice().reverse().find((e) => e && (e.kind === "interact" || e.kind === "direct"));
-    if (!last) {
-      // No conversation yet — drop any stale bubbles once.
-      if (state.bubbleBuiltSeq !== 0) {
-        layer.querySelectorAll(".speech-bubble").forEach(node => node.remove());
-        state.bubbleBuiltSeq = 0;
-      }
+    const s = state.session;
+    const last = (s.events || []).findLast(e => e.turns?.length);
+    if (!last || s.tick_index - last.tick > 3) {
+      if (state.bubbleBuiltKey) layer.replaceChildren();
+      state.bubbleBuiltKey = null;
       return;
     }
-    const turns = Array.isArray(last.turns) ? last.turns : [];
-    const turnCount = turns.length;
-    // Reset the playback cursor whenever the highlighted event changes.
+    const now = performance.now();
     if (state.bubbleTurnEventId !== last.seq) {
       state.bubbleTurnEventId = last.seq;
-      state.bubbleTurnIdx = turnCount > 1 ? 0 : -1;
-      state.bubbleTurnTimer = state.frameStamp;
+      state.bubbleTurnIdx = 0;
+      state.bubbleTurnTimer = now;
     }
-    // When there are several turns, advance the cursor every 2 s so the
-    // viewer sees both sides of the conversation.
-    let activeTurn = null;
-    if (turnCount > 1 && state.bubbleTurnIdx >= 0) {
-      const elapsed = state.frameStamp - state.bubbleTurnTimer;
-      if (elapsed > 2000) {
-        state.bubbleTurnIdx = (state.bubbleTurnIdx + 1) % turnCount;
-        state.bubbleTurnTimer = state.frameStamp;
-      }
-      activeTurn = turns[state.bubbleTurnIdx] || null;
-    } else if (turnCount === 1) {
-      activeTurn = turns[0];
+    if (state.playing && now - state.bubbleTurnTimer > 2600) {
+      state.bubbleTurnIdx++;
+      state.bubbleTurnTimer = now;
     }
-
-    // Build a fresh payload whenever the event identity, turn cursor, or
-    // per-turn active state changes. Otherwise the frame just nudges the
-    // bubble positions, which is cheap. The old version rebuilt innerHTML
-    // every frame — at 30 fps that was ~30 full DOM rebuilds per second
-    // and is what froze the page once a few multi-turn events queued up.
-    const cursorKey = turnCount > 1 ? state.bubbleTurnIdx : -1;
-    const payloadKey = last.seq + ":" + cursorKey;
-    if (state.bubbleBuiltKey !== payloadKey) {
-      state.bubbleBuiltKey = payloadKey;
-      state.bubbleBuiltSeq = last.seq;
-      layer.querySelectorAll(".speech-bubble").forEach(node => node.remove());
-      const actors = last.actor_ids || [];
-      const thought = String(last.thought || "");
-      const tparts = thought.split("|").map((s) => String(s || "").trim()).filter(Boolean);
-      // Map each speaker to their bubble slot; we keep them in DOM order
-      // so position churn later just updates left/top, not innerHTML.
-      state.bubbleSlots = [];
-      if (turnCount > 1) {
-        const seenAnchors = new Set();
-        for (const t of turns) {
-          const whoName = String(t && t.who || "");
-          const resident = (state.session.residents || []).find((r) => r.name === whoName);
-          const aid = resident ? resident.agent_id : (actors[0] || null);
-          const anchor = bubbleAnchor(aid);
-          if (!anchor || seenAnchors.has(whoName)) continue;
-          seenAnchors.add(whoName);
-          const myThought = tparts.find((p) => p.indexOf(whoName + ":") === 0) || "";
-          const thoughtText = String(myThought || "").split(":").slice(1).join(":").trim();
-          const isActive = activeTurn && activeTurn.who === whoName;
-          const node = document.createElement("div");
-          node.className = "speech-bubble" + (isActive ? "" : " speech-bubble-queued");
-          node.dataset.who = whoName;
-          node.innerHTML =
-            gwHTML('<header><b>' + esc(whoName) + '</b>'
-            + (turnCount > 1 ? ' <span class="bubble-turn-idx">' + (state.bubbleTurnIdx + 1) + '/' + turnCount + '</span>' : '')
-            + '</header>'
-            + (t.text ? '<p class="bubble-say">「' + esc(t.text) + '」</p>' : "")
-            + (thoughtText ? '<p class="bubble-think">💭 ' + esc(thoughtText) + '</p>' : ""));
-          layer.appendChild(node);
-          positionBubble(node, anchor);
-          state.bubbleSlots.push({ node, who: whoName, baseY: anchor.y });
-        }
-      } else {
-        actors.forEach((aid) => {
-          const anchor = bubbleAnchor(aid);
-          if (!anchor) return;
-          const head = state.session.residents.find((r) => r.agent_id === aid);
-          const name = head ? head.name : "#" + aid;
-          const myThought = tparts.find((p) => p.indexOf(name + ":") === 0) || "";
-          const thoughtText = String(myThought || "").split(":").slice(1).join(":").trim();
-          const text = (activeTurn && activeTurn.who === name) ? activeTurn.text
-                      : (activeTurn ? activeTurn.text : "");
-          const node = document.createElement("div");
-          node.className = "speech-bubble";
-          node.dataset.who = name;
-          node.innerHTML =
-            gwHTML('<header><b>' + esc(name) + '</b></header>'
-            + (text ? '<p class="bubble-say">「' + esc(text) + '」</p>' : "")
-            + (thoughtText ? '<p class="bubble-think">💭 ' + esc(thoughtText) + '</p>' : ""));
-          layer.appendChild(node);
-          positionBubble(node, anchor);
-          state.bubbleSlots.push({ node, who: name, baseY: anchor.y });
-        });
-      }
-      return; // bump fully on content change — positions already anchored
+    const turn = last.turns[state.bubbleTurnIdx];
+    if (!turn) {
+      if (state.bubbleBuiltKey) layer.replaceChildren();
+      state.bubbleBuiltKey = null;
+      return;
     }
-    // Same event / same cursor: just keep the bubbles glued to their
-    // sprites as the residents walk around.
-    if (state.bubbleSlots && state.bubbleSlots.length) {
-      for (const slot of state.bubbleSlots) {
-        const resident = (state.session.residents || []).find((r) => r.name === slot.who);
-        if (!resident) continue;
-        const anchor = bubbleAnchor(resident.agent_id);
-        if (!anchor) continue;
-        positionBubble(slot.node, anchor);
-      }
+    const speaker = s.residents.find(r => r.name === turn.who && last.actor_ids.includes(r.agent_id));
+    const anchor = bubbleAnchor(speaker?.agent_id ?? last.actor_ids[0]);
+    if (!anchor) return;
+    const key = last.seq + ":" + state.bubbleTurnIdx;
+    if (state.bubbleBuiltKey !== key) {
+      state.bubbleBuiltKey = key;
+      const chip = document.createElement("div");
+      chip.className = "speech-bubble";
+      const count = last.turns.length > 1 ? " · " + (state.bubbleTurnIdx + 1) + "/" + last.turns.length : "";
+      chip.innerHTML = gwHTML('<b>' + esc(turn.who + count) + '</b><p>' + esc(turn.text) + '</p>');
+      layer.replaceChildren(chip);
     }
+    positionBubble(layer.firstChild, anchor);
   }
 
-  function bubbleHtml(name, dialogue, thought, x, y, stateName, totalTurns) {
-    const cls = "speech-bubble" + (stateName === "queued" ? " speech-bubble-queued" : "");
-    return '<div class="' + cls + '" style="left:' + x + 'px; top:' + y + 'px;">'
-      + '<header><b>' + esc(name) + '</b>'
-      + (totalTurns > 1 ? ' <span class="bubble-turn-idx">' + (state.bubbleTurnIdx + 1) + '/' + totalTurns + '</span>' : '')
-      + '</header>'
-      + (dialogue ? '<p class="bubble-say">「' + esc(dialogue) + '」</p>' : "")
-      + (thought ? '<p class="bubble-think">💭 ' + esc(thought) + '</p>' : "")
-      + '</div>';
+  const conversations = () => (state.session.events || []).filter(e => e.kind === "interact" && e.turns?.length);
+  function selectChat(seq) {
+    state.currentChat = seq;
+    renderConversation();
+  }
+  function navigate(direction) {
+    const chats = conversations();
+    const current = chats.findIndex(e => e.seq === state.currentChat);
+    const target = (current < 0 ? chats.length - 1 : current) + direction;
+    selectChat(target === chats.length - 1 ? null : chats[target]?.seq ?? null);
   }
 
-  // Side-panel conversation feed: one row per model-written turn so the
-  // player can read the whole exchange at a glance without squinting at
-  // floating speech bubbles. Most recent exchange is at the top.
   function renderConversation() {
     const box = $("#rConversation");
-    if (!box) return;
-    if (!state.session) {
-      box.innerHTML = gwHTML('<p class="conv-empty">还没开始同居 — 选两位居民开始。</p>');
+    const s = state.session;
+    if (!box || !s) return;
+    const chats = conversations();
+    const active = chats.findIndex(e => e.seq === state.currentChat);
+    const index = active < 0 ? chats.length - 1 : active;
+    if (active < 0) state.currentChat = null;
+    $("#rLatest").hidden = state.currentChat === null;
+    $("#rPrev").disabled = index <= 0;
+    $("#rNext").disabled = index >= chats.length - 1;
+    const e = chats[index];
+    if (!e) {
+      box._content = "";
+      box.textContent = s.finished ? tr("noChat","本次没有生成室友对话。")
+        : tr("waiting","还没有对话。试试让室友一起活动，再推进时间。");
       return;
     }
-    const events = (state.session.events || []).filter(
-      (e) => e && (e.kind === "interact" || e.kind === "direct")
-    );
-    if (!events.length) {
-      box.innerHTML = gwHTML('<p class="conv-empty">还没人开口 — 时间走起来,他们碰到一起就会开聊。</p>');
-      return;
+    const meta = [e.virtual_clock, roomLabelById(s, e.room), (index + 1) + " / " + chats.length].filter(Boolean);
+    const turns = e.turns.map(t =>
+      '<div class="r-utterance"><b>' + esc(t.who) + '</b><span>' + esc(t.text) + '</span></div>').join("");
+    const content = '<div class="room-note">' + esc(meta.join(" · ")) + '</div>' + turns + (e.thought
+      ? '<details><summary>' + esc(tr("thought","内心独白")) + '</summary><p>' + esc(e.thought) + '</p></details>' : "");
+    // Do not close an expanded thought or reset the reader's scroll on unrelated ticks.
+    if (box._content !== content) {
+      box._content = content;
+      box.innerHTML = gwHTML(content);
+      box.scrollTop = 0;
     }
-    // Preserve spoken order; each exchange carries its own simulation time.
-    const last = events[events.length - 1];
-    const turns = Array.isArray(last.turns) ? last.turns : [];
-    if (!turns.length) {
-      box.innerHTML = gwHTML('<p class="conv-empty">' + esc(last.note || "这段对话没有内容。") + '</p>');
-      return;
+  }
+
+  const dimensions = () => [
+    ["affinity", tr("affinity","好感")], ["trust",tr("trust","信任")], ["closeness",tr("closeness","亲密")],
+  ];
+  const amount = v => Number.isFinite(Number(v)) ? Number(v) : 0;
+  function eventItemHtml(e) {
+    const s = state.session;
+    const names = (e.actor_ids || []).map(id => s.residents.find(r => r.agent_id === id)?.name || "#" + id);
+    const meta = [e.virtual_clock, roomLabelById(s, e.room), names.join(" · ")].filter(Boolean).join(" · ");
+    let text = esc((e.note || e.dialogue || "").replace(/^fallback: */i, ""));
+    if (e.kind === "interact" && e.turns?.length) {
+      const delta = Object.values(e.relationship_delta || {})[0];
+      const changes = dimensions().map(([key, label]) => {
+        const n = amount(typeof delta === "object" ? delta?.[key] : key === "affinity" ? delta : 0);
+        return n ? label + (n > 0 ? " +" : " ") + n.toFixed(1) : "";
+      }).filter(Boolean);
+      if (e.mood_delta) changes.unshift(tr("mood","心情") + " " + (e.mood_delta > 0 ? "+" : "") + amount(e.mood_delta).toFixed(2));
+      text = '<button class="r-link" data-chat="' + esc(e.seq) + '">' + esc(e.turns[0].text) + ' ›</button>'
+        + (changes.length ? '<div class="room-note">' + esc(changes.join(" · ")) + '</div>' : "");
     }
-    const roomLabel = roomLabelById(state.session, last.room) || "";
-    const head = '<div class="conv-room">🕒 ' + esc(last.virtual_clock || "时间未记录")
-      + ' · ' + esc(roomLabel) + '</div>';
-    const rows = turns.map((t) => {
-      const name = String(t.who || "");
-      const resident = (state.session.residents || []).find((r) => r.name === name);
-      const emoji = resident ? resident.emoji : "💬";
-      return '<div class="conv-row">'
-        + '<span class="conv-emoji">' + esc(emoji) + '</span>'
-        + '<span class="conv-name">' + esc(name) + '</span>'
-        + '<span class="conv-text">' + esc(t.text || "") + '</span>'
-        + '</div>';
-    }).join("");
-    box.innerHTML = gwHTML(head + rows);
-    // Pin scroll to top so newest turn is visible.
-    box.scrollTop = 0;
+    return '<li class="r-event-' + esc(e.kind) + '"><small>' + esc(meta) + '</small><div>' + text + '</div></li>';
   }
 
   function renderEvents() {
-    const ul = $("#rEvents");
-    if (!state.session) return;
-    const events = (state.session.events || []).slice().reverse();
-    if (!events.length) {
-      ul.innerHTML = gwHTML('<li class="event-empty">还没有事件 — 时间走起来就会有。</li>');
-      return;
-    }
-    ul.innerHTML = gwHTML(events.map(eventItemHtml).join(""));
+    const s = state.session;
+    const all = s.events || [];
+    const list = $("#rEvents");
+    highlight("#rKinds","kind",state.kind);
+    $("#rWho").options[0].textContent = tr("everyone","所有室友");
+    const events = all.filter(e => {
+      if (state.who && !e.actor_ids?.includes(Number(state.who))) return false;
+      if (state.kind === "activity") return !["interact","direct"].includes(e.kind);
+      return state.kind === "all" || state.kind === e.kind;
+    });
+    const key = [s.id, s.last_seq, state.who, state.kind, getLocale()].join("/");
+    if (list.dataset.key === key) return;
+    const distance = list.scrollHeight - list.scrollTop;
+    const keep = list.scrollTop > 5 && list.dataset.filter === state.who + state.kind;
+    list.dataset.key = key;
+    list.dataset.filter = state.who + state.kind;
+    list.innerHTML = gwHTML(events.reverse().map(eventItemHtml).join("") ||
+      '<li class="room-note">' + esc(tr("noEvents","还没有符合条件的记录。")) + '</li>');
+    list.scrollTop = keep ? list.scrollHeight - distance : 0;
+    $("#rTally").textContent = fmt("tally",{shown:events.length,total:all.length,chats:conversations().length},
+      "显示 {shown} / {total} 条记录 · 共 {chats} 段对话") +
+      (s.events_truncated ? tr("recent"," · 仅保留近期记录") : "");
   }
 
-  function eventItemHtml(e) {
-    const residentNames = (e.actor_ids || [])
-      .map((aid) => {
-        const r = (state.session.residents || []).find((x) => x.agent_id === aid);
-        return r ? r.name : "#" + aid;
-      });
-    const who = residentNames.join(" & ");
-    const roomLabel = roomLabelById(state.session, e.room);
-    if (["move", "activity", "direct"].includes(e.kind)) {
-      return '<li class="event-move">'
-        + '<header><b>' + esc(who) + '</b> · ' + esc(roomLabel) + ' · <span class="muted">' + esc(e.virtual_clock || '') + ' · 第' + e.tick + '刻</span></header>'
-        + '<p>' + esc(e.note) + '</p>'
-        + (e.kind === "direct" && e.dialogue ? '<pre class="event-dialogue">' + esc(e.dialogue) + '</pre>' : "")
-        + '</li>';
-    }
-    if (e.kind === "interact") {
-      const delta = e.mood_delta || 0;
-      const rel = Object.values(e.relationship_delta || {})[0] || 0;
-      const dimensions = typeof rel === "object" ? [
-        ["好感", rel.affinity], ["信任", rel.trust], ["亲密", rel.closeness]
-      ] : [["好感", rel]];
-      const relationHtml = dimensions.map(([label, value]) => {
-        const amount = Number.isFinite(Number(value)) ? Number(value) : 0;
-        return '<span class="delta-rel ' + (amount >= 0 ? "pos" : "neg") + '">'
-          + (amount >= 0 ? "↑" : "↓") + label + ' ' + Math.abs(amount).toFixed(1) + '</span>';
-      }).join("");
-      return '<li class="event-interact">'
-        + '<header>'
-        + '<b>' + esc(who) + '</b> 在' + esc(roomLabel) + ' · <span class="muted">'
-        + esc(e.virtual_clock || "时间未记录") + ' · 第' + e.tick + '刻</span>'
-        + '<span class="event-deltas">'
-        + '<span class="delta-mood ' + (delta >= 0 ? "pos" : "neg") + '">' + (delta >= 0 ? "↑" : "↓") + '心情 ' + (Math.abs(delta) * 100).toFixed(0) + '</span>'
-        + relationHtml
-        + '</span>'
-        + '</header>'
-        + '<pre class="event-dialogue">' + esc(e.dialogue || "") + '</pre>'
-        + (e.note ? '<p class="muted">' + esc(e.note) + '</p>' : "")
-        + (e.thought ? '<p class="event-thought">💭 ' + esc(e.thought) + '</p>' : "")
-        + '</li>';
-    }
-    return '<li class="event-' + esc(e.kind) + '"><pre>' + esc(JSON.stringify(e, null, 2)) + '</pre></li>';
+  function summary(s) {
+    const events = s.events || [];
+    const chats = events.filter(e => e.kind === "interact" && e.turns?.length);
+    const pairs = new Set(chats.map(e => [...e.actor_ids].sort().join("-")));
+    return fmt("summary", {
+      elapsed: s.virtual_clock_minutes - (s.opening_clock_minutes ?? 480),
+      pairs: pairs.size, chats: chats.length, orders: events.filter(e => e.kind === "direct").length,
+    }, "同住 {elapsed} 分钟 · {pairs} 组室友聊了 {chats} 段 · 收到 {orders} 条安排") +
+      (s.events_truncated ? tr("recent"," · 仅保留近期记录") : "");
   }
 
+  function stageLabel(stage) {
+    const key = {陌生人:"stranger", 初识:"new", 熟客:"regular", 朋友:"friend", 好友:"closeFriend",
+      亲密:"close", 恋人:"partner", 敌对:"hostile"}[stage];
+    return key ? tr(key, stage) : stage;
+  }
+
+  // A pair is symmetric. Show it once, with the three dimensions and its recent history.
   function renderDashboard() {
-    const mood = $("#rMood");
-    if (!mood || !state.session) return;
-    mood.innerHTML = gwHTML(state.session.residents.map((r) => {
-      const pct = Math.round((r.mood + 1) * 50);
-      return '<li>'
-        + '<span class="mood-name">' + esc(r.name) + '</span>'
-        + '<span class="mood-bar"><i style="width:' + pct + '%; background:' + moodColor(r.mood) + '"></i></span>'
-        + '<span class="mood-label">' + esc(r.mood_label) + '</span>'
-        + '</li>';
-    }).join(""));
-
-    const rel = $("#rRelations");
-    const residents = state.session.residents;
-    if (residents.length < 2) {
-      rel.innerHTML = gwHTML('<p class="muted">至少 2 位居民才能看关系。</p>');
-    } else {
-      // Three-dimension relationship matrix: each cell shows
-      //   affinity / trust / closeness as small bars (the dimension that
-      //   is currently driving the relationship stage is bolded), plus
-      //   the discrete stage label below the names.
-      let html = '<table class="relation-table relation-table-3d"><thead><tr><th></th>';
-      residents.forEach((r) => {
-        html += '<th>' + esc(r.name) + '</th>';
-      });
-      html += '</tr></thead><tbody>';
-      residents.forEach((row) => {
-        html += '<tr><th>' + esc(row.name) + '</th>';
-        residents.forEach((col) => {
-          if (row.agent_id === col.agent_id) {
-            html += '<td class="rel-self">—</td>';
-            return;
-          }
-          const rec = (((state.session.relationships || {})[row.agent_id] || {})[col.agent_id]) || {};
-          const dims = [
-            { key: "affinity",  label: "好感" },
-            { key: "trust",     label: "信任" },
-            { key: "closeness", label: "亲密" },
-          ];
-          let bars = "";
-          dims.forEach((d) => {
-            const v = Number(rec[d.key] || 0);
-            // Map -100..+100 onto a 0..100% bar. A neutral record has
-            // three 50% bars; positive extends right, negative extends
-            // left. The bar's color is the same hue the dashboard uses
-            // for mood (green/red) so the eye sees red <-> green
-            // without reading numbers.
-            const width = Math.min(50, Math.abs(v) / 2);
-            const dir = v >= 0 ? "right" : "left";
-            const color = v > 10 ? "#6ea05c" : v < -10 ? "#b45c3c" : "#a8b8a0";
-            bars += '<div class="rel-dim" title="' + esc(d.label) + ' ' + v.toFixed(0) + '">'
-              + '<span class="rel-dim-label">' + esc(d.label) + '</span>'
-              + '<span class="rel-bar">'
-              + '<span class="rel-bar-fill" style="width:' + width + '%; background:' + color + '; ' + (dir === "left" ? "right:auto; left:50%;" : "left:50%;") + '"></span>'
-              + '</span>'
-              + '<span class="rel-dim-num">' + v.toFixed(0) + '</span>'
-              + '</div>';
-          });
-          const stage = rec.stage || "陌生人";
-          const stageCls = stage === "敌对" ? "rel-stage-hostile" : (
-            stage === "恋人" || stage === "亲密" ? "rel-stage-close"
-            : (stage === "好友" || stage === "朋友" ? "rel-stage-warm" : ""));
-          html += '<td class="rel-cell" data-row="' + row.agent_id + '" data-col="' + col.agent_id + '">'
-            + bars
-            + '<div class="rel-stage ' + stageCls + '">' + esc(stage) + '</div>'
-            + '</td>';
-        });
-        html += '</tr>';
-      });
-      html += '</tbody></table>';
-      rel.innerHTML = gwHTML(html);
-      // Click a cell to open a detail modal (history + raw scores).
-      rel.querySelectorAll(".rel-cell").forEach((td) => {
-        td.addEventListener("click", () => {
-          const a = parseInt(td.getAttribute("data-row"), 10);
-          const b = parseInt(td.getAttribute("data-col"), 10);
-          openRelDetail(a, b);
-        });
-      });
-    }
-
-    const events = state.session.events || [];
-    const interactions = events.filter((e) => e.kind === "interact").length;
-    const moves = events.filter((e) => e.kind === "move").length;
-    const total = events.length;
-    const truncated = state.session.events_truncated;
-    $("#rTally").textContent = "互动 " + interactions + " 次 · 移动 " + moves + " 次 · 共 " + total + " 事件" + (truncated ? " (已截断)" : "");
+    const box = $("#rRelations");
+    const s = state.session;
+    const signature = [s.id, s.tick_index, s.last_seq, getLocale()].join("/");
+    if (box.dataset.signature === signature) return;
+    box.dataset.signature = signature;
+    const expanded = new Set(Array.from(box.querySelectorAll("details[open]"), d => d.dataset.pair));
+    const focused = box.contains(document.activeElement) ? document.activeElement.parentElement.dataset.pair : null;
+    const pairs = [];
+    s.residents.forEach((a, i) => s.residents.slice(i + 1).forEach(b => {
+      const r = s.relationships?.[a.agent_id]?.[b.agent_id] || {};
+      const key = a.agent_id + "-" + b.agent_id;
+      const scores = dimensions().map(([k, label]) => '<span>' + esc(label) + ' <b>' + amount(r[k]).toFixed(1) + '</b></span>').join("");
+      const history = (r.history || []).map(h =>
+        '<li>' + esc(fmt("tick",{n:h.tick},"第 {n} 步")) + " · " + esc(stageLabel(h.stage || "")) + " " + esc(h.note || "") +
+        '<small>' + esc(dimensions().map(([k,label]) => label + " " + amount(h[k]).toFixed(1)).join(" · ")) + '</small></li>').join("");
+      pairs.push('<details data-pair="' + key + '"' + (expanded.has(key) ? ' open' : '') + '><summary>'
+        + esc(a.name + " ↔ " + b.name) + '<span>' + esc(stageLabel(r.stage || "陌生人")) + '</span></summary>'
+        + '<div class="r-scores">' + scores + '</div>' + (history ? '<ol>' + history + '</ol>' :
+          '<p class="room-note">' + esc(tr("noHistory","两人还没有互动记录。")) + '</p>') + '</details>');
+    }));
+    const content = pairs.join("");
+    box.innerHTML = gwHTML(content);
+    if (focused) box.querySelector('[data-pair="' + focused + '"] summary')?.focus({preventScroll:true});
   }
 
   function dishPromiseText(session, promise) {
@@ -2799,8 +2571,10 @@ function play() {
       "- 城市:" + (s.city || "默认世界"),
       "- 氛围:" + (s.vibe || "(无)"),
       "- 节奏:1 刻 = " + s.tick_minutes + " 分钟",
-      "- 时长:" + s.max_hours + " 小时",
-      "- 结束时间(虚拟):" + s.virtual_clock,
+      "- 入住时间 " + hourText(s.start_hour ?? 8),
+      "- 最长同住 " + s.max_hours + " 小时",
+      "- " + (s.finished ? "结束时间 " : "当前时间 ") + s.virtual_clock,
+      ...(Number.isFinite(s.virtual_clock_minutes) ? ["- " + summary(s)] : []),
       "",
       "## 居民",
     ];
@@ -2834,9 +2608,9 @@ function play() {
       if (e.kind === "interact") {
         const d = (e.dialogue || "").split("\n").map((l) => "  > " + l).join("\n");
         const t = e.thought ? "\n  💭 " + e.thought : "";
-        return "- 💬 " + head + "\n" + d + t;
+        return "- 💬 " + head + "\n" + (e.note ? "  " + e.note : d) + t;
       }
-      return "- " + e.kind + ": " + JSON.stringify(e);
+      return "- " + head + "\n  " + (e.note || e.dialogue || e.kind);
     });
     return [
       ...head,

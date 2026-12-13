@@ -101,6 +101,8 @@ class DocsServingTest(unittest.TestCase):
             "/site/dashboard/docs.html",
             "/site/dashboard/docs.js",
             "/site/dashboard/docs.css",
+            "/site/dashboard/docs-city.svg",
+            "/site/dashboard/highlight.js",
             "/site/dashboard/docs-markdown.js",
         ):
             with self.subTest(path=path):

@@ -66,6 +66,15 @@ def eligible(row, p):
     )
 
 
+def can_apply(row, program):
+    """Use the same entry requirements for the registrar and a queued request."""
+    return (
+        row["status"] in ("withdrawn", "unassigned", "graduated")
+        and eligible(row, program)
+        and (not row["history"] or program["stage"] in NEXT.get(row["history"][-1]["stage"], ()))
+    )
+
+
 def eligible_mentors(p, rows, program):
     used = Counter(
         r["mentor"] for r in rows.values() if r["program"] == program and r["status"] in ("active", "paused")

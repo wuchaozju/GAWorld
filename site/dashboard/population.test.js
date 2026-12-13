@@ -14,6 +14,7 @@
 "use strict";
 
 var path = require("path");
+var assert = require("node:assert/strict");
 
 var HERE = __dirname;
 
@@ -156,21 +157,28 @@ function makeEl(id) {
     value: "",
     type: "",
     dataset: {},
+    style: {},
     classList: { toggle: function () {}, add: function () {}, remove: function () {} },
-    addEventListener: function () {},
+    setAttribute: function () {},
+    listeners: {},
+    addEventListener: function (type, callback) {
+      (this.listeners[type] ||= []).push(callback);
+    },
+    remove: function () { delete els[id]; },
     querySelector: function () { return null; },
     querySelectorAll: function () { return []; },
     parentNode: { querySelector: function () { return null; } },
   };
 }
 
+var stepButton = Object.assign(makeEl("step"), { dataset: { step: "3" } });
 global.document = {
   readyState: "complete",
   getElementById: function (id) {
     els[id] = els[id] || makeEl(id);
     return els[id];
   },
-  querySelectorAll: function () { return []; },
+  querySelectorAll: function (selector) { return selector === "#popSteps .step" ? [stepButton] : []; },
   addEventListener: function () {},
 };
 
@@ -185,13 +193,17 @@ global.setTimeout = function (fn, delay) {
 };
 global.clearTimeout = function (timer) { realClearTimeout(timer); };
 
-global.fetch = function (url) {
-  var body = String(url).indexOf("/schema") >= 0 ? SCHEMA : PREVIEW;
-  return Promise.resolve({
+var calls = [];
+var respond = function (url) { return url.endsWith("/schema") ? SCHEMA : PREVIEW; };
+global.fetch = async function (url, options) {
+  var payload = options.body && JSON.parse(options.body);
+  calls.push({ url, payload });
+  var body = await respond(url, payload);
+  return {
     ok: true,
     status: 200,
     json: function () { return Promise.resolve(JSON.parse(JSON.stringify(body))); },
-  });
+  };
 };
 
 /* The wizard draws its text through __()/__f() now, so supply the real zh-CN
@@ -214,19 +226,29 @@ global.__f = function (key, params) {
   return text;
 };
 
+global.window = global;
+var batch;
+global.GAWorldCityViews = { populationChanged: function (value) { batch = value; } };
 require(path.join(HERE, "population.js"));
+assert.equal(calls.length, 0, "the city workspace loads population data on demand");
+assert.equal(els.enrichStartBtn.listeners.click.length, 1, "the live-world editor starts independently");
+global.GAWorldPopulation.show();
+global.GAWorldPopulation.show();
+assert.equal(calls.length, 1, "opening the wizard twice shares the pending schema request");
 
 /* ----------------------------------------------------------------- checks */
 
-realSetTimeout(function () {
+realSetTimeout(async function () {
   var panel = els.popPanel ? els.popPanel.innerHTML : "";
   var issues = els.popIssues ? els.popIssues.innerHTML : "";
-  var meta = els.popTopMeta ? els.popTopMeta.innerHTML : "";
+  var meta = els.popTopMeta ? els.popTopMeta.textContent : "";
   var summary = els.popSummary ? els.popSummary.textContent : "";
 
   var checks = [
-    ["step 1 renders", panel.indexOf("第 1 步") >= 0],
+    ["step 1 renders", panel.includes("<h2>" + LOCALE["pop.step1_title"] + "</h2>")],
     ["preset options come from the schema", panel.indexOf("cn_county_town") >= 0],
+    ["the selected template displays its actual targets", ["36", "14%", "68%", "6,500"].every(v => panel.includes("<dd>" + v + "</dd>"))],
+    ["only readable labels are shown", !panel.includes("（cn_county_town）")],
     ["size field bound to spec path", panel.indexOf('data-path="size"') >= 0],
     ["seed field present", panel.indexOf('data-path="seed"') >= 0],
     ["feasibility panel populated", issues.length > 0],
@@ -238,7 +260,8 @@ realSetTimeout(function () {
     ["selected preset is described in plain language", panel.indexOf("中国县城") >= 0],
     ["preset says when to use it", panel.indexOf("什么时候用它") >= 0],
     // "same seed = byte-identical population" is jargon; explain the point.
-    ["random seed explained without jargon", panel.indexOf("随机种子是什么") >= 0 && panel.indexOf("可复现") >= 0],
+    ["random seed explained without jargon", panel.includes(LOCALE["pop.seedbox_title"]) &&
+      panel.includes(LOCALE["pop.seedbox_body"]) && /随机种子.*复现/.test(LOCALE["pop.seedbox_body"])],
     // Hover help on the knobs.
     ["knobs carry hover help", panel.indexOf('class="pop-q"') >= 0 && panel.indexOf("title=") >= 0],
     // The primary action must live in the panel. Relying on a footer button
@@ -247,7 +270,7 @@ realSetTimeout(function () {
     // The feasibility panel must speak plainly too.
     ["feasibility panel speaks plainly", issues.indexOf("参数没有冲突") >= 0 || issues.indexOf("做不出来") >= 0],
     ["reachable range is explained", issues.indexOf("可行范围") >= 0],
-    ["header lists localized cohort axes", meta.indexOf("年龄段") >= 0],
+    ["header summarizes available models", meta === __f("pop.models_available", { count: 2 })],
     ["summary tells the user where to generate", summary.indexOf("第 2 步") >= 0 || els.popSummary.innerHTML.indexOf("第 2 步") >= 0],
     ["every locale key the wizard asks for exists",
       missingKeys.length === 0 || !process.stdout.write(
@@ -257,6 +280,9 @@ realSetTimeout(function () {
   /* Step 2 with a population in hand: the generated agents must be
      previewable and downloadable without running a simulation first. */
   var hook = global.__POP_TEST__;
+  hook.setStep(4);
+  hook.render();
+  checks.push(["group settings list localized cohort axes", els.popPanel.innerHTML.includes("年龄段")]);
   hook.setPopulation(POPULATION);
   hook.setStep(2);
   hook.render();
@@ -292,5 +318,153 @@ realSetTimeout(function () {
     process.stdout.write("population.test.js: " + failed + " check(s) failed\n");
     process.exit(1);
   }
+  await exerciseWizard(hook);
+  await exerciseEnrichment();
+  assert.deepEqual(missingKeys, [], "all interactive messages are translated");
   process.stdout.write("population.test.js: all " + checks.length + " checks passed\n");
 }, 0);
+
+async function exerciseWizard(hook) {
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const preset = Object.assign(makeEl("preset"), { dataset: { path: "preset" } });
+  const next = Object.assign(makeEl("next"), { dataset: { go: "2" } });
+  const days = Object.assign(makeEl("days"), { dataset: { run: "days" }, value: "17" });
+  const download = Object.assign(makeEl("download"), { dataset: { export: "csv" } });
+  const age = Object.assign(makeEl("age"), {
+    type: "range", dataset: { path: "demography.median_age" }, valueAsNumber: 43,
+  });
+  // Only the controls under test are mounted. A browser creates a fresh
+  // element for each panel render, so invoke its most recent listener.
+  const fire = (control, type = "input") => control.listeners[type].at(-1)({ type });
+  els.popPanel.querySelectorAll = selector => ({
+    "[data-path]": [preset, age], "[data-run]": [days], "[data-export]": [download], "[data-go]": [next],
+  })[selector] || [];
+  Object.assign(hook.state.spec, { size: 24, seed: 0, name: "南岸" });
+  hook.setStep(1);
+  hook.render();
+  let resolveSlow;
+  respond = (url, body) => {
+    if (url.endsWith("/preview") && body.spec.preset === "aging_community") {
+      return new Promise(resolve => { resolveSlow = resolve; });
+    }
+    if (url.endsWith("/preview")) return { ...PREVIEW, spec: { ...SCHEMA.defaults, ...body.spec } };
+    if (url.endsWith("/generate")) return { job_id: "pop-12345678" };
+    if (url.endsWith("/jobs/pop-12345678")) {
+      return { id: "pop-12345678", status: "done", kind: "pop", result: {
+        ...POPULATION, spec: hook.state.spec, ok: true,
+      } };
+    }
+    if (url.includes("/export")) return { population_job_id: "wrong-job" };
+    throw Error("Unexpected request " + url);
+  };
+  preset.value = "aging_community";
+  fire(preset);
+  assert.equal(els.popGenerate.disabled, true);
+  preset.value = "custom";
+  fire(preset);
+  await settle();
+  resolveSlow(PREVIEW);
+  await settle();
+  assert.equal(hook.state.spec.preset, "custom");
+  assert.equal(hook.state.spec.size, 24);
+  assert.equal(hook.state.spec.seed, 0);
+  assert.equal(hook.state.spec.name, "南岸");
+  assert.equal(batch.ready, false);
+  const steps = document.getElementById("popSteps");
+  const scrolled = [];
+  let top = 50;
+  steps.getBoundingClientRect = () => ({ top });
+  steps.scrollIntoView = options => scrolled.push(options.block);
+  fire(els.popNext, "click");
+  assert.equal(scrolled.length, 0, "a visible step bar stays in place");
+  top = -800;
+  fire(els.popPrev, "click");
+  fire(stepButton, "click");
+  fire(next, "click");
+  assert.equal(hook.state.step, 2);
+  assert.deepEqual(scrolled, ["start", "start", "start"], "manual transitions reveal the step bar");
+  fire(els.popGenerate, "click");
+  assert.equal(batch.busy, true);
+  assert.equal(els.popRegen.disabled, true);
+  await settle();
+  assert.deepEqual(batch, { jobId: "pop-12345678", count: 24, ready: true, busy: false });
+  assert.equal(scrolled.length, 3, "background updates do not scroll");
+  assert.equal(els.popProgress.innerHTML, "", "a click event is never invoked as a callback");
+  fire(download, "click");
+  assert.match(calls.at(-1).url, /export\?format=csv&population_job_id=pop-12345678$/);
+  await settle();
+  assert.ok(els.popProgress.innerHTML.includes(__("pop.result_missing")), "reject an unrelated export");
+  hook.state.population.feasibility = [{ level: "error" }];
+  hook.render();
+  assert.equal(batch.ready, false, "a batch with infeasible constraints cannot be appended");
+  assert.equal(els.popWrite.disabled, true);
+  assert.equal(els.popGenerate.disabled, false);
+  fire(age);
+  assert.equal(batch.ready, false);
+  assert.equal(batch.jobId, "");
+  assert.equal(els.popRunGroup.disabled, true);
+  assert.equal(els.popValidate.disabled, true);
+  assert.equal(els.popWrite.disabled, true);
+  assert.equal(hook.state.population, null);
+  await settle();
+  hook.setStep(1);
+  hook.render();
+  assert.ok(els.popPanel.innerHTML.includes("<dd>43</dd>"), "show the edited target after going back");
+  hook.setStep(4);
+  hook.render();
+  const beforeDrag = days.listeners.input.length;
+  fire(days);
+  assert.equal(days.listeners.input.length, beforeDrag, "do not remount a moving slider");
+  assert.equal(els.popRunGroup.textContent, __f("pop.run_n_days", { days: 17 }));
+  hook.state.schema.can_write_population = false;
+  hook.setStep(3);
+  hook.render();
+  assert.equal(els.popRegen.disabled, true);
+  const beforeBlocked = calls.length;
+  fire(els.popRegen, "click");
+  assert.equal(calls.length, beforeBlocked, "read-only mode guards the action as well as the button");
+  assert.equal(els.enrichStartBtn.listeners.click.length, 1);
+}
+
+async function exerciseEnrichment() {
+  const api = global.GAWorldPopulation;
+  const click = button => button.listeners.click[0]();
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  let complete;
+  respond = url => {
+    if (url === "/api/persona-generate") return { job_id: "enrich-1" };
+    assert.equal(url, "/api/persona-generate/jobs/enrich-1");
+    return new Promise(resolve => { complete = resolve; });
+  };
+  const partial = { status: "completed", result: { failed: [{ id: 3, error: "temporary" }] } };
+  api.activeCityChanged("east");
+  els.enrichIds.value = "3,3";
+  click(els.enrichStartBtn);
+  assert.equal(api.enrichmentBusy(), true);
+  assert.deepEqual(calls.at(-1).payload.ids, [3]);
+  await settle();
+  complete(partial);
+  await settle();
+  assert.equal(api.enrichmentBusy(), false);
+  api.activeCityChanged("east");
+  assert.equal(els.enrichIds.value, "3,3", "same-city refresh keeps the editor intact");
+  assert.equal(els.enrichRetryBtn.style.display, "");
+  click(els.enrichRetryBtn);
+  assert.equal(api.enrichmentBusy(), true);
+  await settle();
+  api.activeCityChanged("west");
+  assert.equal(els.enrichIds.value, "");
+  assert.equal(els.enrichAgents.innerHTML, "");
+  assert.equal(els.enrichStatus.textContent, "");
+  complete(partial);
+  await settle();
+  assert.equal(api.enrichmentBusy(), false);
+  assert.equal(els.enrichRetryBtn.style.display, "none");
+  assert.equal(els.enrichAgents.innerHTML, "", "late failures belong to the previous roster");
+  const sent = calls.length;
+  click(els.enrichRetryBtn);
+  assert.equal(calls.length, sent, "a new city cannot retry the previous city's IDs");
+  els.enrichIds.value = "1";
+  api.activeCityChanged("west", true);
+  assert.equal(els.enrichIds.value, "", "replacement invalidates city-local IDs");
+}

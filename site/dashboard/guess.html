@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="guess.page_title">GAWorld · 猜人局</title>
-  <meta name="description" data-i18n-content="guess.meta_description" content="GAWorld 猜人局 — 读一个居民的档案，猜他在两难里会怎么选，然后当场对答案。一局一次模型调用。" />
+  <meta name="description" data-i18n-content="guess.meta_description" content="读一份模拟居民档案，猜居民在两难中会怎么选。" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/games.css" />
@@ -13,17 +13,15 @@
   <link rel="stylesheet" href="/site/city-lab.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
-<body class="studio-body">
+<body class="studio-body guess-page">
   <main class="studio-shell games-shell">
     <header class="studio-top">
       <div class="brand">
         <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <div class="brand-copy">
           <p class="kicker" data-i18n="guess.kicker">GAWorld Playground · Read the Room</p>
-          <h1 data-i18n="guess.headline">猜人局：你真的懂这个人吗</h1>
-          <p class="sub" data-i18n="guess.sub">
-            读一份档案，猜他在这道两难里会怎么选，当场对答案。一局一次模型调用，几秒钟一把。
-          </p>
+          <h1 data-i18n="guess.headline">猜人局</h1>
+          <p class="sub" data-i18n="guess.sub">先读居民档案，再猜对方会选哪个答案。发牌和换题都不调用模型。提交猜测后可以再问同一道题，提交和每次复问各调用模型 1 次。</p>
         </div>
       </div>
       <div class="top-actions">
@@ -38,27 +36,34 @@
       <section class="guess-main panel">
         <header class="disaster-main-head">
           <div>
-            <h3 data-i18n="guess.section_board">这一局</h3>
-            <p id="gStatus" class="disaster-status" data-i18n="guess.idle">正在发牌…</p>
+            <h2 data-i18n="guess.section_board">这一局</h2>
+            <p id="gStatus" class="disaster-status" role="status" data-i18n="guess.dealing">正在发牌…</p>
           </div>
           <div class="guess-controls">
             <label class="inline-field">
               <span data-i18n="guess.city_label">城市</span>
-              <select id="gCity"></select>
+              <select id="gCity" disabled></select>
             </label>
-            <button id="gDealBtn" class="button" data-i18n="guess.deal">🔀 换一局</button>
+            <label class="inline-field">
+              <span data-i18n="guess.topic_label">题目</span>
+              <select id="gTopic" disabled>
+                <option value="" data-i18n="guess.random">随机出题</option>
+              </select>
+            </label>
+            <button id="gDealBtn" class="button" data-i18n="guess.deal" disabled>重新发牌</button>
           </div>
         </header>
 
-        <div class="guess-grid">
-          <article id="gFile" class="guess-file"></article>
+        <div class="guess-grid" hidden>
+          <article id="gFile" class="guess-file" tabindex="-1"></article>
 
           <div class="guess-play">
             <p id="gDilemma" class="guess-dilemma"></p>
-            <div id="gOptions" class="guess-options"></div>
-            <div id="gReveal" class="guess-reveal" hidden></div>
+            <div id="gOptions" class="guess-options" role="group" aria-labelledby="gDilemma"></div>
+            <div id="gReveal" class="guess-reveal" tabindex="-1" hidden></div>
             <div id="gAfter" class="guess-after" hidden>
-              <button id="gAgainBtn" class="button" data-i18n="guess.again">🔁 再问他一次</button>
+              <button id="gAgainBtn" class="button" data-i18n="guess.again">再问这位居民同一道题</button>
+              <button id="gSameBtn" class="button" data-i18n="guess.same">同题重抽居民</button>
               <button id="gNextBtn" class="button primary" data-i18n="guess.next">下一局 →</button>
             </div>
           </div>
@@ -66,18 +71,16 @@
       </section>
 
       <section class="panel guess-history">
-        <h4 data-i18n="guess.history">战绩</h4>
+        <h2 data-i18n="guess.history">战绩</h2>
         <ul id="gHistory"></ul>
-        <p class="disaster-hint" data-i18n="guess.stability_hint">
-          「再问他一次」用同一道题再问同一个人：三次答案一样说明这份档案稳，三次都不同说明档案太薄：这是顺带量出来的数据。
-        </p>
+        <p class="disaster-hint" data-i18n="guess.stability_hint">复问可以看同一位居民再答这道题时是否改选。只有第一次回答决定输赢。几次回答不足以判断档案质量。</p>
       </section>
     </section>
   </main>
 
   <script src="/site/dashboard/i18n.js"></script>
-  
-  <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/game-export.js"></script>
+  <script src="/site/dashboard/_button-busy.js"></script>
+  <script src="/site/dashboard/game-export.js"></script>
   <script src="/site/dashboard/guess.js"></script>
 </body>
 </html>

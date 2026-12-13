@@ -31,8 +31,8 @@
     document.title = el("heading").textContent;
     const country = scope.kind === "country";
     el("back").textContent = t(country ? "backCountry" : "backCity");
-    el("back").href = url("/site/dashboard/" + (country ? "countries" : "city") + ".html?" +
-      new URLSearchParams({[country ? "country" : "city"]: scope.key}));
+    el("back").href = url("/site/dashboard/city.html?" +
+      new URLSearchParams(country ? {tab: "countries", country: scope.key} : {city: scope.key}));
     el("parent").hidden = !data.parent;
     if (data.parent) {
       el("parent").href = scoped("/site/dashboard/place-library.html", data.parent);
@@ -97,6 +97,7 @@
     el("textField").hidden = file;
     el("body").required = !file;
     el("title").required = !file;
+    el("title").placeholder = file ? t("titleFromFile") : "";
     el("fileField").hidden = !file;
     el("file").required = file;
   }
@@ -152,7 +153,15 @@
     clearTimeout(timer);
     timer = setTimeout(refresh, 180);
   };
-  document.addEventListener("locale-changed", render);
+  document.addEventListener("locale-changed", () => { fields(); render(); });
+  if (!["city", "country"].includes(scope.kind) || (scope.kind === "country" && !scope.key)) {
+    document.querySelector(".library-grid").hidden = true;
+    el("status").dataset.i18n = "library.chooseScope";
+    el("back").dataset.i18n = "library.choosePlace";
+    el("status").textContent = t("chooseScope");
+    el("back").textContent = t("choosePlace");
+    return;
+  }
   fields();
   refresh();
 })();

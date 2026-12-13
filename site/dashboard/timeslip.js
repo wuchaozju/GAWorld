@@ -30,7 +30,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const value = typeof __ === "function" ? __(key) : "";
     return !value || value === key ? (fallback || "") : value;
   };
-  const tf = (key, params, fallback) => (typeof __f === "function" ? __f(key, params) : (fallback || ""));
+  const tf = (key, params, fallback) => {
+    const value = typeof __f === "function" ? __f(key, params) : "";
+    return value && value !== key ? value : fallback;
+  };
 
   const CUSTOM = "__custom__";
 
@@ -43,7 +46,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     maxAgents: 8,
     minAgents: 2,
     minStages: 2,
-    maxStages: 6,
+    maxStages: 8,
     defaultStages: 4,
     run: null,
     jobId: null,
@@ -63,14 +66,17 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   async function init() {
     $("#tRunBtn").addEventListener("click", startRun);
     $("#tPickRandom").addEventListener("click", pickRandom);
-    $("#tPickNone").addEventListener("click", () => { state.picked.clear(); afterPick(); });
+    $("#tPickNone").addEventListener("click", () => { state.picked.clear(); renderAgents(); });
     $("#tCity").addEventListener("change", () => {
       state.city = $("#tCity").value;
       state.picked.clear();
+      state.agents = [];
+      afterPick();
       loadAgents();
     });
     $("#tDynasty").addEventListener("change", renderDynasty);
     $("#tStages").addEventListener("input", renderCost);
+    document.addEventListener("locale-changed", renderDynasty);
     $("#tCustomName").addEventListener("input", afterPick);
     $("#tCustomFrame").addEventListener("input", afterPick);
     $("#tCustomStages").addEventListener("input", afterPick);
@@ -89,13 +95,13 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       state.maxAgents = data.max_agents || 8;
       state.minAgents = data.min_agents || 2;
       state.minStages = data.min_stages || 2;
-      state.maxStages = data.max_stages || 6;
+      state.maxStages = data.max_stages || 8;
       state.defaultStages = data.default_stages || 4;
 
       const sel = $("#tDynasty");
       sel.innerHTML = gwHTML(state.dynasties
         .map((d) => `<option value="${esc(d.id)}">${esc((d.emoji || "") + " " + d.dynasty)}</option>`)
-        .concat([`<option value="${CUSTOM}">${esc(t("timeslip.custom_option", "自己写一个朝代…"))}</option>`])
+        .concat([`<option value="${CUSTOM}">${esc(t("timeslip.custom_option", "自定义历史背景…"))}</option>`])
         .join(""));
       sel.value = state.dynasties[0] ? state.dynasties[0].id : CUSTOM;
       state.dynasty = state.dynasties[0] || null;
@@ -115,7 +121,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     state.dynasty = isCustom ? null : state.dynasties.find((d) => d.id === sel.value) || null;
     const hint = $("#tDynastyText");
     if (isCustom) {
-      hint.textContent = t("timeslip.custom_hint", "自己写一个朝代：交代时代、写出几幕场景。后端会用最近的几幕。");
+      hint.textContent = t("timeslip.custom_hint", "每行写一幕，至少两幕。按顺序演出，场景不足时从头循环。");
     } else if (state.dynasty) {
       const stages = Array.isArray(state.dynasty.stages) ? state.dynasty.stages : [];
       hint.innerHTML = gwHTML(`${esc(state.dynasty.frame)}<br/><span class="muted">${esc(tf("timeslip.stages_hint", {n: stages.length}, `内置 ${stages.length} 幕`))}</span>`);
@@ -161,11 +167,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   function renderAgents() {
     const list = $("#tAgents");
+    afterPick();
     if (!state.agents.length) {
       list.innerHTML = gwHTML(`<li class="disaster-empty">${esc(t("timeslip.agents_empty", "这座城里没有可挑选的居民"))}</li>`);
       return;
     }
-    const byId = new Map(state.agents.map((a) => [a.id, a]));
     list.innerHTML = gwHTML(state.agents
       .map((person) => {
         const selected = state.picked.has(person.id);
@@ -175,7 +181,8 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
               <b>#${esc(person.id)} ${esc(person.name)}</b>
               <span class="muted">${esc(person.age || "")} ${esc(person.gender || "")} · ${esc(person.job || "—")}</span>
             </span>
-            <button class="button small t-pick" data-id="${esc(person.id)}" type="button">
+            <button class="button small t-pick" data-id="${esc(person.id)}" type="button"
+              aria-pressed="${selected}" aria-label="${esc(person.name)}">
               ${selected ? esc(t("timeslip.unpick", "取消")) : esc(t("timeslip.pick", "选"))}
             </button>
           </li>`;
@@ -184,7 +191,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     list.querySelectorAll(".t-pick").forEach((btn) => {
       btn.addEventListener("click", () => togglePick(parseInt(btn.dataset.id, 10)));
     });
-    afterPick();
   }
 
   function togglePick(agentId) {
@@ -194,9 +200,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   }
 
   function pickRandom() {
-    const pool = state.agents.filter((a) => !state.picked.has(a.id));
     const want = Math.max(state.minAgents, Math.min(6, state.maxAgents));
-    const shuffled = pool.slice().sort(() => Math.random() - 0.5);
+    const shuffled = state.agents.slice();
+    for (let i = 0; i < Math.min(want, shuffled.length); i++) {
+      const j = i + Math.floor(Math.random() * (shuffled.length - i));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
     state.picked.clear();
     for (const person of shuffled.slice(0, want)) state.picked.add(person.id);
     renderAgents();
@@ -205,27 +214,37 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   function afterPick() {
     $("#tCount").textContent = String(state.picked.size);
     renderCost();
-    const btn = $("#tRunBtn");
-    btn.disabled = state.picked.size < state.minAgents;
+    $("#tRunBtn").disabled = !!state.runRelease || state.picked.size < state.minAgents;
+  }
+
+  function stageCount() {
+    const requested = parseInt($("#tStages").value || state.defaultStages, 10);
+    return Math.max(state.minStages, Math.min(state.maxStages, requested));
   }
 
   function renderCost() {
-    const stages = Math.max(state.minStages, Math.min(state.maxStages, parseInt($("#tStages").value || "4", 10)));
-    const ppl = state.picked.size;
-    const calls = (stages + 1) * Math.max(1, ppl) + 1;
-    const dynLabel = state.dynasty ? state.dynasty.dynasty : t("timeslip.custom_running", "（自定义朝代）");
-    $("#tCost").textContent = `${esc(dynLabel)} · ${ppl} 位 · ${stages} 幕 · 约 ${calls} 次模型调用`;
+    const stages = stageCount();
+    const calls = stages + 1; // One shared prompt per scene, then the recap.
+    $("#tCost").textContent = tf("timeslip.cost_estimate", { stages, calls },
+      `全员共演 ${stages} 幕，每幕 1 次，另加 1 次总结，预计调用模型 ${calls} 次。`);
   }
 
   // ----------------------------------------------------------------------
   // Run / poll
   // ----------------------------------------------------------------------
+  function releaseRun() {
+    state.runRelease?.();
+    state.runRelease = null;
+    afterPick();
+  }
+
   async function startRun() {
+    if (state.runRelease) return;
     if (state.jobTimer) { clearInterval(state.jobTimer); state.jobTimer = null; }
     const btn = $("#tRunBtn");
-    btn.disabled = true;
     state.runRelease = setButtonBusy(btn, "timeslip.running", "穿越中…");
     state.run = null;
+    exporter.sync();
     state.jobId = null;
     $("#tResult").hidden = true;
     $("#tIdle").hidden = false;
@@ -236,11 +255,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     // stick on the board while we're starting a new one.
     $("#tTitle").textContent = t("timeslip.section_board", "穿越实况");
 
-    const stages = Math.max(state.minStages, Math.min(state.maxStages, parseInt($("#tStages").value || "4", 10)));
     const payload = {
       city: state.city || "",
       agent_ids: Array.from(state.picked),
-      stages,
+      stages: stageCount(),
     };
     const isCustom = $("#tDynasty").value === CUSTOM;
     if (isCustom) {
@@ -252,12 +270,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       };
       if (!payload.custom.name || !payload.custom.frame) {
         $("#tStatus").textContent = t("timeslip.custom_required", "自定义朝代要写名字和时代背景。");
-        if (state.runRelease) { state.runRelease(); state.runRelease = null; }
+        releaseRun();
         return;
       }
       if (payload.custom.stages.length < state.minStages) {
         $("#tStatus").textContent = t("timeslip.custom_stages_required", "至少要写两幕场景。");
-        if (state.runRelease) { state.runRelease(); state.runRelease = null; }
+        releaseRun();
         return;
       }
     } else {
@@ -276,12 +294,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       pollJob();
     } catch (e) {
       $("#tStatus").textContent = (e && e.message) || String(e);
-      if (state.runRelease) { state.runRelease(); state.runRelease = null; }
+      releaseRun();
     }
   }
 
   function pollJob() {
-    const btn = $("#tRunBtn");
     state.jobTimer = setInterval(async () => {
       try {
         const resp = await fetch(`/api/games/timeslip/jobs/${encodeURIComponent(state.jobId)}`);
@@ -299,13 +316,13 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           $("#tPct").textContent = "100%";
           $("#tStatus").textContent = t("timeslip.completed", "已完成");
           renderResult();
-          if (state.runRelease) { state.runRelease(); state.runRelease = null; }
+          releaseRun();
           loadHistory();
         } else if (data.status === "failed") {
           clearInterval(state.jobTimer);
           state.jobTimer = null;
           $("#tStatus").textContent = `${t("timeslip.failed", "穿越失败：")}${data.error || ""}`;
-          if (state.runRelease) { state.runRelease(); state.runRelease = null; }
+          releaseRun();
         } else {
           $("#tStatus").textContent = data.message || data.status || "";
         }
@@ -318,6 +335,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   function renderResult() {
     const run = state.run;
     if (!run || !run.dynasty) return;
+    exporter.sync();
     const dyn = run.dynasty;
     $("#tTitle").textContent = dyn.dynasty || (dyn.id || "穿越历史");
     $("#tIdle").hidden = true;
@@ -345,19 +363,19 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       </header>
       <div class="timeslip-cards">
         <div class="timeslip-card">
-          <div class="timeslip-card-tag">${esc(t("timeslip.tag_most_fit", "最像古人"))}</div>
+          <div class="timeslip-card-tag">${esc(t("timeslip.tag_most_fit", "时代用语得分最高"))}</div>
           <div class="timeslip-card-name">#${esc(most.agent_id || "?")} ${esc(most.name || "—")}</div>
-          <p class="muted">${esc(t("timeslip.tag_most_fit_hint", "古人口吻挂得上礼数的人"))}</p>
+          <p class="muted">${esc(t("timeslip.tag_most_fit_hint", "同分时优先显示反差分较低的角色。"))}</p>
         </div>
         <div class="timeslip-card">
-          <div class="timeslip-card-tag">${esc(t("timeslip.tag_least_fit", "最格格不入"))}</div>
+          <div class="timeslip-card-tag">${esc(t("timeslip.tag_least_fit", "时代用语得分最低"))}</div>
           <div class="timeslip-card-name">#${esc(least.agent_id || "?")} ${esc(least.name || "—")}</div>
-          <p class="muted">${esc(t("timeslip.tag_least_fit_hint", "稳定度也低的那一位"))}</p>
+          <p class="muted">${esc(t("timeslip.tag_least_fit_hint", "同分时优先显示台词和独白完整度较低的角色。"))}</p>
         </div>
         <div class="timeslip-card">
-          <div class="timeslip-card-tag">${esc(t("timeslip.tag_torn", "撕裂最重"))}</div>
+          <div class="timeslip-card-tag">${esc(t("timeslip.tag_torn", "反差分最高"))}</div>
           <div class="timeslip-card-name">#${esc(torn.agent_id || "?")} ${esc(torn.name || "—")}</div>
-          <p class="muted">${esc(t("timeslip.tag_torn_hint", "嘴上说的和心里想的差最远"))}</p>
+          <p class="muted">${esc(t("timeslip.tag_torn_hint", "可对照这个角色的台词和独白，看看有哪些不一致。"))}</p>
         </div>
       </div>
       <p class="timeslip-moods muted">${esc(stats.moods || "")}</p>
@@ -373,7 +391,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     for (const person of (run.stats && run.stats.residents) || []) nameLookup.set(person.agent_id, person);
 
     container.innerHTML = gwHTML(`
-      <h3>${esc(t("timeslip.stages_title", "一幕一幕"))}</h3>
+      <h3>${esc(t("timeslip.stages_title", "分幕台词与内心独白"))}</h3>
       ${stages.map((stage) => {
         const lines = (stage.reactions || []).map((r) => {
           const persona = nameLookup.get(r.agent_id) || {};
@@ -386,9 +404,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
               <p class="timeslip-line">「${esc(r.line || "")}」</p>
               <p class="timeslip-inner muted">内心独白:${esc(r.inner || "")}</p>
               <ul class="timeslip-scores">
-                <li><span>${esc(t("timeslip.score_era", "时代契合度"))}</span><b>${esc(r.scores ? r.scores.era_fit : "?")}</b></li>
-                <li><span>${esc(t("timeslip.score_stab", "稳定度"))}</span><b>${esc(r.scores ? r.scores.stability : "?")}</b></li>
-                <li><span>${esc(t("timeslip.score_conflict", "内在冲突"))}</span><b>${esc(r.scores ? r.scores.inner_conflict : "?")}</b></li>
+                <li><span>${esc(t("timeslip.score_era", "时代用语"))}</span><b>${esc(r.scores ? r.scores.era_fit : "?")}</b></li>
+                <li><span>${esc(t("timeslip.score_stab", "完整度"))}</span><b>${esc(r.scores ? r.scores.stability : "?")}</b></li>
+                <li><span>${esc(t("timeslip.score_conflict", "反差"))}</span><b>${esc(r.scores ? r.scores.inner_conflict : "?")}</b></li>
               </ul>
             </article>`;
         }).join("");
@@ -413,16 +431,16 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       return;
     }
     container.innerHTML = gwHTML(`
-      <h3>${esc(t("timeslip.roster_card_title", "穿越者速写"))}</h3>
+      <h3>${esc(t("timeslip.roster_card_title", "各角色得分对比"))}</h3>
       <table class="timeslip-table">
         <thead>
           <tr>
             <th>#</th>
             <th>${esc(t("timeslip.col_name", "居民"))}</th>
-            <th>${esc(t("timeslip.col_era_fit", "时代契合"))}</th>
-            <th>${esc(t("timeslip.col_stability", "稳定度"))}</th>
-            <th>${esc(t("timeslip.col_conflict", "内在冲突"))}</th>
-            <th>${esc(t("timeslip.col_best_line", "名句"))}</th>
+            <th>${esc(t("timeslip.col_era_fit", "时代用语"))}</th>
+            <th>${esc(t("timeslip.col_stability", "完整度"))}</th>
+            <th>${esc(t("timeslip.col_conflict", "反差"))}</th>
+            <th>${esc(t("timeslip.col_best_line", "代表台词"))}</th>
           </tr>
         </thead>
         <tbody>
@@ -450,7 +468,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       return;
     }
     container.innerHTML = gwHTML(`
-      <h3>${esc(t("timeslip.essay_title", "穿越纪实"))}</h3>
+      <h3>${esc(t("timeslip.essay_title", "模型对剧情的回顾"))}</h3>
       <p>${esc(text).replace(/\n+/g, "<br/>")}</p>
     `);
   }

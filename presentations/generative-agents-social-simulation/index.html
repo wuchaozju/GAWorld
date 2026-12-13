@@ -81,6 +81,13 @@ td:first-child{color:var(--ink-faint); white-space:nowrap;}
 .find .h{font-size:13px; font-weight:700; color:var(--navy); margin-bottom:2px;}
 .find .h span{color:var(--red); font-weight:400; font-size:11.5px;}
 .find .b{font-size:12.5px; line-height:1.45; color:var(--ink-soft);}
+.find.compact{gap:6px;}
+.find.compact .it{padding:5px 10px;}
+.find.compact .h{font-size:12.5px; margin-bottom:1px;}
+.find.compact .b{font-size:12px; line-height:1.4;}
+.tight .card{padding:6px 11px;}
+.tight .card .t{font-size:14px; margin-bottom:2px;}
+.tight .card .d{font-size:12px; line-height:1.45;}
 
 /* ── 问题列表 ─────────────────────────── */
 .q{display:flex; flex-direction:column; gap:6px;}
@@ -88,6 +95,15 @@ td:first-child{color:var(--ink-faint); white-space:nowrap;}
 .q .n{font-size:17px; font-weight:700; color:var(--red); width:20px; flex:none; line-height:1.35;}
 .q .t{font-size:13.5px; font-weight:700; color:var(--navy); margin-bottom:2px;}
 .q .d{font-size:12px; line-height:1.45; color:var(--ink-soft);}
+
+/* ── 清单 / 术语 ──────────────────────── */
+.steps{display:flex; flex-direction:column; gap:5px;}
+.steps .it{display:flex; gap:9px; background:var(--card); padding:6px 10px;}
+.steps .n{font-size:12.5px; font-weight:700; color:var(--red); width:15px; flex:none; line-height:1.45;}
+.steps .b{font-size:12.5px; line-height:1.45; color:var(--ink-soft);}
+.terms{display:flex; flex-direction:column; gap:7px;}
+.terms .it{font-size:12px; line-height:1.45; color:var(--ink-soft);}
+.terms .it b{color:var(--navy);}
 
 /* ── 小结 ─────────────────────────────── */
 .take{display:flex; flex-direction:column; gap:8px;}
@@ -139,7 +155,7 @@ td:first-child{color:var(--ink-faint); white-space:nowrap;}
     <p class="kicker" style="color:#fdf0d5;opacity:.85;">社会科学方法前沿 · 研究生讲义</p>
     <h1>生成式多智能体<br>与社会仿真</h1>
     <p class="sub">当语言模型成为“居民”：概念 · 原理 · 方法 · 案例 · 核心科学问题</p>
-    <p class="meta">10 页 · 2026 年 12 月 · 配图取自 Wikimedia Commons，出处见各页</p>
+    <p class="meta">18 页 · 2026 年 12 月 · 配图取自 Wikimedia Commons，出处见各页</p>
   </div>
   <p class="credit">封面图：Dick Thomas Johnson，CC BY 2.0，Wikimedia Commons</p>
 </section>
@@ -152,9 +168,9 @@ td:first-child{color:var(--ink-faint); white-space:nowrap;}
   <div class="toc">
     <div class="it"><div class="n">01</div><div><div class="t">它是什么</div><div class="d">从经典 ABM 到生成式智能体：行为究竟从哪里来</div></div></div>
     <div class="it"><div class="n">02</div><div><div class="t">它怎么运转</div><div class="d">单个智能体的认知架构：感知、记忆、反思、规划、行动</div></div></div>
-    <div class="it"><div class="n">03</div><div><div class="t">怎么造一个社会</div><div class="d">抽样与画像、环境与规则、互动协议、干预设计、聚合与检验</div></div></div>
-    <div class="it"><div class="n">04</div><div><div class="t">能用来做什么</div><div class="d">四类研究用途；两个案例：25 个居民的小镇、1,052 个真人</div></div></div>
-    <div class="it"><div class="n">05</div><div><div class="t">卡在哪里</div><div class="d">五个核心科学问题：构念效度、分布、机制、因果、可复现与伦理</div></div></div>
+    <div class="it"><div class="n">03</div><div><div class="t">怎么造一个社会</div><div class="d">六步流水线，加两页进阶：画像与抽样、交互协议与检验</div></div></div>
+    <div class="it"><div class="n">04</div><div><div class="t">能用来做什么</div><div class="d">四类用途；五组案例：个体、问卷与博弈、舆论极化、经济政策、一场争论</div></div></div>
+    <div class="it"><div class="n">05</div><div><div class="t">卡在哪里</div><div class="d">五个核心科学问题，另加四个：同质性、成本、时间尺度、伦理</div></div></div>
   </div>
   <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
     <circle cx="15" cy="15" r="15" fill="#003049"/>
@@ -315,7 +331,68 @@ td:first-child{color:var(--ink-faint); white-space:nowrap;}
   </svg>
 </section>
 
-<!-- 6 · 用途 -->
+<!-- 6 · 方法进阶：画像与抽样 -->
+<section class="slide" aria-label="画像与抽样">
+  <p class="kicker">03 · 方法（续）</p>
+  <h2>方法进阶：画像从哪里来</h2>
+  <p class="lede">画像是异质性的唯一来源。三种做法，成本与效度各不相同。</p>
+  <div class="row" style="gap:12px;align-items:stretch;">
+    <div class="card" style="flex:1;">
+      <div class="t">① 人口学画像</div>
+      <div class="d">只给年龄、性别、地区、教育、收入。<br><b>优点</b>：便宜、可批量、便于对齐人口普查。<br><b>风险</b>：刻板印象被当成“人设”。</div>
+    </div>
+    <div class="card" style="flex:1;">
+      <div class="t">② 问卷式画像</div>
+      <div class="d">给一串态度题目的作答结果。<br><b>优点</b>：异质性更细，可对齐已有调查。<br><b>风险</b>：题目之间不必然自洽。</div>
+    </div>
+    <div class="card" style="flex:1;">
+      <div class="t">③ 访谈式画像</div>
+      <div class="d">给两小时访谈稿（Park 2024 的做法）。<br><b>优点</b>：个体层面最准。<br><b>风险</b>：最贵，且样本受限于愿意受访的人。</div>
+    </div>
+  </div>
+  <h3 style="margin-top:14px;">三种做法都要满足的三条</h3>
+  <div class="row" style="gap:12px;">
+    <div class="card" style="flex:1;"><div class="t">抽样框写清楚</div><div class="d">谁在样本里、谁不在；拒访与流失怎么算</div></div>
+    <div class="card" style="flex:1;"><div class="t">画像可审计</div><div class="d">保存画像原文与生成方式，别只留最终提示</div></div>
+    <div class="card" style="flex:1;"><div class="t">先验异质性</div><div class="d">先看画像之间是否真的有差异，再看行为差异</div></div>
+  </div>
+  <p class="src">口径提醒：画像越细越贵。先用人口学画像把流程跑通，再决定要不要上问卷或访谈。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">6</text>
+  </svg>
+</section>
+
+<!-- 7 · 方法进阶：交互协议与检验 -->
+<section class="slide" aria-label="交互协议与检验">
+  <p class="kicker">03 · 方法（续）</p>
+  <h2>方法进阶：交互协议与检验</h2>
+  <p class="lede">协议设计决定“能问什么问题”；检验设计决定“结论能有多硬”。</p>
+  <div class="row tight" style="align-items:flex-start;gap:20px;">
+    <div class="col" style="flex:1;gap:6px;">
+      <h3>交互协议：四条要事先定死</h3>
+      <div class="card"><div class="t">顺序</div><div class="d">同时发言（彼此独立）还是序贯（看到别人再决定）</div></div>
+      <div class="card"><div class="t">可见范围</div><div class="d">谁能看到谁的话：社交图、推荐算法、圈层与屏蔽</div></div>
+      <div class="card"><div class="t">记忆窗口</div><div class="d">能看到过去几步——市场实验里“3 步记忆”是关键参数</div></div>
+      <div class="card"><div class="t">仲裁</div><div class="d">谁把行动变成后果：Concordia 用“游戏主持人”做这件事</div></div>
+    </div>
+    <div class="col" style="flex:1;gap:6px;">
+      <h3>检验与报告：五条</h3>
+      <div class="card"><div class="t">预先写清判定</div><div class="d">什么结果算支持、什么算推翻，写在跑之前</div></div>
+      <div class="card"><div class="t">种子与重复</div><div class="d">报告分布与效应量，不报单个数字</div></div>
+      <div class="card"><div class="t">提示与模型版本</div><div class="d">原样存档；版本漂移会直接改变结论</div></div>
+      <div class="card"><div class="t">逐步轨迹</div><div class="d">留每一步的输入输出，才能重放与审计</div></div>
+      <div class="card"><div class="t">成本与真实调用</div><div class="d">缓存与 mock 返回要单列，不能算进样本</div></div>
+    </div>
+  </div>
+  <p class="src">口径提醒：协议一旦开跑就不要再改；改了协议，等于换了一个研究问题。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">7</text>
+  </svg>
+</section>
+
+<!-- 8 · 用途 -->
 <section class="slide" aria-label="用途">
   <p class="kicker">04 · 用途</p>
   <h2>能用来做什么：四类研究用途</h2>
@@ -335,14 +412,14 @@ td:first-child{color:var(--ink-faint); white-space:nowrap;}
   <p class="src">共同点：四类用途都停在“生成假设与排序”这一层；越往“推断总体”“认定因果”走，越需要真人数据与研究设计。</p>
   <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
     <circle cx="15" cy="15" r="15" fill="#003049"/>
-    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">6</text>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">8</text>
   </svg>
 </section>
 
-<!-- 7 · 案例一 -->
+<!-- 9 · 案例一 -->
 <section class="slide" aria-label="案例一">
   <p class="kicker">05 · 案例</p>
-  <h2>从 25 个居民到 1,052 个真人</h2>
+  <h2>案例一：从 25 个居民到 1,052 个真人</h2>
   <p class="lede">两个标志性研究，分别回答“能不能涌现”和“像不像真人”。</p>
   <div class="row" style="align-items:flex-start;">
     <div class="col" style="flex:1;gap:9px;">
@@ -364,14 +441,14 @@ td:first-child{color:var(--ink-faint); white-space:nowrap;}
   <p class="src">口径：85% 是相对于“本人两周后重测”的归一化准确度，不是绝对正确率；样本为美国受访者，不能直接外推到其他总体。</p>
   <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
     <circle cx="15" cy="15" r="15" fill="#003049"/>
-    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">7</text>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">9</text>
   </svg>
 </section>
 
-<!-- 8 · 案例二 -->
+<!-- 10 · 案例二 -->
 <section class="slide" aria-label="案例二">
   <p class="kicker">05 · 案例</p>
-  <h2>问卷、实验与博弈里的智能体</h2>
+  <h2>案例二：问卷、实验与博弈里的智能体</h2>
   <p class="lede">同一时期的一批实证研究，把“像不像人”拆成了可以分别检验的几件事。</p>
   <div class="row" style="align-items:flex-start;">
     <div class="find" style="flex:1;">
@@ -390,11 +467,87 @@ td:first-child{color:var(--ink-faint); white-space:nowrap;}
   <p class="src">口径：以上均为已发表或已公开的研究结论，条件与模型版本各异；引用时须写明所用模型、提示与时间。</p>
   <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
     <circle cx="15" cy="15" r="15" fill="#003049"/>
-    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">8</text>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">10</text>
   </svg>
 </section>
 
-<!-- 9 · 核心科学问题 -->
+<!-- 11 · 案例三 -->
+<section class="slide" aria-label="案例三">
+  <p class="kicker">05 · 案例</p>
+  <h2>案例三：信息、舆论与极化</h2>
+  <p class="lede">这一组不问“像不像人”，而问“过程像不像”：传播、说服、规范与极化能否在互动中长出来。</p>
+  <div class="row" style="align-items:flex-start;">
+    <div class="find compact" style="flex:1;">
+      <div class="it"><div class="h">社交模拟体 <span>Park et al., 2022, UIST</span></div><div class="b">输入社区的目标、规则与成员人设，输出成千上万成员的帖子、回复与越界行为；改设计，行为随之改变；评估中参与者常分不清模拟与真实社区</div></div>
+      <div class="it"><div class="h">Concordia <span>Vezhnevets et al., 2023, arXiv:2312.03664</span></div><div class="b">DeepMind 的生成式社会仿真库：智能体用自然语言说想做什么，由“游戏主持人”翻译成环境后果；2024 年 NeurIPS 竞赛用它测混合动机场景的泛化</div></div>
+      <div class="it"><div class="h">回音室与极化 <span>Wang et al., 2025, COLING</span></div><div class="b">智能体在推荐算法下互动并更新立场，与有界信任模型、Friedkin-Johnsen 模型对照，复现极化与回音室，并测试两种“轻推”干预</div></div>
+      <div class="it"><div class="h">中文舆论数据 <span>Yao et al., 2025, Sci. Rep. 15:15472</span></div><div class="b">意见领袖用 LLM 角色扮演、其余用户用元胞自动机加 SIR 传播模型，在四个微博数据集上优于传统 ABM 与纯 LLM 方法</div></div>
+      <div class="it"><div class="h">真人 × 智能体 <span>Donkers &amp; Ziegler, 2025, arXiv:2506.15866</span></div><div class="b">122 名真人进入由 LLM 智能体组成的社交网络；极化环境显著提高感知情绪性与群体身份显著性，并降低表达的不确定性</div></div>
+    </div>
+    <div class="col" style="width:238px;flex:none;gap:8px;">
+      <img src="assets/phones.jpg" alt="人群中举着手机拍摄的观众" width="238" height="158" style="object-fit:cover;border:1px solid var(--line);">
+      <p class="cap" style="margin-top:0;">同一场表演，每个人都举着自己的屏幕。<br>图：PattayaPatrol，CC BY-SA 4.0，Wikimedia Commons</p>
+      <div class="note">读法：前四条证明“过程跑得通”，第五条把真人放回环里——只有第五条能对因果下判断。</div>
+    </div>
+  </div>
+  <p class="src">口径：前四条为模拟研究，结论限于所设情境；第五条为真人实验（n=122），可作因果解读但样本有限。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">11</text>
+  </svg>
+</section>
+
+<!-- 12 · 案例四 -->
+<section class="slide" aria-label="案例四">
+  <p class="kicker">05 · 案例</p>
+  <h2>案例四：经济与政策</h2>
+  <p class="lede">从“把模型当经济人”到“让智能体自己定税率”，这一支关心的是宏观结果与政策后果。</p>
+  <div class="row" style="align-items:flex-start;">
+    <div class="find" style="flex:1;">
+      <div class="it"><div class="h">homo silicus <span>Horton, 2023, arXiv:2301.07543</span></div><div class="b">把 LLM 当“硅基经济人”：用 GPT-3 复现三个经典实验（社会偏好、公平约束、现状偏好），结果定性相似；作者强调它不能替代实证，只适合当便宜、无伦理负担的预试</div></div>
+      <div class="it"><div class="h">EconAgent <span>Li et al., 2024, ACL</span></div><div class="b">清华团队：智能体在劳动与消费市场上做决策，感知模块造异质性、记忆模块回顾经历与市场走势；比规则式与学习式智能体产生更合理的宏观现象；作者自陈成本与规模是主要约束</div></div>
+      <div class="it"><div class="h">The AI Economist <span>Zheng et al., 2020, arXiv:2004.13332；Sci. Adv. 2022</span></div><div class="b">不是 LLM，而是强化学习智能体加“社会规划者”：学到的税率在平等—生产率权衡上比 Saez 框架等基线好 16%，对智能体学到的避税策略稳健，在 MTurk 真人实验中同样有效</div></div>
+      <div class="it"><div class="h">市场实验 <span>2025, arXiv 预印本</span></div><div class="b">LLM 智能体在价格反馈市场中表现出有限理性；“记忆 3 步加高变异性”能复现人类实验的大趋势，但行为异质性仍低于人类</div></div>
+    </div>
+    <div class="col" style="width:238px;flex:none;gap:8px;">
+      <img src="assets/exchange.jpg" alt="东京证券交易所行情显示屏" width="238" height="178" style="object-fit:cover;border:1px solid var(--line);">
+      <p class="cap" style="margin-top:0;">东京证券交易所的行情显示（示意图）。<br>图：ehnmark，CC BY 2.0，Wikimedia Commons</p>
+      <div class="note">读法：三条路线（LLM 当个体、LLM 当群体、RL 智能体加规划者）回答的问题不同；政策结论要靠设计，不靠模型自述。</div>
+    </div>
+  </div>
+  <p class="src">口径：AI Economist 的 16% 是其仿真环境内的相对改善，不等于现实政策的收益；市场实验一条为预印本，尚未同行评议。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">12</text>
+  </svg>
+</section>
+
+<!-- 13 · 案例五：争论 -->
+<section class="slide" aria-label="案例五">
+  <p class="kicker">05 · 案例</p>
+  <h2>案例五：一场正在进行的争论</h2>
+  <p class="lede">同一批证据，得出两种结论——这本身就是给学生的一课。</p>
+  <div class="row" style="align-items:flex-start;gap:16px;">
+    <div class="col" style="flex:1;gap:8px;">
+      <h3>看好，但有条件</h3>
+      <div class="card"><div class="t">Bail (2024, PNAS)</div><div class="d">生成式 AI 可能改进调查、在线实验、内容分析与 ABM；同时点名偏置、伦理、复现、环境影响与低质量研究泛滥，主张建开源基础设施</div></div>
+      <div class="card"><div class="t">Anthis et al. (2025, ICML 立场论文)</div><div class="d">五个挑战：多样性、偏置、谄媚、异质感、泛化；认为现在已可用于先导与探索性研究</div></div>
+    </div>
+    <div class="col" style="flex:1;gap:8px;">
+      <h3>警告</h3>
+      <div class="card"><div class="t">Gao, Lee, Burtch &amp; Fazelpour (2024, arXiv:2410.19599)</div><div class="d">11-20 金钱请求博弈中，几乎所有先进方法都复现不了人类行为分布，只有一种用大量人类数据微调的情况例外；失败原因多样且不可预测（输入语言、角色、安全防护）</div></div>
+      <div class="card"><div class="t">Bisbee et al. (2024, Political Analysis)</div><div class="d">均值对得上，方差更小、回归系数不同、随措辞与时间漂移（见案例二）</div></div>
+    </div>
+  </div>
+  <div class="note" style="margin-top:10px;">共同点：两边都同意——先做先导与探索、把检验标准写在前、报告要可复现。分歧在“什么时候可以更上一层”。</div>
+  <p class="src">口径：立场论文是主张而非实证结论；引用时必须区分“主张”与“证据”，并注明所用模型与时间。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">13</text>
+  </svg>
+</section>
+
+<!-- 14 · 五个核心科学问题 -->
 <section class="slide" aria-label="核心科学问题">
   <p class="kicker">06 · 问题</p>
   <h2>五个核心科学问题</h2>
@@ -415,11 +568,102 @@ td:first-child{color:var(--ink-faint); white-space:nowrap;}
   <p class="src">这五个问题没有标准答案，但都有可操作的检验方式：先写清“什么结果算支持、什么算推翻”，再跑仿真。</p>
   <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
     <circle cx="15" cy="15" r="15" fill="#003049"/>
-    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">9</text>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">14</text>
   </svg>
 </section>
 
-<!-- 10 · 小结 -->
+<!-- 15 · 另外四个问题 -->
+<section class="slide" aria-label="另外四个问题">
+  <p class="kicker">06 · 问题（续）</p>
+  <h2>另外四个问题：同质性、成本、时间、伦理</h2>
+  <p class="lede">这四个不决定“对不对”，而决定“能做多大规模、能不能对外发布”。</p>
+  <div class="q">
+    <div class="it"><div class="n">1</div><div><div class="t">同质性（假异质性）</div><div class="d">同一个模型生成的人群会趋同：人格分布比人窄（Mei 2024）、市场行为的异质性低于人类（2025 市场实验）。差异要来自不同画像、不同记忆、不同提示，而不是同一个模板</div></div></div>
+    <div class="it"><div class="n">2</div><div><div class="t">成本与规模</div><div class="d">每个智能体每一步都是一次模型调用；规模上去，token 成本与运行时间成倍增长（EconAgent 作者自陈）。先算预算，再定样本量</div></div></div>
+    <div class="it"><div class="n">3</div><div><div class="t">时间尺度</div><div class="d">一次性问答不等于长期过程；规范、极化、扩散要多轮与长期，但长期运行也带来漂移与不可复现</div></div></div>
+    <div class="it"><div class="n">4</div><div><div class="t">伦理与治理</div><div class="d">模拟真人需要知情同意与用途限制（Park 2024 的访谈数据仅限学术用途）；合成数据不能冒充真人数据发表</div></div></div>
+  </div>
+  <div class="note" style="margin-top:10px;">判断顺序：先问“这个问题需要多少智能体、跑多少轮”，再问“预算够不够”；预算不够就缩小规模，而不是降低检验标准。</div>
+  <p class="src">口径：成本随模型与上下文长度变化，报告里写清“每步调用数 × 步数 × 单价”，别只给一个总金额。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">15</text>
+  </svg>
+</section>
+
+<!-- 16 · 动手清单 -->
+<section class="slide" aria-label="动手清单">
+  <p class="kicker">07 · 动手</p>
+  <h2>一份最小可行清单</h2>
+  <p class="lede">八步跑通一个最小仿真，五个陷阱别踩。</p>
+  <div class="row" style="align-items:flex-start;gap:20px;">
+    <div class="col" style="flex:1.15;gap:6px;">
+      <h3>八步</h3>
+      <div class="steps">
+        <div class="it"><div class="n">1</div><div class="b">写下一句研究问题，和一个可比的真人基准</div></div>
+        <div class="it"><div class="n">2</div><div class="b">定检验标准：什么算支持、什么算推翻</div></div>
+        <div class="it"><div class="n">3</div><div class="b">选画像方式（先挑便宜的）</div></div>
+        <div class="it"><div class="n">4</div><div class="b">定互动结构：几个人、谁看得到谁、跑几轮</div></div>
+        <div class="it"><div class="n">5</div><div class="b">用 3–5 个智能体跑通小样本，先看轨迹是否合理</div></div>
+        <div class="it"><div class="n">6</div><div class="b">加对照组与重复（随机种子、次数）</div></div>
+        <div class="it"><div class="n">7</div><div class="b">汇总分布与效应量，不报单点数字</div></div>
+        <div class="it"><div class="n">8</div><div class="b">存档：提示、模型版本、种子、轨迹、成本</div></div>
+      </div>
+    </div>
+    <div class="col" style="flex:1;gap:6px;">
+      <h3>五个常见陷阱</h3>
+      <div class="steps">
+        <div class="it"><div class="n">·</div><div class="b">只报均值，不报分布</div></div>
+        <div class="it"><div class="n">·</div><div class="b">把“看起来像”当成“机制成立”</div></div>
+        <div class="it"><div class="n">·</div><div class="b">用同一个提示模板造“异质性”</div></div>
+        <div class="it"><div class="n">·</div><div class="b">模型版本升级后不复跑</div></div>
+        <div class="it"><div class="n">·</div><div class="b">把模拟结果当真人数据发表</div></div>
+      </div>
+      <div class="note" style="margin-top:4px;">开源工具可参考 Concordia（DeepMind）与 EconAgent（清华）；先挑一个能跑通的，再谈规模。</div>
+    </div>
+  </div>
+  <p class="src">清单只保证“流程闭环”，不保证结论成立；结论成不成立，取决于第 2 步写得有多硬。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">16</text>
+  </svg>
+</section>
+
+<!-- 17 · 术语表 -->
+<section class="slide" aria-label="术语对照表">
+  <p class="kicker">术语</p>
+  <h2>术语对照表</h2>
+  <p class="lede">读文献时最容易卡住的十六个词。</p>
+  <div class="row" style="align-items:flex-start;gap:24px;">
+    <div class="terms" style="flex:1;">
+      <div class="it"><b>画像 persona</b> — 一段描述“他是谁”的文本，是智能体异质性的来源</div>
+      <div class="it"><b>硅抽样 silicon sampling</b> — 用画像让模型代替真人答问卷（Argyle 2023）</div>
+      <div class="it"><b>记忆流 memory stream</b> — 把每次观察写成一条自然语言记录</div>
+      <div class="it"><b>反思 reflection</b> — 周期性把零散观察归纳成更高层的判断</div>
+      <div class="it"><b>规划 planning</b> — 把目标拆成日／小时级计划，再按情境修订</div>
+      <div class="it"><b>游戏主持人 Game Master</b> — 把智能体的自然语言行动翻译成环境后果（Concordia）</div>
+      <div class="it"><b>假异质性</b> — 用同一个提示模板生成一群“不同的人”，差异只来自措辞而非真实分布</div>
+      <div class="it"><b>轻推 nudge</b> — 在信息环境里做小幅设计改动以改变行为（案例三里的两种干预）</div>
+    </div>
+    <div class="terms" style="flex:1;">
+      <div class="it"><b>GABM</b> — 生成式基于智能体的建模（generative agent-based modeling）</div>
+      <div class="it"><b>图灵实验 Turing Experiment</b> — 用模型复现一组真人被试的经典实验（Aher 2023）</div>
+      <div class="it"><b>归一化准确度</b> — 相对于“本人重测”的准确度（Park 2024 的 85%）</div>
+      <div class="it"><b>典型化事实 stylized facts</b> — 宏观层面反复出现的统计规律（EconAgent）</div>
+      <div class="it"><b>反事实 / 平行世界</b> — 同一批智能体在不同干预下的对照运行</div>
+      <div class="it"><b>mock / 缓存</b> — 未真实调用模型的返回；必须单列，不计入样本</div>
+      <div class="it"><b>Agent Bank</b> — 把访谈生成的智能体按开放／受限权限提供给学术研究（Park 2024）</div>
+      <div class="it"><b>真人 × 智能体</b> — 把真人放进智能体网络里做实验，只有这种设计能对因果下判断</div>
+    </div>
+  </div>
+  <p class="src">术语的中文译法尚未统一；写论文时首次出现请附英文原词，避免歧义。</p>
+  <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="15" fill="#003049"/>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">17</text>
+  </svg>
+</section>
+
+<!-- 18 · 小结 -->
 <section class="slide" aria-label="小结">
   <p class="kicker">小结</p>
   <h2>带走五句话</h2>
@@ -437,21 +681,23 @@ td:first-child{color:var(--ink-faint); white-space:nowrap;}
         <div><b>Schelling (1971)</b> Dynamic Models of Segregation, <i>J. Math. Sociol.</i></div>
         <div><b>Axelrod (1984)</b> <i>The Evolution of Cooperation</i></div>
         <div><b>Rahwan et al. (2019)</b> Machine Behaviour, <i>Nature</i></div>
+        <div><b>Park et al. (2022)</b> Social Simulacra, <i>UIST ’22</i></div>
         <div><b>Park et al. (2023)</b> Generative Agents, <i>UIST ’23</i></div>
         <div><b>Argyle et al. (2023)</b> Out of One, Many, <i>Political Analysis</i></div>
         <div><b>Aher, Arriaga &amp; Kalai (2023)</b> Turing Experiments, <i>ICML</i></div>
         <div><b>Bisbee et al. (2024)</b> Synthetic Replacements…, <i>Political Analysis</i> 32(4)</div>
         <div><b>Mei et al. (2024)</b> Behavioral Turing test, <i>PNAS</i> 121(9)</div>
-        <div><b>Fan et al. (2024)</b> LLMs as Rational Players, <i>AAAI</i></div>
-        <div><b>Park et al. (2024)</b> Generative Agent Simulations of 1,000 People, arXiv:2411.10109</div>
+        <div><b>Li et al. (2024)</b> EconAgent, <i>ACL</i></div>
+        <div><b>Zheng et al. (2020)</b> The AI Economist, arXiv:2004.13332</div>
+        <div><b>Park et al. (2024)</b> Simulations of 1,000 People, arXiv:2411.10109</div>
       </div>
-      <div class="note" style="margin-top:4px;">下一步：用一页纸写下你的研究问题、可比基准与“什么结果算推翻”，再决定要不要建智能体。</div>
+      <div class="note" style="margin-top:2px;">下一步：用一页纸写下你的研究问题、可比基准与“什么结果算推翻”，再决定要不要建智能体。</div>
     </div>
   </div>
-  <p class="src">配图均来自 Wikimedia Commons，许可见各页标注；本页无外部素材。</p>
+  <p class="src">其余文献（Concordia、Horton、Bail、Gao 等）见各页出处；配图均来自 Wikimedia Commons，许可见各页标注。</p>
   <svg class="badge" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
     <circle cx="15" cy="15" r="15" fill="#003049"/>
-    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">10</text>
+    <text x="15" y="15" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#fdf0d5">18</text>
   </svg>
 </section>
 
@@ -459,7 +705,7 @@ td:first-child{color:var(--ink-faint); white-space:nowrap;}
 
 <div id="nav">
   <button id="prev" type="button" aria-label="上一页" title="上一页（← / PageUp）"><span class="arrow">‹</span><span class="lbl"> 上一页</span></button>
-  <span id="ind" aria-live="polite">1 / 10</span>
+  <span id="ind" aria-live="polite">1 / 18</span>
   <button id="next" type="button" aria-label="下一页" title="下一页（→ / 空格 / PageDown）"><span class="lbl">下一页 </span><span class="arrow">›</span></button>
 </div>
 

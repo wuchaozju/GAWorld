@@ -1,15 +1,15 @@
 # 游戏场总览（Games Overview）
 
-> **类型**：教程 ｜ **状态**：✅ 可用 ｜ **更新**：2026-10-17 ｜ [文档索引](../README.md)
+> **类型**：教程 ｜ **状态**：✅ 可用 ｜ **更新**：2026-12-13 ｜ [文档索引](../README.md)
 
 > 一篇文档查清游戏场在玩什么、有什么、怎么互相串起来。  
-> 每个游戏的"五分钟跑通 + 怎么算的 + 设计取舍 + HTTP API"都在 [`PLAYGROUND_TUTORIAL.md`](PLAYGROUND_TUTORIAL.md) 里展开。本文档只承担"目录 + 索引"的职能。
+> [游戏场教程](PLAYGROUND_TUTORIAL.md) 介绍开局步骤、计分规则和服务端接口。
 
-游戏场（Agent Playground）位于 dashboard 顶栏「游戏场」入口，背后挂着一组小游戏，所有游戏都跑在同一个城里同一个档案之上，但不会写回城市，一次游戏是沙盒，不是仿真。
+打开控制台「实验 → 游戏场」或 `/site/dashboard/games.html`。只想先试一局，可以选「即开即玩」，用示例街区体验三款无需模型的游戏。
 
 ---
 
-## 1. 一张表：14 个游戏
+## 1. 游戏场的 18 款游戏
 
 | # | 游戏 | 玩法一句话 | 后端 / 命名空间 | 文档位置 |
 | - | --- | --- | --- | --- |
@@ -24,18 +24,21 @@
 | 9 | 小说局 Novel Writer | 选 2–6 位居民当主角，给大纲 + 目标字数，按他们的口吻写小说 | `gaworld/apps/novel_api.py` · `/api/games/novel/*` | §12.5 |
 | 10 | 陪审团 Jury Deliberation | 你写一个案件，挑 3–5 名陪审员，三轮讨论 + 匿名投票 + 量刑 | `gaworld/apps/jury_api.py` · `/api/games/jury/*` | §12.6 |
 | 11 | 新闻评论 News Commentary | 给一条新闻（文字或网址），让 1–12 位居民各自评一条，看分布 | `gaworld/apps/commentary_api.py` · `/api/games/commentary/*` | §12.7 |
-| 12 | 同居模式 Roommate Mode | 2–6 位居民合租一间公寓，前端按 tick 拉对话与心情仪表盘 | `gaworld/apps/roommate_api.py` · `/api/games/roommate/*` | §12.8 |
+| 12 | 同居模式 Roommate Mode | 2–6 位居民合租像素公寓，安排共同活动、回看对话和关系变化 | `gaworld/apps/roommate_api.py` · `/api/games/roommate/*` | §12.8 |
 | 13 | 谁是真人 Who's Human | 居民与真人坐进同一匿名群聊，同时聊几轮后互相标真人 / 居民 | `gaworld/apps/whois_api.py` · `/api/games/whois/*` | §12.9 |
 | 14 | 穿越历史 Timeslip | 把几位居民扔进一个真实朝代的关键时刻，逐幕看古人口吻 + 现代内心独白 | `gaworld/apps/timeslip_api.py` · `/api/games/timeslip/*` | §12.11 |
 | 15 | 连续剧 Serial Drama | 挑主演 + 题材（内置 9 种或一句话自定），模型按他们的档案写一季连续剧，不是小说，是镜头脚本，可直接喂给可灵 / Sora / Veo / Hailuo | `gaworld/apps/serial_api.py` · `/api/games/serial/*` | §12.12 |
+| 16 | 同桌计划 Table for Six | 根据五条线索给六位客人排座 | `site/dashboard/seating.js` | §1.1 |
+| 17 | 夜市掌柜 Night Market | 根据天气和预算，给面摊备货定价，争取五晚净赚 ¥120 | `site/dashboard/nightmarket.js` | §1.1 |
+| 18 | 信任合伙人 Trust Partners | 六轮交替投资、分红，同时争取共同收益和公平分配 | `site/dashboard/trust.js` | §1.1 |
 
-斗兽场是历史最久的入口，仍走自己的 `/api/arena/*`，游戏场只是把它收进同一个大厅；其余 13 个游戏统一挂在 `/api/games/<game>/` 下，由 [`gaworld/apps/games_api.py`](../../gaworld/apps/games_api.py) 转发到各自的后端模块。
+斗兽场走 `/api/arena/*`。另外 14 款服务端游戏由 [games_api.py](../../gaworld/apps/games_api.py) 分发到 `/api/games/<game>/`。三款即开即玩的游戏在浏览器内结算。
 
 ---
 
-## 2. 游戏的四个家族
+## 2. 按玩法选游戏
 
-把 14 个游戏按"问题形态"分组，更容易看出哪些可以互相替代、哪些互补。
+把游戏按"问题形态"分组，更容易看出哪些可以互相替代、哪些互补。
 
 ### 2.1 一对一：说服 / 猜人 / 陪审（一次只对一个居民）
 
@@ -69,9 +72,15 @@
 
 ---
 
-## 3. 共同约定
+### 2.5 即开即玩
 
-游戏场所有游戏都遵守以下约定，保持它们彼此可读、行为可测。
+同桌计划适合推理，夜市掌柜考验经营决策，信任合伙人考验互惠合作。都支持原局重玩、示例街区挑战链接和 Markdown 回顾。换城市只借用居民身份，游戏中的偏好、预算和策略由规则生成。玩法见[游戏场教程 §1.1](PLAYGROUND_TUTORIAL.md#11-即开即玩)。
+
+---
+
+## 3. 服务端游戏的约定
+
+以下说明适用于使用模型的游戏。斗兽场的补人操作会向目标城市添加居民。
 
 1. 不写回城市。一次游戏是沙盒：`output/worlds/<id>/` 里的居民档案、状态 CSV、记忆，谁也不能动。重启 dashboard，房间消失，居民不记得发生过这事（这是设计，不是 bug）。
 2. LLM 调用全部可注入。每个游戏的实现都把模型调用包成 `*_fn` 参数（命名因游戏而异：`proposal_fn` / `vote_fn`、`stage_fn` / `essay_fn`、`answer_fn` 等）。测试把这些塞成纯函数，整套跑不需要任何 API key。
@@ -102,13 +111,13 @@
 | 居民在异时代场景下能不能转换语境 | 穿越历史 |
 | 一群居民能否撑起一整季镜头脚本(画面提示可喂视频模型) | 连续剧 |
 
-每个游戏在 [`PLAYGROUND_TUTORIAL.md`](PLAYGROUND_TUTORIAL.md) 都有"五分钟跑通 + 它是怎么算的 + 设计取舍 + 接口"四段展开，本文不复述。
+具体步骤见[游戏场教程](PLAYGROUND_TUTORIAL.md)。
 
 ---
 
 ## 5. 加一个新游戏
 
-新游戏的入场费很低，一份后端 + 一份前端 + 注册表里加两条。
+浏览器内结算的规则游戏复用 `site/dashboard/quick-games.js`，详见[教程 §14](PLAYGROUND_TUTORIAL.md#14-加一个新游戏)。有服务端逻辑的游戏按下面的步骤接入。
 
 1. **后端**：新建 `gaworld/apps/<game>_api.py`，导出 `handle_get` / `handle_post`，返回 `(dict, status)` 元组。
 2. **注册**：在 [`gaworld/apps/games_api.py`](../../gaworld/apps/games_api.py) 的 `handle_get` / `handle_post` 里把 `path.startswith("/api/games/<game>/")` 的一支指过去：

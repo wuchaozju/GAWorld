@@ -147,6 +147,22 @@ def test_another_account_cannot_read_modify_or_compile(classroom):
     assert len(classroom.seen) == calls
 
 
+def test_member_can_draft_only_their_own_completed_study(classroom):
+    study_id = create(classroom)["study_id"]
+    path = "/api/research/studies/" + study_id
+    assert req(classroom, "owner", "POST", path + "/manuscript", {})[0] == 400
+    status, run = req(classroom, "owner", "POST", path + "/approve", {"run": True})
+    assert status == 202 and job(classroom, run["run_job_id"])["stage"] == "reported"
+    assert req(classroom, "other", "POST", path + "/manuscript", {})[0] == 404
+    status, draft = req(classroom, "owner", "POST", path + "/manuscript", {})
+    assert status == 202
+    assert "## 1 引言" in job(classroom, draft["job_id"])["markdown"]
+    assert req(classroom, "other", "GET", "/api/research/jobs/" + draft["job_id"])[0] == 404
+    assert req(classroom, "other", "GET", path + "/manuscript")[0] == 404
+    assert req(classroom, "owner", "GET", path + "/manuscript")[1]["study_id"] == study_id
+    assert all(uid == classroom.users["owner"]["id"] for _, uid in classroom.seen)
+
+
 def test_unowned_legacy_studies_stay_admin_only(classroom):
     protocol = support.make_protocol()
     old = study.new_study(support.PLAN, protocol.to_dict(), {"ok": True})
@@ -215,7 +231,7 @@ def test_quota_gates_new_work_but_not_stop_or_delete(classroom):
     sid = create(classroom)["study_id"]
     classroom.store.set_setting("daily_llm_calls_per_user", 1)
     with mock.patch("gaworld.accounts.usage.TALLY.today", return_value=1):
-        for suffix in ("/approve", "/run", "/resume", "/reset"):
+        for suffix in ("/approve", "/run", "/resume", "/reset", "/manuscript"):
             assert req(classroom, "owner", "POST", "/api/research/studies/" + sid + suffix, {})[0] == 429
         assert (
             req(classroom, "owner", "POST", "/api/research/studies", {"plan_id": support.PLAN["id"]})[0]

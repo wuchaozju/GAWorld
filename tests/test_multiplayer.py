@@ -94,6 +94,47 @@ class PluginTest(unittest.TestCase):
         acts = _rows(os.path.join(self.tmp.name, "multiplayer.act.jsonl"))
         self.assertEqual((acts[0]["player"], acts[0]["agent_name"]), ("小王", "甲"))
 
+    def test_live_intent_wakes_a_sleeper_for_one_step_without_rewriting_the_night(self):
+        from gaworld.sim import _stages
+
+        agent = self.agents[0]
+        agent.update(state={}, social_neighbors=[])
+        schedule = [("07:00", "起床洗漱"), ("22:00", "睡觉")]
+        scope = _stages.StepScope(
+            day=1,
+            time_str="03:00",
+            step_minutes=10,
+            hook_bus=self.ctx.bus,
+            schedule_map={1: list(schedule)},
+            distributed_inbox={},
+            distributed_config={},
+            news_cache=[],
+        )
+        self._do("player_claim", agent_id=1, player="小王", until=time.time() + 60)
+        self._do("player_act", agent_id=1, text="回复消息")
+        with mock.patch.object(_stages, "perception", return_value="刚醒来") as perceive:
+            step = {}
+            _stages._stage_prepare(agent, step, self.ctx, scope=scope)
+            _stages._stage_perceive(agent, step, self.ctx, scope=scope)
+            perceive.assert_called_once()
+            self.assertIn("【你此刻的决定】回复消息", "".join(perceive.call_args.kwargs["extra_sections"]))
+            _stages._stage_adjust_activity(agent, step, self.ctx, scope=scope)
+            self.assertEqual(step["scheduled_activity"], "睡觉")
+            self.assertEqual(step["_activity"], "回复消息")
+            self.assertEqual(self._action(agent), "回复消息")
+            self.ctx.bus.emit("on_agent_post_step", agent=agent, sim=self.ctx)
+            self.assertEqual(scope.schedule_map[1], schedule)
+
+            # The lease itself and an incoming message do not wake anyone.
+            self._do("player_hear", agent_id=1, speaker_name="乙", text="明天见")
+            scope.time_str = "03:10"
+            later = {}
+            _stages._stage_prepare(agent, later, self.ctx, scope=scope)
+            _stages._stage_perceive(agent, later, self.ctx, scope=scope)
+            perceive.assert_called_once()
+            self.assertEqual(later["activity"], "睡觉")
+            self.assertTrue(any("明天见" in line for line in self._sections(agent)))
+
     def test_speech_reaches_the_target_once(self):
         self._do("player_claim", agent_id=1, player="小王", until=time.time() + 60)
         self._do("player_say", agent_id=1, target_id=2, text="明天开会吗？")
@@ -308,24 +349,8 @@ class FullSimTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         scratch_cwd.enter(self)  # keep the run's output/ out of the repo
-        touched = (
-            "agent_ids",
-            "sim_days",
-            "stateful",
-            "simulate_realtime",
-            "seconds_per_day",
-            "news",
-            "intervention",
-            "extensions",
-            "external_environment_service",
-            "distributed",
-            "visualization",
-            "life_events",
-            "external_rag",
-            "records",
-        )
-        originals = {key: CONFIG[key] for key in touched if key in CONFIG}
-        self.addCleanup(lambda: [CONFIG.__setitem__(k, v) for k, v in originals.items()])
+        # Restore missing keys too, notably the temporary records directory.
+        self.enterContext(mock.patch.dict(CONFIG))
         _SEEN.clear()
         _SEEN["actions"] = []
 

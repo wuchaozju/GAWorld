@@ -16,7 +16,8 @@ test("Studio header buttons invoke their actions on click", async () => {
   };
   const context = {
     $, ResizeObserver: class { observe() {} }, document: {querySelectorAll: () => [], addEventListener() {}},
-    window: {location: {search: ""}, matchMedia: () => new EventTarget()}, URLSearchParams,
+    withEditorLock: action => action(),
+    window: {addEventListener() {}, location: {search: ""}, matchMedia: () => new EventTarget()}, URLSearchParams,
     startCreate: () => calls.push("new"), save: () => calls.push("save"), runSim: () => calls.push("run"),
     applyPersona() {}, loadCities: () => new Promise(() => {}), api: () => new Promise(() => {}),
   };

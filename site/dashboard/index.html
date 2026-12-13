@@ -10,119 +10,172 @@
   <link rel="stylesheet" href="/site/dashboard/interaction.css" />
   <link rel="stylesheet" href="/site/dashboard/home.css" />
   <link rel="stylesheet" href="/site/brand.css" />
+  <link rel="stylesheet" href="/site/dashboard/run-console.css" />
+  <link rel="stylesheet" href="/site/dashboard/indoor-view.css" />
+  <link rel="stylesheet" href="/site/dashboard/run-recap.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
 <body>
-  <main class="shell">
-    <header class="hero">
-      <div class="hero-copy">
-        <p class="kicker gaworld-page-brand"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="30" height="30" />GAWorld Console</p>
+  <main class="shell run-console">
+    <header class="run-header">
+      <div class="run-heading">
         <h1 data-i18n="dashboard.headline">仿真控制台</h1>
-        <p class="hero-sub" data-i18n="dashboard.hero_sub">配置 · 人物 · 运行 · 采访 · 记忆，都在本地这一块面板里</p>
+        <span id="runStatusBadge" class="status-badge" role="status">读取状态</span>
       </div>
-      <div class="hero-status">
-        <span id="runStatusBadge" class="status-badge" data-i18n="sim.reading_status">读取状态</span>
-        <span id="traceStatus" class="hero-chip" data-i18n="status.waiting_trace">等待轨迹数据</span>
-      </div>
+      <nav class="run-shortcuts">
+        <button type="button" id="lastRunRecap" aria-haspopup="dialog" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h3"/></svg>
+          <span data-i18n="recap.last">上次总结</span>
+        </button>
+        <button type="button" id="showRunLog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></svg>
+          <span data-i18n="run_log.kicker_short">运行日志</span>
+        </button>
+        <a href="/console#analytics" target="_top">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M9 15v-4m5 4V6m5 9V9"/></svg>
+          <span data-i18n="nav.analytics">回放与分析</span>
+        </a>
+      </nav>
     </header>
 
-    <section class="toolbar panel">
-      <div class="toolbar-groups">
-        <fieldset class="toolbar-group is-scope">
-          <legend class="toolbar-group-title" data-i18n="sim.group_scope">城市与居民</legend>
+    <div id="studioRunNotice" class="studio-run-notice" hidden>
+      <strong role="status" tabindex="-1"></strong>
+      <button type="button" class="button small" id="showStudioRunLog" data-i18n="sim.view_run_log">查看运行日志</button>
+    </div>
+
+    <section class="run-stage">
+      <section class="toolbar panel" aria-labelledby="runSetupTitle">
+        <div class="setup-heading">
+          <h2 id="runSetupTitle" data-i18n="sim.setup">运行配置</h2>
+          <a href="/console#settings" target="_top" data-i18n-title="btn.all_settings_hint"><span data-i18n="btn.all_settings">全部配置</span> ↗</a>
+        </div>
+        <div class="setup-fields">
           <label>
-            <span class="field-label"><span data-i18n="sim.city">城市</span><span class="help-tip" data-i18n-help="sim.city_hint" data-help="本次仿真发生在哪座城市：决定地图、环境事件、背景设定和居民名册。「默认世界」为 data/ 下的原始杭州数据。城市在「城市」页签创建。切换城市会同时换掉居民名册，Agent IDs 要落在新城市的人数范围内。"></span></span>
-            <select id="citySelect"></select>
+            <span class="field-label"><span data-i18n="sim.city">城市</span><span class="help-tip" data-i18n-help="sim.city_hint" data-help="城市决定仿真的地图、环境和居民名册。切换城市会先预览新名册，请核对参与居民。同一编号在不同城市可能对应不同的人。"></span></span>
+            <select id="citySelect" aria-describedby="fixedCityNote"></select>
+            <small id="fixedCityNote" hidden data-i18n="sim.fixed_city">此世界的城市已固定，请在管理世界中切换。</small>
           </label>
+          <div class="setup-field">
+            <div class="field-label">
+              <label for="agentIdsInput" data-i18n="sim.participants">参与居民</label>
+              <span class="help-tip" data-i18n-help="agent.ids_hint" data-help="选择「指定编号」时，填 7 只选 7 号居民，填 1,3,5 选三位。选择「前 N 位」时，填 7 会按编号顺序选前七位。"></span>
+              <span id="rosterSize"></span>
+            </div>
+            <div class="field-pair roster-input">
+              <select id="rosterMode" data-i18n-aria="sim.selection" aria-label="选择方式">
+                <option value="ids" data-i18n="sim.by_id">指定编号</option>
+                <option value="first" data-i18n="sim.first_n">前 N 位</option>
+                <option value="all" data-i18n="sim.everyone">全体居民</option>
+              </select>
+              <input id="agentIdsInput" placeholder="1,2,3" aria-describedby="rosterSize setupIssue organizationRosterNotice" />
+            </div>
+            <p id="organizationRosterNotice" role="status" hidden></p>
+          </div>
+          <div class="horizon">
+            <div class="setup-field">
+              <div class="field-label">
+                <label for="simDaysInput" id="simSpanLabel" data-i18n="sim.days">仿真天数</label>
+                <span id="simSpanHelp" class="help-tip" data-i18n-help="sim.days_hint" data-help="本次仿真持续的天数。"></span>
+              </div>
+              <div class="field-pair">
+                <input id="simDaysInput" type="number" min="1" />
+                <select id="stepUnitSelect" data-i18n-aria="sim.step_unit" aria-label="步长单位" data-i18n-title="sim.step_unit_hint">
+                  <option value="day" data-i18n="sim.step_unit_day">天</option>
+                  <option value="month" data-i18n="sim.step_unit_month">月</option>
+                  <option value="year" data-i18n="sim.step_unit_year">年</option>
+                </select>
+              </div>
+            </div>
+            <label class="fast-mode" data-i18n-title="sim.fast_forward_hint">
+              <input id="fastForwardInput" type="checkbox" role="switch" />
+              <span data-i18n="sim.fast_mode">长时段快进</span>
+            </label>
+          </div>
           <label>
-            <span class="field-label"><span data-i18n="agent.ids">Agent IDs</span><span class="help-tip" data-i18n-help="agent.ids_hint" data-help="参与仿真的居民编号，逗号分隔（如 1,2,3）；若只填单个数字 N，则表示取前 N 位居民。编号是每座城市各自从 1 开始的。"></span></span>
-            <!-- The placeholder is owned by app.js (updateCityHint), not by
-                 data-i18n-placeholder: it shows the selected city's actual id
-                 range, and the i18n pass loads asynchronously, so the two race. -->
-            <input id="agentIdsInput" placeholder="1,2,3" />
-          </label>
-        </fieldset>
-        <fieldset class="toolbar-group is-time">
-          <legend class="toolbar-group-title" data-i18n="sim.group_time">时间</legend>
-          <label>
-            <span class="field-label"><span id="simSpanLabel" data-i18n="sim.days">仿真天数</span><span id="simSpanHelp" class="help-tip" data-i18n-help="sim.days_hint" data-help="本次仿真持续的天数。"></span></span>
-            <input id="simDaysInput" type="number" min="1" />
-          </label>
-          <label>
-            <span class="field-label"><span data-i18n="sim.seconds_per_day">每天秒数</span><span class="help-tip" data-i18n-help="sim.seconds_per_day_hint" data-help="每个仿真日折算的真实秒数：越大，日内推进越细、回放越慢。"></span></span>
-            <input id="secondsPerDayInput" type="number" min="1" />
-          </label>
-          <label>
-            <span class="field-label"><span data-i18n="sim.time_step">时间步长</span><span class="help-tip" data-i18n-help="sim.time_step_hint" data-help="日内推进的时间粒度：留空使用默认；也可填 60（秒）或“2 hours”等。"></span></span>
-            <input id="timeStepInput" placeholder="None / 60 / 2 hours" />
-          </label>
-        </fieldset>
-        <fieldset class="toolbar-group is-model">
-          <legend class="toolbar-group-title" data-i18n="sim.group_model">模型</legend>
-          <label>
-            <span class="field-label"><span data-i18n="sim.default_llm">默认 LLM</span><span class="help-tip" data-i18n-help="sim.default_llm_hint" data-help="智能体思考、行动、采访等默认调用的语言模型提供方。"></span></span>
+            <span class="field-label"><span data-i18n="sim.default_model">默认语言模型（LLM）</span><span class="help-tip" data-i18n-help="sim.default_llm_hint" data-help="居民做决定、采取行动或接受采访时，默认使用这个模型。为居民或任务单独指定的模型优先。"></span></span>
             <select id="defaultProviderSelect"></select>
           </label>
-          <label>
-            <span class="field-label"><span data-i18n="sim.schedule_llm">日程 LLM</span><span class="help-tip" data-i18n-help="sim.schedule_llm_hint" data-help="生成每日日程时使用的语言模型（可与默认不同以节省成本）。"></span></span>
-            <select id="scheduleProviderSelect"></select>
-          </label>
-        </fieldset>
-        <fieldset class="toolbar-group is-mode">
-          <legend class="toolbar-group-title" data-i18n="sim.group_mode">运行方式</legend>
-          <label class="checkline">
-            <input id="realtimeInput" type="checkbox" />
-            <span data-i18n="sim.realtime">实时等待</span>
-          </label>
-          <label class="checkline">
-            <input id="realRoutesInput" type="checkbox" aria-describedby="streetRouteHint" />
-            <span data-i18n="sim.real_routes">真实路线</span>
-          </label>
-          <small id="streetRouteHint"></small>
-          <label class="checkline" data-i18n-title="sim.fast_forward_hint" title="长时段快进：一步压缩成一条简报（每智能体每步一次 LLM 调用），跳过日内时刻循环；状态/目标/关系仍近似推进。一步多长由旁边的「步长单位」决定，按天适合 60/600 天，按月/按年才跑得动数年到数十年。">
-            <input id="fastForwardInput" type="checkbox" />
-            <span data-i18n="sim.fast_forward">长时段快进</span>
-          </label>
-          <label class="field">
-            <span class="field-label"><span data-i18n="sim.step_unit">步长单位</span><span class="help-tip" data-i18n-help="sim.step_unit_hint" data-help="快进时一步代表多长时间：按天（每人每天一条简报）、按月、按年。跑数年以上必须用月或年：否则调用量按天数线性增长。仅在长时段快进时生效。"></span></span>
-            <select id="stepUnitSelect">
-              <option value="day" data-i18n="sim.step_unit_day">天</option>
-              <option value="month" data-i18n="sim.step_unit_month">月</option>
-              <option value="year" data-i18n="sim.step_unit_year">年</option>
-            </select>
-          </label>
-          <label class="toolbar-slider" data-i18n-title="sim.randomness_hint" title="随机性：越高，快进期间的突发事件越频繁、智能体状态波动越大。0 = 完全确定。仅在长时段快进时生效。">
-            <span><span data-i18n="sim.randomness">随机性</span> <output id="randomnessValue">0.3</output></span>
-            <input id="randomnessInput" type="range" min="0" max="1" step="0.05" value="0.3" />
-          </label>
-          <label class="toolbar-slider" data-i18n-title="sim.routine_randomness_hint" title="日程随机度：越高，智能体越不按每日routine行事，临时改变活动、偏离计划更频繁。0 = 严格按日程执行（睡眠时段不受影响）。">
-            <span><span data-i18n="sim.routine_randomness">日程随机度</span> <output id="routineRandomnessValue">0.00</output></span>
-            <input id="routineRandomnessInput" type="range" min="0" max="1" step="0.05" value="0" />
-          </label>
-        </fieldset>
-      </div>
-      <div class="toolbar-bar">
-        <nav class="toolbar-links">
-          <a href="../../../../../..#studio" target="_top" class="button" data-i18n="btn.agent_studio">Agent Studio ↗</a>
-          <a href="/site/dashboard/games.html" target="_top" class="button" data-i18n-title="btn.games_hint" title="游戏场：和城里的智能体玩一局。斗兽场比答题，说服游戏比的是道理。"><span data-i18n="btn.games">游戏场</span> ↗</a>
-          <a href="../../../../../..#settings" target="_top" class="button" data-i18n-title="btn.all_settings_hint" title="打开配置中心：本项目的全部配置项集中在那里，每一项都有说明。"><span data-i18n="btn.all_settings">全部配置</span> ↗</a>
-        </nav>
-        <div class="button-row toolbar-actions">
-          <div class="schedule-run">
-            <input id="scheduleAtInput" type="datetime-local" data-i18n-title="btn.schedule_run_hint" title="定时运行：到达设定时刻后，服务器用当前配置自动启动仿真。时间按运行面板所在机器的本地时间计算，页面关掉也不影响。" />
-            <button id="scheduleRunBtn" class="button" data-i18n="btn.schedule_run">定时运行</button>
-            <button id="cancelScheduleBtn" class="button" data-i18n="btn.cancel_schedule" hidden>取消定时</button>
-          </div>
-          <button id="saveConfigBtn" class="button" data-i18n="btn.save_config">保存配置</button>
-          <button id="resetRunBtn" class="button" data-i18n="btn.reset_and_run">重置并运行</button>
-          <button id="stopBtn" class="button danger" data-i18n="btn.stop">停止</button>
-          <button id="runBtn" class="button primary" data-i18n="btn.run_simulation">运行仿真</button>
         </div>
-      </div>
-    </section>
-
-    <section class="workspace">
+        <div class="setup-options">
+          <details id="residentModels">
+            <summary>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M6 9v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9m-6 3v3"/></svg>
+              <span data-i18n="sim.resident_models">按居民分配模型</span>
+              <span id="residentModelCount"></span>
+            </summary>
+            <p class="model-note" data-i18n="sim.resident_models_hint">为某位居民选定模型后，系统会优先用它生成这位居民的日程和决定。分配给不同模型服务的日程和快进简报可同时生成。</p>
+            <p class="model-note" id="modelCityNote" hidden data-i18n="sim.model_city_change">每座城市单独保存居民的模型分配。</p>
+            <input type="search" id="residentModelSearch" data-i18n-placeholder="sim.model_search" data-i18n-aria="sim.model_search" hidden />
+            <fieldset id="residentModelEditor">
+              <div id="residentModelRows"></div>
+              <button class="button small" type="button" id="moreResidentModels" data-i18n="sim.more_models" hidden>显示更多居民</button>
+              <button class="button small" type="button" id="clearResidentModels" data-i18n="sim.clear_models" hidden>参与居民全部恢复自动</button>
+            </fieldset>
+          </details>
+          <details id="advancedSetup">
+            <summary>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>
+              <span data-i18n="sim.advanced">高级参数</span>
+            </summary>
+            <div class="advanced-fields">
+              <label>
+                <span class="field-label"><span data-i18n="sim.schedule_model">日程语言模型（LLM）</span><span class="help-tip" data-i18n-help="sim.schedule_llm_hint" data-help="选择为居民安排每天活动的模型。可以和默认模型分开设置。"></span></span>
+                <select id="scheduleProviderSelect"></select>
+              </label>
+              <label>
+                <span class="field-label"><span data-i18n="sim.seconds_per_day">每天秒数</span><span class="help-tip" data-i18n-help="sim.seconds_per_day_hint" data-help="一个仿真日对应多少秒的实际时间。数值越大，同样一天的仿真用时越长。"></span></span>
+                <input id="secondsPerDayInput" type="number" min="1" />
+              </label>
+              <label>
+                <span class="field-label"><span data-i18n="sim.time_step">时间步长</span><span class="help-tip" data-i18n-help="sim.time_step_hint" data-help="每次推进多长时间。填 60 表示一小时，填 2h 表示两小时。留空时由系统决定。"></span></span>
+                <input id="timeStepInput" data-i18n-placeholder="sim.time_step_placeholder" placeholder="自动 / 60 / 2 hours" />
+              </label>
+              <label class="checkline">
+                <input id="realtimeInput" type="checkbox" />
+                <span data-i18n="sim.realtime">实时等待</span>
+              </label>
+              <label class="checkline">
+                <input id="realRoutesInput" type="checkbox" aria-describedby="streetRouteHint" />
+                <span data-i18n="sim.real_routes">真实路线</span>
+              </label>
+              <small id="streetRouteHint"></small>
+              <label class="toolbar-slider" data-i18n-title="sim.randomness_hint" title="仅在长时段快进时有效。数值越高，突发事件越频繁，居民状态的波动也越大。设为 0 可关闭这两类随机变化。">
+                <span><span data-i18n="sim.randomness">随机性</span> <output id="randomnessValue">0.3</output></span>
+                <input id="randomnessInput" type="range" min="0" max="1" step="0.05" value="0.3" />
+              </label>
+              <label class="toolbar-slider" data-i18n-title="sim.routine_randomness_hint" title="数值越高，居民越容易临时改变计划。设为 0 时按原日程活动。睡眠时间不受这项设置影响。">
+                <span><span data-i18n="sim.routine_randomness">日程随机度</span> <output id="routineRandomnessValue">0.00</output></span>
+                <input id="routineRandomnessInput" type="range" min="0" max="1" step="0.05" value="0" />
+              </label>
+            </div>
+          </details>
+          <details id="runOptions">
+            <summary>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 10h18M8 15h3"/></svg>
+              <span data-i18n="sim.more_actions">定时与重置</span>
+            </summary>
+            <div class="schedule-run">
+              <input id="scheduleAtInput" type="datetime-local" data-i18n-aria="btn.schedule_run" aria-label="定时运行" data-i18n-title="btn.schedule_run_hint" />
+              <button id="scheduleRunBtn" class="button" data-i18n="btn.schedule_run">定时运行</button>
+              <button id="cancelScheduleBtn" class="button" data-i18n="btn.cancel_schedule" hidden>取消定时</button>
+            </div>
+            <button id="resetRunBtn" class="button" data-i18n="btn.reset_and_run">重置并运行</button>
+          </details>
+        </div>
+        <div class="setup-footer">
+          <p id="setupIssue" role="status" hidden></p>
+          <div class="run-summary">
+            <span id="setupSummary"></span>
+            <button type="button" id="discardSetup" hidden data-i18n="sim.undo_edits">撤销修改</button>
+          </div>
+          <div class="button-row toolbar-actions">
+            <button id="saveConfigBtn" class="button" data-i18n="btn.save_config" disabled>保存配置</button>
+            <button id="stopBtn" class="button danger" data-i18n="btn.stop" hidden>停止</button>
+            <button id="runBtn" class="button primary" data-i18n="btn.run_simulation" disabled>运行仿真</button>
+          </div>
+        </div>
+      </section>
       <section class="panel map-panel" data-scene-workspace>
         <div class="section-head">
           <div>
@@ -130,37 +183,87 @@
             <h2 id="frameTitle" data-i18n="trace.not_loaded">未加载轨迹</h2>
           </div>
           <div class="head-actions">
-            <div class="scene-modes" role="group" aria-label="视图模式">
+            <div class="scene-modes" data-i18n-aria="trace.view_mode" role="group" aria-label="视图模式">
               <button type="button" class="button small" data-scene-mode="city" aria-pressed="true" data-i18n="indoor.city_mode">城市地图</button>
               <button type="button" class="button small" data-scene-mode="indoor" aria-pressed="false" data-i18n="indoor.mode">室内模式</button>
             </div>
-            <span class="help-tip" data-i18n-help="trace.not_loaded_hint" data-help="实时轨迹回放：按帧展示每个时刻居民在城市中的位置与状态。拖动下方时间轴可回看任意帧，或勾选“跟随最新”自动追踪最新一帧。"></span>
-            <button id="reloadTraceBtn" class="button small" data-i18n="btn.reload_trace">刷新轨迹</button>
+            <span class="help-tip" data-i18n-help="trace.not_loaded_hint" data-help="沿时间轴拖动，查看居民在不同时刻的位置和活动。勾选“跟随最新”会自动跳到最新记录。"></span>
+            <button id="reloadTraceBtn" class="button small" data-i18n-aria="btn.reload_trace" data-i18n-title="btn.reload_trace" aria-label="刷新轨迹"></button>
           </div>
         </div>
+        <p id="previewCityNote" hidden data-i18n="sim.preview_city">正在预览其他城市的名册。地图仍显示原城市的轨迹。</p>
         <div class="map-split">
           <div class="map-split-main" data-city-view>
+            <div class="scene-placeholder" id="scenePlaceholder">
+              <svg viewBox="0 0 284 130" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                <g opacity=".32">
+                  <path d="M24 86V52h20V40h19v46M205 86V37h16v17h27v32M110 86V27h22v59m-11-65v6M32 64h4m-4 7h4m18-21v22m62-38v14m8-14v14m107 14v19m8-19v19M6 86h272"/>
+                  <path d="M70 25h9a6 6 0 0 1 12 0h9m136 3h9a6 6 0 0 1 12 0h9"/>
+                </g>
+                <g fill="var(--card)">
+                  <path d="M65 86V60l20-14 20 14v26zm-5-25 25-18 25 18M80 86V69h10v17M73 62h5m14 0h5"/>
+                  <path d="M134 86V47h24v39m-18-33h3m6 0h3m-12 7h3m6 0h3m-12 7h3m6 0h3M169 86V34l25-6v58m-19-44h13m-13 8h13m-13 8h13m-13 8h13"/>
+                  <path d="M47 80c-17 0-4-31 0-31s17 31 0 31zm0-9v15m166-6c-19 0-4-33 0-33s19 33 0 33zm0-9v15"/>
+                </g>
+                <path d="M23 106h39l14-12h52l22 19h44l20-17h46" stroke-dasharray="4 5" stroke-width="2.5"/>
+                <circle cx="23" cy="106" r="4" fill="currentColor"/><circle cx="128" cy="94" r="4" fill="var(--card)"/><circle cx="194" cy="113" r="4" fill="var(--card)"/>
+                <path d="M260 95s-12-14-12-21a12 12 0 0 1 24 0c0 7-12 21-12 21z" fill="currentColor"/>
+                <circle cx="260" cy="74" r="5" fill="var(--card)"/>
+              </svg>
+              <strong id="scenePlaceholderTitle"></strong>
+              <p id="scenePlaceholderNote"></p>
+            </div>
             <canvas id="mapCanvas" width="1440" height="900" aria-label="simulation map"></canvas>
           </div>
           <div id="indoorView" class="indoor-pane" aria-label="indoor activity view" hidden></div>
         </div>
         <div class="timeline">
-          <input id="timelineSlider" type="range" min="0" max="0" value="0" />
+          <div class="playback">
+            <button type="button" id="framePrev" disabled aria-label="上一帧" data-i18n-aria="trace.prev" data-i18n-title="trace.prev">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5 9 12l10 7z"/></svg>
+            </button>
+            <button type="button" id="framePlay" disabled aria-pressed="false" aria-label="播放" data-i18n-aria="trace.play">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-mark" d="M6 4v16l14-8z"/><path class="pause-mark" d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg>
+            </button>
+            <button type="button" id="frameNext" disabled aria-label="下一帧" data-i18n-aria="trace.next" data-i18n-title="trace.next">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 5l10 7-10 7z"/></svg>
+            </button>
+          </div>
+          <span id="framePosition">0 / 0</span>
+          <input id="timelineSlider" data-i18n-aria="trace.timeline" aria-label="时间轴" type="range" min="0" max="0" value="0" />
           <label class="follow-toggle">
             <input id="followLatestInput" type="checkbox" checked />
             <span data-i18n="trace.follow_latest">跟随最新</span>
           </label>
+        </div>
+        <div class="trace-caption">
           <span id="timelineLabel" data-i18n="trace.no_frames">暂无帧</span>
+          <span id="traceStatus" role="status">等待轨迹数据</span>
+        </div>
+        <div class="scene-resident" id="sceneResident" hidden>
+          <select id="sceneAgent" data-i18n-aria="trace.pick_resident" aria-label="观察居民"></select>
+          <span id="sceneDetail"></span>
+          <button type="button" id="focusProfile" data-i18n="trace.profile">查看档案</button>
         </div>
         <div class="frame-json is-collapsed">
           <button type="button" class="frame-json-toggle">
             <span data-i18n="trace.frame_json">当前帧数据</span>
-            <span class="help-tip" data-i18n-help="trace.frame_json_hint" data-help="当前时刻的原始仿真数据（JSON）：包含该帧的天数、时间、日期，以及每个智能体的位置、状态与当前活动，供开发/调试查看。"></span>
+            <span class="help-tip" data-i18n-help="trace.frame_json_hint" data-help="当前时刻的原始数据（JSON），包括模拟日期、时间和每位居民的位置、状态及活动。"></span>
           </button>
           <pre id="latestFrameBox" class="codebox" data-i18n="trace.no_current_frame">暂无当前帧。</pre>
         </div>
       </section>
 
+    </section>
+
+    <section class="workspace">
+      <div class="workspace-heading">
+        <h2 data-i18n="sim.details">居民与事件</h2>
+        <nav class="toolbar-links">
+          <a href="/console#studio" target="_top" class="button" data-i18n="btn.agent_studio">智能体工作台 ↗</a>
+          <a href="/console#games" target="_top" class="button" data-i18n-title="btn.games_hint"><span data-i18n="btn.games">游戏场</span> ↗</a>
+        </nav>
+      </div>
       <div class="workspace-masonry">
         <section class="panel profile-panel">
           <div class="section-head">
@@ -169,26 +272,26 @@
                 <img id="selectedAgentAvatar" class="dashboard-avatar" alt="" />
               </div>
               <div>
-                <p class="kicker" data-i18n="agent.profile">Agent Profile</p>
+                <p class="kicker" data-i18n="agent.profile">居民档案</p>
                 <h2 data-i18n="agent.profile_title">人物设定</h2>
               </div>
             </div>
             <div class="head-actions">
-              <span class="help-tip" data-i18n-help="agent.profile_title_hint" data-help="该居民的人物设定（只读）。如需修改，请前往 Agent Studio 编辑。"></span>
+              <span class="help-tip" data-i18n-help="agent.profile_title_hint" data-help="这里可以查看居民档案。要修改档案，请打开智能体工作台。"></span>
               <select id="agentSelect"></select>
             </div>
           </div>
           <div class="sim-roster">
             <div class="sim-roster-head">
               <span data-i18n="agent.roster">参与本次运行</span>
-              <span class="help-tip" data-i18n-help="agent.roster_hint" data-help="本次运行名单中的居民头像（来自上方 Agent IDs）。点击头像即可查看该居民的人物设定。"></span>
+              <span class="help-tip" data-i18n-help="agent.roster_hint" data-help="点击名单中的头像查看居民档案。预览其他城市时，保存配置后才能查看完整档案。"></span>
               <span id="simRosterCount" class="sim-roster-count"></span>
             </div>
             <div id="simRosterList" class="sim-roster-list" data-i18n-empty="roster.empty" data-empty="尚未选择参与仿真的居民。"></div>
           </div>
           <div id="profileView" class="profile-view md-body" data-i18n-empty="profile.empty" data-empty="选择居民以查看人物设定。"></div>
           <div class="button-row end">
-            <button id="interviewBtn" class="button" disabled data-i18n="depth.open">采访这位居民</button>
+            <button id="interviewBtn" class="button" disabled data-i18n="depth.open">采访居民</button>
             <button id="toggleSimBtn" class="button" data-i18n="btn.join_sim">加入仿真</button>
             <button id="refreshAgentBtn" class="button" data-i18n="btn.refresh">刷新</button>
           </div>
@@ -201,7 +304,7 @@
               <h2 data-i18n="family.title">家庭结构</h2>
             </div>
             <div class="head-actions">
-              <span class="help-tip" data-i18n-help="family.title_hint" data-help="本次运行里居民的家庭：谁结了婚、和谁住、要照顾谁。婚姻状态按年龄段抽样生成，同住的家人会共享一个住处、共担开销、互相影响情绪。婚配率、生育率等规则在「配置 → 家庭与户」里调整；改完需要重新开始一轮运行才会生效。"></span>
+              <span class="help-tip" data-i18n-help="family.title_hint" data-help="查看居民和谁同住、需要照顾谁，以及家庭分工会怎样影响日程和开销。婚姻和生育规则可在“配置 → 家庭与户”中调整，下次运行生效。"></span>
               <button id="refreshFamilyBtn" class="button ghost" data-i18n="btn.refresh">刷新</button>
             </div>
           </div>
@@ -216,7 +319,7 @@
               <h2 data-i18n="collaboration.title">智能体互动</h2>
             </div>
             <div class="head-actions">
-              <span class="help-tip" data-i18n-help="collaboration.title_hint" data-help="选择两位或更多居民，为其建立关系并发起多轮讨论，观察智能体之间的实时互动与对话。"></span>
+              <span class="help-tip" data-i18n-help="collaboration.title_hint" data-help="选两位或更多模拟居民，建立关系并开始讨论。可以逐轮查看每位居民说了什么。"></span>
               <span id="collaborationStatus" class="collaboration-status is-idle" data-i18n="collaboration.status_idle">待命</span>
             </div>
           </div>
@@ -274,84 +377,125 @@
           <div id="collaborationTranscript" class="collaboration-transcript" role="log" aria-live="polite" aria-relevant="additions text" aria-labelledby="collaborationTranscriptLabel"></div>
         </section>
 
-        <section class="panel collapsible is-collapsed">
+        <section id="lifeEventPanel" class="panel collapsible is-collapsed">
           <div class="section-head">
             <div>
               <p class="kicker" data-i18n="life_event.kicker">Life Event</p>
               <h2 data-i18n="life_event.title">人生事件</h2>
             </div>
             <div class="head-actions">
-              <span class="help-tip" data-i18n-help="life_event.title_hint" data-help="向一个或多个居民注入人生事件（如失业、搬家、亲人离世），观察其状态与行为在后续仿真中的变化。"></span>
+              <span class="help-tip" data-i18n-help="life_event.title_hint" data-help="选择居民，安排失业、搬家等人生事件。模拟推进到指定时间后，可以查看居民的状态和行为如何变化。"></span>
+              <button type="button" id="lifeEventPendingCount" class="button small" hidden></button>
               <span id="holidayStatusBadge" class="status-badge" data-i18n="holiday.idle" hidden></span>
               <button id="reloadLifeEventsBtn" class="button small" data-i18n="btn.reload_life_events">刷新</button>
             </div>
           </div>
-          <div class="holiday-run button-row" data-i18n-title="btn.holiday_hint" title="放假：智能体放弃原有 routine，在 K 天内做全新的、自由的安排。睡眠和用餐时段不受影响。中途可结束或取消。">
-            <label class="holiday-days">
-              <span data-i18n="holiday.days_label">放假天数 K</span>
-              <input id="holidayDaysInput" type="number" min="1" max="365" value="7" />
-            </label>
-            <button id="startHolidayBtn" class="button primary" data-i18n="btn.start_holiday">🎉 放假 K 天</button>
-            <button id="endHolidayBtn" class="button danger" data-i18n="btn.end_holiday" hidden>提前收假</button>
-          </div>
-          <div class="candidate-head">
-            <span data-i18n="life_event.candidates">状态候选事件</span>
-            <span class="help-tip" data-i18n-help="life_event.candidates_hint" data-help="根据当前人物的年龄、职业、家庭与状态变量自动生成的候选大事件，点一下即刻对该人物触发；人物状态变化后标签会自动更新。"></span>
-            <strong id="lifeEventCandidateAgent" class="candidate-agent"></strong>
-          </div>
-          <div id="lifeEventCandidates" class="candidate-tags"></div>
-
-          <div class="event-grid">
-            <label>
-              <span data-i18n="life_event.template">事件模板</span>
-              <select id="lifeEventTemplateSelect"></select>
-            </label>
-            <label>
-              <span data-i18n="life_event.target_agent">目标 Agent</span>
-              <input id="lifeEventAgentInput" data-i18n-placeholder="life_event.target_placeholder" placeholder="留空=所有，或 4,5" />
-            </label>
-            <label>
-              <span data-i18n="life_event.trigger_mode">触发方式</span>
-              <select id="lifeEventModeSelect">
-                <option value="immediate" data-i18n="life_event.immediate">下一时间步</option>
-                <option value="scheduled" data-i18n="life_event.scheduled">指定 Day/Time</option>
+          <p id="lifeEventBrowseNote" class="life-note" hidden data-i18n="life_event.browse">正在预览其他城市。保存城市选择或返回当前城市后，即可管理人生事件。</p>
+          <div id="lifeEventWorkspace">
+            <fieldset id="lifeEventEditor">
+              <div class="candidate-head">
+                <h3 data-i18n="life_event.candidates">为居民推荐</h3>
+                <span class="help-tip" data-i18n-help="life_event.candidates_hint" data-help="根据居民的年龄、职业、家庭和当前状态推荐。选择后可调整内容和时间，点击加入队列才会提交。"></span>
+                <select id="lifeEventResidentSelect" data-i18n-aria="life_event.resident" aria-label="当前居民"></select>
+              </div>
+              <div id="lifeEventCandidates" class="candidate-tags"></div>
+              <div class="event-grid">
+                <label>
+                  <span data-i18n="life_event.template">事件模板</span>
+                  <select id="lifeEventTemplateSelect"></select>
+                </label>
+                <label>
+                  <span data-i18n="life_event.target_agent">事件对象</span>
+                  <select id="lifeEventScopeSelect">
+                    <option value="current" data-i18n="life_event.resident">当前居民</option>
+                    <option value="ids" data-i18n="sim.by_id">指定编号</option>
+                    <option value="all" data-i18n="life_event.everyone">全体参与居民</option>
+                  </select>
+                </label>
+                <label class="life-wide" id="lifeEventIdsField" hidden>
+                  <span data-i18n="life_event.ids">居民编号</span>
+                  <input id="lifeEventAgentInput" data-i18n-placeholder="life_event.target_placeholder" aria-describedby="lifeEventIssue" placeholder="多个编号用逗号分隔，如 4,5" />
+                </label>
+                <label id="lifeEventNewJobField" class="life-wide" hidden>
+                  <span data-i18n="life_event.new_job">新职业</span>
+                  <input id="lifeEventNewJobInput" maxlength="60" data-i18n-placeholder="life_event.new_job_placeholder" placeholder="留空则自动转行" />
+                </label>
+                <label>
+                  <span data-i18n="life_event.trigger_mode">触发方式</span>
+                  <select id="lifeEventModeSelect">
+                    <option value="immediate" data-i18n="life_event.immediate">下一时间步</option>
+                    <option value="scheduled" data-i18n="life_event.scheduled">指定日期时间</option>
+                  </select>
+                </label>
+                <label class="life-strength">
+                  <span><span data-i18n="life_event.severity">强度</span> <output id="lifeEventSeverityValue" for="lifeEventSeverityInput">0.70</output></span>
+                  <input id="lifeEventSeverityInput" type="range" min="0" max="1" step="0.01" value="0.7" />
+                </label>
+                <div class="life-wide life-schedule" id="lifeEventSchedule" hidden>
+                  <label>
+                    <span data-i18n="life_event.day">仿真日</span>
+                    <input id="lifeEventDayInput" type="number" min="1" step="1" data-i18n-placeholder="life_event.day_placeholder" aria-describedby="lifeEventIssue" placeholder="从第 1 天起" />
+                  </label>
+                  <label>
+                    <span data-i18n="life_event.time">时间（可选）</span>
+                    <input id="lifeEventTimeInput" type="text" maxlength="5" aria-describedby="lifeEventIssue" placeholder="HH:MM" />
+                  </label>
+                </div>
+                <label class="life-wide">
+                  <span data-i18n="life_event.name">事件标题</span>
+                  <input id="lifeEventTitleInput" maxlength="80" data-i18n-placeholder="life_event.title_placeholder" />
+                </label>
+                <label class="life-wide">
+                  <span data-i18n="life_event.description">事件描述</span>
+                  <textarea id="lifeEventDescriptionInput" maxlength="1200" rows="2" data-i18n-placeholder="life_event.description_placeholder"></textarea>
+                </label>
+              </div>
+              <div class="life-preview">
+                <strong id="lifeEventSummary"></strong>
+                <div id="lifeEventEffects"></div>
+                <p id="lifeEventEffectNote"></p>
+              </div>
+              <p id="lifeEventIssue" class="life-note" role="status" hidden></p>
+              <div class="life-actions">
+                <button id="lifeEventReset" class="button" type="button" data-i18n="life_event.reset">重置草稿</button>
+                <button id="addLifeEventBtn" class="button primary" type="button" disabled data-i18n="btn.add_event">将事件加入队列</button>
+              </div>
+            </fieldset>
+            <div class="life-history-head" id="lifeEventHistory">
+              <h3 data-i18n="life_event.history">事件记录</h3>
+              <label class="checkline">
+                <input id="lifeEventOnlyCurrent" type="checkbox" />
+                <span data-i18n="life_event.mine">只看当前居民</span>
+              </label>
+              <select id="lifeEventStatusFilter" data-i18n-aria="life_event.filter" aria-label="按事件状态筛选">
+                <option value="all" data-i18n="life_event.all_status">全部状态</option>
+                <option value="pending" data-i18n="life_event.pending">待触发</option>
+                <option value="consumed" data-i18n="life_event.consumed">已触发</option>
+                <option value="cancelled" data-i18n="life_event.cancelled">已撤回</option>
+                <option value="duplicate" data-i18n="life_event.duplicate">重复请求，已跳过</option>
               </select>
-            </label>
-            <label>
-              <span data-i18n="life_event.day">Day</span>
-              <input id="lifeEventDayInput" type="number" min="1" data-i18n-placeholder="life_event.day_placeholder" placeholder="当前 Day" />
-            </label>
-            <label>
-              <span data-i18n="life_event.time">Time</span>
-              <input id="lifeEventTimeInput" placeholder="HH:MM" />
-            </label>
-            <label>
-              <span data-i18n="life_event.severity">强度</span>
-              <input id="lifeEventSeverityInput" type="number" min="0" max="1" step="0.05" value="0.7" />
-            </label>
-            <label id="lifeEventNewJobField" hidden>
-              <span data-i18n="life_event.new_job">新职业</span>
-              <input id="lifeEventNewJobInput" data-i18n-placeholder="life_event.new_job_placeholder" placeholder="留空=自动转行" />
-            </label>
+            </div>
+            <div id="lifeEventListBox"></div>
+            <button id="lifeEventMore" class="button small" type="button" hidden data-i18n="life_event.more">查看更多记录</button>
+            <div class="holiday-run button-row" data-i18n-title="btn.holiday_hint" title="放假期间居民自由安排活动，保留原来的睡眠和用餐时间。可提前结束或取消假期。">
+              <label class="holiday-days">
+                <span data-i18n="holiday.days_label">放假天数</span>
+                <input id="holidayDaysInput" type="number" min="1" max="365" value="7" />
+              </label>
+              <button id="startHolidayBtn" class="button primary" data-i18n="btn.start_holiday">🎉 放假</button>
+              <button id="endHolidayBtn" class="button danger" data-i18n="btn.end_holiday" hidden>提前收假</button>
+            </div>
           </div>
-          <input id="lifeEventTitleInput" class="event-title-input" data-i18n-placeholder="life_event.title_placeholder" placeholder="事件标题（可覆盖模板）" />
-          <textarea id="lifeEventDescriptionInput" class="compact-editor" data-i18n-placeholder="life_event.description_placeholder" placeholder="事件描述（可覆盖模板）"></textarea>
-          <div class="button-row end">
-            <button id="useSelectedAgentBtn" class="button" data-i18n="btn.use_selected_agent">使用当前人物</button>
-            <button id="addLifeEventBtn" class="button primary" data-i18n="btn.add_event">添加事件</button>
-          </div>
-          <pre id="lifeEventListBox" class="codebox event-list" data-i18n="life_event.none">暂无人生事件。</pre>
         </section>
 
         <section class="panel collapsible is-collapsed">
           <div class="section-head">
             <div>
               <p class="kicker" data-i18n="fos_export.kicker">FOS Export</p>
-              <h2 data-i18n="fos_export.title">FOS AI Scientist Export</h2>
+              <h2 data-i18n="fos_export.title">将仿真结果交给 FOS 分析</h2>
             </div>
             <div class="head-actions">
-              <span class="help-tip" data-i18n-help="fos_export.title_hint" data-help="导出用于 FOS AI Scientist 的分析提示词，把本次仿真结果交给科研分析流程（可选生成英文摘要）。"></span>
-              <button id="reloadFosBtn" class="button small" data-i18n="btn.refresh">Refresh</button>
+              <span class="help-tip" data-i18n-help="fos_export.title_hint" data-help="根据本次仿真结果生成一段提示词，可复制给 FOS AI Scientist 做进一步分析。也可以附上英文摘要。"></span>
             </div>
           </div>
           <div class="fos-options">
@@ -365,11 +509,11 @@
             </label>
           </div>
           <div class="button-row end">
-            <button id="fosExportBtn" class="button primary" data-i18n="fos_export.generate_btn">Generate FOS Prompt</button>
-            <button id="fosCopyBtn" class="button" data-i18n="fos_export.copy_btn">Copy to Clipboard</button>
-            <button id="fosDownloadBtn" class="button" data-i18n="fos_export.download_btn">Download</button>
+            <button id="fosExportBtn" class="button primary" data-i18n="fos_export.generate_btn">生成 FOS 分析提示词</button>
+            <button id="fosCopyBtn" disabled class="button" data-i18n="fos_export.copy_btn">Copy to Clipboard</button>
+            <button id="fosDownloadBtn" disabled class="button" data-i18n="fos_export.download_btn">Download</button>
           </div>
-          <pre id="fosOutputBox" class="codebox fos-output" data-i18n="fos_export.no_output">Click &quot;Generate FOS Prompt&quot; after running a simulation.</pre>
+          <pre id="fosOutputBox" class="codebox fos-output" data-i18n="fos_export.no_output">仿真完成后，点击「生成 FOS 分析提示词」。</pre>
         </section>
         <section class="panel collapsible">
           <div class="section-head">
@@ -378,7 +522,7 @@
               <h2 data-i18n="memory.title">记忆与习惯</h2>
             </div>
             <div class="head-actions">
-              <span class="help-tip" data-i18n-help="memory.title_hint" data-help="选中居民的长期记忆、日程/习惯/意图、近期经历(episode)与 Agent 日志。“原始数据”可查看并下载未经加工的 JSON / JSONL / 日志原文。"></span>
+              <span class="help-tip" data-i18n-help="memory.title_hint" data-help="先选一位居民，再查看长期记忆、近期经历、习惯和日程。可在「原始数据」里查看或下载记录和日志原文。"></span>
               <button id="rawMemoryBtn" class="button small" data-i18n="btn.raw_data">原始数据</button>
               <button id="reloadMemoryBtn" class="button small" data-i18n="btn.reload_memory">刷新记忆</button>
             </div>
@@ -400,14 +544,14 @@
             </article>
             <article class="memory-card">
               <div class="memory-card-head">
-                <h3 data-i18n="memory.recent_episodes">近期 episode</h3>
+                <h3 data-i18n="memory.recent_episodes">近期经历</h3>
                 <button class="raw-link" data-raw-open="episodes" data-i18n="raw.open">原始</button>
               </div>
               <div id="episodesView" class="memory-view"></div>
             </article>
             <article class="memory-card">
               <div class="memory-card-head">
-                <h3 data-i18n="memory.agent_log">Agent 日志</h3>
+                <h3 data-i18n="memory.agent_log">居民运行日志</h3>
                 <button class="raw-link" data-raw-open="log" data-i18n="raw.open">原始</button>
               </div>
               <div id="agentLogView" class="memory-view log-view"></div>
@@ -422,7 +566,7 @@
               <h2 data-i18n="run_log.title">运行输出</h2>
             </div>
             <div class="head-actions">
-              <span class="help-tip" data-i18n-help="run_log.title_hint" data-help="后台仿真进程的实时输出日志，用于查看运行进度与排查错误。"></span>
+              <span class="help-tip" data-i18n-help="run_log.title_hint" data-help="查看仿真进度和错误信息。运行中会自动更新。"></span>
               <button id="exportRunLogBtn" class="button small" data-i18n="btn.export_run_log">导出 Markdown</button>
               <button id="reloadStatusBtn" class="button small" data-i18n="btn.reload_status">刷新状态</button>
             </div>
@@ -439,7 +583,7 @@
     <div class="raw-modal-panel" role="dialog" aria-modal="true" aria-labelledby="rawModalTitle">
       <div class="raw-modal-head">
         <h3 id="rawModalTitle" data-i18n="raw.title">原始数据</h3>
-        <button class="raw-modal-close" data-raw-close aria-label="Close" data-i18n-title="raw.close" title="关闭">&times;</button>
+        <button class="raw-modal-close" data-raw-close aria-label="关闭" data-i18n-aria="raw.close" data-i18n-title="raw.close" title="关闭">&times;</button>
       </div>
       <div id="rawModalTabs" class="raw-modal-tabs"></div>
       <pre id="rawModalBody" class="codebox raw-modal-body"></pre>
@@ -461,11 +605,15 @@
   <script src="/site/dashboard/citymap-view.js"></script>
   <script src="/site/simviz/spatial-tree.js?v=20261005-rooms1"></script>
   <script src="/site/vendor/phaser.min.js"></script>
-  <script src="/site/simviz/phaser-app.js?v=20261026-home1" data-indoor-only></script>
-  <script src="/site/dashboard/indoor-view.js?v=20261026-home1"></script>
-  <script src="/site/dashboard/home-layout.js?v=20261026-home1"></script>
+  <script src="/site/simviz/phaser-app.js?v=20261213-indoor" data-indoor-only></script>
+  <script src="/site/dashboard/indoor-view.js?v=20261213-indoor"></script>
+  <script src="/site/dashboard/home-layout.js?v=20261213-indoor"></script>
   <script src="/site/dashboard/city-agents.js"></script>
   <script src="/site/dashboard/home.js"></script>
+  <script src="/site/dashboard/run-setup.js"></script>
+  <script src="/site/dashboard/run-recap.js"></script>
+  <script src="/site/dashboard/resident-models.js"></script>
+  <script src="/site/dashboard/life-events.js"></script>
   <script src="/site/dashboard/app.js"></script>
   <script src="/site/dashboard/interaction.js"></script>
 </body>

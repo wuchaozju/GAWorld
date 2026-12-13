@@ -110,10 +110,19 @@ test("空搜索词命中一切", () => {
   assert.equal(core.matchesQuery("a.b", {}, "   "), true);
 });
 
-test("子树的可见性：分组标题命中时整组保留", () => {
-  const tree = { child: { leaf: 1 } };
-  assert.equal(core.subtreeMatches(tree, "grp", { label: "通胀" }, "通胀"), true);
-  assert.equal(core.subtreeMatches(tree, "grp", { label: "无关" }, "通胀"), false);
+test("命中分组后显示子项，来源筛选和各层计数一致", () => {
+  const tree = { grp: { child: { leaf: 1 }, other: [] }, unrelated: false };
+  const docs = { grp: { label: "通胀" }, "grp.child.leaf": { help_en: "Price index" } };
+  const all = core.visibleCounts(tree, docs, "通胀");
+  assert.equal(all.grp, 2);
+  assert.equal(all["grp.child.leaf"], 1);
+  assert.equal(all.unrelated, 0);
+  const configured = core.visibleCounts(tree, docs, "通胀", { "grp.other": "env" });
+  assert.equal(configured.grp, 1);
+  assert.equal(configured["grp.child"], 0);
+  assert.equal(configured["grp.other"], 1);
+  assert.equal(core.visibleCounts(tree, docs, "PRICE").grp, 1);
+  assert.equal(core.visibleCounts(tree, docs, "无关").grp, 0);
 });
 
 /* --------------------------------------------------------------- 计数 */
@@ -136,7 +145,7 @@ test("覆盖计数只数属于本分区的路径", () => {
 /* ----------------------------------------------------------- 待保存清单 */
 
 test("待保存清单带上原值与新值", () => {
-  // defaults 来自 build_default_config()，是**嵌套**的树；待保存的键是点分路径。
+  // 读取时的生效配置是嵌套的树，待保存的键是点分路径。
   const summary = core.pendingSummary({ "a.b": 5 }, { a: { b: 3 } }, {});
   assert.equal(summary.length, 1);
   assert.equal(summary[0].fromText, "3");

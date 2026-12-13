@@ -197,6 +197,18 @@ def disconnect(token, device_id, path=DEFAULT_PATH):
         return 404
 
 
+def forget_device(token, path=DEFAULT_PATH):
+    """Retire only this credential, including any outstanding pair code."""
+    with _LOCK:
+        data = _load(path)
+        record = _token_record(data, token)
+        if record is None:
+            return False
+        data["tokens"].remove(record)
+        _save(data, path)
+        return True
+
+
 def claimed_agent_ids(path=DEFAULT_PATH, exclude_token=None):
     """Agent ids already twinned by some live token.
 
@@ -217,6 +229,19 @@ def claimed_agent_ids(path=DEFAULT_PATH, exclude_token=None):
                 continue
             claimed.add(int(record["agent_id"]))
         return claimed
+
+
+def unique_owner(agent_id, path=DEFAULT_PATH):
+    """Paired devices count once. Ambiguous or revoked bindings share nothing."""
+    with _LOCK:
+        data = _load(path)
+        active = {code["code_hash"] for code in data["codes"] if not code.get("revoked")}
+        owners = {
+            _owner(record)
+            for record in data["tokens"]
+            if record.get("agent_id") == int(agent_id) and record.get("code_hash") in active
+        }
+        return owners.pop() if len(owners) == 1 else None
 
 
 def bind_token(token, agent_id, path=DEFAULT_PATH):

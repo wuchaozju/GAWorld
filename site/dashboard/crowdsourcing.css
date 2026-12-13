@@ -1,217 +1,102 @@
-/* Styles for the swarm-crowdsourcing pane (#paneCrowd).
- *
- * The page already loads collaboration.css, so the editorial language (paper
- * background, hairline borders, serif headings, small-caps eyebrows) comes
- * from there. Everything below is scoped to the crowdsourcing pane: the
- * generic class names that the markup uses (.strategy-grid, .pool-grid, ...)
- * are pinned under #paneCrowd so they can never reach the sibling tab, and
- * every new class carries a `crowd-` prefix.
- */
-
-/* One card per row: each mechanism carries a paragraph of explanation, and
-   the rail is too narrow to hold two of them side by side without clipping
-   the text. The pool grid below stays two-up — a resident chip is a name
-   and a number, nothing more. */
-#paneCrowd .crowd-strategy-grid,
+/* Setup shares the cooperation page's three numbered sections. */
+#paneCrowd:not(.has-session) .cooperation-grid { grid-template-columns: minmax(0, 1.45fr) minmax(390px,1fr); }
+#paneCrowd .composer { grid-template-rows: auto 1fr; }
+#paneCrowd .strategy { align-self: start; }
+#paneCrowd #crowdCriteriaInput { min-height: 66px; }
 #paneCrowd .strategy-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+  margin-top: 18px;
 }
-
-#paneCrowd .crowd-strategy-card {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-  padding: 11px 12px;
+.crowd-strategy-card {
+  position: relative;
+  padding: 15px;
   border: 1px solid var(--line);
-  color: var(--ink);
-  text-align: left;
-  background: var(--surface);
+  border-radius: 10px;
   cursor: pointer;
-  transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
 }
-
-#paneCrowd .crowd-strategy-card:hover {
-  transform: translateY(-1px);
-  border-color: var(--steel);
-}
-
-#paneCrowd .crowd-strategy-card.is-active {
-  border-left: 4px solid var(--green);
-  background: var(--green-pale);
-}
-
-#paneCrowd .crowd-strategy-name {
-  font-family: Georgia, "Songti SC", serif;
-  font-size: 15px;
-  font-weight: 500;
-}
-
-#paneCrowd .crowd-strategy-en {
-  color: var(--steel);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-#paneCrowd .crowd-strategy-desc {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.55;
-  /* The rail is narrow and a mixed CJK/Latin sentence has no natural break
-     points, so the text has to be allowed to break anywhere. */
-  overflow-wrap: anywhere;
-}
-
-#paneCrowd .crowd-strategy-source {
-  justify-self: start;
-  margin-top: 2px;
-  color: var(--green-deep);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  overflow-wrap: anywhere;
-}
-
-#paneCrowd .crowd-strategy-source:hover {
-  text-decoration: underline;
-}
-
-#paneCrowd .pool-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 16px;
-}
-
-#paneCrowd .pool-toolbar input[type="search"] {
-  flex: 1 1 140px;
-  min-width: 0;
-  height: 34px;
-  padding: 0 9px;
-  border: 1px solid var(--line);
-  color: var(--ink);
+.crowd-strategy-card::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  left: 14px;
+  height: 14px;
+  width: 14px;
+  border-radius: 50%;
   background: var(--surface);
+  border: 1px solid var(--line-strong);
 }
-
-#paneCrowd .pool-toolbar input[type="number"] {
-  flex: 0 0 74px;
-  height: 34px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  color: var(--ink);
-  background: var(--surface);
+.crowd-strategy-card.is-active::before {
+  border-color: var(--green);
+  background: var(--green);
+  box-shadow: inset 0 0 0 3px var(--surface);
 }
-
-#paneCrowd .pool-toolbar button {
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  color: var(--steel);
-  background: var(--surface);
-  font-size: 12px;
-}
-
-#paneCrowd .pool-toolbar button:hover {
-  border-color: var(--steel);
-  color: var(--ink);
-}
-
-#paneCrowd .pool-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-  max-height: 300px;
-  margin-top: 10px;
-  padding: 2px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  background: var(--paper-bright);
-}
-
-#paneCrowd .crowd-pool-chip {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-  padding: 8px 9px;
-  border: 1px solid var(--line);
-  color: var(--ink);
-  text-align: left;
-  background: var(--surface);
-  transition: border-color 120ms ease, background 120ms ease;
-}
-
-#paneCrowd .crowd-pool-chip:hover {
-  border-color: var(--steel);
-}
-
-#paneCrowd .crowd-pool-chip.is-selected {
+.crowd-strategy-card:hover, .crowd-pool-chip:hover { border-color: var(--line-strong); background: var(--surface-alt); }
+.crowd-strategy-card.is-active, .crowd-pool-chip.is-selected {
   border-color: var(--green);
   background: var(--green-pale);
-  box-shadow: inset 3px 0 0 var(--green);
 }
-
-#paneCrowd .crowd-pool-id {
-  color: var(--muted);
-  font: 10px ui-monospace, monospace;
-  letter-spacing: 0.06em;
-}
-
-#paneCrowd .crowd-pool-name {
-  overflow: hidden;
-  font-family: Georgia, "Songti SC", serif;
-  font-size: 13px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#paneCrowd .crowd-pool-job {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#paneCrowd .field-inline {
-  display: flex;
-  align-items: center;
+.crowd-strategy-name { display: block; font-size: 15px; padding-left: 23px; }
+.crowd-strategy-en { display: none; }
+.crowd-strategy-desc { display: block; margin-top: 6px; color: var(--muted); line-height: 1.65; font-size: 13px; }
+.crowd-strategy-source { color: var(--green); font-size: 12px; }
+.pool-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   gap: 8px;
-  margin-top: 14px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
+  margin-top: 16px;
 }
-
-#paneCrowd .field-inline input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--green);
-}
-
-/* The scale inputs sit outside .pool-toolbar, so they would otherwise keep
-   the browser's own number-field chrome instead of the page's hairline box. */
-#paneCrowd .field input[type="number"] {
-  width: 100%;
-  height: 38px;
-  padding: 0 10px;
+.pool-toolbar input[type="search"] { grid-column: 1 / -1; }
+.sample-count { display: flex; align-items: center; gap: 8px; }
+.sample-count span { flex: none; color: var(--muted); font-size: 13px; }
+.sample-count input[type=number] { padding-inline: 7px; }
+html[lang=en] .pool-toolbar { grid-template-columns: 1fr 1fr; }
+.pool-toolbar button {
+  min-height: 36px;
+  padding: 4px 10px;
   border: 1px solid var(--line);
-  border-radius: 0;
-  color: var(--ink);
-  background: var(--surface);
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--green);
 }
-
-#paneCrowd .cost-estimate {
-  margin: 16px 0 0;
-  padding: 9px 11px;
-  border: 1px dashed var(--steel);
-  color: var(--steel-deep);
-  font-size: 11px;
-  line-height: 1.5;
-  letter-spacing: 0.02em;
+.pool-toolbar button:hover { background: var(--surface-alt); }
+#crowdPoolNote { margin-top: 10px; color: var(--green); font-size: 13px; }
+.pool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill,minmax(142px,1fr));
+  gap: 7px;
+  max-height: 200px;
+  margin: 6px -4px -4px;
+  padding: 4px;
+  overflow: auto;
+}
+.crowd-pool-chip {
+  display: grid;
+  align-items: center;
+  text-align: left;
+  gap: 2px 7px;
+  grid-template-columns: auto minmax(0,1fr);
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.crowd-pool-id { color: var(--muted); font: 11px var(--font-mono); }
+.crowd-pool-chip.is-selected .crowd-pool-id { color: var(--green); }
+.crowd-pool-chip.is-selected { box-shadow: inset 3px 0 var(--green); }
+.crowd-pool-name, .crowd-pool-job { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crowd-pool-job { grid-column: 1/-1; color: var(--muted); font-size: 12px; }
+.scale-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 12px; align-items: end; }
+.scale-fields .field, .field-inline { font-size: 13px; }
+.field-inline { display: flex; align-items: center; gap: 6px; margin: 14px 0 5px; }
+.field-inline input { margin: 0; width: 16px; height: 16px; flex: none; accent-color: var(--green); }
+.cost-estimate {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  color: var(--green-deep);
+  background: var(--surface-alt);
+  font-size: 13px;
 }
 
 #paneCrowd .round-strip {
@@ -229,13 +114,13 @@
   min-width: 116px;
   padding: 10px 12px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
 }
 
 #paneCrowd .crowd-round-chip strong {
-  font-family: Georgia, "Songti SC", serif;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 #paneCrowd .crowd-round-chip.is-current {
@@ -249,7 +134,7 @@
 
 #paneCrowd .crowd-round-method {
   color: var(--steel);
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -257,7 +142,7 @@
 #paneCrowd .crowd-round-winner {
   overflow: hidden;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -273,9 +158,8 @@
 
 #paneCrowd .crowd-panel h3 {
   margin: 4px 0 0;
-  font-family: Georgia, "Songti SC", serif;
-  font-size: 20px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 #paneCrowd .crowd-bid-grid,
@@ -290,7 +174,7 @@
   padding: 7px 9px;
   border-bottom: 1px solid var(--line);
   color: var(--steel);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-align: left;
@@ -330,6 +214,7 @@
   gap: 7px;
   padding: 13px 14px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
 }
 
@@ -346,14 +231,13 @@
 }
 
 #paneCrowd .crowd-attempt-head strong {
-  font-family: Georgia, "Songti SC", serif;
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 #paneCrowd .crowd-attempt-job {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 #paneCrowd .crowd-attempt-score {
@@ -379,6 +263,7 @@
 
 #paneCrowd .crowd-attempt-answer {
   margin: 0;
+  white-space: pre-line;
   max-height: 7.6em;
   overflow: hidden;
   color: var(--ink);
@@ -397,7 +282,7 @@
   border: 0;
   color: var(--steel);
   background: transparent;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -412,7 +297,7 @@
   padding-left: 10px;
   border-left: 2px solid var(--line);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -426,6 +311,7 @@
   margin-bottom: 14px;
   padding: 14px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
 }
 
@@ -441,47 +327,27 @@
 #paneCrowd .crowd-final-from {
   margin: 10px 0 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
 }
 
-#paneCrowd .crowd-bid-table,
-#paneCrowd .bid-table {
-  min-width: 0;
-}
 
-/* The breakpoints mirror collaboration.css rather than inventing their own:
-   the console embeds this page in an iframe about 1050px wide, and the
-   observatory next door keeps two columns at that size. A crowd pane that
-   collapsed to one column there would look like a different product. */
-@media (max-width: 1180px) {
-  #paneCrowd .cooperation-grid {
-    grid-template-columns: minmax(270px, 0.9fr) minmax(430px, 1.45fr);
-  }
-
-  #paneCrowd .signal-rail {
-    grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.6fr);
-  }
-}
-
+#crowdBidTable, #crowdLeaderboard { overflow: auto; }
+.crowd-bid-grid, .crowd-leaderboard-grid { min-width: 430px; overflow-wrap: normal; }
+.crowd-final-text { max-height: 48vh; overflow: auto; }
 @media (max-width: 899px) {
-  #paneCrowd .cooperation-grid,
-  #paneCrowd .signal-rail {
-    grid-template-columns: 1fr;
-  }
-
-  #paneCrowd .signal-rail {
-    grid-column: auto;
-  }
+  #paneCrowd:not(.has-session) .cooperation-grid { grid-template-columns: minmax(0,1fr); }
+  #paneCrowd .composer { grid-template-rows: auto; }
 }
+@media (max-width: 410px) {
+  .pool-toolbar { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 540px) {
+  #paneCrowd .strategy-grid { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .crowd-strategy-card { padding: 11px 13px; }
+  .crowd-strategy-card::before { top: 14px; left: 12px; }
+  .pool-toolbar { gap: 5px; }
+  .pool-toolbar button { padding-inline: 7px; }
+  .pool-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 
-@media (max-width: 720px) {
-  #paneCrowd .pool-grid {
-    grid-template-columns: 1fr;
-  }
-
-  #paneCrowd .crowd-reason {
-    max-width: none;
-  }
 }

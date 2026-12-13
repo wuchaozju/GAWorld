@@ -99,7 +99,7 @@
           <button class="file-btn">载入地图 JSON<input type="file" id="f-map" accept=".json,.geojson"></button>
           <button class="file-btn">载入轨迹<input type="file" id="f-trace" accept=".json"></button>
         </div>
-        <div class="small" id="data-status"></div>
+        <div class="small" id="data-status">查看地点请载入地图。回放居民活动请载入模拟生成的 simulation_trace.json。</div>
       </div>
       <div class="group">
         <div class="label">图层</div>
@@ -109,9 +109,9 @@
         <label class="toggle"><input type="checkbox" id="l-roads" checked> 道路网络</label>
         <label class="toggle"><input type="checkbox" id="l-metro" checked> 地铁线</label>
         <label class="toggle"><input type="checkbox" id="l-river" checked> 河流 / 桥梁</label>
-        <label class="toggle"><input type="checkbox" id="l-nodes" checked> 场所节点</label>
-        <label class="toggle"><input type="checkbox" id="l-labels"> 节点标签</label>
-        <div class="row" style="margin-top:8px"><span class="small">overlay 透明度</span>
+        <label class="toggle"><input type="checkbox" id="l-nodes" checked> 地点标记</label>
+        <label class="toggle"><input type="checkbox" id="l-labels"> 地点名称</label>
+        <div class="row" style="margin-top:8px"><span class="small">分区和密度图层的不透明度</span>
           <input type="range" class="slider" id="overlay-alpha" min="0" max="100" value="55"></div>
       </div>
       <div class="group">
@@ -119,30 +119,30 @@
         <div class="chip-list" id="cat-filter"></div>
       </div>
       <div class="group">
-        <div class="label">居民着色</div>
+        <div class="label">居民颜色</div>
         <div class="row">
           <select id="agent-color-mode" title="轨迹颜色代表什么">
             <option value="state" selected>按状态（在途 / 居家 / 在岗 / 外出）</option>
             <option value="agent">按居民（每人一种固定颜色）</option>
           </select>
         </div>
-        <div class="small" id="color-mode-hint">颜色 = 此刻的状态；轨迹颜色与地图上的头像一致。</div>
+        <div class="small" id="color-mode-hint">颜色随居民当前状态变化。轨迹与头像同色。</div>
       </div>
       <div class="group">
-        <div class="label">Agents</div>
-        <div id="agent-list" class="empty-hint small">载入轨迹后显示</div>
+        <div class="label">居民名单</div>
+        <div id="agent-list" class="empty-hint small">载入轨迹后，点击居民可在地图上突出显示。</div>
       </div>
       <div class="group">
         <div class="label">操作</div>
-        <div class="small">滚轮缩放 · 拖拽平移 · 悬停查看 · <kbd>双击节点</kbd> 进入室内 ·
-          <kbd>空格</kbd> 播放/暂停 · <kbd>R</kbd> 复位 · <kbd>Esc</kbd> 退出室内</div>
+        <div class="small">滚轮缩放 · 拖拽平移 · 悬停查看 · <kbd>双击地点</kbd> 进入室内 ·
+          <kbd>空格</kbd> 播放/暂停 · <kbd>R</kbd> 恢复全图 · <kbd>Esc</kbd> 退出室内</div>
         <div class="row" style="margin-top:8px"><button id="btn-fit">适配窗口</button></div>
       </div>
     </div>
   </aside>
 
   <div id="transport" class="hidden">
-    <button class="play primary" id="btn-play">▶</button>
+    <button class="play primary" id="btn-play" aria-label="播放或暂停回放" title="播放或暂停回放">▶</button>
     <input type="range" id="scrub" min="0" max="0" value="0">
     <div class="clock" id="clock">Day — · <b>--:--</b></div>
     <select id="speed">
@@ -155,8 +155,6 @@
 <script id="bootstrap-data" type="application/json">__EMBEDDED_MAP__</script>
 <script src="../dashboard/street-route.js"></script>
   <script src="../vendor/phaser.min.js"></script>
-<script>
-__APP_JS__
-</script>
+<script src="app.src.js"></script>
 </body>
 </html>

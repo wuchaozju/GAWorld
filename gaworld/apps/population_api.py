@@ -28,13 +28,17 @@ import threading
 import time
 import uuid
 from dataclasses import asdict, is_dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from gaworld.accounts import ownership
 from gaworld.accounts.context import USER, WORLD
-from gaworld.apps import population_scope, world_paths
+from gaworld.apps import population_scope
 from gaworld.logging_setup import get_logger
 from gaworld.population import jobs as job_store
+from gaworld.worlds import paths as world_paths
+
+if TYPE_CHECKING:
+    from gaworld.population.generate import GeneratedPopulation
 
 _LOG = get_logger("gaworld.dashboard.population")
 
@@ -631,8 +635,32 @@ _EXPORT_FORMATS: dict[str, tuple[str, str, bool]] = {
 }
 
 
-def export_population(fmt: str) -> dict[str, Any]:
-    """Render the last generated population as a file the browser can save.
+def generated_population(job_id: str) -> GeneratedPopulation:
+    """Load an exact completed sample without changing the tab-independent last result.
+
+    Both files must be present in the current run root. Reading the durable
+    metadata first also prevents a process-wide cache hit from a previous
+    running city authorizing a different file after a city switch.
+    """
+    if not isinstance(job_id, str) or not job_id.strip():
+        raise ValueError("请选择已完成的人口生成任务")
+    record = job_store.load(job_id, result=False)
+    if (
+        not record
+        or not _job_visible(record)
+        or record.get("owner_id") != ownership.stamp().get("owner_id")
+        or record.get("kind") != "pop"
+        or record.get("status") != "done"
+    ):
+        raise ValueError("所选人口任务不存在、未完成或无权访问")
+    result = job_store.load_population(job_id)
+    if result is None or len(result.people) != result.spec.size:
+        raise ValueError("所选任务的人口数据不完整，请重新生成")
+    return result
+
+
+def export_population(fmt: str, population_job_id: str | None = None) -> dict[str, Any]:
+    """Render the selected generated population as a file the browser can save.
 
     Rendering happens here rather than in the panel so the CSV column order and
     the profile template stay declared once, in ``gaworld.population.writer``.
@@ -645,7 +673,11 @@ def export_population(fmt: str) -> dict[str, Any]:
         render_state_csv,
     )
 
-    result = _last_population().get("generated")
+    result = (
+        generated_population(population_job_id)
+        if population_job_id is not None
+        else _last_population().get("generated")
+    )
     if result is None:
         raise ValueError("还没有生成人口，请先在「人口结构」步骤生成。")
     if fmt not in _EXPORT_FORMATS:
@@ -670,6 +702,7 @@ def export_population(fmt: str) -> dict[str, Any]:
             indent=2,
         )
     return {
+        "population_job_id": population_job_id,
         "format": fmt,
         "filename": f"{result.spec.name}_{suffix}",
         "content_type": content_type,
@@ -879,8 +912,13 @@ def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str
         # ``query`` comes from ``parse_qs``: every value is a list.
         raw = (query or {}).get("format") or ["csv"]
         fmt = str(raw[0] if isinstance(raw, list) else raw)
+        selected = (query or {}).get("population_job_id")
+        if isinstance(selected, list):
+            if len(selected) != 1:
+                return {"error": "请指定一个人口生成任务"}, 400
+            selected = selected[0]
         try:
-            return export_population(fmt), 200
+            return export_population(fmt, selected), 200
         except ValueError as exc:
             return {"error": str(exc)}, 400
     if path == "/api/population/last":
@@ -911,6 +949,7 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
 
 __all__ = [
     "export_population",
+    "generated_population",
     "handle_get",
     "handle_post",
     "job_status",

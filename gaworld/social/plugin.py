@@ -15,6 +15,25 @@ from gaworld.social.friendships import (
 )
 
 
+def completed_encounter(agent: dict, step: dict, agents_by_id: dict) -> dict | None:
+    """Return the person actually met, for both episodic memory and relationship credit."""
+    if step.get("_sleeping"):
+        return None
+    result = (step.get("_transient_thought") or {}).get("dynamic_result") or {}
+    interrupt = result.get("interrupt") or {}
+    if (
+        interrupt.get("kind") != "encounter"
+        or interrupt.get("source") != "social"
+        or not interrupt.get("activity")
+        or interrupt["activity"] != step.get("_effective_activity")
+    ):
+        return None
+    peer = agents_by_id.get((interrupt.get("extra") or {}).get("other_agent_id"))
+    if peer is None or needs_caregiver(peer) or not detect_co_located_agents(agent, [peer], agents_by_id):
+        return None
+    return peer
+
+
 class DynamicFriendshipsPlugin(Plugin):
     id = "dynamic_friendships"
 
@@ -30,23 +49,10 @@ class DynamicFriendshipsPlugin(Plugin):
 
     @staticmethod
     def _meeting(hook):
-        step = hook["step"]
-        result = (step.get("_transient_thought") or {}).get("dynamic_result") or {}
-        interrupt = result.get("interrupt") or {}
-        if (
-            interrupt.get("kind") != "encounter"
-            or interrupt.get("source") != "social"
-            or interrupt["activity"] != step.get("_effective_activity")
-        ):
-            return
+        step = hook.get("step", {})
         agent = hook["agent"]
-        peer = hook["agents_by_id"].get(interrupt["extra"]["other_agent_id"])
-        if (
-            peer is None
-            or needs_caregiver(peer)
-            or agent.get("locations", {}).get("in_transit")
-            or not detect_co_located_agents(agent, [peer], hook["agents_by_id"])
-        ):
+        peer = completed_encounter(agent, step, hook.get("agents_by_id", {}))
+        if peer is None:
             return
         signal = infer_interaction_signal(step.get("_refl_text", ""))
         change = record_encounter(agent, peer, hook["day"], signal)

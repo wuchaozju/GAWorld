@@ -1,5 +1,6 @@
 import copy
 import importlib.util
+import json
 
 import pytest
 
@@ -123,6 +124,71 @@ def test_context_selects_configured_default_model(env, monkeypatch):
     monkeypatch.setattr(api, "providers", lambda: [{"name": "test", "model": "fixture"}])
     value, status = api.handle_get(api.PREFIX + "/context")
     assert status == 200 and value["default_provider"] == "test"
+    assert "rules" in value["factors"]
+
+
+def test_governance_only_comparison_pairs_prompts_and_reuses_the_exact_method(env, tmp_path):
+    from tests.test_organization_cooperation import service
+
+    api, methods, _ = env
+    rule = "先各自列出依据，再核对遗漏。"
+    candidate = {
+        **baseline("random", 3),
+        "rules": [{"text": rule, "quote": "private citation", "origin": "source"}],
+        "source": {"title": "governance", "text": "private source"},
+        "description": "private description",
+        "review": True,
+        "revisions": 1,
+        "decision": "synthesis",
+    }
+    payload = {
+        "candidate": candidate,
+        "factors": {"rules": "candidate"},
+        "agent_ids": [1, 2, 3],
+        "count": 1,
+        "repeats": 1,
+        "provider": "test",
+    }
+    plan, status = api.handle_post(api.PREFIX + "/plan", payload)
+    assert status == 200 and plan["scope_factors"] == ["rules"]
+    draft, status = api.handle_post(api.PREFIX, payload)
+    assert status == 201, draft
+    spec = draft["protocol"]
+    assert spec["scope"] == "rules"
+    assert spec["baseline"]["rules"] == []
+    assert spec["baseline"]["source"] == {"title": "", "text": ""}
+    assert spec["baseline"]["description"] == ""
+    assert spec["candidate"] == candidate
+    url = api.PREFIX + "/" + draft["id"]
+    assert api.handle_post(url + "/run", {})[1] == 202
+    record = api.database().audit(draft["id"])
+    assert record["status"] == "completed"
+    assert record["rows"][0]["edges"] == record["rows"][1]["edges"]
+    calls = record["states"]["0:0:candidate"]["calls"]
+    controls = record["states"]["0:0:baseline"]["calls"]
+    assert calls and controls
+    for left, right in zip(calls, controls, strict=True):
+        assert "private " not in left["prompt"] and "private " not in right["prompt"]
+        assert rule not in right["prompt"]
+        actual = json.loads(left["prompt"])
+        assert actual["instructions"].pop() == rule
+        assert actual == json.loads(right["prompt"])
+    assert "比较范围：治理规则" in api.handle_get(url + "/export")[0]["markdown"]
+    saved, status = api.handle_post(url + "/save-method", {})
+    assert status == 201, saved
+    chosen = methods.resolve(saved["id"], 1)
+    assert chosen["method"] == candidate
+    prompts = []
+
+    def answer(prompt, **kwargs):
+        prompts.append(prompt)
+        return '{"answer":"done"}'
+
+    svc = service(tmp_path, answer)
+    session = svc.create_cooperation([1, 2, 3], task="prepare report", organization_method=chosen)
+    svc.run_session(session.id)
+    assert svc.get_session(session.id)["status"] == "completed"
+    assert prompts and all(rule in prompt and "private " not in prompt for prompt in prompts)
 
 
 def test_cooldown_blocks_model_calls_and_recovery_only_saves_settings(env, monkeypatch):

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import ipaddress
+import re
 import socket
 import zipfile
 from email.message import Message
@@ -24,7 +25,7 @@ from gaworld.knowledge.store import material
 MAX_BYTES = 5 * 1024 * 1024
 
 
-def read_document(name: str, data: str) -> tuple[dict, bytes]:
+def read_document(name: str, data: str | None) -> tuple[dict, bytes]:
     ext = Path(name).suffix.lower()
     if ext not in {".txt", ".md", ".pdf", ".docx"}:
         raise ValueError("支持 TXT、Markdown、PDF 和 Word (.docx)")
@@ -67,8 +68,52 @@ def read_document(name: str, data: str) -> tuple[dict, bytes]:
     return material(name, name, text), blob
 
 
-def document(name: str, data: str):
+def document(name: str, data: str | None) -> dict:
     return read_document(name, data)[0]
+
+
+def _public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and (ip.is_site_local or ip.is_reserved):
+        return False
+    return ip.is_global and not ip.is_multicast
+
+
+def web_url(url: str) -> str:
+    """Validate a task source without contacting it. A fetch also checks all DNS answers."""
+    error = "请输入公开的 HTTP 或 HTTPS 网页链接"
+    if not isinstance(url, str):
+        raise ValueError(error)
+    url = url.strip()
+    if len(url) > 2048 or not url.isprintable() or "\\" in url:
+        raise ValueError(error)
+    try:
+        u = urlsplit(url)
+        port = u.port
+        host = (u.hostname or "").encode("idna").decode().lower().rstrip(".")
+    except ValueError as exc:
+        raise ValueError(error) from exc
+    if (
+        u.scheme not in {"http", "https"}
+        or not host
+        or u.username is not None
+        or port not in (None, 443 if u.scheme == "https" else 80)
+        or host == "localhost"
+        or host.endswith((".localhost", ".local"))
+        or "%" in host
+    ):
+        raise ValueError(error)
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        # Disallow ambiguous numeric hosts and embedded URL delimiters.
+        if not re.fullmatch(r"[a-z0-9_.-]+", host) or re.fullmatch(
+            r"(?:0x[0-9a-f]+|[0-9]+)(?:\.(?:0x[0-9a-f]+|[0-9]+))*", host
+        ):
+            raise ValueError(error) from None
+    else:
+        if not _public_ip(ip):
+            raise ValueError("仅支持公开互联网地址")
+    return url
 
 
 def public_address(host: str, port: int) -> str:
@@ -98,15 +143,17 @@ def public_address(host: str, port: int) -> str:
             ]
         except (requests.RequestException, ValueError, KeyError) as exc:
             raise ValueError("无法验证网页的公开地址") from exc
-    if not addresses or any(not ip.is_global or ip.is_multicast for ip in addresses):
+    if not addresses or not all(_public_ip(ip) for ip in addresses):
         raise ValueError("仅支持公开互联网地址")
     return str(addresses[0])
 
 
-def page(url: str):
+def _public_response(url: str, *, standard_ports: bool) -> tuple[str, bytes, Message]:
     # Connect to a checked address, preserving Host, TLS SNI and certificate hostname.
     # Every redirect gets a new check, including relative redirects.
     for _ in range(5):
+        if standard_ports:
+            url = web_url(url)
         u = urlsplit(url)
         if u.scheme not in {"http", "https"} or not u.hostname or u.username is not None or len(url) > 2048:
             raise ValueError("请输入公开的 HTTP 或 HTTPS 网页链接")
@@ -126,6 +173,9 @@ def page(url: str):
             if secure
             else urllib3.HTTPConnectionPool(address, port)
         )
+        authority = f"[{host}]" if ":" in host else host
+        if u.port is not None:
+            authority += f":{port}"
         target = quote(u.path or "/", safe="/%:@-._~!$&'()*+,;=")
         if u.query:
             target += "?" + quote(u.query, safe="=&?/:;+,%@-._~!$'()*")
@@ -136,7 +186,7 @@ def page(url: str):
                     "GET",
                     target,
                     headers={
-                        "Host": u.netloc.encode("idna").decode(),
+                        "Host": authority,
                         "Accept-Encoding": "identity",
                         "User-Agent": "GAWorld/1.0",
                     },
@@ -156,35 +206,66 @@ def page(url: str):
                 raw = response.read(MAX_BYTES + 1, decode_content=False)
                 if len(raw) > MAX_BYTES or response.headers.get("Content-Encoding", "identity") != "identity":
                     raise ValueError("网页过大或编码不受支持")
-                kind = mime.get_content_type()
-                suffix = {
-                    "application/pdf": ".pdf",
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
-                }.get(kind)
-                filename = Path(unquote(u.path)).name
-                if kind == "application/octet-stream" and Path(filename).suffix.lower() in {".pdf", ".docx"}:
-                    suffix = Path(filename).suffix.lower()
-                if suffix:
-                    if not filename.lower().endswith(suffix):
-                        filename = (filename or host) + suffix
-                    item = document(filename, base64.b64encode(raw).decode("ascii"))
-                    return {**item, "source": url}
-                if kind not in {"text/html", "application/xhtml+xml", "text/plain", "text/markdown"}:
-                    raise ValueError("链接需要指向网页、文本、PDF 或 DOCX")
-                charset = mime.get_content_charset() or "utf-8-sig"
-                try:
-                    html = raw.decode(charset)
-                except UnicodeDecodeError:
-                    html = raw.decode("gb18030")
+                return url, raw, mime
         except (urllib3.exceptions.HTTPError, OSError, UnicodeError, LookupError) as exc:
             raise ValueError("网页读取失败，请检查地址或上传文档") from exc
-        if mime.get_content_type() in {"text/html", "application/xhtml+xml"}:
-            return material(extract_title(html) or host, url, extract_news_main_content(html))
-        return material(host, url, html)
     raise ValueError("网页跳转次数过多")
 
 
-def preview(payload, config):
+_TEXT_TYPES = {"text/html", "application/xhtml+xml", "text/plain", "text/markdown"}
+
+
+def _decode_text(raw: bytes, mime: Message) -> str:
+    charset = mime.get_content_charset() or "utf-8-sig"
+    try:
+        try:
+            return raw.decode(charset)
+        except UnicodeDecodeError:
+            return raw.decode("gb18030")
+    except (UnicodeError, LookupError) as exc:
+        raise ValueError("网页读取失败，请检查地址或上传文档") from exc
+
+
+def fetch_public_text(url: str) -> tuple[str, str, str]:
+    """Return final URL, original markup or text, and MIME type for task discovery."""
+    final, raw, mime = _public_response(url, standard_ports=True)
+    kind = mime.get_content_type()
+    if kind.startswith("application/") and kind.endswith("+json"):
+        kind = "application/json"
+    if kind not in _TEXT_TYPES and kind != "application/json":
+        raise ValueError("请提供公开网页、纯文本、Markdown 或 JSON 链接")
+    text = _decode_text(raw, mime).removeprefix("\ufeff")
+    if "\0" in text or not text.strip():
+        raise ValueError("网页没有可读取的文本")
+    return final, text, kind
+
+
+def page(url: str) -> dict:
+    url, raw, mime = _public_response(url, standard_ports=False)
+    u = urlsplit(url)
+    host = (u.hostname or "").encode("idna").decode()
+    kind = mime.get_content_type()
+    suffix = {
+        "application/pdf": ".pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+    }.get(kind)
+    filename = Path(unquote(u.path)).name
+    if kind == "application/octet-stream" and Path(filename).suffix.lower() in {".pdf", ".docx"}:
+        suffix = Path(filename).suffix.lower()
+    if suffix:
+        if not filename.lower().endswith(suffix):
+            filename = (filename or host) + suffix
+        item = document(filename, base64.b64encode(raw).decode("ascii"))
+        return {**item, "source": url}
+    if kind not in _TEXT_TYPES:
+        raise ValueError("链接需要指向网页、文本、PDF 或 DOCX")
+    html = _decode_text(raw, mime)
+    if kind in {"text/html", "application/xhtml+xml"}:
+        return material(extract_title(html) or host, url, extract_news_main_content(html))
+    return material(host, url, html)
+
+
+def preview(payload: dict, config: dict) -> dict:
     kind = payload.get("kind")
     if kind == "search":
         query = payload.get("query")

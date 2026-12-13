@@ -5,91 +5,175 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="play.page_title">GAWorld · 多人共玩</title>
-  <link rel="stylesheet" href="/site/dashboard/styles.css" />
-  <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
-  <link rel="stylesheet" href="/site/dashboard/games.css" />
-  <style>
-    .play-grid { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.4fr); gap: 16px; }
-    .play-list { max-height: 460px; overflow: auto; display: grid; gap: 6px; margin-top: 8px; }
-    .play-row { display: flex; align-items: center; justify-content: space-between; gap: 8px;
-                padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 8px; font-size: 14px; }
-    .play-row.taken { opacity: .6; }
-    .play-row.mine { border-color: var(--green, #2f7d55); }
-    .play-row small { color: var(--muted, #777); }
-    .play-form { display: grid; gap: 6px; margin-top: 12px; }
-    .play-form textarea, .play-form input, .play-form select, #pSearch { width: 100%; box-sizing: border-box;
-      padding: 8px; border: 1px solid var(--line, #ddd); border-radius: 8px; font: inherit; }
-    .play-feed { display: grid; gap: 6px; margin-top: 8px; max-height: 320px; overflow: auto; font-size: 14px; }
-    .play-feed p { margin: 0; }
-    .play-now { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--line, #eee); font-size: 14px; }
-    .play-now time { color: var(--muted, #777); margin-right: 6px; font-size: 12px; }
-    .play-feed time { color: var(--muted, #777); margin-right: 6px; font-size: 12px; }
-    @media (max-width: 760px) {
-      .play-grid { grid-template-columns: 1fr; }
-      /* A phone: what I do first, the list of residents after. */
-      .play-grid > .panel:last-child { order: -1; }
-      .play-list { max-height: 260px; }
-      .studio-top .sub { display: none; }
-      .studio-top h1 { font-size: 22px; }
-    }
-  </style>
-  <link rel="stylesheet" href="/site/brand.css" />
+  <link rel="stylesheet" href="/site/tokens.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
+  <link rel="stylesheet" href="/site/dashboard/play.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
-<body class="studio-body">
-  <main class="studio-shell games-shell">
-    <header class="studio-top">
-      <div class="brand">
-        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
-        <div class="brand-copy">
-          <p class="kicker" data-i18n="play.kicker">GAWorld · Play Together</p>
-          <h1 data-i18n="play.headline">多人共玩：认领一位居民，和大家同时生活在这座城市里</h1>
-          <p class="sub" data-i18n="play.sub">
-            在一个开放的世界里认领一位居民，写下他这一步要做什么、对谁说什么：下一个 tick 生效。
-            没人扮演的居民照常由模型驱动；你离开两分钟后，居民自动交还给模型。
-          </p>
-        </div>
+<body>
+  <main>
+    <header class="street">
+      <div class="eyebrow">
+        <svg viewBox="0 0 30 20" aria-hidden="true" shape-rendering="crispEdges">
+          <path fill="currentColor" d="M5 1h6v2h8V1h6v2h2v4h2v10h-2v2h-4v-2h-2v-2H9v2H7v2H3v-2H1V7h2V3h2z"/>
+          <path fill="var(--night)" d="M7 6h2v2h2v2H9v2H7v-2H5V8h2zm12 3h3v3h-3zm4-4h3v3h-3z"/>
+        </svg>
+        <span data-i18n="play.kicker">Play Together</span>
       </div>
+      <h1 data-i18n="play.headline">多人共玩</h1>
+      <p data-i18n="play.sub">选一位居民扮演，安排下一步行动，或找其他居民聊天。</p>
+      <a class="back" href="/console#dashboard" target="_top" data-i18n="play.back">返回控制台</a>
     </header>
 
-    <p id="pStatus" class="disaster-status" role="status"></p>
+    <div class="room">
+      <div id="pPlace" hidden>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg>
+        <strong id="pWorld"></strong>
+        <span id="pMode"></span>
+      </div>
+      <span id="pHint"></span>
+      <div class="room-actions">
+        <button type="button" id="pRules" aria-haspopup="dialog">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
+          <span data-i18n="play.rules">玩法说明</span>
+        </button>
+        <button type="button" id="pSetup" class="outline" aria-haspopup="dialog" hidden>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="6" cy="8" r="3"/><path d="M1 19v-1a5 5 0 0 1 10 0v1m2-14a3 3 0 1 1 0 6m1 2q4 0 4 6m2-14v6m-3-3h6"/></svg>
+          <span data-i18n="play.setup">如何联机</span>
+        </button>
+        <button type="button" id="pInvite" class="outline" aria-haspopup="dialog" hidden>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 .5l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-4 4a5 5 0 0 0 7 7l2-2"/></svg>
+          <span data-i18n="play.invite">邀请玩家</span>
+        </button>
+        <a id="pRun" class="outline" href="/console#dashboard" target="_top" data-i18n="play.run" hidden>前往控制台</a>
+      </div>
+    </div>
 
-    <section class="play-grid" id="pBoard" hidden>
-      <section class="panel">
-        <h3 data-i18n="play.residents">居民</h3>
-        <input id="pSearch" type="search" data-i18n-placeholder="play.search" placeholder="按姓名或编号筛选" />
+    <section id="pGate" class="sheet" hidden>
+      <h2 id="pGateTitle"></h2>
+      <p id="pGateHint"></p>
+      <div id="pWorlds"></div>
+      <a class="primary" id="pGateAction" target="_top" hidden></a>
+      <button type="button" id="pRetry" class="outline" data-i18n="play.retry">重新连接</button>
+    </section>
+    <p id="pConnection" role="status" data-i18n="play.loading">正在读取世界…</p>
+
+    <div class="board" id="pBoard" hidden>
+      <section class="sheet roster" aria-labelledby="pRosterTitle">
+        <div class="section-head">
+          <h2 id="pRosterTitle" tabindex="-1">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1m0-16a3.6 3.6 0 0 1 0 7m2 3q4 1 4 6"/></svg>
+            <span data-i18n="play.residents">选择居民</span>
+          </h2>
+          <span class="count" id="pCount" role="status"></span>
+          <label class="switch"><input id="pFree" type="checkbox" role="switch"/><span data-i18n="play.only_free">仅看空闲</span></label>
+        </div>
+        <label class="search">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input id="pSearch" type="search" autocomplete="off" data-i18n-aria="play.search" aria-label="搜索姓名或编号"
+            data-i18n-placeholder="play.search" placeholder="搜索姓名或编号" />
+        </label>
         <div id="pResidents" class="play-list"></div>
-      </section>
-
-      <section class="panel">
-        <h3 data-i18n="play.mine_title">我扮演的居民</h3>
-        <p id="pMine" class="disaster-status" data-i18n="play.none">还没有认领居民：在居民列表里挑一位。</p>
-        <p id="pNow" class="play-now" hidden></p>
-        <div id="pControls" hidden>
-          <form class="play-form" id="pActForm">
-            <label for="pAct" data-i18n="play.act_label">这一步做什么</label>
-            <textarea id="pAct" rows="3" maxlength="500" data-i18n-placeholder="play.act_placeholder"
-                      placeholder="例如：去菜市场找李阿姨商量明天的社区会议"></textarea>
-            <button class="button primary" type="submit" data-i18n="play.act_send">送出行动</button>
-          </form>
-          <form class="play-form" id="pSayForm">
-            <label for="pSayTo" data-i18n="play.say_label">对谁说话</label>
-            <select id="pSayTo"></select>
-            <input id="pSay" maxlength="500" data-i18n-placeholder="play.say_placeholder" placeholder="想说的话" />
-            <button class="button" type="submit" data-i18n="play.say_send">说出口</button>
-          </form>
-          <button class="button" type="button" id="pRelease" data-i18n="play.release">交还给模型</button>
+        <div class="list-empty" id="pEmpty" hidden>
+          <p id="pEmptyText"></p>
+          <button type="button" id="pClear" class="outline" data-i18n="play.clear">清除筛选</button>
         </div>
       </section>
-    </section>
 
-    <section class="panel" id="pFeedPanel" hidden>
-      <h3 data-i18n="play.feed">现场</h3>
-      <div id="pFeed" class="play-feed"><p data-i18n="play.feed_empty">还没有动静。</p></div>
-    </section>
+      <section class="sheet role" id="pRole" aria-labelledby="pRoleTitle">
+        <div class="section-head">
+          <h2 id="pRoleTitle">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4.5 21v-1a7.5 6 0 0 1 15 0v1"/></svg>
+            <span data-i18n="play.mine_title">我的角色</span>
+          </h2>
+          <button type="button" id="pRelease" data-i18n="play.release" hidden>结束扮演，交由模型接管</button>
+        </div>
+        <div id="pUnclaimed">
+          <img src="/site/dashboard/play-bench.svg" width="172" height="76" alt="" />
+          <h3 data-i18n="play.none">今天想扮演谁？</h3>
+          <p id="pPickHint"></p>
+          <button type="button" class="primary" id="pRandom">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><g transform="rotate(-12 12 12)"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h.01m8 8h.01M12 12h.01M8 16h.01M16 8h.01" stroke-width="3"/></g></svg>
+            <span data-i18n="play.random">随机认领一位</span>
+          </button>
+        </div>
+        <div id="pControls" hidden>
+          <div id="pMine"></div>
+          <p id="pNow" hidden></p>
+          <div class="modes" role="group" data-i18n-aria="play.command" aria-label="选择操作">
+            <button type="button" id="pActMode" aria-controls="pActForm" aria-pressed="true" data-i18n="play.action">行动</button>
+            <button type="button" id="pSayMode" aria-controls="pSayForm" aria-pressed="false" data-i18n="play.dialogue">对话</button>
+          </div>
+          <form id="pActForm">
+            <label for="pAct" data-i18n="play.act_label">这一步做什么</label>
+            <textarea id="pAct" rows="2" maxlength="500" required data-i18n-placeholder="play.act_placeholder"
+                      placeholder="例如，去河边的夜市买一份小吃"></textarea>
+            <button class="primary" type="submit" data-i18n="play.act_send">提交居民行动</button>
+          </form>
+          <form id="pSayForm" hidden>
+            <label for="pSayTo" data-i18n="play.say_label">对谁说话</label>
+            <select id="pSayTo" required></select>
+            <textarea id="pSay" rows="2" maxlength="500" required data-i18n-aria="play.say_placeholder" aria-label="想说的话"
+              data-i18n-placeholder="play.say_placeholder" placeholder="想说的话"></textarea>
+            <button class="primary" type="submit" data-i18n="play.say_send">发送给所选居民</button>
+          </form>
+          <p id="pEditorHint"></p>
+        </div>
+        <p id="pStatus" role="status"></p>
+      </section>
+
+      <section class="sheet activity" id="pFeedPanel" aria-labelledby="pFeedTitle">
+        <div class="section-head">
+          <h2 id="pFeedTitle">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
+            <span data-i18n="play.feed">街区动态</span>
+          </h2>
+          <span id="pFeedState"></span>
+        </div>
+        <div id="pFeed" class="play-feed" role="log" aria-live="polite" aria-relevant="additions"></div>
+      </section>
+    </div>
   </main>
+
+  <dialog id="pGuide" aria-labelledby="pGuideTitle">
+    <div class="section-head">
+      <h2 id="pGuideTitle"></h2>
+      <button type="button" id="pClose" data-i18n-aria="play.close" aria-label="关闭" autofocus>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div id="pHow" hidden>
+      <p id="pHowMode" data-i18n="play.practice">这是单人练习。你可以在示例街区选角色、安排行动和聊天，内容只在本页显示。联机共玩请按下方说明操作。</p>
+      <ol>
+        <li data-i18n="play.how_claim">每人同时扮演一位居民。换人时，原来的居民会交还给模型。</li>
+        <li data-i18n="play.how_act">仿真开始后，可以提交下一步行动。居民执行前再次提交，会以最后一次为准。</li>
+        <li data-i18n="play.how_say">对话会发给选中的居民。同一世界的玩家也能在动态里看到行动和对话。</li>
+        <li data-i18n="play.how_leave">你可以随时结束扮演。断开连接后，模型会在两分钟内接手。</li>
+      </ol>
+    </div>
+    <div id="pConnect" hidden>
+      <p data-i18n="play.setup_intro">当前服务以单人模式运行。联机需要管理员开启多用户模式，每位玩家使用自己的账号。</p>
+      <ol>
+        <li><span data-i18n="play.setup_init">首次配置时，在项目目录创建管理员。已有管理员可跳过这一步。</span>
+          <code>python -m gaworld.accounts init --admin 老师</code>
+        </li>
+        <li><span data-i18n="play.setup_start">用多用户模式重新启动控制台，在教师控制台生成邀请码。</span>
+          <code>python generative_city_sim.py dashboard --multi-user True</code>
+        </li>
+        <li data-i18n="play.setup_world">登录后，在「管理世界」里新建世界，设为「开放」。把共玩链接分享给已注册的朋友，再启动仿真。</li>
+      </ol>
+      <a class="outline" href="/site/dashboard/docs.html#deployment/多人账号课堂--工作坊" target="_blank" rel="noopener" data-i18n="play.docs">查看部署与账号指南 ↗</a>
+    </div>
+    <div id="pShare" hidden>
+      <p data-i18n="play.link_note">将链接发给能访问这台服务器的玩家。登录后会直接进入当前世界。</p>
+      <p id="pLocalhost" data-i18n="play.localhost" hidden>这个地址只能在本机打开。要邀请其他设备，请使用它们能访问的服务器地址。</p>
+      <input id="pLink" readonly data-i18n-aria="play.link" aria-label="共玩链接" />
+      <button type="button" id="pCopy" class="primary" data-i18n="play.copy">复制链接</button>
+      <span role="status" id="pCopied"></span>
+    </div>
+  </dialog>
   <script src="/site/dashboard/i18n.js"></script>
+  <script src="/site/dashboard/_button-busy.js"></script>
   <script src="/site/dashboard/play.js"></script>
 </body>
 </html>

@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180">
+  <defs>
+    <linearGradient id="sunset" x2="0" y2="1">
+      <stop stop-color="#f7af69"/>
+      <stop offset=".56" stop-color="#ffe9a4"/>
+      <stop offset="1" stop-color="#ffce77"/>
+    </linearGradient>
+    <pattern id="etch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <path stroke="#432327" d="M0 0v3"/>
+    </pattern>
+    <pattern id="books" width="75" height="38" patternUnits="userSpaceOnUse">
+      <path fill="#41282a" d="M0 0h75v38H0z"/>
+      <path fill="#aa5434" d="M1 4h7v30H1zm32 6h6v24h-6zm20-2h8v26h-8Z"/>
+      <path fill="#e1a45a" d="M9 9h4v25H9zm31-5h6v30h-6zm23 2 5-1 7 28-5 1Z"/>
+      <path fill="#7f3930" d="M14 8h5v26h-5zm34 1h4v25h-4Z"/>
+      <path fill="#627359" d="M22 4h9v30h-9Z"/>
+      <path stroke="#faca81" stroke-width="1.4" d="M1 9h7m-7 3h7m14-2h9m-9 19h9m10-15h5m7 15h8"/>
+      <path fill="#8a452e" d="M0 34h75v4H0z"/>
+      <path stroke="#d28445" d="M0 34h75"/>
+    </pattern>
+    <path id="arch" d="M0 123V46a42 42 0 0 1 84 0v77Z"/>
+    <clipPath id="light">
+      <use href="#arch" x="90"/><use href="#arch" x="198"/><use href="#arch" x="306"/>
+    </clipPath>
+    <g id="frame">
+      <use href="#arch" stroke="#773727" fill="none" stroke-width="5"/>
+      <path stroke="#ae542f" fill="none" stroke-width="3" d="M2 46h80M42 6v115M15 17l27 29 27-29M1 86h82M21 46v74m42-74v74M20 46a22 22 0 0 1 44 0"/>
+      <path stroke="#ffd689" fill="none" d="M-2 118V46a44 44 0 0 1 88 0v72"/>
+      <path fill="#9c4e2e" d="M-11 119H95v7H-11z"/>
+      <path stroke="#faaf5e" stroke-width="2" d="M-11 120H95"/>
+    </g>
+    <g id="lamp">
+      <path stroke="#4f2924" stroke-width="2" d="M0-60V-9"/>
+      <circle cy="-10" r="5" fill="#5e3328"/>
+      <path d="M-21 2Q0-23 21 2Z" fill="#63372c"/>
+      <path d="M-21 2Q-4-17 8-9L0 2Z" fill="#99512c"/>
+      <ellipse cy="2" rx="21" ry="3.5" fill="#ffcb61"/>
+      <ellipse cy="3" rx="10" ry="4" fill="#fff1c5"/>
+    </g>
+    <g id="leaf" fill="#42432e">
+      <path d="M0 0Q-11-23-39-19-25 0 0 0"/>
+      <path fill="#767538" d="M0 0Q-11-23-39-19-18-15 0 0"/>
+    </g>
+    <g id="plant">
+      <path stroke="#3d3329" stroke-width="2" fill="none" d="M0 0q-4-48 12-83M-2-7q-1-21-19-39M0-18q3-24 23-31"/>
+      <use href="#leaf" transform="translate(5 -59) rotate(41)"/>
+      <use href="#leaf" transform="translate(5 -66) scale(-.95 .9)"/>
+      <use href="#leaf" transform="translate(10 -77) rotate(77) scale(.75)"/>
+      <use href="#leaf" transform="translate(1 -42) rotate(17)"/>
+      <use href="#leaf" transform="translate(1 -28) scale(-1 1) rotate(17)"/>
+      <use href="#leaf" transform="translate(12 -41) scale(-.9 .9) rotate(6)"/>
+      <use href="#leaf" transform="translate(-13 -35) rotate(35)"/>
+      <use href="#leaf" transform="translate(-5 -18) rotate(-8)"/>
+      <use href="#leaf" transform="translate(0 -12) scale(-1 .8) rotate(-12)"/>
+      <path fill="#8f422e" d="M-20-7h40L14 25h-28Z"/>
+      <path fill="#d2783a" d="M-1-7h21L14 25H-4Z"/>
+      <path fill="#ed9550" d="M-22-10h44v5h-44Z"/>
+    </g>
+  </defs>
+  <path fill="#dc8048" d="M0 0h480v180H0z"/>
+  <path d="M0 0h480v180H0z" fill="url(#etch)" opacity=".23"/>
+  <g clip-path="url(#light)">
+    <path fill="url(#sunset)" d="M60 0h350v130H60z"/>
+    <circle cx="295" cy="60" r="40" fill="#fff5c6"/>
+    <path fill="#efa959" d="M50 73q55-14 114 4t94 1q84-19 152-10v60H50Z"/>
+    <path fill="#dd8452" d="M53 83h60V64h25v34h23V82h14v13h36V77h28v11h14V66h18v33h51V84h7V67h22v24h26V70h35v60H53Z"/>
+    <path fill="#c16535" d="M40 78q55-29 72 5 18-5 28 9 19-3 34 20 59-23 106-7 107 6 126-76l17 98H40Z"/>
+    <path fill="#a15137" d="M351 119q-8-52 20-56 3-31 31-27v85Zm-249 0Q92 89 67 55v65Z"/>
+    <path d="M202 44q4-1 7 2 0-3 4-4m8-10q5 0 7 3 1-4 7-5" fill="none" stroke="#aa592f" stroke-width="1.5"/>
+  </g>
+  <use href="#frame" x="90"/><use href="#frame" x="198"/><use href="#frame" x="306"/>
+  <path fill="url(#books)" d="M0 0h76v180H0Zm404 0h76v180h-76Z"/>
+  <path fill="#7f3929" d="M70 0h9v180h-9zm331 0h9v180h-9Z"/>
+  <path stroke="#f5ae5d" stroke-width="2" d="M78 0v180M402 0v180"/>
+  <path fill="#ffd785" opacity=".32" d="M206 0h26L120 152H33ZM297 0h95L217 180H111Z"/>
+  <path fill="#7f3228" d="M0 130h480v50H0Z"/>
+  <use href="#lamp" x="79" y="34"/>
+  <use href="#lamp" x="240" y="32"/>
+  <use href="#lamp" x="401" y="34"/>
+  <use href="#plant" transform="translate(69 140) scale(.79)"/>
+  <use href="#plant" transform="translate(415 146) scale(-.93 .93)"/>
+  <path fill="#4d2a28" d="M106 150v-27q0-7 7-7h28v34zm268 0v-27q0-7-7-7h-36v34z"/>
+  <circle cx="144" cy="80" r="12" fill="#48262a"/>
+  <path fill="#f39b63" d="M155 107l2-7-8-16 27-4 5 16 2 7-4 1q-1 11-11 7l-2 8Z"/>
+  <path fill="#39272a" d="M122 128q4-14 17-22-12-36 17-37 22-4 24 20l-9-7q3 6-8 14-4-7-7 0-1 4 5 7l-7 18Z"/>
+  <path fill="none" stroke="#52262a" stroke-linecap="round" stroke-width="1.4" d="M173 96q1 2 4 1"/>
+  <circle cx="159" cy="101" r="1.8" fill="#f8d38e"/>
+  <path fill="#234b44" d="M115 150q1-28 34-42l17 8 15 27 21-2 2 9Z"/>
+  <path fill="#427264" d="M121 150q9-34 26-26l21 19 27-3 2 10Z"/>
+  <path fill="url(#etch)" opacity=".65" d="M121 150q7-34 24-26l7 26Z"/>
+  <path fill="#fff4bc" d="M148 109l21 7-9 7z"/>
+  <path fill="#ea9451" d="M193 142l12-6 13 9-23 4Z"/>
+  <path fill="#693026" d="M183 125l24 4 7 12 18-20 4 1-18 27h-17Z"/>
+  <path fill="#fff1b3" d="M184 122q19 1 23 4l7 15 6-14 16-9-19 28-16-1z"/>
+  <path fill="#f0b760" d="M188 126l15 4 11 14-12-1Z"/>
+  <path fill="#e68c4a" d="M193 142q9-10 13-7l-5 4 6-1q4 1-1 5l-11 6Z"/>
+  <path fill="#e89456" d="M307 84l-6 8-5 10 5 2q2 10 10 7l5 11 14-12-4-24Z"/>
+  <path fill="#3e2726" d="M298 84q-3-16 20-14 29-3 23 25l-13 15-10-9 3-7-2-3-4 5-6-13Z"/>
+  <path fill="none" stroke="#462629" stroke-width="2" d="M298 93l18 2m-11 0q-1 10-6 6l-1-8Z"/>
+  <path fill="#c85527" d="M281 149l28-31 18-10q31 6 34 41Z"/>
+  <path fill="#f58c36" d="M259 150l2-10 35-2 19-18q18-13 27 14l1 16Z"/>
+  <path fill="#f4df9b" d="M328 107l-13 8 6 7Z"/>
+  <path fill="url(#etch)" opacity=".55" d="M302 149l28-21 10 21Z"/>
+  <path fill="#eb9856" d="M262 141q-12-7-18 3l16 4Z"/>
+  <path fill="#ffe4a1" d="M230 148l5-5h37l10 5Z"/>
+  <path fill="#5c2a25" d="M227 148h59v3h-59Z"/>
+  <path fill="#efae5c" d="M0 149h480v9H0z"/>
+  <path fill="#532b27" d="M0 156h480v24H0z"/>
+  <path fill="#9b4c2a" d="M0 156h480v4H0zm18 11h198v13H18zm234 0h210v13H252Z"/>
+  <path fill="#944428" d="M75 142h41v7H75zm287-3h29v4h-29Z"/>
+  <path fill="#254941" d="M80 136h30v6H80zm277 7h38v6h-38Z"/>
+  <path stroke="#ffd28b" stroke-width="2.5" d="M79 145h37m246 1h30"/>
+  <use href="#plant" transform="translate(4 221) scale(1.1)"/>
+  <use href="#plant" transform="translate(482 208) scale(-.95 .9)"/>
+</svg>

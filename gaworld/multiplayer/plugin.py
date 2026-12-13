@@ -31,6 +31,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from gaworld.behavior.activities import is_sleep_activity
 from gaworld.kernel import Plugin
 from gaworld.population.lifecycle import needs_caregiver
 
@@ -79,6 +80,7 @@ class MultiplayerPlugin(Plugin):
         controller.register_intervention("player_act", self.act)
         controller.register_intervention("player_say", self.say)
         controller.register_intervention("player_hear", self.hear)
+        ctx.bus.on("on_agent_pre_step", self.wake_for_intent)
         ctx.bus.on("perception.sections", self.sections)
         ctx.bus.on("action.selected", self.override_action)
         ctx.bus.on("on_agent_post_step", self.consume)
@@ -177,6 +179,19 @@ class MultiplayerPlugin(Plugin):
         return {"agent_id": aid}
 
     # -- hooks ------------------------------------------------------------
+
+    def wake_for_intent(self, hook_ctx: dict[str, Any]) -> None:
+        """A live player's action can interrupt sleep for this step only."""
+        step = hook_ctx.get("step") or {}
+        if not is_sleep_activity(step.get("activity", "")):
+            return
+        ctx = hook_ctx.get("sim") or self.ctx
+        aid = int(hook_ctx["agent"]["id"])
+        intent = self._state(ctx)["intents"].get(aid)
+        if intent and self._live_claim(ctx, aid):
+            step["activity"] = intent
+            step["change_reason"] = "玩家主动行动"
+            step["_single_step_activity"] = intent
 
     def sections(self, hook_ctx: dict[str, Any]) -> list[str] | None:
         ctx = hook_ctx.get("sim") or self.ctx

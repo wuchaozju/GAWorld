@@ -9,62 +9,62 @@
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/external.css" />
+  <link rel="stylesheet" href="/site/dashboard/public-sector.css" />
   <link rel="stylesheet" href="/site/brand.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
-<body class="studio-body">
+<body class="studio-body ext-body">
   <main class="studio-shell">
     <header class="studio-top">
-      <div class="brand">
-        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
-        <div class="brand-copy">
-          <p class="kicker" data-i18n="external.kicker">GAWorld 外部系统</p>
-          <h1 data-i18n="external.headline">看住世界本身，而不只是住在里面的人</h1>
-          <p class="sub" data-i18n="external.sub">
-            货币怎么流、环境抛出了什么事件、对外服务通不通：观察它们，然后直接改。
-          </p>
+      <div class="ext-heading">
+        <div class="brand">
+          <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
+          <div class="brand-copy">
+            <p class="kicker" data-i18n="external.kicker">GAWorld 外部系统</p>
+            <h1 data-pane-set="currency" data-i18n="external.heading_currency">资金收支与调整</h1>
+            <h1 data-pane-set="environment" data-i18n="external.heading_environment" hidden>环境事件与交通</h1>
+            <h1 data-pane-set="services" data-i18n="external.heading_services" hidden>服务连接与模型分配</h1>
+            <h1 data-pane-set="public" data-i18n="external.heading_public" hidden>政府政策与财政</h1>
+          </div>
         </div>
+        <div class="ext-topmeta" id="extTopMeta"></div>
+        <button class="button subtle" id="extRefresh" data-i18n="external.refresh">刷新数据</button>
       </div>
-      <div class="ext-topmeta" id="extTopMeta"></div>
+      <nav class="studio-steps" id="extTabs" role="tablist" data-i18n-aria="external.page_title" aria-label="外部系统">
+        <button class="step is-active" data-tab="currency" role="tab" data-i18n-aria="external.tab_currency" id="extTab-currency" aria-controls="extPanel" aria-selected="true">
+          <i aria-hidden="true">¥</i><span data-i18n="external.tab_currency">货币系统</span>
+          <span class="help-tip" data-i18n-help="external.tab_currency_hint" data-help="查看居民收支和各部门余额。修改经济规则会影响下次运行，也可以指定在哪个模拟日调整资金。"></span>
+        </button>
+        <button class="step" data-tab="environment" role="tab" data-i18n-aria="external.tab_environment" id="extTab-environment" aria-controls="extPanel" aria-selected="false" tabindex="-1">
+          <i aria-hidden="true">≋</i><span data-i18n="external.tab_environment">外部环境</span>
+          <span class="help-tip" data-i18n-help="external.tab_environment_hint" data-help="查看每天的天气和经济、政策、科技事件。居民会根据当天的情况安排行程。"></span>
+        </button>
+        <button class="step" data-tab="services" role="tab" data-i18n-aria="external.tab_services" id="extTab-services" aria-controls="extPanel" aria-selected="false" tabindex="-1">
+          <i aria-hidden="true">⇄</i><span data-i18n="external.tab_services">对外服务</span>
+          <span class="help-tip" data-i18n-help="external.tab_services_hint" data-help="测试环境服务和多机中继能否连接。也可以在这里设置新闻源，为各项任务选择模型。"></span>
+        </button>
+        <button class="step" data-tab="public" role="tab" data-i18n-aria="external.tab_public" id="extTab-public" aria-controls="extPanel" aria-selected="false" tabindex="-1">
+          <i aria-hidden="true">⚖</i><span data-i18n="external.tab_public">政府与政策</span>
+          <span class="help-tip" data-i18n-help="external.tab_public_hint" data-help="谁在执政、推行什么政策：个税、社保、医保报销、最低时薪，以及从政府池按天发的失业救济、养老金和基本收入。在这里选政府、建新政府、排换届，或给正在跑的仿真立即换届。"></span>
+        </button>
+      </nav>
     </header>
 
-    <nav class="studio-steps" id="extTabs">
-      <button class="step is-active" data-tab="currency">
-        <i>¥</i><span data-i18n="external.tab_currency">货币系统</span>
-        <span class="help-tip" data-i18n-help="external.tab_currency_hint" data-help="钱在这个世界里怎么流：宏观形势、企业/政府/银行三个资金池、总量守不守恒、财富分布。也可以在这里改经济规则，或对正在跑的仿真做一次干预。"></span>
-      </button>
-      <button class="step" data-tab="environment">
-        <i>≋</i><span data-i18n="external.tab_environment">外部环境</span>
-        <span class="help-tip" data-i18n-help="external.tab_environment_hint" data-help="世界每天发生了什么：天气、经济新闻、政策、科技。这些事件会进入每个居民的当天情境，影响他们的心情和日程。"></span>
-      </button>
-      <button class="step" data-tab="services">
-        <i>⇄</i><span data-i18n="external.tab_services">对外服务</span>
-        <span class="help-tip" data-i18n-help="external.tab_services_hint" data-help="仿真要往外拨号的地方：外部环境服务、多机中继、新闻源、用哪个大模型。这里可以看通不通，也可以改。"></span>
-      </button>
-      <button class="step" data-tab="public">
-        <i>⚖</i><span data-i18n="external.tab_public">公共部门</span>
-        <span class="help-tip" data-i18n-help="external.tab_public_hint" data-help="谁在执政、推行什么政策：个税、社保、医保报销、最低时薪，以及从政府池按天发的失业救济、养老金和基本收入。在这里选政府、建新政府、排换届，或给正在跑的仿真立即换届。"></span>
-      </button>
-    </nav>
-
-    <section class="ext-main">
-      <div class="ext-observe" id="extObserve">
-        <div class="ext-card"><p class="ext-hint" data-i18n="external.loading">正在加载…</p></div>
+    <div id="extStatus" class="ext-status" role="status" aria-live="polite"></div>
+    <section id="extPanel" role="tabpanel" aria-labelledby="extTab-currency">
+      <div class="ext-jumps" id="extJumps"></div>
+      <div class="ext-main">
+        <div class="ext-observe" id="extObserve" tabindex="-1">
+          <div class="ext-card"><p class="ext-hint" data-i18n="external.loading">正在加载…</p></div>
+        </div>
+        <aside class="ext-edit" id="extEdit" tabindex="-1"></aside>
       </div>
-      <aside class="ext-edit" id="extEdit"></aside>
     </section>
-
-    <footer class="studio-foot ext-foot">
-      <div class="ext-status" id="extStatus"></div>
-      <div class="ext-actions">
-        <button class="button subtle" id="extRefresh" data-i18n="external.refresh">刷新观测</button>
-      </div>
-    </footer>
   </main>
   <script src="/site/dashboard/i18n.js"></script>
-  
   <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/help.js"></script>
+  <script src="/site/dashboard/public-plan.js"></script>
   <script src="/site/dashboard/external.js"></script>
 </body>
 </html>

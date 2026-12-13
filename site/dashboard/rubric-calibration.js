@@ -29,7 +29,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return value && value !== key ? value : fallback;
   };
   const tf = (key, fallback, params) => {
-    let text = t(key, fallback);
+    if (typeof window.__f === "function") {
+      const value = window.__f(key, params);
+      if (value && value !== key) return value;
+    }
+    let text = fallback;
     Object.keys(params || {}).forEach((name) => { text = text.split("{" + name + "}").join(String(params[name])); });
     return text;
   };
@@ -76,7 +80,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     if (!row) { $("cSetInfo").textContent = ""; return; }
     const dims = Object.keys(row.dims || {}).map((d) => d + "×" + row.dims[d]).join("，");
     const people = Object.keys(row.annotators || {}).map((n) => n + " " + row.annotators[n]).join("，") || "—";
-    let text = tf("calib.set_info", "rubric {version}，按维度 {dims}；已标：{people}；judge：{judged}", {
+    let text = tf("calib.set_info", "评分标准 {version} · 各项题数 {dims} · 已标注 {people} · 模型评分 {judged}", {
       version: row.rubric_version, dims: dims, people: people,
       judged: row.judged ? t("calib.yes", "已打分") : t("calib.no", "未打分"),
     });
@@ -140,7 +144,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       esc((task.anchors || {})[score] || "") + "</button>").join(""));
     $("cAbstain").classList.toggle("is-picked", !!mine && mine.score === null);
     $("cFailure").textContent = (task.failure_modes || []).length
-      ? t("calib.failure_modes", "典型失败（命中应压低分数）：") + task.failure_modes.join("；") : "";
+      ? t("calib.failure_modes", "遇到以下情况应酌情扣分。") + task.failure_modes.join("；") : "";
     $("cNote").value = (mine && mine.note) || "";
     const facts = task.facts && Object.keys(task.facts).length ? JSON.stringify(task.facts, null, 2) : "";
     $("cFactsBox").hidden = !facts;
@@ -194,22 +198,22 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       (gate.reasons || []).length ? "<p class=\"calib-hint\">" + esc(gate.reasons.join("；")) + "</p>" : "",
       "<table class=\"calib-table\"><thead><tr><th>" + esc(t("calib.metric", "指标")) + "</th><th>" +
         esc(t("calib.value", "值")) + "</th><th>" + esc(t("calib.threshold", "门槛")) + "</th></tr></thead><tbody>",
-      "<tr><td>" + esc(t("calib.human_alpha", "人-人 α（序数）")) + "</td><td class=\"num\">" + num(a.human_alpha) +
+      "<tr><td>" + esc(t("calib.human_alpha", "人工评分之间的一致性（序数 α）")) + "</td><td class=\"num\">" + num(a.human_alpha) +
         "</td><td>≥ " + th.human_alpha_min + "</td></tr>",
-      "<tr><td>" + esc(t("calib.judge_rho", "人-judge Spearman ρ")) + "</td><td class=\"num\">" + num(judge.spearman) +
+      "<tr><td>" + esc(t("calib.judge_rho", "人工与模型的评分排序相关性（Spearman ρ）")) + "</td><td class=\"num\">" + num(judge.spearman) +
         "</td><td>≥ " + th.human_judge_min + "</td></tr>",
-      "<tr><td>" + esc(t("calib.judge_qwk", "人-judge QWK")) + "</td><td class=\"num\">" + num(judge.qwk) +
+      "<tr><td>" + esc(t("calib.judge_qwk", "人工与模型的评分一致性（加权 κ）")) + "</td><td class=\"num\">" + num(judge.qwk) +
         "</td><td>≥ " + th.human_judge_min + "</td></tr>",
-      "<tr><td>" + esc(t("calib.rule_agree", "人-规则 ρ / QWK（只报告）")) + "</td><td class=\"num\">" + num(rule.spearman) +
+      "<tr><td>" + esc(t("calib.rule_agree", "人工与固定规则的相关性和一致性（仅供参考）")) + "</td><td class=\"num\">" + num(rule.spearman) +
         " / " + num(rule.qwk) + "</td><td>—</td></tr>",
       "</tbody></table>",
       "<p class=\"calib-hint\">" + esc(tf("calib.ablation_check",
-        "真实样本人均 {real}，被破坏样本 {ablated}：差距很小说明连人也看不出破坏，是破坏算子的问题。",
+        "人工评分中，原始记录平均 {real} 分，修改后的记录平均 {ablated} 分。如果差距很小，请检查修改是否足以影响评分。",
         { real: num(check.human_mean_real), ablated: num(check.human_mean_ablated) })) + "</p>",
       "<table class=\"calib-table\"><thead><tr><th>item</th><th>checker</th><th>" + esc(t("calib.tasks", "任务")) +
-        "</th><th>" + esc(t("calib.disagree", "两人分歧")) + "</th><th>" + esc(t("calib.human_mean", "人均")) +
-        "</th><th>" + esc(t("calib.machine_mean", "机器均")) + "</th></tr></thead><tbody>" + rows + "</tbody></table>",
-      queue ? "<h4>" + esc(t("calib.rewrite", "重写队列")) + "</h4><ul>" + queue + "</ul>" : "",
+        "</th><th>" + esc(t("calib.disagree", "评分有分歧的记录 / 多人评分记录")) + "</th><th>" + esc(t("calib.human_mean", "人工平均分")) +
+        "</th><th>" + esc(t("calib.machine_mean", "自动评分均值")) + "</th></tr></thead><tbody>" + rows + "</tbody></table>",
+      queue ? "<h4>" + esc(t("calib.rewrite", "建议修改的评分标准")) + "</h4><ul>" + queue + "</ul>" : "",
     ].join(""));
     $("cResult").hidden = false;
     $("cTask").hidden = true;

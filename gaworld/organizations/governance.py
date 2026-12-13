@@ -101,7 +101,29 @@ class Governance:
             return "leader_changed"
         return None
 
-    def apply(self, command, day):
+    def reconsider(self, org, signer, day):
+        """Only the settlement process may request exact replacement of old parameters."""
+        oid, version = org["organization_id"], org["rule_version"]
+        old = self.store.get("rules", f"{oid}:{version - 1}")
+        pid = f"review-{version}"
+        while self.store.get("proposals", f"{oid}:{pid}"):
+            pid = hashlib.sha256(pid.encode()).hexdigest()
+        command = {
+            "command_id": pid,
+            "actor": {"source": "member_petition", "rule_version": version},
+            "payload": {
+                "organization_id": oid,
+                "type": "propose_rule",
+                "agent_id": signer,
+                "rule": old["name"],
+                "rule_params": old["params"],
+                "title": f"复议第{version}版规则",
+                "reason": f"成员联署提请恢复第{version - 1}版规则",
+            },
+        }
+        return self.apply(command, day, review=True)["proposal_id"]
+
+    def apply(self, command, day, *, review=False):
         if not self.enabled:
             raise OrganizationValidationError("organization governance is disabled")
         if command.get("target_generation_id") not in (None, self.service.generation_id):
@@ -137,7 +159,7 @@ class Governance:
             pid = p.get("proposal_id", command["command_id"])
             if self.store.get("proposals", f"{org['organization_id']}:{pid}"):
                 raise OrganizationValidationError("proposal_id already exists")
-            params = {**org["rule_params"], **p.get("rule_params", {})}
+            params = dict(p["rule_params"]) if review else {**org["rule_params"], **p.get("rule_params", {})}
             validate_rule(org["kind"], p["rule"], params)
             if org["rule"] == p["rule"] and org["rule_params"] == params:
                 raise OrganizationValidationError("proposal does not change the rule")
@@ -163,6 +185,8 @@ class Governance:
                 "decision_outcome": None,
                 "tally": None,
             }
+            if review:
+                proposal["review_of_version"] = org["rule_version"]
             self._record(proposal, "proposal", day)
             return {"proposal_id": pid, "status": "open", "closing_day": proposal["closing_day"]}
         proposal = self.store.get("proposals", f"{org['organization_id']}:{p['proposal_id']}")
@@ -196,6 +220,7 @@ class Governance:
             "command_id": command["command_id"],
             "created_at": now(),
         }
+        self.service.factions.annotate(proposal, ballot)
         self.store.put("ballots", key, ballot)
         self.store.add_history(org["organization_id"], "governance_ballot", ballot)
         self.service._event("governance.ballot", ballot)
@@ -237,6 +262,7 @@ class Governance:
                 tally=result,
                 resolved_day=day,
             )
+            self.service.factions.report(proposal, ballots)
             with self.store.atomic():
                 if proposal["status"] == "approved":
                     token = hashlib.sha256(
@@ -370,6 +396,7 @@ class Governance:
                     "participation_denominator": sum(p["tally"]["eligible"] for p in member_votes),
                     "proposals": proposals,
                     "ballots": self.store.rows("ballots", org["organization_id"]),
+                    "participation": self.store.rows("participation", org["organization_id"]),
                 }
             )
         return {
@@ -380,4 +407,6 @@ class Governance:
                 "participation": "resolved member-vote proposals weighted by eligible seats, not unique residents"
             },
             "organizations": organizations,
+            "charters": self.store.rows("charters"),
+            "agreements": self.store.rows("agreements"),
         }

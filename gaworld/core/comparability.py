@@ -173,6 +173,29 @@ EPOCHS: tuple[Epoch, ...] = (
         ("social", "cognition", "emotion", "relationships"),
         "docs/design/SOCIAL_NETWORK_DESIGN.md; gaworld/social/friendships.py",
     ),
+    Epoch(
+        18,
+        "2026-12-11",
+        "外部环境按城市背景生成可观察的变化，允许平稳日，避免将居民反应提前写入广播",
+        ("environment", "media", "perception"),
+        "gaworld/env/system.py; tests/test_external_environment_bulletin.py",
+    ),
+    Epoch(
+        19,
+        "2026-12-13",
+        "日内仿真在短暂打断后恢复原安排，按实际活动与时长更新需求，"
+        "保护睡眠、保持出行目的地并降低短时间重复完成同一动作的倾向",
+        ("schedule", "action", "cognition", "needs", "transport", "social", "memory"),
+        "gaworld/sim/_stages.py; tests/test_daily_behavior.py; tests/test_schedule_continuity.py",
+    ),
+    Epoch(
+        20,
+        "2026-12-13",
+        "日内感知结合当下需求与被打断前的动作，日常反思允许留空。"
+        "习惯随近期重复选择变化，仅想起熟人不再算作一次社交接触。",
+        ("cognition", "action", "habits", "social", "relationships", "memory"),
+        "gaworld/cognition/attention.py; tests/test_habit_adaptation.py; tests/test_social_contact_memory.py",
+    ),
 )
 
 #: The epoch of the code that is running now.

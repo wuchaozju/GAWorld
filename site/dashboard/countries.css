@@ -1,27 +1,80 @@
-.countries { width: min(1120px, calc(100% - 36px)); margin: 24px auto 48px; }
-.countries [hidden] { display: none; }
-.countries header { border-bottom: 3px solid var(--steel-deep); padding: 12px 0 18px; }
-.countries header a { font-size: 14px; color: var(--steel-deep); }
-.countries h1 { font: 600 clamp(30px, 4vw, 48px)/1.15 var(--font-serif); margin: 14px 0 2px; }
-.countries h2, .countries summary { font: 600 19px/1.4 var(--font-serif); margin: 0 0 14px; }
-.country-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 300px); gap: clamp(20px, 4vw, 54px); align-items: start; }
+/* All views use the city shell, with the active tab meeting the content edge. */
+.studio-top.city-masthead,
+html.is-embedded .studio-top.city-masthead {
+  display: block;
+  padding: 0;
+}
+.city-masthead-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 20px; padding: 0 22px; min-height: 102px;
+}
+.city-masthead-row .brand { min-width: 0; flex: 1 1 360px; padding-block: 18px; }
+.city-skyline { width: clamp(240px, 30vw, 415px); align-self: flex-end; }
+.city-masthead-row .brand-copy h1, html.is-embedded .city-masthead-row .brand-copy h1 { font-size: 24px; }
+.city-masthead-row .sub { line-height: 1.6; }
+.city-meta-item + .city-meta-item { border-left: 1px solid var(--line); padding-left: 16px; }
+.city-meta-item:last-child { max-width: 155px; }
+.city-meta-item:last-child b { font-size: 16px; line-height: 30px; }
+#popTopMeta { min-width: 150px; color: var(--green-deep); font-weight: 650; }
+:root[data-theme="dark"] .city-skyline { filter: brightness(.84); }
+.city-masthead-row h1 { margin: 3px 0; }
+.city-masthead-row .kicker { margin: 0; }
+.city-tabs {
+  display: flex; gap: 4px; padding-inline: 16px;
+  border-top: 1px solid var(--line); background: var(--sunken);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.city-tabs [role="tab"] {
+  position: relative; appearance: none; color: var(--muted); cursor: pointer;
+  padding: 9px 16px; background: transparent; font-size: 13px; font-weight: 650;
+  border: 1px solid transparent; border-top: 2px solid transparent; border-radius: 4px 4px 0 0;
+}
+.city-tabs [role="tab"]:hover { color: var(--ink); }
+.city-tabs [aria-selected="true"] {
+  border-color: var(--line); border-top-color: var(--accent); border-bottom-color: var(--card);
+  color: var(--green-deep); background: var(--card);
+}
+.city-tabs [role="tab"]:focus-visible { z-index: 1; outline-offset: -4px; }
+#cityPane, #countryPane { margin-top: 14px; }
+.country-grid:has(#countryTools[hidden]) { grid-template-columns: minmax(0, 1fr); }
+#countryPane h2, #countryPane summary { font: 700 15px/1.4 var(--font-sans); margin: 0 0 12px; }
+#countryPane summary { cursor: pointer; margin: 0; }
+#countryPane details[open] summary { margin-bottom: 12px; }
+#countryTotals { margin: 0; color: var(--ink); font-weight: 650; }
 .country-toolbar, .country-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
-.country-toolbar label { flex: 1; }
-.country-toolbar select { font-size: 17px; }
-#countryTotals { font: 600 22px/1.4 var(--font-serif); margin: 22px 0; color: var(--steel-deep); }
-.countries table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.countries th, .countries td { text-align: start; border-bottom: 1px solid var(--line); padding: 10px 6px; overflow-wrap: anywhere; }
-.countries th { font-size: 12px; color: var(--muted); background: var(--surface-alt); }
-.countries td { vertical-align: top; }
-.countries td p { margin: 0 0 4px; }
-#standards { margin-top: 30px; }
-#countryTools { border-inline-start: 1px solid var(--line); padding-inline-start: 20px; display: grid; gap: 22px; }
-#countryTools section + section, #countryTools details { border-top: 1px solid var(--line); padding-top: 18px; }
-.countries summary { cursor: pointer; }
-.countries .scope, #policyVersion { color: var(--muted); font-size: 13px; }
-#countryStatus { min-height: 1.4em; margin: 8px 0; color: var(--steel-deep); }
+.country-toolbar { padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.country-toolbar .city-field { flex: 1 1 140px; }
+.country-toolbar a.button { text-decoration: none; }
+#countryPane table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#countryPane th, #countryPane td { text-align: start; padding: 9px 8px; border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; }
+#countryPane th { font-size: 12px; color: var(--muted); background: var(--surface-alt); }
+#countryPane td { vertical-align: top; }
+#countryPane td p { margin: 0 0 4px; }
+#countryPane td:nth-child(2) { font-variant-numeric: tabular-nums; }
+#countryPane .scope, #policyVersion { color: var(--muted); font-size: 12px; }
+#countryPane .scope { margin-bottom: 0; }
+#countryStatus { margin: 0 0 8px; color: var(--green-deep); font-size: 13px; }
+#countryStatus:empty { margin: 0; }
 #countryStatus.error { color: var(--red); }
-@media(max-width: 760px) {
-  .country-grid { grid-template-columns: minmax(0, 1fr); }
-  #countryTools { padding-inline-start: 0; padding-top: 18px; border-inline-start: 0; border-top: 2px solid var(--steel-deep); }
+.city-place-link { color: var(--green-deep); text-underline-offset: 3px; }
+@media (max-width: 1000px) {
+  .city-skyline { display: none; }
+}
+@media (max-width: 680px) {
+  .city-masthead-row .brand { padding-block: 0; flex-basis: 100%; }
+  .city-masthead-row .brand-copy h1, html.is-embedded .city-masthead-row .brand-copy h1 { font-size: 20px; }
+  #popTopMeta { display: none; }
+  .city-topmeta { gap: 10px; align-items: baseline; }
+  .city-meta-item + .city-meta-item { padding-left: 10px; }
+  .city-topmeta .city-meta-item b { font-size: 15px; line-height: 1.4; }
+  .city-tabs { gap: 0; }
+  .city-tabs [role="tab"] { flex: 1; padding: 9px 2px; font-size: 12px; }
+  .city-masthead-row .brand-mark { display: none; }
+  .city-masthead-row { flex-wrap: wrap; gap: 8px; padding: 12px 14px; }
+  .city-masthead-row .city-meta-item { text-align: start; }
+  .city-tabs { padding-inline: 8px; }
+  #countryPane th, #countryPane td { padding-inline: 5px; }
+}
+@media (max-width: 480px) {
+  .country-toolbar .city-field { flex-basis: 100%; }
 }

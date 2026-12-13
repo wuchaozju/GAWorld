@@ -5,14 +5,12 @@ const state = {
   config: null,
   agents: [],
   selectedAgentId: null,
-  lifeEventTemplates: [],
-  lifeEvents: [],
-  // State-aware event tags for the selected agent, plus the server's digest of
-  // the state they were ranked from — the poll only repaints when that moves.
-  lifeEventCandidates: null,
   lifeEventCandidateKey: "",
   trace: null,
-  traceGeneratedAt: null,
+  traceRunId: null,
+  traceError: "",
+  traceRequest: null,
+  playbackTimer: null,
   memoryPayload: null,
   profileText: "",
   rawSourceKey: "long_term",
@@ -29,6 +27,14 @@ const state = {
   // so a new frame does not rebuild the card when nothing in it changed.
   homeCardSignature: "",
   running: false,
+  status: null,
+  statusRequest: 0,
+  rosterReady: false,
+  rosterNotice: null,
+  browseRequest: 0,
+  traceGeneration: 0,
+  savedSetup: "",
+  submitting: false,
   pollTimer: null,
   avatarCache: new Map(),
   // Run log accumulated across status polls: `offset` is the byte position the
@@ -59,6 +65,17 @@ const state = {
 
 const els = {
   citySelect: document.getElementById("citySelect"),
+  rosterMode: document.getElementById("rosterMode"),
+  rosterSize: document.getElementById("rosterSize"),
+  rosterNotice: document.getElementById("organizationRosterNotice"),
+  setupIssue: document.getElementById("setupIssue"),
+  setupSummary: document.getElementById("setupSummary"),
+  discardSetup: document.getElementById("discardSetup"),
+  scenePlaceholder: document.getElementById("scenePlaceholder"),
+  sceneResident: document.getElementById("sceneResident"),
+  sceneAgent: document.getElementById("sceneAgent"),
+  sceneDetail: document.getElementById("sceneDetail"),
+  focusProfile: document.getElementById("focusProfile"),
   agentIdsInput: document.getElementById("agentIdsInput"),
   simDaysInput: document.getElementById("simDaysInput"),
   secondsPerDayInput: document.getElementById("secondsPerDayInput"),
@@ -93,6 +110,10 @@ const els = {
   frameTitle: document.getElementById("frameTitle"),
   mapCanvas: document.getElementById("mapCanvas"),
   indoorView: document.getElementById("indoorView"),
+  framePrev: document.getElementById("framePrev"),
+  framePlay: document.getElementById("framePlay"),
+  frameNext: document.getElementById("frameNext"),
+  framePosition: document.getElementById("framePosition"),
   timelineSlider: document.getElementById("timelineSlider"),
   timelineLabel: document.getElementById("timelineLabel"),
   followLatestInput: document.getElementById("followLatestInput"),
@@ -108,22 +129,7 @@ const els = {
   familyDetail: document.getElementById("familyDetail"),
   refreshFamilyBtn: document.getElementById("refreshFamilyBtn"),
   interviewBtn: document.getElementById("interviewBtn"),
-  lifeEventTemplateSelect: document.getElementById("lifeEventTemplateSelect"),
-  lifeEventAgentInput: document.getElementById("lifeEventAgentInput"),
-  lifeEventModeSelect: document.getElementById("lifeEventModeSelect"),
-  lifeEventDayInput: document.getElementById("lifeEventDayInput"),
-  lifeEventTimeInput: document.getElementById("lifeEventTimeInput"),
-  lifeEventSeverityInput: document.getElementById("lifeEventSeverityInput"),
-  lifeEventTitleInput: document.getElementById("lifeEventTitleInput"),
-  lifeEventDescriptionInput: document.getElementById("lifeEventDescriptionInput"),
-  lifeEventNewJobField: document.getElementById("lifeEventNewJobField"),
-  lifeEventNewJobInput: document.getElementById("lifeEventNewJobInput"),
-  useSelectedAgentBtn: document.getElementById("useSelectedAgentBtn"),
-  addLifeEventBtn: document.getElementById("addLifeEventBtn"),
   reloadLifeEventsBtn: document.getElementById("reloadLifeEventsBtn"),
-  lifeEventListBox: document.getElementById("lifeEventListBox"),
-  lifeEventCandidates: document.getElementById("lifeEventCandidates"),
-  lifeEventCandidateAgent: document.getElementById("lifeEventCandidateAgent"),
   fosHintInput: document.getElementById("fosHintInput"),
   fosEnglishCheckbox: document.getElementById("fosEnglishCheckbox"),
   fosExportBtn: document.getElementById("fosExportBtn"),
@@ -152,6 +158,8 @@ const els = {
 // the shared CityMapView module, used identically by the simviz replay tab.
 const mapView = new CityMapView(els.mapCanvas, {
   getSelectedAgentId: () => state.selectedAgentId,
+  onSelectAgent: inspectResident,
+  legendCollapsed: true,
   // Home-mode hook: the map renderer highlights the selected agent's home
   // node and stamps a 🏠 badge on agents that are currently at home.
   // Sourced from the cached trace roster so we don't refetch every render.
@@ -222,7 +230,10 @@ function renderSelectedAgentAvatar() {
   }
   const selected = state.agents.find((agent) => Number(agent.id) === Number(state.selectedAgentId));
   const avatarPath = getAgentAvatarPath(state.selectedAgentId);
-  els.selectedAgentAvatar.src = gwURL(avatarPath);
+  if (state.browsing) return;
+  if (els.selectedAgentAvatar.getAttribute("src") !== gwURL(avatarPath)) {
+    els.selectedAgentAvatar.src = gwURL(avatarPath);
+  }
   els.selectedAgentAvatar.alt = `${selected ? selected.name : `Agent ${state.selectedAgentId}`} avatar`;
 }
 
@@ -256,42 +267,113 @@ function message(text, tone = "") {
   }
 }
 
-// Enable/disable controls according to whether a simulation is running:
-// run buttons and run-config inputs lock while running, stop unlocks.
+function selectedRoster() {
+  if (state.browsing) return state.browsedAgents;
+  return state.rosterReady ? state.agents : null;
+}
+
+function selection() {
+  return RunSetup.selection(els.rosterMode.value, els.agentIdsInput.value, selectedRoster());
+}
+
+function setupProblem(roster) {
+  return RunSetup.validate(roster, els.simDaysInput.value, els.secondsPerDayInput.value, els.timeStepInput.value)
+    || ResidentModels.problem(roster.ids);
+}
+
+// Track edits independently of validation, even if the input is incomplete.
+function setupSignature() {
+  const controls = document.querySelectorAll(".setup-fields input, .setup-fields select, .advanced-fields input, .advanced-fields select");
+  const values = Array.from(controls, el => el.type === "checkbox" ? el.checked : el.value);
+  return JSON.stringify([values, ResidentModels.draft()]);
+}
+
+function renderSetup(roster, problem) {
+  const total = selectedRoster()?.length || 0;
+  const count = roster.ids.length;
+  const mode = els.rosterMode.value;
+  els.rosterSize.textContent = __f("sim.roster_size", { count, total });
+  if (mode === "all") els.agentIdsInput.placeholder = __f("sim.all_placeholder", { total });
+  if (mode === "first") els.agentIdsInput.placeholder = __("sim.first_placeholder");
+  for (const field of ["agentIdsInput", "simDaysInput", "secondsPerDayInput", "timeStepInput"]) {
+    if (problem?.field === field) els[field].setAttribute("aria-invalid", "true");
+    else els[field].removeAttribute("aria-invalid");
+  }
+  const issue = problem && state.config ? __f(problem.issue, problem.params) : "";
+  els.setupIssue.hidden = !issue;
+  if (els.setupIssue.textContent !== issue) els.setupIssue.textContent = issue;
+  const span = els.simDaysInput.value;
+  const unit = els.stepUnitSelect.selectedOptions[0].textContent;
+  els.setupSummary.textContent = problem ? "" : __f("sim.preview", {
+    count, span, unit: window.getLocale() === "en" ? unit.toLowerCase() + (Number(span) === 1 ? "" : "s") : unit,
+    mode: __(els.fastForwardInput.checked ? "sim.fast_mode" : "sim.tick_mode"),
+  });
+  els.discardSetup.hidden = !state.savedSetup || state.savedSetup === setupSignature();
+}
+
 function syncRunButtons() {
-  const running = Boolean(state.running);
-  // A button whose request is still in flight stays disabled even when the run
-  // state says otherwise: the status poll runs while the button is busy, and
-  // re-enabling it would let a second click fire a duplicate request.
-  const busy = (btn) => (typeof isButtonBusy === "function" ? isButtonBusy(btn) : false);
-  els.runBtn.disabled = running || busy(els.runBtn);
-  els.resetRunBtn.disabled = running || busy(els.resetRunBtn);
-  els.stopBtn.disabled = !running;
-  // A pending schedule swaps its button for 取消定时: re-arming would silently
-  // replace the timer, so cancelling has to be the visible next step.
+  const roster = selection();
+  const problem = setupProblem(roster);
+  const running = state.running;
+  const locked = running || state.submitting || !state.config;
+  ResidentModels.render(roster, selectedRoster(), locked);
+  const cannotStart = locked || !!problem || !state.status;
+  els.runBtn.disabled = cannotStart;
+  els.resetRunBtn.disabled = cannotStart;
+  els.saveConfigBtn.disabled = cannotStart;
+  els.runBtn.hidden = running;
+  els.stopBtn.hidden = !running;
+  els.stopBtn.disabled = !running || !state.status || !!state.status.starting || state.submitting;
+  if (!isButtonBusy(els.stopBtn)) {
+    const key = state.status?.queued ? "sim.cancel_queue" : "btn.stop";
+    els.stopBtn.dataset.i18n = key;
+    els.stopBtn.textContent = __(key);
+  }
   const scheduled = Boolean(state.scheduledAt);
   els.scheduleRunBtn.hidden = scheduled;
   els.cancelScheduleBtn.hidden = !scheduled;
-  els.scheduleAtInput.disabled = running || scheduled;
-  els.scheduleRunBtn.disabled = running;
+  els.cancelScheduleBtn.disabled = state.submitting;
+  els.scheduleAtInput.disabled = locked || scheduled;
+  els.scheduleRunBtn.disabled = cannotStart || scheduled;
   [
-    els.agentIdsInput,
-    els.simDaysInput,
-    els.secondsPerDayInput,
-    els.timeStepInput,
-    els.defaultProviderSelect,
-    els.scheduleProviderSelect,
-    els.realtimeInput,
-    els.fastForwardInput,
-    els.stepUnitSelect,
-    els.randomnessInput,
-    els.routineRandomnessInput,
-  ].forEach((el) => { el.disabled = running; });
-  // Also off while browsing a foreign city: its ids collide by number with
-  // the running roster, so "join sim" would add the wrong resident.
-  if (els.toggleSimBtn) els.toggleSimBtn.disabled = running || state.browsing;
+    els.rosterMode, els.simDaysInput, els.defaultProviderSelect,
+    els.scheduleProviderSelect, els.fastForwardInput, els.stepUnitSelect,
+    els.routineRandomnessInput, els.discardSetup,
+  ].forEach(el => { el.disabled = locked; });
+  // Personal worlds own a fixed copy of their city. The server ignores a
+  // different city in a patch but would still apply the corresponding IDs.
+  els.citySelect.disabled = locked || !state.rosterReady || Boolean(state.residentScope?.world);
+  document.getElementById("fixedCityNote").hidden = !state.residentScope?.world;
+  els.agentIdsInput.disabled = locked || els.rosterMode.value === "all";
+  els.randomnessInput.disabled = locked || !els.fastForwardInput.checked;
+  const invalidTick = ["secondsPerDayInput", "timeStepInput"].includes(problem?.field);
+  for (const field of [els.secondsPerDayInput, els.timeStepInput, els.realtimeInput]) {
+    // While correcting a saved value, allow typing "2h" past the valid "2".
+    field.disabled = locked || (els.fastForwardInput.checked && !invalidTick && field !== document.activeElement);
+  }
+  if (invalidTick) document.getElementById("advancedSetup").open = true;
+  const waiting = state.browsing && !state.browsedAgents?.length;
+  // Avatar files are scoped to the running city. IDs recur in other cities.
+  els.selectedAgentAvatar.parentElement.hidden = state.browsing;
+  els.agentSelect.disabled = waiting;
+  els.refreshAgentBtn.disabled = waiting || isButtonBusy(els.refreshAgentBtn);
+  els.toggleSimBtn.disabled = locked || state.browsing || !state.rosterReady;
+  const useCity = document.getElementById("caUseCityBtn");
+  if (useCity) useCity.disabled = els.saveConfigBtn.disabled;
   updateStreetChoice();
+  renderSetup(roster, problem);
   document.body.classList.toggle("is-running", running);
+}
+
+// A save, launch or schedule uses the same form. Keep other actions locked
+// until the server has replied, even when a status poll finishes in between.
+function runAction(btn, fn, key, fallback) {
+  btn.addEventListener("click", withBusy(btn, async () => {
+    state.submitting = true;
+    syncRunButtons();
+    try { await fn(); }
+    finally { state.submitting = false; }
+  }, key, fallback));
 }
 
 // Wrap an async click handler: disable the button, flip its label to a
@@ -346,10 +428,11 @@ function applyStepUnitLabels() {
   const [labelKey, helpKey] = SPAN_FIELD_KEYS[currentStepUnit()];
   els.simSpanLabel.setAttribute("data-i18n", labelKey);
   els.simSpanHelp.setAttribute("data-i18n-help", helpKey);
-  // Re-run the i18n pass instead of writing the text ourselves: before the
-  // locale file lands __() echoes the key back, and we would paint
-  // "sim.years" into the toolbar.
-  if (window.applyTranslations) window.applyTranslations();
+  // Translating the entire page would overwrite live status and log text.
+  if (window.getLocale()) {
+    els.simSpanLabel.textContent = __(labelKey);
+    els.simSpanHelp.dataset.help = __(helpKey);
+  }
   // Remember what the number currently means, so the next change can rescale
   // it. Kept on the element rather than in a closure: loadConfig() sets the
   // unit after the listeners are bound, and a closure would go stale.
@@ -382,11 +465,15 @@ function onFastForwardChanged() {
 }
 
 function configPayloadFromForm() {
+  if (state.residentScope?.world && isForeignCitySelected()) throw new Error(__("sim.fixed_city"));
+  const roster = selection();
+  const problem = setupProblem(roster);
+  if (problem) throw new Error(__f(problem.issue, problem.params));
   const defaultProvider = els.defaultProviderSelect.value;
   const scheduleProvider = els.scheduleProviderSelect.value || defaultProvider;
   return {
     city: els.citySelect ? els.citySelect.value : "",
-    agent_ids: els.agentIdsInput.value,
+    agent_ids: roster.ids,
     // The horizon field is expressed in the step unit; the server does the
     // calendar math (leap years, 28/31-day months) and derives sim_days.
     sim_span: { unit: currentStepUnit(), count: Number(els.simDaysInput.value || 1) },
@@ -406,6 +493,7 @@ function configPayloadFromForm() {
       routing: {
         default: defaultProvider,
         tasks: { schedule: scheduleProvider },
+        agents: ResidentModels.assignments(roster.ids),
       },
     },
   };
@@ -448,15 +536,12 @@ function renderCityChoices(cities, selected) {
   updateCityHint();
 }
 
-// Agent IDs are per-city, so switching cities can strand ids that point at
-// nobody. Surface the ceiling as you change the selection instead of letting
-// the run fail on the server.
 function updateStreetChoice() {
   if (!els.realRoutesInput || !state.config) return;
   const city = (state.config.cities || []).find(item => item.slug === els.citySelect.value);
   const ready = city ? city.real_routes_ready : state.config.default_real_routes_ready;
   const fast = els.fastForwardInput.checked;
-  els.realRoutesInput.disabled = Boolean(state.running || fast || !ready);
+  els.realRoutesInput.disabled = Boolean(state.running || state.submitting || fast || !ready);
   if (fast || !ready) els.realRoutesInput.checked = false;
   document.getElementById("streetRouteHint").textContent = !ready ? __("sim.routes_missing")
     : fast ? __("sim.routes_tick_only") : "";
@@ -467,37 +552,37 @@ function updateCityHint() {
   const select = els.citySelect;
   if (!select || !state.config) return;
   const city = (state.config.cities || []).find((item) => item.slug === select.value);
-  const max = city ? city.population : null;
-  if (max) {
-    els.agentIdsInput.placeholder = `1-${max}`;
-    // __f interpolates every {max}; String.replace with a string pattern would
-    // only substitute the first and leave a literal "{max}" in the tooltip.
-    els.agentIdsInput.title = __f("sim.city_ids_hint", { max: max });
-  } else {
-    els.agentIdsInput.placeholder = __("agent.ids_placeholder");
-    els.agentIdsInput.title = "";
-  }
+  els.agentIdsInput.placeholder = __("agent.ids_placeholder");
+  els.agentIdsInput.title = city?.population && els.rosterMode.value === "ids"
+    ? __f("sim.city_ids_hint", { max: city.population }) : "";
 }
 
 async function loadConfig() {
   state.config = await api("/api/config");
+  restoreSetup();
+}
+
+function restoreSetup() {
   const cfg = state.config;
+  showRosterNotice();
   renderCityChoices(cfg.cities || [], cfg.city || "");
   // Captured from the picker's own (post-fallback) value, not cfg.city
   // directly: a saved city that no longer exists falls back to the default
   // world the same way the server does when it resolves paths, so this has to
   // agree with that fallback rather than the raw, possibly-stale slug.
   state.runningCity = els.citySelect ? els.citySelect.value : "";
+  els.rosterMode.dataset.previous = els.rosterMode.value = "ids";
+  els.agentIdsInput.inputMode = "text";
   els.agentIdsInput.value = (cfg.agent_ids || []).join(",");
   const span = cfg.sim_span || { unit: "day", count: cfg.sim_days || 1 };
   els.simDaysInput.value = span.count || 1;
   els.secondsPerDayInput.value = cfg.seconds_per_day || 10;
   els.timeStepInput.value = cfg.time_step_minutes == null ? "" : cfg.time_step_minutes;
   els.realtimeInput.checked = Boolean(cfg.simulate_realtime);
-  els.fastForwardInput.checked = Boolean(cfg.long_run && cfg.long_run.enabled);
+  els.stepUnitSelect.value = cfg.long_run?.unit || span.unit || "day";
+  els.fastForwardInput.checked = currentStepUnit() !== "day" || Boolean(cfg.long_run?.enabled);
   els.realRoutesInput.checked = Boolean(cfg.real_routes);
   updateStreetChoice();
-  els.stepUnitSelect.value = (cfg.long_run && cfg.long_run.unit) || "day";
   applyStepUnitLabels();
   const randomness = cfg.long_run && cfg.long_run.randomness != null ? cfg.long_run.randomness : 0.3;
   els.randomnessInput.value = randomness;
@@ -508,8 +593,15 @@ async function loadConfig() {
   els.routineRandomnessValue.textContent = Number(routineRandomness).toFixed(2);
   const providers = (cfg.llm && cfg.llm.providers) || [];
   const routing = (cfg.llm && cfg.llm.routing) || {};
-  fillProviderSelect(els.defaultProviderSelect, providers, routing.default);
-  fillProviderSelect(els.scheduleProviderSelect, providers, (routing.tasks || {}).schedule || routing.default);
+  ResidentModels.restore(state.runningCity, cfg.llm);
+  fillProviderSelect(els.defaultProviderSelect, providers, ResidentModels.provider(routing.default));
+  fillProviderSelect(els.scheduleProviderSelect, providers, ResidentModels.provider(routing.tasks?.schedule || routing.default));
+  state.savedSetup = setupSignature();
+  syncRunButtons();
+}
+
+function providerLabel(provider) {
+  return provider === "chatgpt_subscription" ? __("set.chatgpt_subscription") : provider;
 }
 
 function fillProviderSelect(select, providers, selected) {
@@ -517,7 +609,7 @@ function fillProviderSelect(select, providers, selected) {
   providers.forEach((provider) => {
     const option = document.createElement("option");
     option.value = provider;
-    option.textContent = provider === "chatgpt_subscription" ? __("set.chatgpt_subscription") : provider;
+    option.textContent = providerLabel(provider);
     option.selected = provider === selected;
     select.appendChild(option);
   });
@@ -526,34 +618,138 @@ function fillProviderSelect(select, providers, selected) {
 // A save that changes the city swaps the population /api/agents serves, so the
 // roster below is reloaded rather than left on the old city's residents.
 async function saveConfig() {
-  const previousCity = state.config ? state.config.city || "" : "";
   await api("/api/config", { method: "POST", body: JSON.stringify(configPayloadFromForm()) });
-  await loadConfig();
-  const newCity = state.config.city || "";
-  if (newCity !== previousCity) {
-    state.selectedAgentId = null;
-    await loadAgents();
-    exitCityBrowse();
-    // The city changed, so the run root changed with it: the home card and
-    // the flat drawn in the indoor mode belong to the new city's residents.
-    await loadHome();
-    const cityInfo = (state.config.cities || []).find((city) => city.slug === newCity);
-    const cityName = cityInfo ? cityInfo.display_name : __("sim.city_default");
-    message(__f("sim.city_switch_notice", { name: cityName }));
+  const changed = await reloadSavedSetup();
+  if (changed) {
+    const city = state.config.cities?.find(item => item.slug === state.runningCity);
+    message(__f("sim.city_switch_notice", { name: city?.display_name || __("sim.city_default") }));
   } else {
     message(__("config.saved"));
   }
 }
 
-// The toolbar "Agent IDs" input is the single source of truth for which
-// agents run in the simulation; the profile dropdown mirrors it live.
+async function reloadSavedSetup() {
+  const previousCity = state.runningCity;
+  await loadConfig();
+  if (previousCity === state.runningCity) {
+    refreshAgentOptionLabels();
+    lifePanel.syncResident();
+    return false;
+  }
+  // An old city's pending poll can finish after the new roster is installed.
+  // Invalidate it before allowing a profile jump from the new map.
+  ++state.traceGeneration;
+  state.traceRequest = null;
+  state.traceRunId = null;
+  state.trace = null;
+  state.traceError = "";
+  state.liveFrames.clear();
+  state.follow = true;
+  state.frameIndex = 0;
+  state.sceneMode = "auto";
+  state.selectedAgentId = null;
+  state.rosterReady = false;
+  state.agents = [];
+  state.profileText = "";
+  state.memoryPayload = null;
+  state.family = null;
+  state.home = null;
+  clearLifeEventCandidates();
+  lifePanel.clearCity();
+  if (indoorView) indoorView.setHome(null);
+  exitCityBrowse();
+  renderTrace();
+  renderMemory();
+  renderFamilyCard();
+  await loadAgents();
+  await Promise.all([loadTrace(), loadProfile(), loadFamily(), loadMemory(), loadHome(),
+    loadLifeEvents(), loadLifeEventCandidates(true)]);
+  return true;
+}
+
 function configuredIdSet() {
-  return new Set(
-    els.agentIdsInput.value
-      .split(",")
-      .map((part) => Number(part.trim()))
-      .filter((id) => Number.isFinite(id) && id > 0)
-  );
+  return new Set(selection().ids);
+}
+
+function showRosterNotice(key, params) {
+  const note = els.rosterNotice;
+  const changed = key && key !== state.rosterNotice?.key;
+  state.rosterNotice = key ? { key, params } : null;
+  note.hidden = !key;
+  note.classList.toggle("issue", !!key && !params);
+  note.textContent = key ? (params ? __f(key, params) : __(key)) : "";
+  if (changed) note.scrollIntoView({ block: "nearest" });
+}
+
+let rosterRequest = 0;
+// The organization view hands off IDs within this tab only. A cached run panel
+// may have both unsaved edits and a stale roster, so check the live scope before
+// merging into the current selection. Never save or launch from this path.
+async function takeOrganizationRoster(cached) {
+  if (window.frameElement?.hidden) return;
+  const key = "gaworld.organizationRoster";
+  let raw, draft;
+  try {
+    raw = sessionStorage.getItem(key);
+    if (!raw) return;
+    sessionStorage.removeItem(key);
+    draft = JSON.parse(raw);
+  } catch {
+    if (raw) showRosterNotice("sim.org_roster_expired");
+    return;
+  }
+  const request = ++rosterRequest;
+  const signature = setupSignature();
+  let live = { agents: state.agents, scope: state.residentScope };
+  if (cached) {
+    try {
+      [live] = await Promise.all([api("/api/agents"), refreshStatus()]);
+    } catch {
+      if (request === rosterRequest) showRosterNotice("sim.org_roster_busy");
+      return;
+    }
+  }
+  if (request !== rosterRequest) return;
+  if (!state.config || !state.status || !state.rosterReady || state.running || state.submitting ||
+      signature !== setupSignature()) {
+    return showRosterNotice("sim.org_roster_busy");
+  }
+  if (isForeignCitySelected() || state.browsing ||
+      ["city", "world"].some(k => state.residentScope?.[k] !== live.scope?.[k])) {
+    return showRosterNotice("sim.org_roster_scope");
+  }
+  const empty = els.rosterMode.value === "ids" && !els.agentIdsInput.value.trim();
+  const result = RunSetup.mergeOrganizationRoster(draft, live.scope, live.agents || [], empty ? { ids: [] } : selection());
+  if (result.issue) return showRosterNotice(result.issue);
+  if (result.added) {
+    const ids = result.ids.join(",");
+    if (RunSetup.selection("ids", ids, state.agents).issue) return showRosterNotice("sim.org_roster_missing");
+    els.rosterMode.dataset.previous = els.rosterMode.value = "ids";
+    els.agentIdsInput.inputMode = "text";
+    els.agentIdsInput.value = ids;
+    updateCityHint();
+    refreshAgentOptionLabels();
+    showRosterNotice("sim.org_roster_added", { count: result.added, name: draft.name });
+  } else showRosterNotice("sim.org_roster_included", { name: draft.name });
+}
+
+function bindOrganizationRoster() {
+  if (window.frameElement) {
+    new MutationObserver(() => takeOrganizationRoster(true))
+      .observe(window.frameElement, { attributeFilter: ["hidden"] });
+  }
+  return takeOrganizationRoster(false);
+}
+
+function changeRosterMode() {
+  const current = els.rosterMode.value;
+  const previous = els.rosterMode.dataset.previous || "ids";
+  const ids = RunSetup.selection(previous, els.agentIdsInput.value, selectedRoster()).ids;
+  els.agentIdsInput.value = current === "all" ? "" : current === "first" ? String(ids.length || 1) : ids.join(",");
+  els.rosterMode.dataset.previous = current;
+  els.agentIdsInput.inputMode = current === "first" ? "numeric" : "text";
+  updateCityHint();
+  refreshAgentOptionLabels();
 }
 
 function refreshAgentOptionLabels() {
@@ -562,8 +758,9 @@ function refreshAgentOptionLabels() {
   // while browsing, agentSelect holds a foreign city's ids, which collide by
   // number with the running config's agent_ids and would mislabel here.
   if (!state.browsing) {
+    const byId = new Map(state.agents.map(agent => [Number(agent.id), agent]));
     Array.from(els.agentSelect.options).forEach((option) => {
-      const agent = state.agents.find((item) => Number(item.id) === Number(option.value));
+      const agent = byId.get(Number(option.value));
       if (!agent) return;
       const inSim = configured.has(Number(agent.id));
       option.textContent = `${inSim ? "▶ " : ""}${String(agent.id).padStart(2, "0")} · ${agent.name}${inSim ? __("agent.in_sim_suffix") : ""}`;
@@ -571,6 +768,7 @@ function refreshAgentOptionLabels() {
   }
   updateToggleSimBtn();
   renderSimRoster();
+  syncRunButtons();
 }
 
 // Avatar strip of the residents on the current run roster (the toolbar
@@ -580,16 +778,17 @@ function renderSimRoster() {
   const ids = Array.from(configuredIdSet()).sort((a, b) => a - b);
   if (els.simRosterCount) els.simRosterCount.textContent = ids.length ? String(ids.length) : "";
   els.simRosterList.innerHTML = gwHTML("");
+  const byId = new Map((selectedRoster() || []).map(agent => [Number(agent.id), agent]));
   ids.forEach((id) => {
-    const agent = state.agents.find((item) => Number(item.id) === id);
+    const agent = byId.get(id);
     const name = agent ? agent.name : `Agent ${id}`;
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "roster-chip";
     chip.dataset.agentId = String(id);
-    chip.disabled = !agent;
+    chip.disabled = !agent || state.browsing;
     chip.title = `${String(id).padStart(2, "0")} · ${name}`;
-    chip.classList.toggle("is-active", id === Number(state.selectedAgentId));
+    chip.classList.toggle("is-active", !state.browsing && id === Number(state.selectedAgentId));
 
     const face = document.createElement("span");
     face.className = "roster-face";
@@ -599,8 +798,11 @@ function renderSimRoster() {
     // No avatar file for this resident yet — fall back to the initial
     // rendered underneath.
     img.addEventListener("error", () => img.remove());
-    img.src = gwURL(getAgentAvatarPath(id));
-    face.appendChild(img);
+    if (!state.browsing) {
+      img.loading = "lazy";
+      img.src = gwURL(getAgentAvatarPath(id));
+      face.appendChild(img);
+    }
 
     const label = document.createElement("span");
     label.className = "roster-name";
@@ -615,7 +817,13 @@ function renderSimRoster() {
 async function selectAgent(agentId) {
   const id = Number(agentId);
   if (!id || id === Number(state.selectedAgentId)) return;
+  state.sceneChoice = null;
   state.selectedAgentId = id;
+  clearLifeEventCandidates();
+  lifePanel.syncResident();
+  loadLifeEventCandidates(true).catch(error => message(error.message, "error"));
+  state.home = null;
+  if (indoorView) { indoorView.pinned = ""; indoorView.setHome(null); }
   // A new resident: the view follows them again (at home → their flat).
   state.sceneMode = "auto";
   els.agentSelect.value = String(id);
@@ -631,7 +839,6 @@ async function selectAgent(agentId) {
   try {
     await loadProfile();
     await loadMemory();
-    await loadLifeEventCandidates(true);
   } catch (error) {
     message(error.message, "error");
   }
@@ -647,9 +854,13 @@ function updateToggleSimBtn() {
 function toggleSelectedAgentInSim() {
   const id = Number(state.selectedAgentId);
   if (!id) return;
+  showRosterNotice();
   const ids = configuredIdSet();
   if (ids.has(id)) ids.delete(id);
   else ids.add(id);
+  els.rosterMode.dataset.previous = els.rosterMode.value = "ids";
+  els.agentIdsInput.inputMode = "text";
+  updateCityHint();
   els.agentIdsInput.value = Array.from(ids).sort((a, b) => a - b).join(",");
   refreshAgentOptionLabels();
   message(__f("agent.roster_changed", {
@@ -677,12 +888,14 @@ async function loadAgents() {
   const payload = await api("/api/agents");
   state.residentScope = payload.scope;
   state.agents = payload.agents || [];
+  state.rosterReady = true;
   if (!state.selectedAgentId && state.agents.length) {
     const configured = state.agents.find((agent) => agent.configured);
     state.selectedAgentId = (configured || state.agents[0]).id;
   }
   renderRunningAgentOptions();
   renderSelectedAgentAvatar();
+  lifePanel.syncResident();
 }
 
 /* ------------------------------------------------------- city browse mode
@@ -715,11 +928,37 @@ async function handleCitySelectionChange() {
 async function enterCityBrowse(slug) {
   els.interviewBtn.disabled = true;
   state.browsing = true;
+  lifePanel.syncResident();
+  const request = ++state.browseRequest;
+  state.browsedAgents = null;
+  els.agentSelect.replaceChildren();
+  els.selectedAgentAvatar.removeAttribute("src");
+  els.selectedAgentAvatar.alt = "";
+  renderSceneResident(currentFrame());
+  refreshAgentOptionLabels();
   if (els.toggleSimBtn) els.toggleSimBtn.disabled = true;
   els.profileView.innerHTML = gwHTML(`<p class="muted-line">${__("sd.loading")}</p>`);
-  const payload = await api("/api/city/agents?city=" + encodeURIComponent(slug));
+  const path = "/api/city/agents?city=" + encodeURIComponent(slug) + "&limit=2000";
+  let payload, agents;
+  try {
+    payload = await api(path);
+    agents = payload.agents || [];
+    while (request === state.browseRequest && agents.length < payload.matched) {
+      const next = await api(path + "&offset=" + agents.length);
+      if (!next.agents?.length || next.offset !== agents.length) throw new Error(__("sim.roster_unavailable"));
+      agents.push(...next.agents);
+    }
+  } catch (error) {
+    if (request !== state.browseRequest) return;
+    els.citySelect.value = state.runningCity;
+    updateCityHint();
+    exitCityBrowse();
+    throw error;
+  }
+  if (request !== state.browseRequest) return;
   state.browsedCity = payload.city;
-  state.browsedAgents = payload.agents || [];
+  state.browsedAgents = agents;
+  refreshAgentOptionLabels();
   const firstId = state.browsedAgents.length ? state.browsedAgents[0].id : null;
   els.agentSelect.innerHTML = gwHTML(cityView().agentOptions(state.browsedAgents, firstId));
   if (firstId == null) {
@@ -734,7 +973,10 @@ async function enterCityBrowse(slug) {
 }
 
 async function browseCityAgent(slug, id) {
+  if (!state.browsing || !state.browsedAgents?.length) return;
+  const request = ++state.browseRequest;
   const detail = await api(`/api/city/agent?city=${encodeURIComponent(slug)}&id=${encodeURIComponent(id)}`);
+  if (request !== state.browseRequest || !state.browsing) return;
   state.browsedCity = detail.city;
   els.agentSelect.value = String(id);
   const view = cityView();
@@ -743,190 +985,83 @@ async function browseCityAgent(slug, id) {
   els.profileView.innerHTML = gwHTML(view.browseNotice(detail.city) +
     `<table class="ca-kv">${rows}</table>` +
     renderMarkdown(detail.agent.profile_text || ""));
-  // Not getAgentAvatarPath(): that resolves through the *running* trace, which
-  // would show whoever holds this number in the actual run, not this
-  // resident. The plain per-id fallback file is the closest thing to a
-  // city-agnostic avatar this build has.
-  els.selectedAgentAvatar.src = gwURL(`/output/visualization/avatars/agent_${Number(id)}.svg`);
-  els.selectedAgentAvatar.alt = `${detail.agent.name || `Agent ${id}`} avatar`;
   bindBrowseUseCityBtn();
 }
 
 function bindBrowseUseCityBtn() {
   const btn = document.getElementById("caUseCityBtn");
   if (!btn) return;
-  btn.addEventListener("click", async () => {
-    btn.disabled = true;
-    try {
-      await saveConfig();
-    } catch (error) {
-      message(error.message, "error");
-    } finally {
-      btn.disabled = false;
-    }
-  });
+  btn.disabled = els.saveConfigBtn.disabled;
+  btn.addEventListener("click", () => els.saveConfigBtn.click());
 }
 
 function exitCityBrowse() {
+  ++state.browseRequest;
   state.browsing = false;
+  lifePanel.syncResident();
   state.browsedCity = null;
   state.browsedAgents = [];
+  renderSceneResident(currentFrame());
   if (els.toggleSimBtn) els.toggleSimBtn.disabled = Boolean(state.running);
   renderRunningAgentOptions();
   renderSelectedAgentAvatar();
   renderProfileView();
 }
 
-function selectedLifeEventTemplate() {
-  const key = els.lifeEventTemplateSelect.value;
-  return state.lifeEventTemplates.find((item) => item.key === key) || {};
-}
+// A poll started before a write or a city change must not restore a stale
+// queue. Candidate tags also depend on the selected resident.
+let queueGeneration = 0;
+let candidateGeneration = 0;
+const lifePanel = LifeEventsPanel.create({
+  state, selectAgent, message,
+  add: (payload, candidate) => updateLifeEvents("/api/life-events",
+    candidate ? { ...payload, candidate_key: candidate.key } : payload),
+  cancel: id => updateLifeEvents("/api/life-events/cancel", { id, resident_scope: state.residentScope }),
+});
 
-function fillLifeEventTemplates() {
-  els.lifeEventTemplateSelect.innerHTML = gwHTML("");
-  state.lifeEventTemplates.forEach((template) => {
-    const option = document.createElement("option");
-    option.value = template.key;
-    option.textContent = template.title || template.key;
-    els.lifeEventTemplateSelect.appendChild(option);
-  });
-  applyLifeEventTemplate();
-}
-
-function applyLifeEventTemplate() {
-  const template = selectedLifeEventTemplate();
-  if (!template.key) return;
-  if (!els.lifeEventTitleInput.value.trim()) {
-    els.lifeEventTitleInput.value = template.title || "";
-  }
-  if (!els.lifeEventDescriptionInput.value.trim()) {
-    els.lifeEventDescriptionInput.value = template.description || "";
-  }
-  els.lifeEventSeverityInput.value = template.severity == null ? 0.7 : template.severity;
-  // Only a 换工作 event has a destination job to name; 失业 always goes to 待业中.
-  els.lifeEventNewJobField.hidden = template.key !== "job_change";
-}
-
-function renderLifeEvents() {
-  const events = state.lifeEvents || [];
-  if (!events.length) {
-    els.lifeEventListBox.textContent = __("life_event.none");
-    return;
-  }
-  els.lifeEventListBox.textContent = events.slice().reverse().map((event) => {
-    const target = (event.agent_ids || []).length ? `#${event.agent_ids.join(",#")}` : __("agent.all");
-    const when = event.schedule_mode === "immediate"
-      ? __("life_event.immediate")
-      : __f("life_event.scheduled_fmt", {day: event.day || "?", time: event.time || __("life_event.current_time")});
-    const status = event.status === "consumed"
-      ? __f("life_event.triggered_at", {day: event.triggered_day || "?", time: event.triggered_time || ""})
-      : __(event.status === "duplicate" ? "life_event.duplicate" : "life_event.pending");
-    return [
-      `[${status}] ${event.title || __("life_event.event_prefix")}`,
-      __f("life_event.detail", {target: target, when: when, severity: Number(event.severity || 0).toFixed(2)}),
-      event.description || "",
-    ].join("\n");
-  }).join("\n\n");
+function clearLifeEventCandidates() {
+  ++candidateGeneration;
+  state.lifeEventCandidateKey = "";
+  lifePanel.setCandidates([]);
 }
 
 async function loadLifeEvents() {
+  const city = state.runningCity;
+  const generation = ++queueGeneration;
   const payload = await api("/api/life-events");
-  state.lifeEventTemplates = payload.templates || [];
-  state.lifeEvents = payload.events || [];
-  if (!els.lifeEventTemplateSelect.options.length) fillLifeEventTemplates();
-  renderLifeEvents();
-}
-
-function lifeEventPayloadFromForm() {
-  return {
-    template_key: els.lifeEventTemplateSelect.value,
-    agent_ids: els.lifeEventAgentInput.value.trim(),
-    schedule_mode: els.lifeEventModeSelect.value,
-    day: els.lifeEventDayInput.value.trim(),
-    time: els.lifeEventTimeInput.value.trim(),
-    severity: Number(els.lifeEventSeverityInput.value || 0.7),
-    title: els.lifeEventTitleInput.value.trim(),
-    description: els.lifeEventDescriptionInput.value.trim(),
-    new_job: els.lifeEventNewJobInput.value.trim(),
-  };
-}
-
-async function addLifeEvent() {
-  const payload = lifeEventPayloadFromForm();
-  const result = await api("/api/life-events", { method: "POST", body: JSON.stringify(payload) });
-  state.lifeEvents = result.events || [];
-  renderLifeEvents();
-  message(__("life_event.queued"));
-  await loadLifeEventCandidates(true).catch(() => {});
-}
-
-// ---------------------------------------------------------------------------
-// State-aware candidate tags. The server ranks a catalogue of life events
-// against the selected agent's current situation and returns the ones that
-// apply; clicking one fires it on that agent at the next time step. The set is
-// re-ranked as the agent's state moves, so it is a live read of what could
-// plausibly happen to this person now — not a fixed menu.
-// ---------------------------------------------------------------------------
-
-const LIFE_EVENT_CANDIDATE_LIMIT = 16;
-
-function renderLifeEventCandidates() {
-  const payload = state.lifeEventCandidates;
-  const box = els.lifeEventCandidates;
-  if (!box) return;
-  box.textContent = "";
-  const candidates = (payload && payload.candidates) || [];
-  els.lifeEventCandidateAgent.textContent = payload && payload.agent_name
-    ? `#${payload.agent_id} ${payload.agent_name}`
-    : "";
-  if (!candidates.length) {
-    const empty = document.createElement("span");
-    empty.className = "candidate-empty";
-    empty.textContent = __("life_event.candidates_empty");
-    box.appendChild(empty);
-    return;
-  }
-  candidates.forEach((candidate) => {
-    const tag = document.createElement("button");
-    tag.type = "button";
-    tag.className = "candidate-tag";
-    tag.dataset.key = candidate.key;
-    // Severity drives the tint, so a 离婚 tag reads heavier than a 老友重逢 one.
-    tag.dataset.weight = candidate.severity >= 0.8 ? "high" : (candidate.severity >= 0.6 ? "mid" : "low");
-    tag.textContent = candidate.title;
-    tag.title = `${candidate.description}\n${__f("life_event.severity_label", {value: Number(candidate.severity || 0).toFixed(2)})}`;
-    box.appendChild(tag);
-  });
+  if (generation === queueGeneration && city === state.runningCity) lifePanel.setQueue(payload);
 }
 
 async function loadLifeEventCandidates(force = false) {
-  if (!state.selectedAgentId) return;
+  const id = state.selectedAgentId;
+  if (!id || state.browsing) return;
+  const generation = ++candidateGeneration;
+  const city = state.runningCity;
   const payload = await api(
-    `/api/life-events/candidates?agent_id=${encodeURIComponent(state.selectedAgentId)}&limit=${LIFE_EVENT_CANDIDATE_LIMIT}`
+    `/api/life-events/candidates?agent_id=${encodeURIComponent(id)}&limit=16`
   );
-  const key = `${payload.agent_id}:${payload.signature}`;
-  const changed = force || key !== state.lifeEventCandidateKey;
-  state.lifeEventCandidates = payload;
+  if (generation !== candidateGeneration || city !== state.runningCity || id !== state.selectedAgentId
+      || Number(payload.agent_id) !== Number(id)) return;
+  const key = `${id}:${payload.signature}`;
+  if (force || key !== state.lifeEventCandidateKey) lifePanel.setCandidates(payload.candidates || []);
   state.lifeEventCandidateKey = key;
-  if (changed) renderLifeEventCandidates();
 }
 
-async function triggerLifeEventCandidate(candidateKey) {
-  const payload = state.lifeEventCandidates;
-  const candidate = ((payload && payload.candidates) || []).find((item) => item.key === candidateKey);
-  if (!candidate || !payload) return;
-  const result = await api("/api/life-events", {
-    method: "POST",
-    body: JSON.stringify({
-      candidate_key: candidate.key,
-      agent_ids: String(payload.agent_id),
-      schedule_mode: "immediate",
-    }),
-  });
-  state.lifeEvents = result.events || [];
-  renderLifeEvents();
-  message(__f("life_event.candidate_queued", {title: candidate.title, agent: payload.agent_name}));
-  await loadLifeEventCandidates(true);
+async function updateLifeEvents(path, body) {
+  const city = state.runningCity;
+  try {
+    const result = await api(path, { method: "POST", body: JSON.stringify(body) });
+    if (city !== state.runningCity) return null;
+    ++queueGeneration;
+    lifePanel.setQueue(result);
+    return result.event;
+  } catch (error) {
+    // A pending event may have fired while the confirmation was open.
+    if (error.status === 409 || error.status === 404) loadLifeEvents().catch(() => {});
+    throw error;
+  } finally {
+    loadLifeEventCandidates(true).catch(() => {});
+  }
 }
 
 function renderMarkdown(md) {
@@ -1012,12 +1147,14 @@ async function loadFamily() {
   renderFamilyCard();
 }
 
+let homeRequest = 0;
 async function loadHome(agentId) {
+  const request = ++homeRequest;
   const id = agentId != null ? Number(agentId) : Number(state.selectedAgentId);
   if (!id) return;
+  let home;
   try {
-    const payload = await api(`/api/home/${id}`);
-    state.home = payload;
+    home = await api(`/api/home/${id}`);
   } catch (error) {
     // A resident the last run never touched has no home record; that is a
     // state, not a failure. Anything else is a real fault and has to say so
@@ -1026,8 +1163,10 @@ async function loadHome(agentId) {
     // (an older server answers with the message alone).
     const reason = (error.payload && error.payload.reason)
       || (error.status === 404 ? "no_home_design" : "error");
-    state.home = { has_home: false, reason, error: error.message };
+    home = { has_home: false, reason, error: error.message };
   }
+  if (request !== homeRequest || id !== Number(state.selectedAgentId)) return;
+  state.home = home;
   // The indoor mode draws the resident's own flat from this design.
   if (indoorView) indoorView.setHome(state.home);
   renderHomePanel(true);
@@ -1043,9 +1182,11 @@ function homeNow() {
   const frame = currentFrame();
   const agents = (frame && Array.isArray(frame.agents)) ? frame.agents : [];
   const selected = agents.find((a) => Number(a.agent_id) === Number(state.selectedAgentId));
-  const room = selected && selected.home_room;
-  if (!room || !room.name) return null;
-  return { key: room.key || "", room: room.name, activity: room.activity || "" };
+  const room = selected && !GAWorldIndoor.isTravelling(selected) && selected.home_room;
+  if (!room || !(room.name || room.key)) return null;
+  const rooms = state.home?.design?.rooms || {};
+  const key = room.key || Object.keys(rooms).find(id => rooms[id].name === room.name) || "";
+  return { key, room: rooms[key]?.name || room.name || key, activity: room.activity || selected.activity || "" };
 }
 
 function renderHomePanel(force) {
@@ -1056,12 +1197,15 @@ function renderHomePanel(force) {
   }
   const now = homeNow();
   // The card is rebuilt only when something it shows actually changed.
-  const signature = [state.selectedAgentId, now ? `${now.key}:${now.activity}` : "away",
-    state.home && state.home.agent_id].join("|");
+  const signature = JSON.stringify([state.selectedAgentId, now, state.home?.agent_id,
+    indoorView.showingHome, window.getLocale?.()]);
   if (!force && signature === state.homeCardSignature) return;
   state.homeCardSignature = signature;
-  window.HomePanel.render({ ...(state.home || {}), now }, { root, t: translate });
-  if (now && now.key) window.HomePanel.highlightCurrentRoom(root, now.key);
+  const person = state.agents.find(agent => Number(agent.id) === Number(state.selectedAgentId));
+  const onRoom = indoorView.showingHome ? key => indoorView.focusHomeRoom(key) : null;
+  window.HomePanel.render({ ...(state.home || {}), residentName: person?.name, now }, { root, t: translate, onRoom });
+  if (now?.key) window.HomePanel.highlightCurrentRoom(root, now.key);
+  if (onRoom) window.HomePanel.highlightFocusedRoom(root, indoorView.focusedKey);
 }
 
 // The translator the shared panels get: the locale string, or a readable
@@ -1211,14 +1355,20 @@ function renderFamilyDetail() {
 // The homepage shows profiles read-only; editing lives in Agent Studio.
 async function loadProfile() {
   if (!state.selectedAgentId) return;
-  const profile = await api(`/api/agents/${state.selectedAgentId}/profile`);
+  const id = state.selectedAgentId;
+  const city = state.runningCity;
+  const profile = await api(`/api/agents/${id}/profile`);
+  if (id !== state.selectedAgentId || city !== state.runningCity) return;
   state.profileText = profile.text || "";
-  renderProfileView();
+  if (!state.browsing) renderProfileView();
 }
 
 async function loadMemory() {
   if (!state.selectedAgentId) return;
-  const payload = await api(`/api/agents/${state.selectedAgentId}/memory`);
+  const id = state.selectedAgentId;
+  const city = state.runningCity;
+  const payload = await api(`/api/agents/${id}/memory`);
+  if (id !== state.selectedAgentId || city !== state.runningCity) return;
   state.memoryPayload = payload;
   renderMemory();
 }
@@ -1592,15 +1742,20 @@ function downloadText(filename, text, mime) {
 }
 
 async function runSimulation(reset = false) {
+  if (reset && !window.confirm(__("sim.reset_confirm"))) return;
   message(__(reset ? "sim.resetting" : "sim.starting"));
   const payload = { reset, config: configPayloadFromForm() };
-  await api("/api/run/start", { method: "POST", body: JSON.stringify(payload) });
+  const launched = await api("/api/run/start", { method: "POST", body: JSON.stringify(payload) });
+  window.GAWorldRecap?.expect(launched.simulation_id);
   // A new run truncates the log file, so the offset we hold no longer maps to
   // anything — drop it and let the next poll reload from the top.
   resetRunLog();
   state.follow = true;
-  message(__("sim.started_following"));
   await refreshStatus();
+  if (state.status?.running) message(__("sim.started_following"));
+  else message(els.runStatusBadge.textContent);
+  // Start writes the submitted config too, including a changed city.
+  await reloadSavedSetup();
 }
 
 // 定时运行: hand the server the wall clock and the current form config, and let
@@ -1624,8 +1779,11 @@ async function cancelScheduledSimulation() {
 }
 
 async function stopSimulation() {
+  if (!state.status || state.status.starting) return;
+  if (state.status.foreign_pid && !window.confirm(__("sim.external_confirm"))) return;
+  const queued = Boolean(state.status?.queued);
   await api("/api/run/stop", { method: "POST", body: "{}" });
-  message(__("sim.stopped"));
+  message(__(queued ? "sim.queue_removed" : "sim.stopped"));
   await refreshStatus();
 }
 
@@ -1738,24 +1896,70 @@ function exportRunLog() {
   message(__("run_log.exported"));
 }
 
+const studioRunQuery = new URLSearchParams(window.location.search);
+const studioRunId = Number(studioRunQuery.get("studioRun"));
+let studioRunStartedAt = studioRunQuery.get("startedAt");
+
+function updateStudioRunNotice(status) {
+  if (!studioRunId) return;
+  const notice = document.getElementById("studioRunNotice");
+  const wasHidden = notice.hidden;
+  const ids = state.config?.agent_ids || [];
+  const agent = state.agents.find(row => Number(row.id) === studioRunId);
+  const sameScope = ["world", "city"].every(key =>
+    !studioRunQuery.has(key) || studioRunQuery.get(key) === state.residentScope?.[key]);
+  const startedAt = !status.queued && !status.starting && status.started_at;
+  const sameRun = !studioRunStartedAt || studioRunStartedAt === startedAt;
+  notice.hidden = !agent || ids.length !== 1 || Number(ids[0]) !== studioRunId || !sameScope || !sameRun;
+  if (notice.hidden) return;
+  if (startedAt) studioRunStartedAt = startedAt;
+  let key;
+  if (status.queued) key = "sim.studio_run_queued";
+  else if (status.start_error) key = "sim.studio_run_failed";
+  else if (status.running) key = "sim.studio_run_started";
+  else if (status.starting) key = "sim.studio_run_starting";
+  else if (status.stopped) { notice.hidden = true; return; }
+  else if (status.returncode != null) key = status.returncode === 0 ? "sim.studio_run_done" : "sim.studio_run_failed";
+  else { notice.hidden = true; return; }
+  const label = notice.querySelector('[role="status"]');
+  const text = __f(key, { name: agent.name, id: studioRunId, position: status.queued });
+  if (label.textContent !== text) label.textContent = text;
+  if (wasHidden && !window.frameElement?.hidden && document.activeElement === document.body) {
+    label.focus({ preventScroll: true });
+  }
+}
+
 async function refreshStatus() {
+  const request = ++state.statusRequest;
   const offset = state.runLog.offset;
-  const status = await api(`/api/run/status${offset == null ? "" : `?log_offset=${offset}`}`);
-  // A queued start (run limits, accounts mode) locks the controls like a run.
-  state.running = Boolean(status.running || status.queued);
+  let status;
+  try {
+    const query = offset == null ? "" : `log_offset=${offset}`;
+    const params = [query, window.GAWorldRecap?.cursor()].filter(Boolean).join("&");
+    status = await api(`/api/run/status${params ? "?" + params : ""}`);
+  } catch (error) {
+    if (request !== state.statusRequest) return;
+    state.status = null;
+    els.runStatusBadge.textContent = __("sim.status_error");
+    els.runStatusBadge.className = "status-badge error";
+    syncRunButtons();
+    throw error;
+  }
+  if (request !== state.statusRequest) return;
+  const view = RunSetup.runState(status);
+  state.status = status;
+  state.running = Boolean(view.active);
+  window.GAWorldRecap?.observe(status, state.config);
+  updateStudioRunNotice(status);
+  if (status.scheduled_at && status.scheduled_at !== state.scheduledAt) {
+    document.getElementById("runOptions").open = true;
+    els.scheduleAtInput.value = status.scheduled_at.replace(" ", "T");
+  }
   state.scheduledAt = status.scheduled_at || null;
   syncRunButtons();
-  const badge = status.running
-    ? __("sim.running")
-    : status.queued
-      ? window.__f("sim.queued_badge", { position: status.queued })
-      : status.returncode == null ? __("sim.not_run") : __("sim.finished") + " " + status.returncode;
-  // A pending schedule is the most useful thing the badge can say while
-  // nothing runs, so it takes over the idle text.
-  els.runStatusBadge.textContent = !status.running && state.scheduledAt
-    ? window.__f("sim.scheduled_badge", { at: state.scheduledAt })
-    : badge;
-  els.runStatusBadge.className = `status-badge ${status.running ? "running" : status.returncode === 0 ? "done" : status.returncode ? "error" : ""}`;
+  const badge = view.params ? __f(view.key, view.params) : __(view.key);
+  if (els.runStatusBadge.textContent !== badge) els.runStatusBadge.textContent = badge;
+  els.runStatusBadge.className = "status-badge " + (view.tone || "");
   // A timer that fired but could not start the run reports once, here.
   if (status.schedule_error && status.schedule_error !== state.scheduleError) {
     message(window.__f("sim.schedule_failed", { error: status.schedule_error }), "error");
@@ -1766,7 +1970,6 @@ async function refreshStatus() {
   }
   state.startError = status.start_error || null;
   applyRunLog(status);
-  if (status.running) loadTrace(false).catch(() => {});
   // Holiday badge: read from the controller's applied audit. Safe to call
   // even when the sim isn't running — refreshHolidayStatus swallows the error.
   refreshHolidayStatus();
@@ -1786,37 +1989,62 @@ function allFrames() {
   return traceFrames.concat(extra);
 }
 
-async function loadTrace(showErrors = true) {
+// Share a slow poll with manual refreshes. A late response must never rewind
+// the cursor or put an old run's live frames back on the map.
+function loadTrace() {
+  if (!state.traceRequest) {
+    const generation = state.traceGeneration;
+    state.traceRequest = refreshTrace(generation).finally(() => {
+      if (generation === state.traceGeneration) state.traceRequest = null;
+    });
+  }
+  return state.traceRequest;
+}
+
+function traceId(trace) {
+  return trace?.meta?.run_id || trace?.meta?.generated_at || null;
+}
+
+async function refreshTrace(generation) {
+  let payload;
   try {
-    const payload = await api("/api/trace/data");
-    const trace = payload.trace || {};
-    if (Array.isArray(trace.agents)) {
-      trace.agents = trace.agents.map(agent => ({ ...agent, avatar_path: getAgentAvatarPath(agent.id) }));
-    }
-    const generatedAt = trace.meta && trace.meta.generated_at;
-    if (generatedAt && generatedAt !== state.traceGeneratedAt) {
-      // New run: drop frames captured from the previous run.
-      state.traceGeneratedAt = generatedAt;
-      state.liveFrames.clear();
-      state.frameIndex = 0;
-      state.follow = true;
-      state.avatarCache.clear();
-      state.trace = trace;
-      // Avatar paths come from the trace, so refresh the roster faces once
-      // per run rather than on every poll.
-      renderSimRoster();
-    }
-    state.trace = trace;
-    const frame = payload.latest && payload.latest.frame;
-    if (frame && frame.index != null && Array.isArray(frame.agents)) {
-      state.liveFrames.set(Number(frame.index), frame);
-    }
+    payload = await api("/api/trace/data");
   } catch (error) {
-    if (showErrors) {
-      els.traceStatus.textContent = __("trace.load_failed") + ": " + error.message;
-      drawEmptyMap();
-    }
-    if (!state.trace) return;
+    if (generation !== state.traceGeneration) return false;
+    // Keep the last usable frame and the cursor. A failed fetch is different
+    // from a successful response for a run with no frames yet.
+    state.traceError = error.message;
+    if (!currentFrame()) renderTrace();
+    else setTraceStatus("");
+    return false;
+  }
+  if (generation !== state.traceGeneration) return false;
+  state.traceError = "";
+  const trace = payload.trace || {};
+  if (Array.isArray(trace.agents)) {
+    trace.agents = trace.agents.map(agent => ({ ...agent, avatar_path: getAgentAvatarPath(agent.id) }));
+  }
+  const runId = traceId(trace);
+  if (runId !== state.traceRunId) {
+    stopPlayback();
+    state.traceRunId = runId;
+    state.sceneChoice = null;
+    state.liveFrames.clear();
+    state.frameIndex = 0;
+    state.follow = true;
+    state.avatarCache.clear();
+    renderSimRoster();
+  }
+  const selectedIndex = !state.follow ? currentFrame()?.index : null;
+  state.trace = trace;
+  // The two files are replaced independently, with the base trace first.
+  const latest = payload.latest || {};
+  const latestId = traceId(latest);
+  const frame = latest.frame;
+  if ((!latestId || latestId === runId) && frame?.index != null && Array.isArray(frame.agents)) {
+    state.liveFrames.set(Number(frame.index), frame);
+  } else if (!trace.frames?.length) {
+    state.liveFrames.clear();
   }
   const traceFrames = Array.isArray(state.trace.frames) ? state.trace.frames : [];
   const lastFlushed = traceFrames.length
@@ -1826,56 +2054,150 @@ async function loadTrace(showErrors = true) {
     if (key <= lastFlushed) state.liveFrames.delete(key);
   });
   const frames = allFrames();
-  if (!frames.length) state.frameIndex = 0;
-  else if (state.follow) state.frameIndex = frames.length - 1;
-  else state.frameIndex = Math.min(state.frameIndex, frames.length - 1);
+  // A trace flush can fill gaps between live frames. Keep the selected
+  // simulation frame even if its position on the slider changed.
+  const selected = selectedIndex == null ? -1 : frames.findIndex(item => item.index === selectedIndex);
+  if (state.follow) state.frameIndex = Math.max(0, frames.length - 1);
+  else if (selected >= 0) state.frameIndex = selected;
+  else state.frameIndex = Math.max(0, Math.min(state.frameIndex, frames.length - 1));
   renderTrace();
+  return true;
+}
+
+function setTraceStatus(status) {
+  const text = state.traceError ? __("trace.load_failed") + ": " + state.traceError : status;
+  if (els.traceStatus.textContent !== text) els.traceStatus.textContent = text;
 }
 
 function currentFrame() {
   return allFrames()[state.frameIndex] || null;
 }
 
+function stopPlayback() {
+  window.clearInterval(state.playbackTimer);
+  state.playbackTimer = null;
+}
+
+function syncTimeline(count) {
+  const last = Math.max(0, count - 1);
+  if (state.frameIndex >= last || state.follow) stopPlayback();
+  const playing = state.playbackTimer !== null;
+  const playKey = playing ? "trace.pause" : "trace.play";
+  els.framePlay.disabled = count < 2;
+  els.framePlay.dataset.i18nAria = playKey;
+  els.framePlay.title = __(playKey);
+  els.framePlay.setAttribute("aria-label", els.framePlay.title);
+  els.framePlay.setAttribute("aria-pressed", String(playing));
+  els.framePrev.disabled = state.frameIndex <= 0;
+  els.frameNext.disabled = state.frameIndex >= last;
+  els.framePosition.textContent = `${count ? state.frameIndex + 1 : 0} / ${count}`;
+  els.timelineSlider.disabled = count < 2;
+  els.timelineSlider.max = String(last);
+  els.timelineSlider.value = String(state.frameIndex);
+  els.timelineSlider.setAttribute("aria-valuetext", els.framePosition.textContent);
+  els.followLatestInput.checked = state.follow;
+}
+
+function seekFrame(index) {
+  stopPlayback();
+  const last = Math.max(0, allFrames().length - 1);
+  state.frameIndex = Math.max(0, Math.min(last, index));
+  // Manually returning to the end resumes live tracking.
+  state.follow = state.frameIndex === last;
+  renderTrace();
+}
+
+function bindTimeline() {
+  // These values are rendered from the frame, including on locale changes.
+  // A form label refresh must not replace them with their empty placeholders.
+  [els.frameTitle, els.timelineLabel, els.latestFrameBox].forEach(el => el.removeAttribute("data-i18n"));
+  els.framePrev.addEventListener("click", () => seekFrame(state.frameIndex - 1));
+  els.frameNext.addEventListener("click", () => seekFrame(state.frameIndex + 1));
+  els.timelineSlider.addEventListener("input", () => seekFrame(Number(els.timelineSlider.value)));
+  els.followLatestInput.addEventListener("change", () => {
+    stopPlayback();
+    state.follow = els.followLatestInput.checked;
+    if (state.follow) state.frameIndex = Math.max(0, allFrames().length - 1);
+    renderTrace();
+  });
+  els.framePlay.addEventListener("click", () => {
+    if (state.playbackTimer !== null) {
+      stopPlayback();
+    } else {
+      state.follow = false;
+      if (state.frameIndex >= allFrames().length - 1) state.frameIndex = 0;
+      state.playbackTimer = window.setInterval(() => {
+        state.frameIndex++;
+        renderTrace();
+      }, 1000);
+    }
+    renderTrace();
+  });
+  // A hidden console iframe still has a visible document. Pause for either
+  // kind of navigation and fetch the current trace when the user returns.
+  function visibilityChanged() {
+    if (document.hidden || window.frameElement?.hidden) {
+      stopPlayback();
+      syncTimeline(allFrames().length);
+    } else if (state.pollTimer !== null) {
+      loadTrace().catch(() => {});
+    }
+  }
+  document.addEventListener("visibilitychange", visibilityChanged);
+  if (window.frameElement) {
+    new MutationObserver(visibilityChanged).observe(window.frameElement, { attributeFilter: ["hidden"] });
+  }
+}
+
 function renderTrace() {
   const frames = allFrames();
   const frame = frames[state.frameIndex] || null;
+  syncTimeline(frames.length);
+  renderSceneResident(frame);
+  const hasNodes = Boolean(state.trace?.map?.nodes?.length);
+  const empty = !frame && !hasNodes;
+  els.scenePlaceholder.parentElement.classList.toggle("is-empty", empty);
+  const unavailable = empty && state.traceError;
+  const placeholder = unavailable ? "trace.load_failed" : !empty ? "trace.basemap"
+    : state.running ? "trace.preparing" : "trace.empty";
+  const note = unavailable ? "trace.retry_note" : empty ? "trace.empty_note" : "trace.basemap_note";
+  document.getElementById("scenePlaceholderTitle").textContent = __(placeholder);
+  document.getElementById("scenePlaceholderNote").textContent = __(note);
   if (!frame) {
+    els.frameTitle.textContent = __("trace.not_loaded");
+    els.timelineLabel.textContent = __("trace.no_frames");
+    els.latestFrameBox.textContent = __("trace.no_current_frame");
+    syncSceneMode(null);
     // No agent frames yet — but if the trace already carries the map, draw it
     // (terrain + nodes) instead of a blank placeholder, so the city map is
     // visible as soon as a run starts, before any frame is produced.
-    const mapNodes = state.trace && state.trace.map && state.trace.map.nodes;
-    if (Array.isArray(mapNodes) && mapNodes.length) {
+    if (hasNodes) {
       drawMap([]);
     } else {
       drawEmptyMap();
     }
+    renderHomePanel();
     // A running simulation has not produced a frame yet — say so, instead of
     // leaving the panel looking like a broken run.
-    els.traceStatus.textContent = state.running
+    setTraceStatus(state.running
       ? __("trace.preparing")
-      : __(state.trace && state.trace.meta ? "trace.initialized" : "trace.waiting_data");
+      : __(state.trace && state.trace.meta ? "trace.initialized" : "trace.waiting_data"));
     return;
   }
   renderSelectedAgentAvatar();
   // The start-positions frame is a preview, not a moment in the simulation.
   const isStartFrame = frame.phase === "init";
-  els.frameTitle.textContent = isStartFrame ? __("trace.start_positions") : `Day ${frame.day} · ${frame.time}`;
+  els.frameTitle.textContent = isStartFrame ? __("trace.start_positions")
+    : [__f("results.day", { day: frame.day }), frame.time].filter(Boolean).join(" · ");
   const finished = state.trace.meta && state.trace.meta.finished;
   const traceFrameCount = Array.isArray(state.trace.frames) ? state.trace.frames.length : 0;
   const liveCount = frames.length - traceFrameCount;
-  // Was a hardcoded Chinese template literal, so this badge stayed Chinese in
-  // English mode. trace.status / trace.frames / trace.completed / trace.writing
-  // already existed in both locales — this call site simply bypassed them.
   const live = liveCount > 0 ? __f("trace.live_frames", { count: liveCount }) : "";
-  els.traceStatus.textContent =
-    __f("trace.frames", { count: traceFrameCount }) + live +
-    " · " + __(finished ? "trace.completed" : "trace.writing");
-  els.timelineSlider.max = String(Math.max(0, frames.length - 1));
-  els.timelineSlider.value = String(state.frameIndex);
+  const status = finished ? __("trace.completed") : state.running ? __("trace.writing") : "";
+  setTraceStatus([__f("trace.frames", { count: frames.length }) + live, status].filter(Boolean).join(" · "));
   els.timelineLabel.textContent = isStartFrame
     ? __("trace.start_positions")
     : `${frame.date || ""} ${frameWeekday(frame)} ${frame.time || ""}`.trim();
-  if (els.followLatestInput) els.followLatestInput.checked = state.follow;
   els.latestFrameBox.textContent = JSON.stringify(frame, null, 2);
   drawMap(frames.slice(0, state.frameIndex + 1));
   syncSceneMode(frame);
@@ -1888,10 +2210,10 @@ function renderTrace() {
  * A manual choice on the mode buttons wins until another resident is picked.
  */
 function syncSceneMode(frame) {
-  if (!indoorView || state.sceneMode !== "auto") return;
+  if (!indoorView || state.sceneMode !== "auto" || indoorView.pinned) return;
   const agents = (frame && Array.isArray(frame.agents)) ? frame.agents : [];
   const selected = agents.find((a) => Number(a.agent_id) === Number(state.selectedAgentId));
-  const atHome = Boolean(selected && selected.home_room && selected.home_room.name);
+  const atHome = GAWorldIndoor.homeRoomOf(selected) && !GAWorldIndoor.isTravelling(selected);
   const mode = atHome ? "indoor" : "city";
   if (indoorView.mode !== mode) indoorView.setMode(mode);
 }
@@ -1908,23 +2230,30 @@ function frameWeekday(frame) {
   const parsed = new Date(frame.date);
   if (isNaN(parsed.getTime())) return frame.weekday || "";
   const locale = typeof window.getLocale === "function" ? window.getLocale() : "zh-CN";
-  return parsed.toLocaleDateString(locale, { weekday: "short" });
+  return parsed.toLocaleDateString(locale, { weekday: "short", timeZone: "UTC" });
 }
 
 function drawEmptyMap() {
+  if (mapView.trace) mapView.setTrace(null);
   mapView.renderEmpty(__("trace.waiting"));
-  if (indoorView) indoorView.render(null);
-  els.frameTitle.textContent = __("trace.not_loaded");
-  els.timelineLabel.textContent = __("trace.no_frames");
-  els.latestFrameBox.textContent = __("trace.no_current_frame");
+  if (indoorView) {
+    indoorView.setTrace(null);
+    indoorView.render(null);
+  }
 }
 
 // The terrain map (baked tiles, place markers, LOD landmark labels, agent
 // trails, large avatars, zoom/pan) is rendered by the shared CityMapView
-// module (site/shared/citymap-view.js) — the same renderer the simviz replay
+// module (site/dashboard/citymap-view.js) — the same renderer the simviz replay
 // tab uses, so the two views stay identical.
 function drawMap(framesUpTo) {
-  mapView.setTrace(state.trace);
+  // setTrace rebuilds and recentres the basemap. Keep the static run layer
+  // across polls and scrubs without retaining a second copy of every frame.
+  const { map, agents, meta } = state.trace;
+  if (!state.traceRunId || traceId(mapView.trace) !== state.traceRunId ||
+      mapView.hasMap() !== Boolean(map?.nodes?.length)) {
+    mapView.setTrace({ map, agents, meta });
+  }
   mapView.render(framesUpTo);
   if (indoorView) {
     indoorView.setTrace(state.trace);
@@ -1932,25 +2261,71 @@ function drawMap(framesUpTo) {
   }
 }
 
+// The current trace can be from an earlier run. Only allow a profile jump
+// when the resident belongs to the running city and exists in the roster.
+function canInspect(id) {
+  return !state.browsing && state.agents.some(agent => Number(agent.id) === Number(id));
+}
+
+function inspectResident(id) {
+  if (canInspect(id)) {
+    state.sceneChoice = null;
+    selectAgent(id);
+  }
+}
+
+function renderSceneResident(frame) {
+  const people = Array.isArray(frame?.agents) ? frame.agents : [];
+  els.sceneResident.hidden = !people.length;
+  document.getElementById("previewCityNote").hidden = !state.browsing;
+  if (!people.length) return;
+  const signature = JSON.stringify(people.map(person => [person.agent_id, person.name]));
+  if (signature !== state.sceneRoster) {
+    state.sceneRoster = signature;
+    els.sceneAgent.replaceChildren(...people.map(person =>
+      new Option(person.name || "#" + person.agent_id, person.agent_id)));
+  }
+  const person = people.find(item => String(item.agent_id) === state.sceneChoice)
+    || people.find(item => Number(item.agent_id) === Number(state.selectedAgentId)) || people[0];
+  els.sceneAgent.value = String(person.agent_id);
+  const place = person.resolved_location || person.location;
+  const activity = person.activity || person.action || person.scheduled_activity;
+  const detail = [place, activity].filter(item => typeof item === "string" && item.trim()).join(" · ");
+  els.sceneDetail.textContent = detail || AgentThought.thoughtOf(person);
+  els.focusProfile.hidden = !canInspect(person.agent_id);
+}
+
 function setupMapInteractions() {
-  // Zoom (wheel / buttons) + pan (drag) are wired inside CityMapView.
+  // MapLibre also needs a resize when the sidebar changes width without a
+  // window resize, and when we return to a previously hidden tab.
+  if (window.ResizeObserver && mapView.host) {
+    new ResizeObserver(() => {
+      if (mapView.host.clientWidth) mapView.map?.resize();
+    }).observe(mapView.host);
+  }
+  els.sceneAgent.addEventListener("change", () => {
+    const id = els.sceneAgent.value;
+    state.sceneChoice = id;
+    if (canInspect(id)) inspectResident(id);
+    renderSceneResident(currentFrame());
+  });
+  els.focusProfile.addEventListener("click", () => {
+    inspectResident(els.sceneAgent.value);
+    els.agentSelect.focus({ preventScroll: true });
+    els.agentSelect.closest(".panel").scrollIntoView({ block: "start" });
+  });
 }
 
 async function fosExport() {
   const hint = els.fosHintInput.value.trim() || null;
   const english = els.fosEnglishCheckbox.checked;
-  els.fosOutputBox.textContent = window.__("fos_export.generating");
   const payload = { hint, english };
   const result = await api("/api/fos-export", { method: "POST", body: JSON.stringify(payload) });
-  if (result.error) {
-    els.fosOutputBox.textContent = "Error: " + result.error;
-    return;
-  }
-  let output = result.prompt;
-  if (result.summary) {
-    output = result.summary + "\n\n" + output;
-  }
-  els.fosOutputBox.textContent = output;
+  if (!result.prompt?.trim()) throw new Error(__("fos_export.empty"));
+  els.fosOutputBox.removeAttribute("data-i18n");
+  els.fosOutputBox.textContent = [result.summary, result.prompt].filter(Boolean).join("\n\n");
+  els.fosCopyBtn.disabled = false;
+  els.fosDownloadBtn.disabled = false;
 }
 
 function openResidentInterview() {
@@ -2022,7 +2397,33 @@ function initFrameJson() {
 
 function bindEvents() {
   initCollapsibles();
+  function showLog() {
+    const panel = els.runLogBox.closest(".panel");
+    const toggle = panel.querySelector(".collapse-toggle");
+    if (panel.classList.contains("is-collapsed")) toggle.click();
+    toggle.focus();
+    panel.scrollIntoView({ block: "start" });
+  }
+  document.getElementById("showStudioRunLog").addEventListener("click", showLog);
+  document.getElementById("showRunLog").addEventListener("click", showLog);
+  document.getElementById("lastRunRecap").addEventListener("click", () => window.GAWorldRecap?.reopen());
+  if (studioRunId) window.GAWorldRecap?.expect(studioRunQuery.get("simulationId"));
   initFrameJson();
+  syncRunButtons();
+  els.rosterMode.addEventListener("change", changeRosterMode);
+  els.discardSetup.addEventListener("click", () => {
+    restoreSetup();
+    exitCityBrowse();
+    els.citySelect.focus();
+  });
+  const toolbar = document.querySelector(".toolbar");
+  for (const field of [els.rosterMode, els.agentIdsInput, els.citySelect]) {
+    field.addEventListener("input", () => showRosterNotice());
+  }
+  toolbar.addEventListener("input", syncRunButtons);
+  toolbar.addEventListener("change", syncRunButtons);
+  els.timeStepInput.addEventListener("blur", syncRunButtons);
+  els.secondsPerDayInput.addEventListener("blur", syncRunButtons);
   if (els.citySelect) {
     els.citySelect.addEventListener("change", () => {
       handleCitySelectionChange().catch((error) => message(error.message, "error"));
@@ -2032,21 +2433,27 @@ function bindEvents() {
   // data-i18n-placeholder, and the console's cross-frame locale sync fires it
   // *after* loadConfig — so re-assert the per-city range once it has run.
   document.addEventListener("locale-changed", () => {
-    if (state.config) renderCityChoices(state.config.cities || [], els.citySelect.value);
+    if (state.rosterNotice) showRosterNotice(state.rosterNotice.key, state.rosterNotice.params);
+    if (!state.config) return;
+    renderCityChoices(state.config.cities || [], els.citySelect.value);
+    for (const el of [els.defaultProviderSelect, els.scheduleProviderSelect]) {
+      fillProviderSelect(el, state.config.llm?.providers || [], el.value);
+    }
+    syncRunButtons();
   });
   els.stepUnitSelect.addEventListener("change", onStepUnitChanged);
   els.fastForwardInput.addEventListener("change", onFastForwardChanged);
-  els.saveConfigBtn.addEventListener("click", withBusy(els.saveConfigBtn, saveConfig, "btn.saving", "保存中…"));
-  els.runBtn.addEventListener("click", withBusy(els.runBtn, () => runSimulation(false), "btn.starting", "启动中…"));
-  els.scheduleRunBtn.addEventListener("click", withBusy(els.scheduleRunBtn, scheduleSimulation, "btn.scheduling", "定时中…"));
-  els.cancelScheduleBtn.addEventListener("click", withBusy(els.cancelScheduleBtn, cancelScheduledSimulation, "btn.cancelling", "取消中…"));
-  els.resetRunBtn.addEventListener("click", withBusy(els.resetRunBtn, () => runSimulation(true), "btn.starting", "启动中…"));
-  els.stopBtn.addEventListener("click", withBusy(els.stopBtn, stopSimulation, "btn.stopping", "停止中…"));
+  runAction(els.saveConfigBtn, saveConfig, "btn.saving", "保存中…");
+  runAction(els.runBtn, () => runSimulation(false), "btn.starting", "启动中…");
+  runAction(els.scheduleRunBtn, scheduleSimulation, "btn.scheduling", "定时中…");
+  runAction(els.cancelScheduleBtn, cancelScheduledSimulation, "btn.cancelling", "取消中…");
+  runAction(els.resetRunBtn, () => runSimulation(true), "btn.starting", "启动中…");
+  runAction(els.stopBtn, stopSimulation, "btn.stopping", "停止中…");
   els.startHolidayBtn.addEventListener("click", withBusy(els.startHolidayBtn, startHoliday, "btn.starting", "启动中…"));
   els.endHolidayBtn.addEventListener("click", withBusy(els.endHolidayBtn, endHoliday, "btn.stopping", "停止中…"));
   els.reloadTraceBtn.addEventListener("click", withBusy(els.reloadTraceBtn, async () => {
-    await loadTrace(true);
-    message(__("msg.trace_refreshed"));
+    if (await loadTrace()) message(__("msg.trace_refreshed"));
+    else message(els.traceStatus.textContent, "error");
   }, "btn.reloading", "刷新中…"));
   els.reloadStatusBtn.addEventListener("click", withBusy(els.reloadStatusBtn, async () => {
     // An explicit refresh reloads the whole log, so a panel that missed polls
@@ -2095,6 +2502,7 @@ function bindEvents() {
   // lives in a container that is rebuilt on every render — listen on the
   // pane and delegate.
   if (els.indoorView) {
+    indoorView.select.addEventListener("change", () => renderHomePanel());
     els.indoorView.addEventListener("click", (event) => {
       const trigger = event.target.closest('[data-action="refresh-home"]');
       if (!trigger) return;
@@ -2143,25 +2551,6 @@ function bindEvents() {
     message(`${source.filename} ${__("raw.downloaded")}`);
   });
   els.interviewBtn.addEventListener("click", openResidentInterview);
-  els.lifeEventTemplateSelect.addEventListener("change", () => {
-    els.lifeEventTitleInput.value = "";
-    els.lifeEventDescriptionInput.value = "";
-    applyLifeEventTemplate();
-  });
-  els.useSelectedAgentBtn.addEventListener("click", () => {
-    if (state.selectedAgentId) {
-      els.lifeEventAgentInput.value = String(state.selectedAgentId);
-      message(__f("msg.life_event_target_set", {id: state.selectedAgentId}));
-    }
-  });
-  els.addLifeEventBtn.addEventListener("click", withBusy(els.addLifeEventBtn, addLifeEvent, "btn.starting", "启动中…"));
-  if (els.lifeEventCandidates) {
-    els.lifeEventCandidates.addEventListener("click", (event) => {
-      const tag = event.target.closest(".candidate-tag");
-      if (!tag || tag.disabled) return;
-      withBusy(tag, () => triggerLifeEventCandidate(tag.dataset.key), "btn.starting", "启动中…")();
-    });
-  }
   els.reloadLifeEventsBtn.addEventListener("click", withBusy(els.reloadLifeEventsBtn, async () => {
     await loadLifeEvents();
     await loadLifeEventCandidates(true);
@@ -2170,13 +2559,13 @@ function bindEvents() {
   els.fosExportBtn.addEventListener("click", () => withBusy(els.fosExportBtn, () => fosExport().catch((error) => message(error.message, "error")), "fos_export.generating", "FOS prompt 生成中...")());
   els.fosCopyBtn.addEventListener("click", () => {
     const text = els.fosOutputBox.textContent;
-    if (text && text !== window.__("fos_export.no_output")) {
-      navigator.clipboard.writeText(text).then(() => message("Copied!")).catch(() => message("Copy failed"));
-    }
+    if (!navigator.clipboard) return message(__("raw.copy_failed"), "error");
+    navigator.clipboard.writeText(text)
+      .then(() => message(__("research.sg_copied")))
+      .catch(() => message(__("raw.copy_failed"), "error"));
   });
   els.fosDownloadBtn.addEventListener("click", () => {
     const text = els.fosOutputBox.textContent;
-    if (!text || text === window.__("fos_export.no_output")) return;
     const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -2187,23 +2576,7 @@ function bindEvents() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     message(window.__("fos_export.downloaded"));
   });
-  els.timelineSlider.addEventListener("input", () => {
-    state.frameIndex = Number(els.timelineSlider.value || 0);
-    // Scrubbing away from the newest frame pauses follow; dragging back to
-    // the end resumes it.
-    state.follow = state.frameIndex >= allFrames().length - 1;
-    renderTrace();
-  });
-  if (els.followLatestInput) {
-    els.followLatestInput.addEventListener("change", () => {
-      state.follow = els.followLatestInput.checked;
-      if (state.follow) {
-        const frames = allFrames();
-        state.frameIndex = frames.length ? frames.length - 1 : 0;
-      }
-      renderTrace();
-    });
-  }
+  bindTimeline();
   els.selectedAgentAvatar.addEventListener("error", () => {
     els.selectedAgentAvatar.style.visibility = "hidden";
   });
@@ -2215,10 +2588,12 @@ function bindEvents() {
 async function init() {
   bindEvents();
   setupMapInteractions();
-  drawEmptyMap();
+  renderTrace();
   const steps = [
     ["load.config", loadConfig],
     ["load.agents", loadAgents],
+    ["load.run_status", refreshStatus],
+    ["load.agents", bindOrganizationRoster],
     ["load.life_events", loadLifeEvents],
     ["load.candidates", () => loadLifeEventCandidates(true)],
     ["load.profile", loadProfile],
@@ -2228,7 +2603,6 @@ async function init() {
     ["load.home", loadHome],
     ["load.family", loadFamily],
     ["load.memory", loadMemory],
-    ["load.run_status", refreshStatus],
   ];
   for (const [labelKey, step] of steps) {
     try {
@@ -2237,10 +2611,10 @@ async function init() {
       message(__f("load.failed", { label: __(labelKey), error: error.message }), "error");
     }
   }
-  await loadTrace(false);
+  await loadTrace();
   state.pollTimer = window.setInterval(() => {
     refreshStatus().catch(() => {});
-    loadTrace(false).catch(() => {});
+    if (!document.hidden && !window.frameElement?.hidden) loadTrace().catch(() => {});
     loadLifeEvents().catch(() => {});
     loadLifeEventCandidates().catch(() => {});
   }, 2500);
@@ -2263,9 +2637,8 @@ document.addEventListener("locale-changed", function () {
 // window this never fired, leaving the empty map labelled "trace.waiting")
 document.addEventListener("locale-changed", function () {
   refreshStatus().catch(() => {});
-  loadTrace(false).catch(() => {});
   loadLifeEvents().catch(() => {});
-  renderLifeEventCandidates();
+  lifePanel.relabel();
   loadMemory().then(() => { if (!els.rawModal.hidden) renderRawModal(); }).catch(() => {});
   renderTrace();
 });

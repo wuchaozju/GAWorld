@@ -52,6 +52,7 @@ GET_ROUTES = (
     # OpenAPI spec are answered by the handler, ahead of this table).
     Route("kernel_api", "/api/interventions/", bare=True),
     Route("organizations_api", "/api/organizations/", bare=True),
+    Route("resident_feed_api", "/api/resident-feed/"),
     Route("infosources_api", "/api/infosources/"),
     # The city's press: what it published, who read it, how far it reached.
     Route("media_api", "/api/media/"),
@@ -63,7 +64,9 @@ GET_ROUTES = (
     # LLM persona authoring/enrichment (Agent Studio / population panel).
     Route("persona_generate_api", "/api/persona-generate", bare=True),
     # 按群体生成：检索群体特征分布 → 复核 → 批量建人 (Agent Studio).
+    Route("resident_skills_api", "/api/skills/residents/"),
     Route("resident_project_api", "/api/resident-projects/", bare=True),
+    Route("job_board_api", "/api/job-board/", bare=True),
     Route("knowledge_api", "/api/knowledge/"),
     Route("cohort_api", "/api/cohort/"),
     # 游戏场 (playground). The arena keeps its own older namespace; every other
@@ -97,6 +100,7 @@ POST_ROUTES = (
     Route("student_samples_api", "/api/population/students/"),
     Route("community_api", "/api/community/"),
     Route("kernel_api", "/api/interventions/"),
+    Route("life_event_cancel_api", "/api/life-events/cancel/", bare=True),
     Route("organizations_api", "/api/organizations/", bare=True),
     Route("analysis_api", "/api/analysis/"),
     Route("bench_api", "/api/bench/"),
@@ -104,6 +108,7 @@ POST_ROUTES = (
     Route("import_api", "/api/import"),
     Route("persona_generate_api", "/api/persona-generate", bare=True),
     Route("resident_project_api", "/api/resident-projects/", bare=True),
+    Route("job_board_api", "/api/job-board/", bare=True),
     Route("knowledge_api", "/api/knowledge/"),
     Route("cohort_api", "/api/cohort/"),
     Route("arena_api", "/api/arena"),

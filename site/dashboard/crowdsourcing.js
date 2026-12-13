@@ -71,9 +71,8 @@
     if (!element) {
       return;
     }
-    element.textContent = value === null || value === undefined
-      ? ""
-      : String(value);
+    const text = String(value ?? "");
+    if (element.textContent !== text) element.textContent = text;
   }
 
   function clearElement(element) {
@@ -84,6 +83,7 @@
   }
 
   function formatNumber(value, digits) {
+    if (value === null || value === undefined) return "—";
     const number = Number(value);
     if (!Number.isFinite(number)) {
       return "";
@@ -101,32 +101,6 @@
 
   function isHttpUrl(value) {
     return /^https?:\/\//i.test(String(value || ""));
-  }
-
-  /* Artifact links are same-origin relative paths that must name the session
-   * they belong to and must not walk out of it. */
-  function safeArtifactUrl(rawUrl, sessionId) {
-    const url = String(rawUrl || "").trim();
-    const id = String(sessionId || "");
-    if (!url || !id) {
-      return null;
-    }
-    if (!url.startsWith("/") || url.startsWith("//")) {
-      return null;
-    }
-    if (url.includes("\\") || url.includes("..")) {
-      return null;
-    }
-    if (/%2e|%2f|%5c/i.test(url)) {
-      return null;
-    }
-    if (/[\u0000-\u001f\u007f]/.test(url)) {
-      return null;
-    }
-    if (url.indexOf(id) === -1) {
-      return null;
-    }
-    return url;
   }
 
   function boot() {
@@ -148,12 +122,13 @@
       limits: Object.assign({}, DEFAULT_LIMITS),
       strategy: "market",
       agents: [],
-      agentDetails: new Map(),
-      detailLoading: new Set(),
       selected: new Set(),
       sessions: [],
       session: null,
       rounds: [],
+      selectedRound: null,
+      sessionError: "",
+      finalUrl: null,
       expanded: new Set(),
       generation: 0,
       lastSeq: 0,
@@ -176,13 +151,15 @@
         settings.headers || {},
       );
       const response = await fetch(path, settings);
-      let payload = {};
+      let payload;
       try {
         payload = await response.json();
       } catch (_) {
-        payload = {};
+        throw new Error("HTTP " + response.status + " · " + t("crowd.form_status_error"));
       }
-      if (!response.ok || payload.error) {
+      // A failed session has an error field too. It still carries the task,
+      // partial results and the id needed to resume it.
+      if (!response.ok || (payload.error && !(payload.id && payload.status))) {
         throw new Error(String(payload.error || "HTTP " + response.status));
       }
       return payload;
@@ -200,17 +177,19 @@
       els.formStatus.classList.toggle("is-error", state.formStatus.error);
     }
 
-    function syncFormStatus() {
-      if (state.formStatus.error) {
+    function syncFormStatus(invalid) {
+      if (state.formStatus.error) return;
+      if (state.creating) {
+        setFormStatus(t("crowd.starting"), false);
         return;
       }
-      if (state.creating) {
-        setFormStatus(t("crowd.form_status_running"), false);
+      if (invalid) {
+        setFormStatus(invalid, false);
         return;
       }
       const task = String(els.taskInput ? els.taskInput.value : "").trim();
       if (!task || state.selected.size < 2) {
-        setFormStatus(t("crowd.form_status_select"), false);
+        setFormStatus(t(task ? "crowd.select_at_least" : "crowd.form_status_select"), false);
         return;
       }
       setFormStatus(t("crowd.form_status_ready"), false);
@@ -266,37 +245,8 @@
       return name ? "#" + id + " " + name : "#" + id;
     }
 
-    function jobLabel(agentId) {
-      const detail = state.agentDetails.get(Number(agentId));
-      if (!detail) {
-        return "";
-      }
-      const capabilities = detail.capabilities || {};
-      const card = detail.agent_card || {};
-      return String(capabilities.job_label || card.job_label || "");
-    }
-
-    function loadAgentDetail(agentId) {
-      const id = Number(agentId);
-      if (!Number.isInteger(id) || id <= 0) {
-        return;
-      }
-      if (state.agentDetails.has(id) || state.detailLoading.has(id)) {
-        return;
-      }
-      state.detailLoading.add(id);
-      request("/api/agents/" + encodeURIComponent(String(id)) + "/detail")
-        .then(function (detail) {
-          state.agentDetails.set(id, detail || {});
-        })
-        .catch(function () {
-          state.agentDetails.set(id, {});
-        })
-        .finally(function () {
-          state.detailLoading.delete(id);
-          renderPool();
-          renderAttempts();
-        });
+    function jobLabel(agent) {
+      return String(agent && agent.job || "").split(/[，。；\n]/)[0];
     }
 
     function limits() {
@@ -332,6 +282,26 @@
       return numberFrom(els.keep, DEFAULT_PRUNE.keep, 1, limits().max_keep);
     }
 
+    function invalidScale() {
+      const fields = [
+        [els.rounds, "crowd.rounds_desc"],
+        [els.participants, "crowd.participants_desc"],
+        [els.keep, "crowd.keep_desc"],
+      ];
+      let message = "";
+      for (const [input, key] of fields) {
+        if (!input) continue;
+        const value = Number(input.value);
+        const invalid = !input.disabled
+          && (!Number.isInteger(value) || value < 1 || value > Number(input.max));
+        input.setAttribute("aria-invalid", String(invalid));
+        if (invalid && !message) {
+          message = tf("crowd.invalid_number", {field: t(key), max: input.max});
+        }
+      }
+      return message;
+    }
+
     function selectedIds() {
       return core.normalizeAgentIds(Array.from(state.selected));
     }
@@ -349,10 +319,8 @@
       return {
         id: id,
         name: String(raw.name || ""),
-        name_en: String(raw.name_en || ""),
         summary: String(raw.summary || ""),
         source: String(raw.source || ""),
-        mechanics: Array.isArray(raw.mechanics) ? raw.mechanics.slice() : [],
       };
     }
 
@@ -377,7 +345,7 @@
       const list = state.strategies.length
         ? state.strategies
         : FALLBACK_STRATEGIES.map(normalizeStrategy);
-      list.forEach(function (strategy) {
+      list.forEach(function (strategy, index) {
         const active = strategy.id === state.strategy;
         const card = document.createElement("div");
         card.className = "crowd-strategy-card";
@@ -391,13 +359,6 @@
         name.className = "crowd-strategy-name";
         name.textContent = strategyLabel(strategy.id, strategy.name);
         card.appendChild(name);
-
-        if (strategy.name_en) {
-          const english = document.createElement("span");
-          english.className = "crowd-strategy-en";
-          english.textContent = strategy.name_en;
-          card.appendChild(english);
-        }
 
         const desc = document.createElement("span");
         desc.className = "crowd-strategy-desc";
@@ -422,9 +383,16 @@
         }
         card.addEventListener("click", choose);
         card.addEventListener("keydown", function (event) {
+          if (event.target !== card) return;
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             choose();
+          } else if (["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].includes(event.key)) {
+            event.preventDefault();
+            const offset = ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1;
+            const next = (index + list.length + offset) % list.length;
+            selectStrategy(list[next].id);
+            grid.children[next].focus();
           }
         });
         grid.appendChild(card);
@@ -436,8 +404,13 @@
         return;
       }
       state.strategy = String(strategyId || "market");
-      renderStrategies();
-      renderCost();
+      for (const card of els.strategyGrid.children) {
+        const active = card.dataset.strategy === state.strategy;
+        card.classList.toggle("is-active", active);
+        card.setAttribute("aria-checked", String(active));
+        card.tabIndex = active ? 0 : -1;
+      }
+      renderComposer();
     }
 
     async function loadStrategies() {
@@ -455,7 +428,7 @@
         state.limits = Object.assign({}, DEFAULT_LIMITS, payload.limits || {});
         applyDefaults();
         renderStrategies();
-        syncFormStatus();
+        renderComposer();
       } catch (error) {
         state.strategies = FALLBACK_STRATEGIES.map(normalizeStrategy);
         renderStrategies();
@@ -468,6 +441,13 @@
 
     function applyDefaults() {
       const defaults = state.defaults || {};
+      if (els.poolCount) {
+        els.poolCount.max = String(maxPoolSize());
+        els.poolCount.value = String(Math.min(Number(els.poolCount.value), maxPoolSize()));
+      }
+      if (els.rounds) els.rounds.max = String(limits().max_rounds);
+      if (els.participants) els.participants.max = String(limits().max_participants_per_round);
+      if (els.keep) els.keep.max = String(limits().max_keep);
       if (els.rounds && defaults.rounds !== undefined) {
         els.rounds.value = String(core.clamp(
           Math.round(Number(defaults.rounds) || 1),
@@ -497,15 +477,8 @@
     /* -- pool ---------------------------------------------------------- */
 
     function filteredAgents() {
-      const raw = String(els.poolSearch ? els.poolSearch.value : "").trim().toLowerCase();
-      if (!raw) {
-        return state.agents.slice();
-      }
-      return state.agents.filter(function (agent) {
-        const id = String(agent.id);
-        const name = String(agent.name || "").toLowerCase();
-        return id === raw || id.indexOf(raw) !== -1 || name.indexOf(raw) !== -1;
-      });
+      const query = els.poolSearch && els.poolSearch.value;
+      return query ? state.agents.filter(agent => core.matchesAgent(agent, query)) : state.agents;
     }
 
     function renderPool() {
@@ -515,6 +488,8 @@
       }
       clearElement(grid);
       const list = filteredAgents();
+      if (els.poolAll) els.poolAll.disabled = !list.length;
+      if (els.poolRandom) els.poolRandom.disabled = !list.length;
       if (!list.length) {
         const empty = document.createElement("p");
         empty.className = "empty-state";
@@ -524,7 +499,6 @@
         grid.appendChild(empty);
         return;
       }
-      const locked = state.creating || Boolean(state.actionPending);
       list.forEach(function (agent) {
         const agentId = Number(agent.id);
         const selected = state.selected.has(agentId);
@@ -533,8 +507,6 @@
         button.className = "crowd-pool-chip";
         button.classList.toggle("is-selected", selected);
         button.setAttribute("aria-pressed", String(selected));
-        button.disabled = locked;
-
         const id = document.createElement("span");
         id.className = "crowd-pool-id";
         id.textContent = "#" + String(agentId);
@@ -543,22 +515,23 @@
         name.textContent = String(agent.name || "");
         button.append(id, name);
 
-        const job = jobLabel(agentId);
+        const job = jobLabel(agent);
         if (job) {
           const label = document.createElement("span");
           label.className = "crowd-pool-job";
           label.textContent = job;
+          label.title = String(agent.job);
           button.appendChild(label);
         }
 
         button.addEventListener("click", function () {
-          toggleAgent(agentId);
+          toggleAgent(agentId, button);
         });
         grid.appendChild(button);
       });
     }
 
-    function toggleAgent(agentId) {
+    function toggleAgent(agentId, button) {
       if (state.creating || state.actionPending) {
         return;
       }
@@ -574,42 +547,28 @@
         state.selected.add(agentId);
       }
       state.poolNotice = "";
-      renderPool();
+      button.classList.toggle("is-selected", state.selected.has(agentId));
+      button.setAttribute("aria-pressed", String(state.selected.has(agentId)));
       renderComposer();
-      syncFormStatus();
     }
 
-    function selectAllAgents() {
+    function selectAgents(sampleSize) {
       if (state.creating || state.actionPending) {
         return;
       }
       const cap = maxPoolSize();
-      const list = filteredAgents().map(function (agent) {
-        return Number(agent.id);
-      });
-      const picked = list.slice(0, cap);
+      const pool = filteredAgents().map(agent => Number(agent.id));
+      const picked = core.selectPool(selectedIds(), pool, cap, sampleSize);
       state.selected = new Set(picked);
-      state.poolNotice = list.length > cap ? tf("crowd.pool_cap", {n: cap}) : "";
-      renderPool();
-      renderComposer();
-      syncFormStatus();
-    }
-
-    function randomAgents() {
-      if (state.creating || state.actionPending) {
-        return;
+      const count = pool.filter(id => state.selected.has(id)).length;
+      state.poolNotice = "";
+      if (count < Math.min(sampleSize ?? pool.length, pool.length)) {
+        state.poolNotice = tf("crowd.pool_cap", {n: cap});
+      } else if (sampleSize > pool.length) {
+        state.poolNotice = tf("crowd.pool_sampled", {count: count});
       }
-      const cap = maxPoolSize();
-      const wanted = numberFrom(els.poolCount, 1, 1, cap);
-      const pool = filteredAgents().map(function (agent) {
-        return Number(agent.id);
-      });
-      const picked = core.randomSample(pool, wanted, Math.random);
-      state.selected = new Set(picked);
-      state.poolNotice = wanted > cap ? tf("crowd.pool_cap", {n: cap}) : "";
       renderPool();
       renderComposer();
-      syncFormStatus();
     }
 
     function clearAgents() {
@@ -620,7 +579,6 @@
       state.poolNotice = "";
       renderPool();
       renderComposer();
-      syncFormStatus();
     }
 
     function renderPoolNote() {
@@ -628,10 +586,13 @@
         return;
       }
       const parts = [tf("crowd.pool_selected", {count: state.selected.size})];
+      if (els.poolSearch && els.poolSearch.value.trim()) {
+        parts.push(tf("crowd.pool_matches", {count: filteredAgents().length}));
+      }
       const requested = participantsValue();
       const poolSize = state.selected.size;
       if (poolSize > 0 && requested > poolSize) {
-        parts.push(tf("crowd.participants_cap", {n: limits().max_participants_per_round}));
+        parts.push(tf("crowd.participants_cap", {n: poolSize}));
       }
       if (state.poolNotice) {
         parts.push(state.poolNotice);
@@ -641,29 +602,32 @@
 
     /* -- cost ---------------------------------------------------------- */
 
-    function renderCost() {
+    function renderCost(invalid) {
       if (!els.costEstimate) {
+        return;
+      }
+      if (invalid) {
+        setText(els.costEstimate, "—");
         return;
       }
       const calls = core.estimateCalls({
         strategy: state.strategy,
         poolSize: state.selected.size,
         rounds: roundsValue(),
-        participantsPerRound: Math.min(
-          participantsValue(),
-          state.selected.size || participantsValue(),
-        ),
+        participantsPerRound: participantsValue(),
+        pruneEnabled: Boolean(els.pruneEnabled && els.pruneEnabled.checked),
+        keep: keepValue(),
       });
       setText(els.costEstimate, tf("crowd.cost_calls", {count: calls}));
     }
 
-    function renderStartButton() {
+    function renderStartButton(invalid) {
       if (!els.startBtn) {
         return;
       }
       const task = String(els.taskInput ? els.taskInput.value : "").trim();
       const locked = state.creating || Boolean(state.actionPending);
-      els.startBtn.disabled = locked || !task || state.selected.size < 2;
+      els.startBtn.disabled = locked || !task || state.selected.size < 2 || Boolean(invalid);
       els.startBtn.classList.toggle("busy", state.creating);
       const label = els.startBtn.querySelector("span");
       if (label) {
@@ -674,9 +638,13 @@
     }
 
     function renderComposer() {
-      renderStartButton();
-      renderCost();
+      if (els.keep && els.pruneEnabled) els.keep.disabled = !els.pruneEnabled.checked;
+      if (els.poolClear) els.poolClear.disabled = state.selected.size === 0;
+      const invalid = invalidScale();
+      renderStartButton(invalid);
+      renderCost(invalid);
       renderPoolNote();
+      syncFormStatus(invalid);
     }
 
     /* -- session list -------------------------------------------------- */
@@ -695,21 +663,26 @@
         return;
       }
       const locked = state.creating || Boolean(state.actionPending);
-      state.sessions.forEach(function (session) {
+      state.sessions.forEach(function (entry) {
+        const active = state.session && state.session.id === entry.id;
+        const session = active ? state.session : entry;
         const button = document.createElement("button");
         button.type = "button";
         button.className = "session-entry";
-        button.classList.toggle(
-          "is-active",
-          Boolean(state.session && state.session.id === session.id),
-        );
+        button.classList.toggle("is-active", Boolean(active));
+        button.dataset.status = String(session.status || "");
+        button.dataset.sessionId = String(session.id);
         button.disabled = locked;
         const title = document.createElement("strong");
         title.textContent = String(session.task || session.title || session.id);
         const meta = document.createElement("span");
-        meta.textContent = t(core.formatStatus(session.status))
-          + " · "
-          + String(session.id || "");
+        const created = new Date(session.created_at);
+        const date = Number.isNaN(created.valueOf()) ? session.id
+          : created.toLocaleString(document.documentElement.lang, {
+              dateStyle: "medium", timeStyle: "short",
+            });
+        meta.textContent = [t(core.formatStatus(session.status)), strategyLabel(session.strategy), date]
+          .filter(Boolean).join(" · ");
         button.append(title, meta);
         button.addEventListener("click", function () {
           openSession(session);
@@ -811,17 +784,17 @@
           ? ""
           : tf("crowd.survivors", {count: survivors});
       } else if (type === "round_started" || type === "round_finished") {
-        const method = metadata.method ? t(core.formatMethod(metadata.method)) : "";
+        const method = strategyLabel(metadata.method || metadata.strategy);
         const agreement = metadata.agreement;
         detail = [
           roundIndex ? tf("crowd.round_n", {n: roundIndex}) : "",
           method,
           agreement === undefined
             ? ""
-            : tf("crowd.agreement", {n: formatPercent(agreement)}),
+            : formatRoundScore(metadata.method, agreement),
         ].filter(Boolean).join(" · ");
       } else if (type === "created") {
-        detail = strategyLabel(state.strategy);
+        detail = strategyLabel(state.session && state.session.strategy || state.strategy);
       } else if (type === "final") {
         detail = metadata.agent_id
           ? tf("crowd.final_from", {name: agentName(metadata.agent_id)})
@@ -894,21 +867,8 @@
     /* -- workspace ----------------------------------------------------- */
 
     function currentRound() {
-      const session = state.session;
-      const index = Number(session && session.current_round) || 0;
-      const rounds = state.rounds.map(core.summarizeRound);
-      if (!rounds.length) {
-        return null;
-      }
-      if (index > 0) {
-        const found = rounds.find(function (round) {
-          return round.index === index;
-        });
-        if (found) {
-          return found;
-        }
-      }
-      return rounds[rounds.length - 1];
+      return state.rounds.findLast(round => round.index === state.selectedRound)
+        || state.rounds.at(-1) || null;
     }
 
     function lastSummary() {
@@ -917,22 +877,6 @@
         ? session.round_summaries
         : [];
       return summaries.length ? summaries[summaries.length - 1] : null;
-    }
-
-    function winnerAgentId() {
-      const round = currentRound();
-      if (round && round.winner_agent_id) {
-        return round.winner_agent_id;
-      }
-      const summary = lastSummary();
-      const fromSummary = summary
-        ? Number(summary.aggregated_agent_id || 0)
-        : 0;
-      if (fromSummary) {
-        return fromSummary;
-      }
-      const session = state.session;
-      return Number(session && session.final_agent_id) || 0;
     }
 
     function survivors() {
@@ -945,6 +889,12 @@
 
     function renderHeader() {
       const session = state.session;
+      if (els.status) els.status.dataset.status = session ? session.status : "";
+      if (els.sessionNotice) {
+        const message = [session?.error, state.sessionError].filter(Boolean).join(" · ");
+        els.sessionNotice.hidden = !message;
+        setText(els.sessionNotice, message);
+      }
       setText(els.status, session
         ? t(core.formatStatus(session.status))
         : t("crowd.awaiting"));
@@ -960,8 +910,10 @@
       const session = state.session;
       const status = String(session && session.status || "");
       const locked = state.creating || Boolean(state.actionPending);
+      if (els.newTaskBtn) els.newTaskBtn.disabled = locked;
+      if (els.historyBtn) els.historyBtn.disabled = locked;
       if (els.pauseBtn) {
-        els.pauseBtn.hidden = status !== "running";
+        els.pauseBtn.hidden = !["queued", "running"].includes(status);
       }
       if (els.resumeBtn) {
         els.resumeBtn.hidden = !["paused", "failed", "interrupted"].includes(status);
@@ -987,10 +939,8 @@
     function renderProgress() {
       const session = state.session;
       const total = Number(session && session.rounds) || 0;
-      const current = Number(session && session.current_round) || 0;
-      const percent = total > 0
-        ? Math.round((Math.min(current, total) / total) * 100)
-        : 0;
+      const current = Math.min(core.completedRounds(session), total);
+      const percent = total > 0 ? Math.round(current * 100 / total) : 0;
       setText(els.progressText, current + " / " + total);
       if (els.progress) {
         els.progress.setAttribute("aria-valuenow", String(percent));
@@ -1018,17 +968,32 @@
         strip.appendChild(empty);
         return;
       }
-      const current = Number(session && session.current_round) || 0;
-      const count = Math.max(summaries.length, total);
+      const current = currentRound();
+      const count = total || summaries.length;
       for (let index = 1; index <= count; index += 1) {
-        const summary = summaries.find(function (item) {
+        const summary = summaries.findLast(function (item) {
           return Number(item.index) === index;
         }) || null;
-        const chip = document.createElement("div");
+        const record = state.rounds.findLast(round => round.index === index);
+        const active = Boolean(current && current.index === index);
+        const chip = document.createElement("button");
+        chip.type = "button";
         chip.className = "crowd-round-chip";
-        chip.classList.toggle("is-current", index === current);
-        chip.classList.toggle("is-done", Boolean(summary));
+        chip.classList.toggle("is-current", active);
+        chip.classList.toggle("is-done", Boolean(summary || record));
+        chip.disabled = !record;
+        chip.setAttribute("aria-pressed", String(active));
+        chip.setAttribute("aria-controls", "crowdBidTable crowdAttemptList");
         chip.title = tf("crowd.round_of", {n: index, total: count});
+        chip.addEventListener("click", function () {
+          // The newest round follows the run. Older selections stay pinned.
+          state.selectedRound = record === state.rounds.at(-1) ? null : index;
+          renderRoundStrip();
+          renderBids();
+          renderAttempts();
+          renderAgreement();
+          strip.children[index - 1].focus({preventScroll: true});
+        });
 
         const number = document.createElement("strong");
         number.textContent = tf("crowd.round_n", {n: index});
@@ -1036,14 +1001,10 @@
 
         const method = document.createElement("span");
         method.className = "crowd-round-method";
-        method.textContent = summary && summary.method
-          ? t(core.formatMethod(summary.method))
-          : "";
+        method.textContent = strategyLabel(record?.method || summary?.method);
         chip.appendChild(method);
 
-        const winner = summary
-          ? Number(summary.aggregated_agent_id || summary.winner_agent_id || 0)
-          : 0;
+        const winner = record?.winner_agent_id || summary?.aggregated_agent_id || summary?.winner_agent_id;
         if (winner) {
           const owner = document.createElement("span");
           owner.className = "crowd-round-winner";
@@ -1063,14 +1024,9 @@
       setText(els.clearingPrice, "");
       const session = state.session;
       const strategy = String(session && session.strategy || state.strategy);
+      const panel = table.closest(".crowd-panel");
+      if (panel) panel.hidden = strategy !== "market";
       if (strategy !== "market") {
-        const empty = document.createElement("p");
-        empty.className = "empty-state";
-        empty.textContent = t("crowd.method") + ": "
-          + strategyLabel(strategy)
-          + " · "
-          + strategyDesc(strategy);
-        table.appendChild(empty);
         return;
       }
       const round = currentRound();
@@ -1086,7 +1042,7 @@
       grid.className = "crowd-bid-grid";
       const head = document.createElement("thead");
       const headRow = document.createElement("tr");
-      ["crowd.agent", "crowd.bid", "crowd.confidence", "crowd.reason"].forEach(
+      ["crowd.agent", "crowd.effective_bid", "crowd.confidence", "crowd.reason"].forEach(
         function (key) {
           const cell = document.createElement("th");
           cell.textContent = t(key);
@@ -1096,7 +1052,7 @@
       head.appendChild(headRow);
       const body = document.createElement("tbody");
       const selected = round && Array.isArray(round.selected) ? round.selected : [];
-      bids.forEach(function (bid) {
+      bids.slice().sort((a, b) => b.value - a.value).forEach(function (bid) {
         const row = document.createElement("tr");
         row.classList.toggle("is-winner", selected.includes(bid.agent_id));
         const agent = document.createElement("td");
@@ -1139,11 +1095,14 @@
         list.appendChild(empty);
         return;
       }
-      const winner = winnerAgentId();
+      if (round.judgeFallback) {
+        const warning = document.createElement("p");
+        warning.className = "field-note";
+        warning.textContent = t("crowd.judge_fallback");
+        list.appendChild(warning);
+      }
+      const winner = round.winner_agent_id;
       attempts.forEach(function (attempt) {
-        // The job label only shows up for residents the run actually put to
-        // work, so their details are fetched here -- lazily and cached.
-        loadAgentDetail(attempt.agent_id);
         const card = document.createElement("article");
         card.className = "crowd-attempt-card";
         const isWinner = winner === attempt.agent_id;
@@ -1154,7 +1113,7 @@
         const who = document.createElement("strong");
         who.textContent = agentName(attempt.agent_id);
         head.appendChild(who);
-        const job = jobLabel(attempt.agent_id);
+        const job = jobLabel(agentFor(attempt.agent_id));
         if (job) {
           const label = document.createElement("span");
           label.className = "crowd-attempt-job";
@@ -1185,65 +1144,50 @@
 
         const answer = document.createElement("p");
         answer.className = "crowd-attempt-answer";
-        answer.textContent = attempt.answer;
+        answer.textContent = attempt.answer || attempt.error || t("crowd.no_answer");
         card.appendChild(answer);
 
-        if (attempt.answer.length > 220) {
+        if (answer.textContent.length > 120 || answer.textContent.includes("\n")) {
           const toggle = document.createElement("button");
           toggle.type = "button";
           toggle.className = "crowd-attempt-toggle";
-          const expanded = state.expanded.has(attempt.agent_id);
-          card.classList.toggle("is-expanded", expanded);
-          toggle.textContent = expanded
-            ? t("crowd.collapse")
-            : t("crowd.expand");
+          const key = round.index + "/" + attempt.agent_id;
+          function syncExpansion() {
+            const expanded = state.expanded.has(key);
+            card.classList.toggle("is-expanded", expanded);
+            toggle.setAttribute("aria-expanded", String(expanded));
+            toggle.textContent = expanded ? t("crowd.collapse") : t("crowd.expand");
+          }
+          syncExpansion();
           toggle.addEventListener("click", function () {
-            if (state.expanded.has(attempt.agent_id)) {
-              state.expanded.delete(attempt.agent_id);
-            } else {
-              state.expanded.add(attempt.agent_id);
-            }
-            renderAttempts();
+            if (!state.expanded.delete(key)) state.expanded.add(key);
+            syncExpansion();
           });
           card.appendChild(toggle);
+        } else {
+          card.classList.add("is-expanded");
         }
 
         if (attempt.rationale) {
           const rationale = document.createElement("p");
           rationale.className = "crowd-attempt-rationale";
-          rationale.textContent = t("crowd.rationale") + ": " + attempt.rationale;
+          rationale.textContent = t("crowd.rationale") + " · " + attempt.rationale;
           card.appendChild(rationale);
         }
         list.appendChild(card);
       });
     }
 
+    function formatRoundScore(method, value) {
+      if (value == null || !Number.isFinite(Number(value))) return "";
+      return method === "vote"
+        ? tf("crowd.agreement", {n: formatPercent(value)})
+        : tf("crowd.score_mean", {n: formatNumber(value)});
+    }
+
     function renderAgreement() {
-      if (!els.agreement) {
-        return;
-      }
       const round = currentRound();
-      const summary = lastSummary();
-      const method = String(
-        (round && round.method) || (summary && summary.method) || "",
-      );
-      const agreement = round && round.agreement !== null
-        ? round.agreement
-        : summary
-          ? Number(summary.agreement)
-          : null;
-      if (agreement === null || !Number.isFinite(Number(agreement))) {
-        setText(els.agreement, "");
-        return;
-      }
-      if (method && !["vote", "market"].includes(method)) {
-        setText(els.agreement, "");
-        return;
-      }
-      setText(
-        els.agreement,
-        tf("crowd.agreement", {n: formatPercent(agreement)}),
-      );
+      setText(els.agreement, round ? formatRoundScore(round.method, round.agreement) : "");
     }
 
     function renderLeaderboard() {
@@ -1327,7 +1271,7 @@
       if (!answer) {
         const pending = document.createElement("p");
         pending.className = "empty-state";
-        pending.textContent = t("crowd.final_pending");
+        pending.textContent = t(isTerminal(session) ? "crowd.no_result" : "crowd.final_pending");
         box.appendChild(pending);
         return;
       }
@@ -1344,63 +1288,30 @@
       }
     }
 
-    function artifactName(artifact) {
-      if (artifact && artifact.filename) {
-        return String(artifact.filename);
-      }
-      if (artifact && artifact.path) {
-        const parts = String(artifact.path).split("/");
-        return parts[parts.length - 1] || "artifact";
-      }
-      return "artifact";
-    }
-
     function renderArtifacts() {
       const list = els.artifactList;
-      if (!list) {
-        return;
-      }
+      if (!list) return;
       clearElement(list);
-      const session = state.session;
-      const artifacts = session && Array.isArray(session.artifacts)
-        ? session.artifacts
-        : [];
-      if (!artifacts.length) {
-        const empty = document.createElement("p");
-        empty.className = "empty-state";
-        empty.textContent = t("crowd.final_pending");
-        list.appendChild(empty);
-        return;
+      if (state.finalUrl) {
+        URL.revokeObjectURL(state.finalUrl);
+        state.finalUrl = null;
       }
-      artifacts.forEach(function (artifact) {
-        const item = document.createElement("div");
-        item.className = "artifact-item";
-        const name = artifactName(artifact);
-        const url = safeArtifactUrl(
-          artifact && artifact.url,
-          session ? session.id : "",
-        );
-        if (url) {
-          const link = document.createElement("a");
-          link.href = url;
-          link.target = "_blank";
-          link.rel = "noopener";
-          link.textContent = name;
-          item.appendChild(link);
-          const save = document.createElement("a");
-          save.className = "artifact-download";
-          save.href = url;
-          save.download = name;
-          save.rel = "noopener";
-          save.textContent = t("crowd.artifact_download");
-          item.appendChild(save);
-        } else {
-          const label = document.createElement("span");
-          label.textContent = name;
-          item.appendChild(label);
-        }
-        list.appendChild(item);
-      });
+      // The runner writes the session's final_answer verbatim to final.md.
+      // The dashboard does not serve /output/ as a public file tree.
+      const answer = state.session && state.session.final_answer;
+      if (!answer || !String(answer).trim()) return;
+      state.finalUrl = URL.createObjectURL(new Blob([answer], {type: "text/markdown;charset=utf-8"}));
+      const item = document.createElement("div");
+      item.className = "artifact-item";
+      const label = document.createElement("span");
+      label.textContent = "final.md";
+      const save = document.createElement("a");
+      save.className = "artifact-download";
+      save.href = state.finalUrl;
+      save.download = "final.md";
+      save.textContent = t("crowd.artifact_download");
+      item.append(label, save);
+      list.appendChild(item);
     }
 
     function renderCallCount() {
@@ -1417,6 +1328,9 @@
     }
 
     function renderWorkspace() {
+      els.pane?.classList.toggle("has-session", Boolean(state.session));
+      const composer = els.pane?.querySelector(".composer");
+      if (composer) composer.inert = state.creating;
       renderHeader();
       renderActions();
       renderProgress();
@@ -1445,6 +1359,7 @@
       clearPollTimer();
       if (
         document.hidden
+        || els.pane?.hidden
         || state.creating
         || state.actionPending
         || !core.shouldPoll(state.session)
@@ -1476,7 +1391,7 @@
       clearPollTimer();
       const sessionId = encodeURIComponent(String(candidate.sessionId));
       try {
-        const results = await Promise.all([
+        const [detail, log, trajectory] = await Promise.allSettled([
           request("/api/crowdsourcing/sessions/" + sessionId),
           request(
             "/api/crowdsourcing/sessions/"
@@ -1484,27 +1399,35 @@
             + "/events?after="
             + String(state.lastSeq),
           ),
-          request("/api/crowdsourcing/sessions/" + sessionId + "/rounds")
-            .catch(function () {
-              return null;
-            }),
+          request("/api/crowdsourcing/sessions/" + sessionId + "/rounds"),
         ]);
         if (!isCurrent(candidate)) {
           return;
         }
-        const wasTerminal = isTerminal(state.session);
-        state.session = results[0];
-        if (results[2] && Array.isArray(results[2].rounds)) {
-          state.rounds = results[2].rounds;
+        if (detail.status === "rejected") throw detail.reason;
+        const previous = state.session;
+        state.session = detail.value;
+        state.sessionError = log.reason?.message || trajectory.reason?.message || "";
+        const records = trajectory.value?.rounds;
+        const updated = Array.isArray(records) && records.length !== state.rounds.length;
+        if (updated) {
+          state.rounds = records.map(core.summarizeRound);
         }
-        appendEvents(results[1].events);
-        renderWorkspace();
-        if (!wasTerminal && isTerminal(state.session)) {
+        appendEvents(log.value?.events);
+        // Records are append-only. Keep focus and selection in the visible
+        // round when a poll only appends events to the live log.
+        if (updated || JSON.stringify(previous) !== JSON.stringify(state.session)) {
+          renderWorkspace();
+        } else {
+          renderHeader();
+        }
+        if (!isTerminal(previous) && isTerminal(state.session)) {
           loadSessions();
         }
       } catch (error) {
         if (isCurrent(candidate)) {
-          setFormStatus(error.message, true);
+          state.sessionError = error.message;
+          renderHeader();
         }
       } finally {
         if (!isCurrent(candidate)) {
@@ -1519,6 +1442,7 @@
       if (
         !state.session
         || document.hidden
+        || els.pane?.hidden
         || state.creating
         || state.actionPending
       ) {
@@ -1543,12 +1467,13 @@
         state.sessions = Array.isArray(payload.sessions)
           ? payload.sessions.slice()
           : [];
+        setText(els.historyError, "");
         renderSessionList();
       } catch (error) {
         if (requestGeneration !== state.listGeneration) {
           return;
         }
-        setFormStatus(error.message, true);
+        setText(els.historyError, error.message);
       } finally {
         if (requestGeneration !== state.listGeneration) {
           return;
@@ -1566,7 +1491,8 @@
           ? payload.agents.slice()
           : [];
         renderPool();
-        syncFormStatus();
+        if (state.session) renderWorkspace();
+        else renderComposer();
       } catch (error) {
         state.agents = [];
         renderPool();
@@ -1580,10 +1506,17 @@
       }
       invalidateSession();
       state.session = session;
+      state.sessionError = "";
+      state.selectedRound = null;
       state.rounds = [];
       state.expanded = new Set();
+      if (els.history?.open) els.history.close();
       resetActivity();
       renderWorkspace();
+      const target = session ? els.activeTitle : els.taskInput;
+      target?.focus({preventScroll: true});
+      scope.scrollTo({top: 0});
+      if (!session) return;
       // A finished session never polls, so the rounds, the bids and the
       // activity log have to be fetched right here.
       loadSessionDetail(identity(state.generation, String(session.id)));
@@ -1599,19 +1532,15 @@
         setFormStatus(t("crowd.select_at_least"), true);
         return;
       }
-      if (!task) {
-        setFormStatus(t("crowd.form_status_select"), true);
+      const invalid = invalidScale();
+      if (!task || invalid) {
+        setFormStatus(invalid || t("crowd.form_status_select"), true);
         return;
       }
-      const previousSession = state.session;
       const generation = invalidateSession();
       state.creating = true;
-      state.session = null;
-      state.rounds = [];
-      state.expanded = new Set();
-      resetActivity();
+      state.formStatus.error = false;
       renderWorkspace();
-      setFormStatus(t("crowd.form_status_running"), false);
       const payload = core.buildPayload({
         task: task,
         criteria: String(els.criteriaInput ? els.criteriaInput.value : ""),
@@ -1624,7 +1553,7 @@
         ),
         pruneEnabled: Boolean(els.pruneEnabled && els.pruneEnabled.checked),
         keep: keepValue(),
-        exploreRatio: DEFAULT_PRUNE.explore_ratio,
+        exploreRatio: state.defaults.explore_ratio ?? DEFAULT_PRUNE.explore_ratio,
       });
       try {
         const session = await request("/api/crowdsourcing/sessions", {
@@ -1635,18 +1564,13 @@
           return;
         }
         state.creating = false;
-        state.session = session;
-        resetActivity();
-        renderWorkspace();
-        setFormStatus(t("crowd.form_status_running"), false);
+        openSession(session);
         loadSessions();
-        loadSessionDetail(identity(state.generation, String(session.id)));
       } catch (error) {
         if (generation !== state.generation) {
           return;
         }
         state.creating = false;
-        state.session = previousSession;
         renderWorkspace();
         setFormStatus(error.message, true);
         schedulePoll();
@@ -1659,6 +1583,8 @@
       if (!state.session || state.creating || state.actionPending) {
         return;
       }
+      if (action === "cancel" && !scope.confirm(t("crowd.confirm_cancel"))) return;
+      state.sessionError = "";
       const sessionId = String(state.session.id);
       const generation = invalidateSession();
       state.actionGeneration += 1;
@@ -1674,7 +1600,8 @@
         : action === "resume" ? els.resumeBtn : els.cancelBtn;
       let release = null;
       if (busyBtn && typeof scope.setButtonBusy === "function") {
-        release = scope.setButtonBusy(busyBtn, "", "处理中…");
+        const key = {pause: "collab.pausing", resume: "collab.resuming", cancel: "collab.cancelling"}[action];
+        release = scope.setButtonBusy(busyBtn, key, t(key));
       }
       renderWorkspace();
       try {
@@ -1694,9 +1621,8 @@
           release();
         }
         renderWorkspace();
-        setFormStatus(t("crowd.form_status_ready"), false);
         loadSessions();
-        schedulePoll();
+        refreshSession();
       } catch (error) {
         if (!isCurrentAction(candidate)) {
           return;
@@ -1705,8 +1631,8 @@
         if (release) {
           release();
         }
+        state.sessionError = error.message;
         renderWorkspace();
-        setFormStatus(error.message, true);
         schedulePoll();
       }
     }
@@ -1724,51 +1650,38 @@
     /* -- wiring -------------------------------------------------------- */
 
     function bindEvents() {
-      if (els.taskInput) {
-        els.taskInput.addEventListener("input", function () {
-          state.formStatus = {message: "", error: false};
-          renderComposer();
-          syncFormStatus();
-        });
+      function updateForm() {
+        state.formStatus.error = false;
+        renderComposer();
       }
-      if (els.criteriaInput) {
-        els.criteriaInput.addEventListener("input", function () {
-          state.formStatus = {message: "", error: false};
-          syncFormStatus();
-        });
-      }
+      [els.taskInput, els.criteriaInput, els.rounds, els.participants, els.keep].forEach(input => {
+        input?.addEventListener("input", updateForm);
+      });
+      els.pruneEnabled?.addEventListener("change", updateForm);
       if (els.poolSearch) {
-        els.poolSearch.addEventListener("input", renderPool);
+        els.poolSearch.addEventListener("input", function () {
+          state.poolNotice = "";
+          renderPool();
+          renderPoolNote();
+          if (els.poolGrid) els.poolGrid.scrollTop = 0;
+        });
       }
       if (els.poolAll) {
-        els.poolAll.addEventListener("click", selectAllAgents);
+        els.poolAll.addEventListener("click", () => selectAgents());
       }
       if (els.poolRandom) {
-        els.poolRandom.addEventListener("click", randomAgents);
+        els.poolRandom.addEventListener("click", function () {
+          if (els.poolCount && !els.poolCount.reportValidity()) return;
+          selectAgents(Number(els.poolCount?.value || 1));
+        });
       }
       if (els.poolClear) {
         els.poolClear.addEventListener("click", clearAgents);
       }
-      [els.rounds, els.participants, els.keep].forEach(function (input) {
-        if (!input) {
-          return;
-        }
-        input.addEventListener("input", function () {
-          state.formStatus = {message: "", error: false};
-          renderComposer();
-          syncFormStatus();
-        });
-      });
-      if (els.pruneEnabled) {
-        els.pruneEnabled.addEventListener("change", function () {
-          state.formStatus = {message: "", error: false};
-          renderComposer();
-          syncFormStatus();
-        });
-      }
       if (els.startBtn) {
         els.startBtn.addEventListener("click", startSession);
       }
+      els.newTaskBtn?.addEventListener("click", () => openSession(null));
       if (els.refreshSessionsBtn) {
         els.refreshSessionsBtn.addEventListener("click", loadSessions);
       }
@@ -1787,8 +1700,8 @@
           changeSession("cancel");
         });
       }
-      document.addEventListener("visibilitychange", function () {
-        if (document.hidden) {
+      function syncPolling() {
+        if (document.hidden || els.pane?.hidden) {
           clearPollTimer();
         } else if (
           state.session
@@ -1799,16 +1712,25 @@
           // still owes the workspace its last round.
           refreshSession();
         }
-      });
+      }
+      document.addEventListener("visibilitychange", syncPolling);
+      document.addEventListener("gaworld:pane-changed", syncPolling);
     }
 
     function collectElements() {
+      els.pane = document.getElementById("paneCrowd");
+      els.history = document.getElementById("crowdHistory");
+      els.historyBtn = document.getElementById("crowdHistoryBtn");
+      els.historyError = els.history?.querySelector(".history-error");
+      els.sessionNotice = document.getElementById("crowdSessionNotice");
+      els.newTaskBtn = document.getElementById("crowdNewTaskBtn");
       els.status = document.getElementById("crowdStatus");
       els.taskInput = document.getElementById("crowdTaskInput");
       els.criteriaInput = document.getElementById("crowdCriteriaInput");
       els.strategyGrid = document.getElementById("crowdStrategyGrid");
       els.poolSearch = document.getElementById("crowdPoolSearch");
       els.poolCount = document.getElementById("crowdPoolCount");
+      if (els.poolCount) els.poolCount.required = true;
       els.poolAll = document.getElementById("crowdPoolAll");
       els.poolRandom = document.getElementById("crowdPoolRandom");
       els.poolClear = document.getElementById("crowdPoolClear");
@@ -1879,7 +1801,6 @@
       renderStrategies();
       renderPool();
       renderWorkspace();
-      syncFormStatus();
       const placeholder = els.activityFeed
         ? els.activityFeed.querySelector("[data-activity-empty]")
         : null;
@@ -1898,7 +1819,6 @@
 
   return {
     boot: boot,
-    safeArtifactUrl: safeArtifactUrl,
     formatPercent: formatPercent,
   };
 }));

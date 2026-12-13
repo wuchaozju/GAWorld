@@ -150,6 +150,8 @@ class PolicyTest(unittest.TestCase):
             ("POST", "/api/persona/distill"): "member",
             ("POST", "/api/persona/deploy"): "admin",
             ("POST", "/api/config"): "world",
+            ("POST", "/api/media/publish"): "world",
+            ("POST", "/api/interventions/education.change"): "world",
             ("POST", "/api/settings/save"): "admin",
             ("POST", "/api/run/start"): "world",
             ("POST", "/api/city/select"): "admin",

@@ -1,7 +1,7 @@
 """Small helpers that only the simulation needs, plus re-exports of the ones that were not.
 
 What is left here for real is text cleaning aimed at prompts
-(``_clean_env_context`` / ``_clean_reflection`` / ``_format_external_env_event``)
+(``_clean_env_context`` / ``_clean_reflection``)
 and two file/JSON primitives. Everything else moved to the package that owns the
 concept, and is re-exported under its old private name so the ~40 in-sim call
 sites did not have to move:
@@ -25,7 +25,6 @@ from __future__ import annotations
 import os
 import re
 import shutil
-from typing import Any
 
 #: Time-of-day arithmetic moved to ``gaworld.core.clock`` — the commute model
 #: (``gaworld.world.location``) and cognition need it too. Aliased back.
@@ -78,6 +77,7 @@ from gaworld.core.sim_calendar import (
 #: private name so in-sim call sites stay untouched.
 from gaworld.core.text import sanitize_extra_text as _sanitize_extra_text
 from gaworld.core.text import stable_json_marker as _stable_json_marker
+from gaworld.env.bulletin import format_event as _format_external_env_event
 from gaworld.settings.overrides import coerce_positive_int_list as _coerce_positive_int_list
 
 # ---------------------------------------------------------------------------
@@ -149,21 +149,6 @@ def _clean_reflection(text: str, max_chars: int = 160) -> str:
 # Time / minute conversion helpers — moved to ``gaworld.core.clock``; aliased
 # in the import block at the top of this file.
 # ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# External-environment event formatter.
-# ---------------------------------------------------------------------------
-
-def _format_external_env_event(ev: Any) -> str:
-    if not isinstance(ev, dict):
-        return str(ev)
-    etype = str(ev.get("type", "event"))
-    topic = str(ev.get("topic", "")).strip()
-    severity = float(ev.get("severity", 0.0))
-    description = str(ev.get("description", ev.get("name", ""))).strip()
-    topic_part = f"/{topic}" if topic else ""
-    return f"{etype}{topic_part}({severity:.2f}) {description}".strip()
 
 
 # ---------------------------------------------------------------------------

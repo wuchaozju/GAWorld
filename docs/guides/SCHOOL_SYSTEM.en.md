@@ -1,10 +1,17 @@
 # Running schools and universities
-> **类型**：使用教程 ｜ **状态**：✅ 可用 ｜ **更新**：2026-12-03 ｜ [文档索引](../README.en.md)
+> **类型**：使用教程 ｜ **状态**：✅ 可用 ｜ **更新**：2026-12-13 ｜ [文档索引](../README.en.md)
 > [中文](SCHOOL_SYSTEM.md) | English
 
-Enable `education.enabled` under the dashboard settings for schools and universities. The sample city offers preschool, primary and secondary schools, vocational education, associate and undergraduate programs, and master's and doctoral supervision. All capacities and program lengths are scenario inputs.
+Open **Organizations → University** and enable schools and universities for the next run. The switch covers all school stages and is off by default. The sample city offers preschool, primary and secondary schools, vocational education, associate and undergraduate programs, and master's and doctoral supervision. All capacities and program lengths are scenario inputs.
 
 Open **City → Schools and university programs in the active world** for places, applicants, waiting lists and resource constraints. Select a resident in **Agent Studio → Enrollment and progress** for current courses, outstanding requirements, placement, supervision and certificates. The school calendar runs March 1–June 30 and September 1–January 31 by default. The simulation must cross an intake date to admit applicants.
+
+## Use the university registrar
+
+- Open `/console#organizations?tab=university` to search by institution, department or program. Before the first run you see the configured curriculum. Once a run has recorded a catalog, its figures include students on leave. Outstanding offers reserve seats, and supervision capacity can limit admissions.
+- Select a student in the roster or look up a resident by ID. During a live run, owners and administrators can submit applications, confirm enrollment, decline an offer, change programs, manage leave, sign off placements and approve reviews. Available actions depend on the student's record. An application enters the next intake.
+- Check the request status and any error before relying on a change. An unprocessed request does not carry over to the next run. Other viewers can inspect the records.
+- Use `GET /api/education/schools?view=university` for the catalog. Append `&program=nursing` for a program roster.
 
 ## Reproduce a placement constraint
 

@@ -1,0 +1,168 @@
+/* Shared by the top-level console and a standalone simulation dashboard. */
+#runRecapDialog {
+  --recap-band: #0b443a;
+  --recap-ink: #f5fffa;
+  --recap-mark: #9eefd0;
+  --recap-veil: #08251f66;
+  color: var(--ink);
+  background: var(--card);
+  font: 14px/1.55 var(--font-sans);
+  width: min(642px, calc(100vw - 28px));
+  max-width: none;
+  max-height: min(820px, calc(100dvh - 36px));
+  margin: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  padding: 0;
+  box-shadow: var(--shadow-lg);
+  overflow-wrap: anywhere;
+}
+:root[data-theme="dark"] #runRecapDialog {
+  --recap-band: #103b34;
+  --recap-ink: #edfff8;
+  --recap-mark: #8de6c5;
+  --recap-veil: #000a;
+}
+#runRecapDialog[open] { display: flex; flex-direction: column; }
+#runRecapDialog::backdrop { background: var(--recap-veil); backdrop-filter: blur(3px); }
+#runRecapDialog :is(h2,h3,p,dl,dd,ol) { margin: 0; }
+#runRecapDialog header, #runRecapDialog footer, #runRecapDialog footer div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+#runRecapDialog header {
+  gap: 14px;
+  padding: 22px 26px;
+  color: var(--recap-ink);
+  background: var(--recap-band) url("contours.svg") 90% center / auto 100% no-repeat;
+}
+#runRecapDialog[data-outcome="failed"] header,
+#runRecapDialog[data-outcome="stopped"] header {
+  background: var(--red-soft);
+  color: var(--red);
+}
+#runRecapDialog[data-outcome="stopped"] header { color: var(--amber); background: var(--amber-soft); }
+#runRecapDialog header svg {
+  width: 38px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#runRecapDialog[data-outcome="completed"] header svg { stroke: var(--recap-mark); }
+#runRecapDialog header h2 { font-size: 23px; font-weight: 680; line-height: 1.35; color: inherit; }
+#runRecapDialog header p { font-size: 12px; opacity: .91; margin-top: 4px; color: inherit; }
+#runRecapDialog .recap-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 22px 26px 12px; }
+#runRecapDialog .recap-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#runRecapDialog dt { color: var(--muted); font-size: 13px; }
+#runRecapDialog dd { font-weight: 650; line-height: 1.5; font-size: 22px; }
+#runRecapDialog .recap-stats div:last-child dd { font-size: 18px; padding-top: 4px; }
+#runRecapDialog :is(.recap-hint, .recap-warning, .recap-line) {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 12px 0;
+}
+#runRecapDialog .recap-warning { color: var(--red); }
+#runRecapDialog .recap-line { text-wrap: pretty; color: var(--ink-soft); }
+#runRecapDialog :is(.recap-changes,.recap-activities) {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#runRecapDialog .recap-changes { padding: 11px 12px; background: var(--sunken); border-radius: 9px; }
+#runRecapDialog .recap-activities { margin-top: 12px; }
+#runRecapDialog h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  font-size: 16px;
+  color: var(--ink);
+  padding: 18px 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+#runRecapDialog h3 small { font-size: 12px; font-weight: 400; color: var(--muted); }
+#runRecapDialog .recap-events { padding: 0; list-style: none; }
+#runRecapDialog li {
+  display: grid;
+  grid-template-columns: 85px minmax(0, 1fr);
+  gap: 14px;
+  padding: 13px 0;
+}
+#runRecapDialog li + li { border-top: 1px solid var(--line-soft); }
+#runRecapDialog .recap-date { display: grid; align-content: start; justify-items: start; gap: 4px; }
+#runRecapDialog li span { font-size: 12px; color: var(--muted); }
+#runRecapDialog li small {
+  background: var(--sunken);
+  color: var(--ink-soft);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+#runRecapDialog li small.life { background: var(--green-soft); color: var(--green-deep); }
+#runRecapDialog li strong { margin-right: 10px; font-size: 15px; }
+#runRecapDialog li p { color: var(--ink-soft); margin-top: 4px; font-size: 13px; line-height: 1.6; }
+#runRecapDialog footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 14px 26px;
+  border-top: 1px solid var(--line);
+}
+#runRecapDialog footer div { margin-left: auto; }
+#runRecapDialog button {
+  color: var(--ink);
+  font: 600 13px/1.35 var(--font-sans);
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  box-shadow: none;
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 7px 13px;
+  cursor: pointer;
+}
+#runRecapDialog button:hover { background: var(--sunken); }
+#runRecapDialog button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+#runRecapDialog #recapLog { border: none; color: var(--green-deep); padding-inline: 0; }
+#runRecapDialog #recapDone { color: var(--on-accent); background: var(--green); border-color: transparent; }
+#runRecapDialog #recapDone:hover { background: var(--green-deep); }
+#runRecapDialog #closeRunRecap {
+  align-self: flex-start;
+  margin-left: auto;
+  font: 24px/1 var(--font-sans);
+  color: inherit;
+  min-height: 34px;
+  width: 34px;
+  border: 0;
+  padding: 0;
+  flex: none;
+}
+#runRecapDialog #closeRunRecap:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.run-console .run-header, .run-console .run-shortcuts { flex-wrap: wrap; }
+.run-console .run-shortcuts { max-width: 100%; }
+@media (max-width: 540px) {
+  #runRecapDialog { max-height: calc(100dvh - 22px); }
+  #runRecapDialog header { padding: 16px; gap: 9px; }
+  #runRecapDialog header h2 { font-size: 19px; }
+  #runRecapDialog header svg { width: 30px; }
+  #runRecapDialog .recap-scroll { padding: 16px 16px 8px; }
+  #runRecapDialog .recap-stats { grid-template-columns: repeat(2, 1fr); gap: 8px 12px; }
+  #runRecapDialog .recap-changes b { width: 100%; }
+  #runRecapDialog li { grid-template-columns: 70px minmax(0, 1fr); gap: 10px; }
+  #runRecapDialog footer { gap: 6px; padding: 10px 14px; }
+  #runRecapDialog footer div { gap: 6px; flex-wrap: wrap; }
+  #runRecapDialog footer button { font-size: 12px; padding-inline: 9px; }
+}

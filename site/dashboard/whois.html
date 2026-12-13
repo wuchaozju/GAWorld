@@ -21,9 +21,7 @@
         <div class="brand-copy">
           <p class="kicker" data-i18n="whois.kicker">GAWorld Playground · Who's Human</p>
           <h1 data-i18n="whois.headline">谁是真人</h1>
-          <p class="sub" data-i18n="whois.sub">
-            几位居民和几个真人坐进同一个匿名群聊，每个人只显示编号。聊几轮之后，每个真人给其他每个号打勾：真人还是居民？
-          </p>
+          <p class="sub" data-i18n="whois.sub">真人和模拟居民用编号匿名聊天。每轮同时发言，聊完 2–5 轮后，真人玩家猜哪些编号是真人。揭晓时可以对照每个人的猜测和真实身份。</p>
         </div>
       </div>
       <div class="top-actions">
@@ -63,12 +61,10 @@
             <input id="wRounds" type="number" min="2" max="5" value="3" />
           </label>
         </div>
-        <p class="disaster-hint" data-i18n="whois.setup_hint">
-          居民随机抽。至少放两个真人座位，真人之间互相判断才有对照；主持人看得到谁是谁，自己别下场。
-        </p>
+        <p class="disaster-hint" data-i18n="whois.setup_hint">安排 1–5 位真人和 1–5 位随机抽取的居民，合计 3–8 席。主持人能看到所有身份，建议只负责主持。</p>
 
         <div class="disaster-actions">
-          <button id="wCreate" class="button primary" data-i18n="whois.create">开房间</button>
+          <button id="wCreate" class="button primary" data-i18n="whois.create">创建游戏房间</button>
         </div>
 
         <section class="disaster-history">
@@ -84,13 +80,13 @@
             <p id="wStatus" class="disaster-status" data-i18n="whois.idle">还没有房间</p>
           </div>
           <div id="wHostActions" class="disaster-actions" hidden>
-            <button id="wNext" class="button" data-i18n="whois.next">不等了，下一轮</button>
-            <button id="wReveal" class="button" data-i18n="whois.reveal">不等了，揭晓</button>
+            <button id="wNext" class="button" data-i18n="whois.next">跳过未发言玩家，结束本轮</button>
+            <button id="wReveal" class="button" data-i18n="whois.reveal">结束投票，揭晓身份</button>
           </div>
         </header>
 
         <section id="wLinks" class="whois-links" hidden>
-          <h4 data-i18n="whois.links">座位</h4>
+          <h4 data-i18n="whois.links">玩家座位和邀请链接</h4>
           <ul id="wSeats"></ul>
         </section>
 
@@ -98,20 +94,20 @@
 
         <section id="wCompose" class="whois-compose" hidden>
           <textarea id="wText" maxlength="200" data-i18n-placeholder="whois.compose_placeholder" placeholder="像在群里说话一样，一两句就行"></textarea>
-          <button id="wSay" class="button primary" data-i18n="whois.say">发出</button>
+          <button id="wSay" class="button primary" data-i18n="whois.say">发送发言</button>
         </section>
 
         <section id="wBallot" class="whois-ballot" hidden>
           <h4 data-i18n="whois.ballot">你觉得他们是谁？</h4>
           <ul id="wBallotRows"></ul>
-          <textarea id="wReason" maxlength="200" data-i18n-placeholder="whois.reason_placeholder" placeholder="（可选）凭什么这么猜"></textarea>
-          <button id="wVote" class="button primary" data-i18n="whois.vote">提交</button>
+          <textarea id="wReason" maxlength="200" data-i18n-placeholder="whois.reason_placeholder" placeholder="你从哪些话里看出了对方的身份？（选填）"></textarea>
+          <button id="wVote" class="button primary" data-i18n="whois.vote">提交身份猜测</button>
         </section>
 
         <section id="wResults" class="whois-results" hidden></section>
 
         <p id="wError" class="disaster-status is-error" hidden></p>
-        <p id="wIdle" class="disaster-idle" data-i18n="whois.idle_hint">左边开一个房间，把座位链接发给真人玩家。</p>
+        <p id="wIdle" class="disaster-idle" data-i18n="whois.idle_hint">创建房间后，把每个真人座位的专属链接分别发给对应玩家。</p>
       </section>
     </section>
   </main>

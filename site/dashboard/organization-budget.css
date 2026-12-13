@@ -1,0 +1,45 @@
+#orgBudget {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+#orgBudget .budget-head, #orgBudget .budget-project > div:first-child,
+#orgBudget .budget-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 14px;
+}
+#orgBudget h3 { margin: 0; }
+#orgBudget .budget-head span, #orgBudget .budget-project span {
+  color: var(--green-deep);
+  font-weight: 600;
+}
+#orgBudget .budget-amounts {
+  justify-content: flex-start;
+  margin: 10px 0;
+  padding: 10px 12px;
+  background: var(--sunken);
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+}
+#orgBudget .budget-project {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.8;
+  color: var(--muted);
+}
+#orgBudget .budget-project strong { color: var(--ink); }
+#orgBudget details ul { margin: 4px 0 0; padding-left: 18px; }
+#orgBudget .budget-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 0 12px;
+  margin-top: 12px;
+}
+#orgBudget .budget-fields label { min-width: 0; }
+#orgBudget .budget-feedback:empty { margin: 0; }
+#orgBudget .budget-feedback.is-error { color: var(--red); }

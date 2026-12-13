@@ -15,7 +15,7 @@
       <p class="muted">手机在前台计算居民的日常行动。离开页面后，服务器接手。</p>
       <section id="computeSetup" class="box">
         <p id="currentWorld" class="muted"></p>
-        <h2 id="startTitle">新建合成居民实验</h2>
+        <h2 id="startTitle">新建模拟居民实验</h2>
         <form id="startForm">
           <label
             >居民总数<input id="computePopulation" type="number" min="1" max="128" required value="16"
@@ -26,18 +26,18 @@
           /></label>
           <label
             >计算方式<select id="computeMode">
-              <option value="shadow">双算对照 · 与服务器逐项核对</option>
-              <option value="trusted">受信设备 · 采纳本机结果</option>
+              <option value="shadow">只核对，采用服务器结果</option>
+              <option value="trusted">允许服务器采用手机结果</option>
             </select></label
           >
-          <p class="muted">实验使用当前世界的运行名额。仅对自己信任的手机开启采纳。</p>
+          <p class="muted">选“只核对”时，手机和服务器各算一次，再比较结果。只在信任这台手机时才允许采用它的结果。实验会占用当前世界的运行名额。</p>
           <button class="cta" id="computeStart">开始参与</button>
         </form>
         <a id="chooseWorld" class="back" href="/console#workspace">切换工作世界 ↗</a>
         <div id="ownedRun" hidden>
           <h2>正在运行的手机实验</h2>
           <p id="ownedRunInfo"></p>
-          <label>本机参与的编号<input id="rejoinScope" /></label>
+          <label>本机负责的居民编号<input id="rejoinScope" /></label>
           <button id="computeRejoin">重新加入并管理设备</button>
         </div>
         <details>
@@ -55,15 +55,15 @@
         <h2>本机计算记录</h2>
         <p id="computeResidents"></p>
         <div class="stats">
-          <div><strong id="computeAccepted">0</strong><span>已采纳</span></div>
-          <div><strong id="computeFallback">0</strong><span>范围内由服务器接手</span></div>
+          <div><strong id="computeAccepted">0</strong><span>已采用手机结果</span></div>
+          <div><strong id="computeFallback">0</strong><span>服务器接手次数</span></div>
         </div>
         <p id="computeReceipt" class="muted"></p>
         <p id="computeCompared" class="muted"></p>
         <p id="computeSync" class="muted"></p>
         <a class="back" id="computeReport" download="mobile_compute.json" hidden>下载本次计算记录</a>
         <div class="compute-actions">
-          <button id="computeToggle">暂停领取</button><button id="computeLeave">退出本机参与</button>
+          <button id="computeToggle">暂停接收任务</button><button id="computeLeave">本机退出实验</button>
         </div>
         <details id="deviceManage" hidden>
           <summary>管理参与设备</summary>

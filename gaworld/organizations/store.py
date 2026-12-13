@@ -10,6 +10,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+from gaworld.organizations.institutions import COMMANDS, TABLES
 from gaworld.organizations.schemas import (
     OrganizationValidationError,
     identifier,
@@ -19,6 +20,14 @@ from gaworld.organizations.schemas import (
 )
 
 _TABLES = {
+    "cohort",
+    "lineage",
+    "bequests",
+    "cities",
+    "residences",
+    "spillover",
+    "private_opinions",
+    *TABLES,
     "organizations",
     "members",
     "jobs",
@@ -29,6 +38,10 @@ _TABLES = {
     "batches",
     "proposals",
     "ballots",
+    "participation",
+    "charters",
+    "agreements",
+    "business_daily",
 }
 SCHEMA_VERSION = 1
 
@@ -177,6 +190,21 @@ class OrganizationStore:
         if "governance" in row or self.rows("proposals", organization_id):
             row["proposals"] = self.rows("proposals", organization_id)
             row["ballots"] = self.rows("ballots", organization_id)
+        if "business" in row:
+            row["business_daily"] = self.rows("business_daily", organization_id)
+        for table in TABLES:
+            if records := self.rows(table, organization_id):
+                row[table] = records
+        participation = self.rows("participation", organization_id)
+        if participation:
+            row["participation"] = participation
+        agreements = [
+            a
+            for a in self.rows("agreements")
+            if organization_id in (a["organization_id"], a.get("target_id"))
+        ]
+        if agreements:
+            row["agreements"] = agreements
         return row
 
     def add_history(self, organization_id, kind, data):
@@ -230,7 +258,22 @@ class OrganizationStore:
                 "created_at": now(),
                 "result": None,
             }
-            if row["type"] in {"set_governance", "propose_rule", "cast_vote", "leader_decide"}:
+            if row["type"] in {
+                *COMMANDS,
+                "set_governance",
+                "propose_rule",
+                "cast_vote",
+                "leader_decide",
+                "respond",
+                "found",
+                "charter",
+                "offer",
+                "sign",
+                "invest",
+                "produce",
+                "set_price",
+                "buy",
+            }:
                 command["target_generation_id"] = self.get_meta("generation_id")
             self._db.execute(
                 "INSERT INTO commands VALUES (?,?)",

@@ -71,7 +71,9 @@ def interview_agent(payload):
     command = [sys.executable, script, "interview", "--agent-id", str(agent_id)]
     for question in questions:
         command.append(f"--question={question}")
-    env = runs.simulation_env()
+    # An interview reads world files, but must never replace a live hub's run,
+    # token, relay, or outstanding player actions.
+    env = runs.simulation_env(cluster_overrides={})
     context = payload.get("context")
     if "scope" in payload:
         context = _depth_context(payload, agent_id)

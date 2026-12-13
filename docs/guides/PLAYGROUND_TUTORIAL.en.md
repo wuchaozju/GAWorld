@@ -1,13 +1,13 @@
 # Game Arcade (Agent Playground) Tutorial
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-11-11 | [Document Index](../README.en.md)
-> English | [中文](PLAYGROUND_TUTORIAL.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-13 | [Document Index](../README.en.md)
+> English | [中文](PLAYGROUND_TUTORIAL.md)
 
 > Play a round with the city's agents. The Game Arcade is the entry point, while each individual game has its own page.
 >
-> Lobby: `http://localhost:<port>/site/dashboard/games.html` (Console sidebar "Experiments → Game Arcade")
+> Open Experiment → Playground in the console at `/console#games` or use the standalone page at `/site/dashboard/games.html`.
 > Engine: `gaworld/apps/games_api.py` + `arena_api.py` + `disaster_api.py` + `warzone_api.py` + `rumor_api.py` + `duel_api.py` + `referendum_api.py` + `guess_api.py` + `novel_api.py` + `jury_api.py` + `commentary_api.py` + `roommate_api.py` + `whois_api.py` + `timeslip_api.py`｜
-> Frontend: `site/dashboard/{games,persuade,disaster,rumor,jury,commentary,roommate}.{html,js}` + `games.css`｜
+> The lobby uses `site/dashboard/games.html`, `playground.js` and `playground.css`. Each game has its own page.
 > Tests: `tests/test_{games,disaster,rumor,jury,commentary,roommate}_api.py`
 
 ---
@@ -16,6 +16,7 @@
 
 - [0. What Is This](#0-what-is-this)
 - [1. Existing Games](#1-existing-games)
+- [1.1 Instant play](#11-instant-play)
 - [2. Persuasion Game: Five-Minute Walkthrough](#2-persuasion-game-running-through-it-in-five-minutes)
 - [3. How the Persuasion Game Is Judged](#3-how-the-persuasion-game-is-evaluated)
 - [4. Disaster Mode: Five-Minute Walkthrough](#4-disaster-mode-running-through-it-in-five-minutes)
@@ -43,7 +44,16 @@
 
 ## 0. What Is This
 
-The Game Arcade is a collection of **interactive mini-games**: the opponents are not scripts, but real resident profiles from a city—occupation, personality, daily life, and values are all entered into the prompt, so asking two people the same question yields two different answers, and the same argument works on one person but is completely ineffective on another.
+The Playground offers 18 games. Three Instant play games run in your browser. In other games, a model can draw on a simulated resident’s occupation, personality, routines and values. Their responses describe what happened in that simulation.
+
+### Find a game
+
+- Press `/` to focus the **search field**. Enter a title or gameplay keywords. Separate words with spaces to match all of them. Narrow the list with Instant play, Interactive, Group choices, Scenarios, Contests or Storytelling. **Clear filters** restores the current collection.
+- Choose **Rules & usage** to see the player count, rules and estimated model calls. Previews use no model calls. Estimates exclude retries. **Surprise me** picks a game from the filtered list. If several games match, use **Pick another** to try a different suggestion. Select **Open game** to enter.
+- Select the star on a card to add a game to **Favorites**. Select it again to remove the game.
+- **Recent** lists games opened from this lobby, most recent first. Opening an entry takes you to the game page. It cannot resume a specific round. **Clear recent games** leaves favorites and game scores intact.
+
+This browser stores favorite and recent game IDs separately for each account. Single-user mode has its own list. These lists do not sync across browsers or contain resident profiles, seat links or round data. If local storage is disabled, the lists last only until you leave the page.
 
 Its division of labor with other panels:
 
@@ -51,7 +61,7 @@ Its division of labor with other panels:
 * To send a questionnaire to a group and aggregate the results → Group Interview (`docs/GROUP_INTERVIEW_TUTORIAL.md`);
 * To play a round and see the outcome immediately → Game Arcade.
 
-Game state exists only in memory. Restarting the dashboard clears the match records; games never write back to the city bundle.
+Restarting the dashboard clears the in-memory game sessions. Using the Arena’s refill action adds residents to the target city.
 
 Exception: match archives. After each round of the rumor diffusion game, referendum game, or disaster mode, an additional copy is stored in `output/games/<rumor|referendum|disaster>/<时间>-<job_id>.json` (the complete results + the provider called by that round; multiplayer servers also record who played). They are samples from GAWorld-Bench Track B’s “match layer”—three predefined patterns (referendum conformity, extreme panic being uncommon while mutual aid is common during disasters, and belief declining after debunking without reaching zero), each requiring at least 5 usable matches; otherwise, abstain. The “Recent Matches” panel continues to show only in-memory matches; archives are read only by the evaluation system, and a write failure does not affect the match results. Evaluation method: `python benchmark/gaworld_bench.py --track B`; criteria and prompt clues for each pattern are shown in [`benchmark/GAWORLD_BENCH_DESIGN.md`](../../benchmark/GAWORLD_BENCH_DESIGN.md) Track B. For a match to count: the referendum must **not include a persuasive message** (a match with a message is persuasion, not conformity); the rumor match must include an actual debunking, and those being debunked must still believe it at the time. Rooms where “Who Is Human” is revealed are also stored in `output/games/whois/` for Track D statistics (see §12.9).
 
@@ -68,16 +78,31 @@ Exception: match archives. After each round of the rumor diffusion game, referen
 | Rumor Diffusion Game | A rumor spreads through acquaintances; observe the propagation tree, trust levels, who amplified it, and who stopped it | `rumor.html` | `/api/games/rumor/*` |
 | Two-Team Competition | Two teams take on the same task but pursue opposing approaches; judges score each item without knowing the team names | `duel.html` | `/api/games/duel/*` |
 | Referendum Game | A proposal with vested interests is first stated privately and then put to a public vote; observe shifts in public opinion and who changes their vote | `referendum.html` | `/api/games/referendum/*` |
-| Mind-Reading Game | Read a profile and guess what choice someone will make in a dilemma; one model call per match; asking again reveals how stable the profile is | `guess.html` | `/api/games/guess/*` |
+| Read the Room | Read a simulated resident’s profile and predict a choice. Compare answers by asking again | `guess.html` | `/api/games/guess/*` |
 | Novel Game | Select 2–6 residents as protagonists, write an outline and a target word count, and write a novel starring them based on their profiles (occupation, age, speech style, and values) | `novel.html` | `/api/games/novel/*` |
-| Jury | Write a case and select 3–5 residents as jurors; they discuss it for three rounds, then vote anonymously on guilty / not guilty and state their position on a sentencing question | `jury.html` | `/api/games/jury/*` |
+| Jury | Select 3–5 jurors to discuss a case for 1–5 rounds. Each juror then votes and answers a second question | `jury.html` | `/api/games/jury/*` |
 | News Commentary | Provide a news item (a text passage or a URL), select 1–12 residents, and have each write a short comment in their own voice and choose a stance (support / oppose / neutral / question), then assign an intensity and end with a summary | `commentary.html` | `/api/games/commentary/*` |
-| Cohabitation Mode | Select 2–6 residents, give them an apartment and an atmospheric prompt, and watch them move around different rooms, meet, and chat; dialogues and inner monologues appear above their heads, with an event stream and mood / relationship dashboards alongside | `roommate.html` | `/api/games/roommate/*` |
+| Roommate mode | Move 2–6 residents into a pixel apartment, plan shared activities and revisit conversations, thoughts and relationship changes in the diary. | `roommate.html` | `/api/games/roommate/*` |
 | Who Is Human | Residents and real people join the same anonymous group chat, with only numbers displayed for each person; they speak simultaneously for several rounds, after which each real person marks the other accounts as “Human / Resident”; after the reveal, see how many people the residents fooled. **The only multiplayer game**: real people join by seat link | `whois.html` | `/api/games/whois/*` |
-| Travel Through History | Select 2–8 residents and drop them into a critical moment in a real dynasty (the An Lushan Rebellion, Wang Anshi’s reforms, the eve of the War of Resistance against Japan……); for each resident, write one line of dialogue in an “ancient voice” + one “modern inner monologue” (see §12.11) | `timeslip.html` | `/api/games/timeslip/*` |
+| Timeslip | Choose 2–8 simulated residents and a historical setting. Compare each resident’s period dialogue with their modern inner monologue across 2–8 scenes (see §12.11) | `timeslip.html` | `/api/games/timeslip/*` |
 | Serial Drama | Choose the leads (2–6 people) + the theme (one of 9 built-in options or a custom one-sentence theme); the model writes a season-long serial drama based on their profiles, organized by shot (scene / time / shot type / visual prompt / dialogue / duration / transition); visual prompts can be fed directly to Kling / Sora / Veo / Hailuo (see §12.12) | `serial.html` | `/api/games/serial/*` |
+| Table for Six | Swap six guests to satisfy five clues | `seating.html` | In browser |
+| Night Market | Set stock and prices for five nights at a noodle stall | `nightmarket.html` | In browser |
+| Trust Partners | Take turns investing and sharing proceeds | `trust.html` | In browser |
 
-The Arena still uses its own `/api/arena/*` namespace—the game area merely brings it under the same entry point, without changing a single interface. All new games are placed uniformly under `/api/games/<game>/`. Disaster Mode, This Is My War, Rumor Diffusion Bureau, Two-Team Competition, and Travel Through History are relatively large; their logic is placed under `gaworld/apps/disaster_api.py`, `warzone_api.py`, `rumor_api.py`, `duel_api.py`, and `timeslip_api.py` respectively, while `games_api` only provides a forwarding layer and two shared components: `persona_block()` (profile preface) and `first_json_object()` (extracts structured replies from the model’s output). Cohabitation Mode is the only long-session game—all other games hand their results to the frontend after a single round; it keeps the session in memory, and the frontend repeatedly pulls it by tick. An overview table (grouping games by “question shape” and giving each game a one-sentence description) is available at [`docs/GAMES_OVERVIEW.md`](GAMES_OVERVIEW.md).
+The Arena still uses its own `/api/arena/*` namespace—the game area merely brings it under the same entry point, without changing a single interface. Other server-backed games use `/api/games/<game>/`. Disaster Mode, This Is My War, Rumor Diffusion Bureau, Two-Team Competition, and Travel Through History are relatively large; their logic is placed under `gaworld/apps/disaster_api.py`, `warzone_api.py`, `rumor_api.py`, `duel_api.py`, and `timeslip_api.py` respectively, while `games_api` only provides a forwarding layer and two shared components: `persona_block()` (profile preface) and `first_json_object()` (extracts structured replies from the model’s output). Cohabitation Mode is the only long-session game—all other games hand their results to the frontend after a single round; it keeps the session in memory, and the frontend repeatedly pulls it by tick. An overview table (grouping games by “question shape” and giving each game a one-sentence description) is available at [`docs/GAMES_OVERVIEW.md`](GAMES_OVERVIEW.md).
+
+---
+
+### 1.1 Instant play
+
+Select **Instant play** and open a game. The sample neighborhood works without a model or a saved city. The city menu lets you draw residents at random from an existing city. If loading fails or the city has too few residents, your game stays intact. The games use only names and IDs to identify residents. Seating wishes, budgets and strategies are fictional game rules and cannot establish a resident’s preferences.
+
+- **Table for Six**. Pick two guests to swap them. Meet all five clues to win. Each puzzle can be solved in exactly three swaps. Start with 100 points, lose 5 per extra swap and 10 per hint, down to zero. Undo takes back a swap. Hints still count.
+- **Night Market**. Eight regulars visit over five nights. Check the weather, queue and budgets, then set stock and prices before opening. Each bowl prepared costs ¥4, the stall costs ¥6 a night and leftovers spoil. Returning guests reveal their exact budgets. Sell five or more bowls to boost every guest’s budget by ¥1 the next night. Earn ¥120 in total profit to win.
+- **Trust Partners**. Invest first and alternate roles for six rounds. Each investor starts with 10 coins and keeps the uninvested balance. The amount sent triples. The recipient then chooses how much to return. Your partner adapts to your earlier moves. Win with at least 144 coins together and a gap of at most 18. Earn at least 162 together with a gap of at most 4 for Golden partners.
+
+Choose **Replay** to try a different strategy with the same cast and starting conditions. **New game** draws again. **Share challenge** works only with the sample neighborhood. The link includes the game address and a random seed. Recipients need access to the same site. **Save recap** downloads a Markdown record. Reloading the page clears your moves.
 
 ---
 
@@ -286,15 +311,12 @@ Two easily overlooked pitfalls have both been addressed in the code:
 
 ## 12. Character-guessing game: Up and running in five minutes
 
-1. Open the lobby and click “Character-guessing game.” The page deals the cards directly, and dealing requires no model call.
-2. On the left is the person’s **profile** (the identity line + the section from profiles.md, truncated to 700 characters); on the right is a binary question with three or four options.
-3. After reading the profile, choose the option you think they will select. Only then is this game’s single model call used.
-4. Reveal: which option they chose, why they chose it, and whether you guessed correctly. The scoreboard at the top updates your accuracy rate, win streak, and best win streak.
-5. **“🔁 Ask them again”**: Ask the same person the same question, up to three times. Three identical answers mean the profile can withstand the question; three different answers mean the profile is too thin to support it—this score goes into the scoreboard’s “Profile stability” column.
+1. Choose **Read the Room** in the header or select its game card. The page deals automatically. Change cities, keep **Random** or select one of six dilemmas. Switching cities, changing topics and using **Deal again** cost no model calls.
+2. Read the simulated resident’s profile excerpt (up to 700 characters) and choose one of three or four options. Submitting your guess uses one model call. Only the first answer counts toward your accuracy and streak.
+3. Choose **Ask this resident the same question again** up to twice. Each follow-up uses one more model call and displays the sequence of choices. Your score stays the same.
+4. **Redraw on this topic** starts another round with the same question. A random draw can pick the same resident again. In random mode, **Next round** also draws another question.
 
-Two real-run examples: a 70-year-old retired resident answered D / B / B three times for “Renovation upstairs” (unstable), while an office worker answered B three times for “Two jobs” (stable). This provides persona consistency data as a byproduct, and the evaluation in `benchmark/` can be used directly.
-
-**Cost**: 1 call per game, plus 1 additional call for each repeat question. It is the only game here you can casually play a couple of rounds of.
+**Matches** shows how many rounds with follow-ups had identical, recognizable choices throughout. The denominator includes every round with a follow-up. B / B / B counts as a match. D / B / B and B / ? only count toward the denominator. A few samples cannot establish profile quality or predict what a real person would choose.
 
 ---
 
@@ -325,20 +347,20 @@ Two real-run examples: a 70-year-old retired resident answered D / B / B three t
 1. Open the lobby and click “Jury.”
 2. Choose a city and case on the left: 6 built-in cases (Old Wang moving his car, dispute over a vegetable garden, neighbor using the Wi-Fi, square-dance noise, reporting a colleague, and a wrongly delivered food order), or select “Write your own” and fill in the case name / defendant / case details yourself.
 3. Select the **second question**: besides “guilty / not guilty,” each juror also takes a position on a sentencing dimension. The menu provides three presets—literal sentence, sympathy for the defendant, and potential for rehabilitation. Choose one that directly influences how jurors write their reasoning.
-4. Set the **number of discussion rounds** (default 3, maximum 5). In each round, every juror speaks once, and in later rounds they can hear all previous statements.
-5. Choose the **jurors** (3–5 people). On the left is a simple checkbox panel—the jury is one group, with no distinctions among members. Click “🎲 Fill Randomly” to fill it in one click.
-6. Click “Start Trial.” This is a background task. Once the progress bar has finished, the right-hand column displays the following in order:
+4. Choose 1–5 discussion rounds. The default is 3. Each juror speaks once per round.
+5. Select 3–5 different residents as jurors, or use **Random**.
+6. Select **Open trial**. When the background job finishes, review the results.
    - **Verdict card**: vote counts for “Not Guilty vs. Guilty” + verdict direction + median confidence + degree of disagreement among opinions (maximum confidence − minimum confidence).
-   - **Sentencing table**: displays the median response to the second question, solid votes, and vote distribution.
+   - **Vote totals** include the jury size, the votes and confident votes on each side, and the confidence spread.
    - **Trial transcript**: everything each juror said in each round, arranged chronologically for easy review of who was persuaded first.
-   - **Anonymous voting**: each ballot shows only its stance and reasoning, without exposing the juror ID; at the end, the ballots are grouped by support / opposition.
+   - **Ballots** show each simulated juror’s vote, confidence, reason and answer to the second question.
 7. Click “Download Markdown” in the upper-right corner to export the entire trial.
 
-**Cost**: `轮数 × 陪审人数 + 1` model calls. 3 rounds, 3 people = 10 calls; 3 rounds, 5 people = 16 calls. This is a moderately priced game here.
+**Estimated model calls** equal `jurors × (discussion rounds + 1)`. After the discussion, each juror uses one more call to vote and answer the second question. Three rounds take about 12 calls with three jurors or 20 calls with five.
 
 **Why the same juror cannot appear twice**: a juror’s statements enter the next person’s prompt. If the same person’s ID appears twice, the second round treats their own previous-round statement as someone else’s—and one person’s position may be repeatedly compounded in the verdict.
 
-**Why the verdict is calculated with code rather than evaluated by the model**: letting the model serve as both juror and judge causes “stance + winner” to collapse into a single call. The model tends to favor the majority, causing minority votes to be swallowed. Each juror submits a structured ballot, while the statistics (majority vote, median confidence, maximum-minus-minimum difference) are calculated by backend code—if the model says “I am guilty” but confidence is only 30, the statistics treat that ballot as “not counted.”
+The code tallies all votes. A confidence score of 70 or above also counts toward the confident-vote total. Lower-confidence votes still count toward the verdict.
 
 **Why the default is the presumption of innocence**: all built-in cases use `starting` “presumption of innocence,” as do custom cases. Even if the vote is exactly tied, the verdict card still shows “Not Guilty”—ensuring that a jury can convict only by majority, rather than accidentally convicting through a tie. Models are easily induced to side with the majority, so defaulting a tie back to the starting point provides a safeguard against that tendency.
 
@@ -372,26 +394,16 @@ Two real-run examples: a 70-year-old retired resident answered D / B / B three t
 
 ## 12.8 Cohabitation mode: Several residents share an apartment
 
-Every other game in the game area follows “run a round → produce results → finish.” Cohabitation mode is the only long-running game: the session stays resident in server memory, and the front end repeatedly pulls each tick. Each tick simulates 5 minutes of virtual time until the player clicks “End” or reaches the deadline in `max_hours`.
+Open [Roommate mode](/site/dashboard/roommate.html) from the lobby. The apartment clock advances when you play or step forward. Switching to another tab pauses playback.
 
-### Five-minute walkthrough
+### Try a dinner together
 
-1. Open the lobby and click “Cohabitation Mode.”
-2. Select the city and residents on the left—2–6 residents, checked from the dropdown. Each resident is automatically assigned to the master bedroom or second bedroom (the first resident to choose gets the master bedroom, and the others get the second bedroom). The remaining rooms (kitchen, living room, study, bathroom, balcony, and hallway) are shared.
-3. Write an optional apartment atmosphere, such as “Three programmers share the apartment and take turns cooking on weekends”—this sentence is written into each resident’s prompt so they know what atmosphere they are in.
-4. Adjust the **pace**: by default, 1 tick = 5 minutes (1 virtual hour = 12 ticks). Change it to 10 minutes per tick to advance in half-hour increments.
-5. Adjust the **maximum duration**: 6 hours by default; set it to 24 to create “a full weekend.”
-6. Click “🛋️ Start Cohabitation”—an SVG apartment floor plan appears in the right panel (with hand-drawn kitchen stove, sofa, bed, bookshelf, and potted plants), and each person’s avatar is a circle + emoji in the room where they are.
-7. After startup, it is paused by default—click “▶ Continue” in the lower left to let time move. The front end pulls a tick every 1.5 seconds; to control the pace yourself, step forward with “+1 tick” or jump ahead half an hour with “+6 ticks.”
-8. Whenever two people are together in a non-private room, the model makes a single call to write a dialogue segment + both characters’ inner monologues + mood / relationship deltas:
-   - Above the canvas, two speech bubbles automatically appear (one pair per person: “what was said” + “💭 left unsaid”).
-   - The **Current Conversation panel** (above the event stream) displays the entire exchange turn by turn—with an emoji, name, and one line of dialogue per row. The latest turn is placed at the top, and new dialogue automatically scrolls to the top.
-   - **The bubbles highlight in alternating turns** (one every 2 seconds), while people not on stage become semi-transparent and float in the background, making it easy to see at a glance “who just said what.”
-   - The Event Stream on the right appends a row in reverse chronological order—who is in which room, what they discussed, mood ↑↓ / relationship ↑↓.
-   - The Dashboard in the lower right updates in real time: a mood bar for each person + an N×N relationship matrix + cumulative statistics (X interactions · Y movements · Z total events).
-9. To influence the story, click the furniture. The mouse pointer on the canvas becomes a hand cursor. Clicking any sofa / television / bed / stove / desk… opens a small window for selecting which resident should go there and what they should do (for example, “Xiaoming goes to watch TV”). After the selection, the resident immediately walks there and performs the corresponding activity, while the event stream and conversation panel refresh in sync. This is a player instruction, distinct from interactions triggered automatically by system ticks—mood will be slightly deducted (loss of autonomy), but you can use it to push residents into each other’s paths and bring them together for a conversation.
-10. When you have had enough fun, click “⏹ End Cohabitation” to freeze the session; alternatively, let it run naturally until the deadline (the virtual clock will display “Ended”).
-11. Click “⬇ Export Markdown” at the top to write the entire cohabitation session into a document and take it away.
+1. Pick a city and 2–6 residents. Search by name or occupation. Selected roommates stay visible as you filter. “Pick 4 at random” draws from the matching residents. Check the apartment preview before moving in.
+2. Choose **Dinner duty** for 18:00. Other presets include Moving in (08:00), Movie night (20:00) and Quiet hours (21:00). Edit the move-in hour and the description independently. The description sets the scene for the model. The residents decide whether to talk.
+3. The default step is 5 virtual minutes and the time limit is 24 virtual hours. Turn off **Play automatically** to start paused. Move in and click the stove or a roommate card to assign an activity. Check who is already cooking before inviting a helper. You can also gather several roommates to watch TV or read together. On a small screen, use **Zoom in** and scroll around the apartment.
+4. Advance one or six steps, or play at 0.5× to 4×. Select **Pause for chats** to stop after a conversation arrives. While the model is working, the page can receive the result even when playback is paused.
+5. Follow the speech bubbles or read the full exchange and inner thoughts. Move between conversations or filter the diary by resident and event type. Open a pair to see affinity, trust, closeness and the last six relationship updates.
+6. Return to setup to leave the apartment available under **Apartments**. Reopened sessions start paused. Ending a session freezes it for review and shows a recap. Use **Same cast** to set up another round. The server keeps sessions in memory, so save the Markdown diary before restarting the service. The diary and conversation counts cover the latest 200 events when older entries have been truncated.
 
 ### How it works
 
@@ -415,19 +427,19 @@ Cohabitation mode is the only **event-driven, long-running LLM invocation**:
     "rel_deltas": {"affinity": -15..15, "trust": -10..10, "closeness": -10..10} }
   ```
 `first_json_object()` is extracted; out-of-range values are clamped (preventing the model from pushing a relationship from 0 to 100 in a single turn). No judge calls—changes in mood and relationships come directly from the deltas reported by the model, so what you see on the dashboard is exactly what it reports. The old `rel_delta` single-number field is automatically converted into `affinity` components, so old prompts still work.
-* 3-dimensional relationships + a stage state machine. `relationships[a][b]` is a 4-key record: three continuous scores, `affinity` / `trust` / `closeness` (-100..+100), plus a discrete `stage` label (stranger/new acquaintance/regular/friend/close friend/intimate/lover/hostile) and `history` containing the latest 6 stage changes and their reasons. After each interaction, `_rel_stage_from_scores` calculates the stage from the three dimensions, for example `affinity≥40 & closeness≥30 → 亲密`, `affinity≤-30 & trust≤-10 → 敌对`. The frontend relationship matrix uses a 3D bar + stage badge, and clicking a cell opens a history modal.
-* Idle ticks consume no model calls. Three residents in separate private rooms = 0 calls; three residents crowded into the kitchen = at most 3 calls (one per pair). A 6-hour session triggers roughly dozens to hundreds of interactions, far fewer than running the model for every resident on every tick.
+* 3-dimensional relationships + a stage state machine. `relationships[a][b]` contains three continuous scores, `affinity` / `trust` / `closeness` (-100..+100), plus a discrete `stage` label (stranger/new acquaintance/regular/friend/close friend/intimate/lover/hostile) and `history` containing the latest six interactions or stage changes. After each interaction, `_rel_stage_from_scores` calculates the stage from the three dimensions, for example `affinity≥40 & closeness≥30 → 亲密`, `affinity≤-30 & trust≤-10 & closeness≤-10 → 敌对`. Expand a pair in the relationship list to see the scores and recent history.
+* An idle tick uses no model calls. A live tick can start at most one asynchronous dialogue. A shared cleaning invitation can also reach a roommate in a different room. The page checks for the result before automatically advancing again.
 * The deadline anchors the opening clock. `opening_clock_minutes + max_hours * 60` is locked at the start and is not recalculated on every tick, preventing the deadline from drifting with the clock and causing the session to run forever.
 
 ### Some design trade-offs
 
-* Why not run the model on every tick? Cost. Running it for every resident every moment would mean 6 people × 720 ticks ≈ 4000 calls. Event-driven execution reduces the same session to dozens of calls—the difference between coffee and a full meal.
-* Why are bedrooms considered private space? If two residents happen to enter the master bedroom (one passing through while taking a walk), that counts as a meeting, but “reading in the second bedroom” and “reading in the master bedroom” do not automatically count as meeting—bedrooms are private, and an activity must change to a non-bedroom location to trigger one. `co_present_pairs` skips the entire `SLEEP_ROOMS` set (all 5 bedrooms are private).
+* Activity choices and movement run locally on the server. Model usage depends on how often the residents interact.
+* All five bedrooms are private. `_co_present_pairs` excludes them even if two residents share the room.
 * Why 5 bedrooms instead of “one double room + several single rooms”? This simulates the most common shared-rental arrangement for 6 strangers under one roof: the master bedroom goes to “the first person to move in” (the highest rent), while the other 4 are taken in registration order. Households of 3-5 people each live in their own room, and only 6+ people end up crowded. The reason for using a different name than “one master bedroom + several single bedrooms” is that “secondary bedrooms ①②③④” is more restrained and closer to how shared rooms are labeled on Chinese rental listings.
 * Why are relationships measured in 3 dimensions instead of 1 scalar? During a late-night heart-to-heart, affinity +3, trust +8, and closeness +5—the three things do not necessarily happen together. During a sarcastic exchange, affinity -5, trust -3, and closeness -2. Stacking them into a single -15..+15 scalar loses information, and the model cannot express a realistic relationship such as “I trust him but do not like him.”
 * Why is the stage calculated heuristically from the three dimensions instead of supplied by the model? Models tend to produce empty labels such as “friend / intimate” for stages. Calculating it by dimension provides consistent rules, allowing old and new sessions to be compared directly. `history` records every stage change + the dimension values at the time + the trigger reason (the first line of the dialogue), enabling the frontend to provide a complete history.
 * Why do mood and relationships both decay toward 0? To prevent an “impressive opening” from becoming fixed. Everyone being happy at +0.8 during the first hour does not mean they will remain happy—but decay has already been set to `-0.02`/tick instead of `-0.05`/tick, leaving visible room for activity-driven nudges (`+0.08` one dinner > `-0.02` decay × 4 tick). New events raise them again.
-* Why is the session kept in memory instead of being written to the city package? Just like the other games in the game arena: a game is a sandbox, not a simulation run. Closing the dashboard makes it disappear; to keep it, click “Export Markdown.”
+* Sessions stay in server memory and leave the city bundle unchanged. Reloading the page allows you to rejoin a session until it is evicted or the service restarts.
 * Why is there no “AI personality” switch? The character profiles already contain the entirety of their personalities—cohabitation mode does not invent new personas; it merely brings existing people together. The vibe is written into the prompt as an optional overall tone.
 
 ---
@@ -567,21 +579,21 @@ The 14th game in the arena, and the only game that prioritizes **historical atmo
 
 ### Up and Running in Five Minutes
 
-1. Open the lobby and click 「Travel Through History」.
+1. Open **Timeslip** from the lobby.
 2. Select the city and time travelers on the left—at least 2 and at most 8 people. Choose people with larger differences in **occupation and age**: a middle-aged teacher and a retired worker traveling to the Ming Dynasty’s Jiajing era will experience the “Great Rites Controversy” in two entirely different ways; if everyone is the same type, there is no show.
 3. Select a **dynasty**: Tang · An Lushan Rebellion / Song · Wang Anshi’s Reforms / Ming · Jiajing Era / Qing · Xianfeng Era / Republic of China · Eve of the War of Resistance / Reform and Opening Up · 1984—or select 「✍️ Custom Dynasty」 and write a one-sentence historical context and **at least 2 scene paragraphs** (one paragraph per line, with each paragraph corresponding to an act; the backend will ask the model to write an ensemble scene for it).
-4. Select the **number of acts**: 4 acts by default, with a maximum of 6. If the scenario contains 4 scene paragraphs, it ends after the 4th act; if it contains 6, it runs through the 6th.
-5. Click 「Travel」. This is a background job with one model call per act; 8 people × 6 acts = 49 calls, making it another expensive tier of games.
+4. Set **Stages** to a number from 2 to 8. The page defaults to 4. Selecting 2 plays only the first two scenes. If the count exceeds the available scenes, the script repeats from the beginning.
+5. Check the estimate and choose **Start crossing** to start the background job.
 6. When it finishes, the right side presents: each act’s original scenario text + one-line atmosphere + one line of ancient-style dialogue per person + one modern inner monologue, along with a **summary of the entire game**: who adapted to the era earliest, who never fit in, and who was the most torn, written as a travel chronicle of no more than 250 characters. Each person also receives heuristic scores on three axes—see the table under “How It Is Calculated” below.
-7. 「Recent Journeys」 at the bottom lists the journeys run in this dashboard session (≤ 20); click any entry to review it. Each entry includes a dynasty emoji + number of people + number of acts.
+7. Open **Recent crossings** to review a run from the current dashboard session.
 
-**How many LLM calls per game**: `幕数 + 1`—one per act (writing everyone’s ancient-style dialogue + modern inner monologue + that act’s atmosphere), plus one final summary. 8 people × 6 acts = 49 calls. Here, we use 「write all time travelers at once」 rather than 「one person at a time」 because the same dynasty, the same act’s scenario, and the same group of people naturally belong in one prompt; splitting it into N calls only fragments the narrative. `tests/test_timeslip_api.py` is tested using the two parameters `stage_fn` / `essay_fn`, without touching any API key.
+**Estimated model calls** equal `scenes + 1`. A single call generates the atmosphere, dialogue and inner monologues for the entire cast in each scene. A final call generates the summary. Eight residents playing six scenes use about seven calls.
 
 ### How It Is Calculated
 
-**The model only handles two things**: ① a one-line atmosphere for the act; and ② one line of 「ancient-style dialogue」 + one 「modern inner monologue」 for each selected resident. The scores are calculated by deterministic code, not assigned by a judge model—the scores and dialogue text are printed together, but are marked as “heuristic” (`run.scoring_note`) to tell readers where they came from.
+The model generates the scene’s atmosphere, dialogue and inner monologues. The code scores the text using the rules described in `run.scoring_note`.
 
-1. The Journey Begins: Assembling cohort Profiles. `_load_personas` Pull the selected residents’ identity lines + the complete profile.md dossier all at once, truncated to `RESIDENT_PERSONA_CHARS = 600` characters. For each of the first 8 residents, the persona block is only a few sentences. They tell the model: "This real resident from 2026 must live like an actual person in that dynasty—the ancient-language persona must conform to the dynasty’s etiquette and register, while the modern inner monologue must contain only what this resident’s modern personality would actually think in that situation."
+1. `_load_personas` reads identity details and a profile excerpt of up to 600 characters for each simulated resident. The model uses this material to write period dialogue and a modern inner monologue.
 
 2. One model call per scene. The prompt is assembled from:
 
@@ -610,15 +622,15 @@ The backend `_parse_reactions` does three things:
 2. For residents the model forgets to include, insert placeholders—line = "This person did not speak.", inner = "I need to steady myself first."—so the scene-wide "everyone has dialogue" constraint is upheld even if the model is lazy;
 3. Truncate line / inner to 200 characters each.
 
-3. Heuristic Scoring (deterministic code). For each resident, each axis ranges from 0–100. There is no judging LLM—so this game is cheaper than two teams / a jury, and the scoring is reproducible:
+3. The code calculates three scores per resident on a 0–100 scale. Scoring requires no additional model calls.
 
 | Axis | How it is calculated | Meaning |
 | --- | --- | --- |
 | `era_fit` | Start at 60 points; +10 for ≥ 6 Chinese characters; +8 for each dynasty keyword-list hit (e.g., Tang has "府 / 官 / 米" / Ming has "奏 / 陛下" / the Republic of China has "银 / 租界"); −15 for each **forbidden word** hit (WeChat / Douyin / mobile phone / bank); clamp to [0, 100] | 0 = sounds like scrolling through short videos; 100 = genuinely sounds like someone from that era |
-| `stability` | Start at 60 points; +15 if the inner monologue contains Chinese characters; +10 if the dialogue contains Chinese characters; +5 if both contain Chinese characters | "This person is **internally consistent**"—not split into multiple personalities |
+| `stability` | Start at 60. Add 15 for at least 4 Chinese characters in the inner monologue, 10 for at least 6 in the dialogue and 5 if both fields contain text | Indicates text length and completeness. It cannot establish personality stability |
 | `inner_conflict` | 30 points (baseline: there should naturally be some friction between ancient expression and the modern person); +35 for concession words in the dialogue (不敢 / 听凭 / 只好 / 依令) + resistance words in the inner monologue (不行 / 不能 / 我 / 不答应); +5 for concession without resistance; +25 for resistance without concession | 0 = complete submission; 100 = an ancient-modern split, with speech and thought **pulling in opposite directions** |
 
-The prohibited-word lists used for `stdin` out-of-period determination differ by dynasty (`dynasty_markers`). These rules live in code rather than the prompt, so the scores remain bit-for-bit identical even when switching LLMs. When citing the scores in the paper, remember to include `run.scoring_note` so they are not confused with "scores assigned by a judging model"—these are heuristic, not human-assigned.
+The keyword and exclusion lists vary by dynasty (`dynasty_markers`). Identical text in the same historical setting receives the same score. Regenerating the dialogue can change both the text and the score. Include `run.scoring_note` when reporting results.
 
 4. Full-game Summary. `_aggregate_cohort`:
 - Average each resident’s score on each axis across scenes;
@@ -634,11 +646,9 @@ The prohibited-word lists used for `stdin` out-of-period determination differ by
 - Ancient-language persona ≠ an ancient person. The prompt explicitly states, "The ancient-language persona must conform to the dynasty’s etiquette and register—do not use internet slang from 2026," but allows language connected to the resident’s profile (for example, a modern accountant traveling to the Ming dynasty’s Jiajing era may say "I, your servant, have checked the accounts" or "The accounts have been checked clearly," rather than awkwardly writing "I, your servant, am without talent"). This is intentional: the scene examines how the same person lives in that era; it does not make them into an ancient person.
 - Modern inner monologue is the core of this play. Without it, the model will keep writing in an “archaic style”—exciting but untrue; with it, you will see the same person’s modern anxieties (mortgages, organizational life, children’s schooling) and the pressures of that era (granaries, rice prices, household registration) pulling against each other. A high "inner_conflict" means this person is experiencing the most intense tension between the two.
 - The previous act’s dialogue enters the prompt, but`stage_mood` and the dialogue may not carry over from the previous act. This is intentional—drama is not a serial; let the model decide for itself rather than forcing it to “continue from the end of the previous act.” Forced continuity turns each act into an annotation of the preceding one, and when it does not work, it becomes awkward.
-- One line per person per act (line + inner), with a fixed 40-character limit. This is not to save tokens, but to force the model to subtract—under constraints, if that line still has dramatic tension, it demonstrates real skill.
-- Scoring uses deterministic code rather than a judging LLM. This has two implications: ① running this round requires only `幕数 + 1` calls, not `人数 × 幕数 + 人数`; ② running the same eight people through time travel ten times produces exactly the same score distribution, with no need for confidence intervals; differences are differences. However, it has a limitation—it uses keyword hits to measure how “archaic” something sounds, with no semantic understanding. When citing the score, remember to state that it is heuristic.
-- The existence of placeholder `（这一位没说话。）` is by design. Even if the model writes only 5 people while `agent_ids` has 8, all 8 people must have lines, and placeholders are used for the remaining 3. A paper may state “8 people traveled through time, but Act 3 contains only 5 lines of dialogue” not because of a bug, but because either the model omitted some people or all the scores were 0. See the fallback path in `_parse_reactions`.
-- Do not write back to the city. Discard the results after the run; JobStore defaults to `archive=True`, archives are stored in `output/games/timeslip/<job_id>.json`, and the frontend’s “Recent Time Travel” reads only from memory.
-- Do not treat this game as “testing residents’ historical knowledge”—it examines how the same real person can avoid being swallowed by the era in a cross-era setting When designing the experiment, first bring up this time-travel chronicle and see whether `most_in_period` is the person you expected; if not, the scoring is what you should worry about, not the person.
+- Each resident gets one line of dialogue and one inner monologue per scene. If the model omits a resident or a line, `_parse_reactions` supplies placeholder text. Check the original text before analysis.
+- These results describe simulated residents in the selected scenarios. They cannot measure a real person’s historical knowledge or predict real behavior.
+- The dashboard archives results under `output/games/timeslip/`. **Recent crossings** reads the current server’s in-memory records.
 
 ### API
 
@@ -973,11 +983,11 @@ This step requires no model calls, and it does not send the original profile tex
 
 ### 13.26 `POST /api/games/guess/again`
 
-`{"round_id": "..."}` → ask the same person the same question again and append a `samples`. Up to `max_samples` times; re-asking someone who has not guessed → `400`. Re-asking does not change the outcome of the round.
+`{"round_id": "..."}` appends another answer to `samples`. The `max_samples` limit includes the initial answer. Asking before submitting a guess or exceeding the limit returns `400`. Follow-ups leave the score unchanged.
 
 ### 13.27 `GET /api/games/guess/scoreboard`
 
-`{"played", "correct", "accuracy", "streak", "best_streak", "resampled", "stable", "history"}`. `stable / resampled` = the number of re-asked rounds whose answers are exactly identical—this measures persona stability incidentally.
+`{"played", "correct", "accuracy", "streak", "best_streak", "resampled", "stable", "history"}`. `resampled` counts all rounds with follow-ups. `stable` counts the subset where every answer was recognizable and all choices matched.
 
 ### 13.28 `GET /api/games/jury/catalogue`
 
@@ -1159,6 +1169,7 @@ POST /api/games/roommate/start
   "city": "wuzhen",
   "agent_ids": [3, 7, 19],
   "vibe": "三个程序员合租，周末轮流做饭",
+  "start_hour": 18,
   "tick_minutes": 5,
   "max_hours": 6
 }
@@ -1166,20 +1177,21 @@ POST /api/games/roommate/start
 
 Return the complete session (`id` / `residents` / `rooms` / `virtual_clock` / `events: []` / `relationships: {}`).
 - `agent_ids`: at least 2 and at most 6, deduplicated.
+- `start_hour` is an integer from 0 to 23, default 8. The catalogue advertises `supports_start_hour`. Older servers start at 08:00. Each resident’s `activity_remaining` reports virtual minutes left.
 - `tick_minutes` ∈ [1, 30], default 5.
-- `max_hours` ∈ [1, 48], default 8.
+- `max_hours` ∈ [1, 999], default 24.
 - Leaving `vibe` blank is also allowed; the fallback is 「several compatible friends live in the same apartment」.
 
 ### 13.38 `POST /api/games/roommate/tick`
 
-Advance N virtual ticks. The model is called only when people meet, so idle ticks incur no overhead.
+Advance up to six virtual steps. An interaction may still be in progress when the response arrives.
 
 ```json
 POST /api/games/roommate/tick
 {"session_id": "roommate-1a2b3c4d", "steps": 1}
 ```
 
-`steps` ∈ [1, 6], values beyond it are clamped. Returns the latest complete session—all resident states, all events, and all relationships are included, so the frontend can fully re-render with a single `tick` call. When the session reaches the deadline, `running = false` and `finished = true`; the next `tick` is automatically a no-op.
+`steps` is clamped to 1–6. The response includes residents, relationships and recent events. The last step stops exactly at the deadline. Subsequent calls leave the finished session unchanged.
 
 ### 13.39 `GET /api/games/roommate/sessions[/<id>]`
 
@@ -1188,7 +1200,7 @@ GET /api/games/roommate/sessions
 {"sessions": [{"id": "roommate-1a2b3c4d", "city": "wuzhen", "vibe": "...", "tick_index": 12, "running": true, "finished": false, "created_at": 1791010001.0, "residents": ["闫然", "林佳", "蒋颂"]}, ...]}
 ```
 
-Without an id, list all current sessions (only the owner's own); with an id, get the complete session. The `events` field is truncated to the most recent `MAX_EVENTS = 200` entries, but `events_truncated = true` tells you that there are more historically—to get everything, re-read `tick` once.
+Without an ID, this lists the owner’s sessions. Supply the ID for a snapshot. Both the snapshot and tick responses include at most the latest 200 events. If `events_truncated` is true, advancing again cannot retrieve earlier events.
 
 ### 13.40 `POST /api/games/roommate/end`
 
@@ -1201,7 +1213,7 @@ POST /api/games/roommate/end
 
 ### 13.41 `POST /api/games/roommate/sessions/{id}/direct`
 
-The command triggered by clicking furniture on the canvas. Send the resident to the specified room to perform an activity, without consuming virtual time or calling the model (or optionally making one call to write a single line of dialogue). Returns the updated session dict.
+One command assigns one resident an activity. Each successful command costs 0.02 mood, consumes no virtual time and makes no model call. Group assignments send one command per resident in sequence. Earlier successes remain in effect if a later request fails.
 
 ```json
 POST /api/games/roommate/sessions/roommate-1a2b3c4d/direct
@@ -1217,19 +1229,9 @@ Error: 400 invalid activity name or the resident is not in the room; 404 unknown
 
 ### 13.42 Runtime speed toggle (frontend)
 
-In cohabitation mode, there is a group of `0.5× / 1× / 2× / 4×` buttons on the right side of the frontend toolbar that switch the rate at which virtual time advances:
+Each automatic update requests one step. The delay after a response is 12 seconds at 0.5×, 6 at 1× (default), 3 at 2× and 1.5 at 4×. The browser handles timing. There is no speed endpoint.
 
-- **0.5×**: one tick every 12 seconds, single-step (suitable for closely observing dialogue and movement)
-- **1×**: one tick every 6 seconds, single-step (default)
-- **2×**: one tick every 3 seconds, single-step
-- **4×**: one tick every 1.5 seconds, pushing 2 steps each time (1 virtual hour / 4 real seconds)
-
-Switching takes effect immediately (restarting `setInterval`), with no need to stop/restart the session; after the current tick finishes, the next round advances at the new speed. The underlying backend has no `/speed` endpoint—this is purely frontend polling cadence + step-count control.
-
-Design trade-offs:
-
-- Why does 4× use steps=2 instead of steps=4? The server-side `tick()` can advance at most 6 steps per call (`MAX_TICKS_PER_REQUEST = 6`), and more steps are more likely to bring the model to a hang; 2 steps at a time strike the sweet spot between "sense of time" and "model load".
-- Why not accelerate time on the server? The clock is virtual, and frontend polling is merely a cadence choice; once server-side virtual time is accelerated, it becomes misaligned with residents' activity hour-bias (running at 4× from 8 AM would instantly jump to noon while the resident is still "making breakfast"), so acceleration happens on the frontend.
+While a conversation is being generated the page normally reads the session without advancing the clock. Manual step buttons show the actual virtual minutes remaining in the requested one or six steps, capped at the time limit.
 
 ---
 
@@ -1338,11 +1340,11 @@ Dynasty library and people / scene limits:
     {"id": "reform",        "dynasty": "改开 · 1984",     "emoji": "🛠️", "frame": "…", "stages": […]}
   ],
   "min_agents": 2, "max_agents": 8,
-  "min_stages": 2, "max_stages": 6, "default_stages": 4
+  "min_stages": 2, "max_stages": 8, "default_stages": 4
 }
 ```
 
-Each dynasty comes with 4 scene segments (`stages`). If there are fewer than 4 segments, run only those that exist; if there are more than 6, truncate to 6. A custom dynasty must provide `name`, `frame`, and `stages`.
+Each built-in script contains six scenes. The example shows an excerpt. Supply a custom script with `custom.name`, `custom.frame` and `custom.stages`. The page requires at least two scene descriptions. The server keeps up to eight.
 
 ### 13.48 `POST /api/games/timeslip/run`
 
@@ -1353,7 +1355,7 @@ curl -s -X POST http://localhost:<port>/api/games/timeslip/run \
        "dynasty_id": "tang_revolt", "stages": 4}'
 ```
 
-Returns `{job_id}`. Fewer than 2 people / more than 8 people / an unrecognized `dynasty_id` / out-of-range `stages` will all result in `400`.
+Returns `{job_id}`. A cast outside 2–8 residents or an invalid preset ID returns `400`. Pass the top-level `stages` count explicitly (2–8). If omitted, the API plays the script’s full scene count with a minimum of four. The page explicitly requests four by default.
 
 For a custom dynasty, leave `dynasty_id` empty and pass `custom` instead:
 
@@ -1362,11 +1364,11 @@ For a custom dynasty, leave `dynasty_id` empty and pass `custom` instead:
   "name": "北宋 · 汴京",
   "emoji": "🏮",
   "frame": "公元 1082 年，开封府。",
-  "stages": ["一段场景", "另一段场景", "……（每行一幕，最少 2 段、最多 6 段）"]
+  "stages": ["清晨，城门前排起长队。", "傍晚，集市提前收摊。"]
 }}
 ```
 
-Enable `JobStore` background job; progress advances by `stages + 1`—one model call per scene, writing all the time travelers' dialogue + inner monologues.
+The background job plays the requested number of scenes, cycling through the script if needed. It uses one model call per scene and one final call for the summary.
 
 ### 13.49 `GET /api/games/timeslip/jobs/<job_id>`
 
@@ -1413,6 +1415,8 @@ All traversals run by this dashboard (≤ 20), in reverse chronological order, e
 
 ## 14. Add a New Game
 
+For a browser game, follow `site/dashboard/seating.js`. Register the cast size, start, render, progress and recap functions with `GAWorldQuick.register` from `quick-games.js`. Use the supplied `random` function for reproducible challenges. Test the rules in `<game>.test.js` and the interface in `tests/test_quick_games.py`. The steps below apply to server-backed games.
+
 1. **Backend**: Add a `/api/games/<game>/…` branch to `games_api.handle_get` / `handle_post`. Follow the pattern of the persuasion game: make the LLM entry point an injectable parameter (`answer_fn=` / `judge_fn=`) so tests do not touch the network; keep state in memory and do not write to the city bundle. If the logic exceeds roughly one hundred lines, put it in a separate module and only forward to it from the branch—the disaster mode does exactly this (only two lines of `if path.startswith(...)` in `disaster_api.py`, `games_api`). Do not make games that require many calls a synchronous interface; use `JobStore` from `gaworld/apps/game_jobs.py` to start a background job + progress (one store per game—do not share it, or game A’s jobs endpoint will be able to query game B’s jobs). For games that require only one or two calls per session, do not create a job; return synchronously as in `guess_api`. **Long-session games** (the session resides in memory and the frontend repeatedly polls by tick) should follow `roommate_api`—do not create `JobStore`; maintain your own `_SESSIONS` dictionary and three public methods, `tick()` / `end()` / `get_session()`. Use `MAX_TICKS_PER_REQUEST` with `tick()` to cap the maximum number of ticks advanced per request (to prevent abuse), and lock the deadline once at session creation using `opening_clock_minutes` to avoid recomputing it on every tick and causing drift.
 2. **Frontend**: Add a `site/dashboard/<game>.html` + `.js`, reusing the styles from `games.css`. The frontend for long-session games needs a play/pause control + tick button, with the entire view re-rendered after each tick (resident positions, dialogue bubbles, event stream, relationship matrix). Draw all fixed elements (rooms, furniture) in the SVG floor plan once, and place resident avatars in a `<g>` layer that follows the data.
 3. **Entry point**: Add a `.game-card` card to `games.html`, with the Chinese and English copy in `site/dashboard/locales/{zh-CN,en}.json`.
@@ -1448,7 +1452,7 @@ The lobby is a static page with no catalogue endpoint—adding a game only means
 | The propaganda message is written, but fewer votes are cast | Residents perceive the message as moral coercion | This is a real result, not a bug; try different wording and run it again to compare |
 | “Other” appears among the votes | It still cannot be parsed after asking again | Switch to a more compliant provider; this vote is not counted for either side |
 | The profile is empty in the identity-guessing game | That resident has no section in profiles.md | Switch to another person, or add the profile—without one, everyone relies on luck |
-| Three follow-up questions produce three different answers | The profile cannot support this question | Normal: this is exactly what the follow-up questions measure, and it is recorded under “profile stability” |
+| Answers vary across follow-ups | Repeating a prompt can yield different choices | Compare the sequence of answers. Only the first answer determines your score |
 | The two proposals in the two-team competition look nearly identical | The teams’ approaches are too similar | Make the two approaches genuinely mutually exclusive (blocking vs. easing, spending money vs. changing conditions) |
 | The score is close, but “the evaluator’s winner and score do not match” is displayed | Normal: the two proposals are indeed close | Add another round, or try a different team configuration to see which approach works better for them |
 | A team member says “This approach will not work for me” | Also an expected result—this is exactly where the team configuration matters | To see a reversal, move them to the other team |
@@ -1462,7 +1466,7 @@ The lobby is a static page with no catalogue endpoint—adding a game only means
 | A storyline in Storyline → Character Arcs stays pinned at 0 throughout | Although the character is in the main group, the model barely developed them—they almost never appear in the chapter text | Rerun with a different LLM, or emphasize in the outline that “this person must do something in Chapter N” |
 | The chapter flow node is hollow | The model returned an empty string for that chapter | Inspect that model call in `output/logs`; usually, running it once again resolves the issue |
 | The co-presence relationship graph has no “isolated” annotation, even though someone is unconnected | That character has same-chapter counterparts, but each appears only once—the lines are too thin to notice | Check the `co_occurrences` array: counterparts with count=1 are still drawn, but the lines are visually too thin |
-| The jury size cannot be set to more than 4 people | There are too many eligible people for the case, so the list is already full | If you cannot decide on the “headcount,” keep 3 people; verdicts with fewer than 3 people will be very fast and fragile |
+| Too few jurors available | The selected city has too few residents | Choose a city with at least three residents and select 3–5 distinct jurors |
 | The co-living mode canvas does not respond to mouse clicks | The current session has ended or is not running; the frontend ignores clicks | Click “▶ Continue” to resume the session; or start a new session |
 | Clicking furniture in co-living mode does not open a selection | The mouse hit non-interactive furniture (a rug / curtains / a window frame) | Try clicking pixels closer to the center of the furniture; any kind not listed in `FURNITURE_ACTION` will not respond |
 | No event appears in the stream after issuing a command in co-living mode | The backend rejected it—the activity name is not in `_DIRECT_ACTIVITIES`, or the agent_id is not in the session | The client will display a red banner saying “Command rejected”; check which activities the furniture you clicked supports |

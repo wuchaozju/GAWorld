@@ -1,4 +1,4 @@
-/* External Systems panel — layered on studio.css, only what it does not have.
+/* External Systems panel — layered on page-shell.css.
    Charts are hand-written SVG for the same reason population.css states: this
    directory has no build step and no vendored chart library, and a CDN one
    would cost the dashboard its offline usability. */
@@ -14,18 +14,18 @@
 
 .ext-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-columns: minmax(0, 1fr) clamp(356px, 34%, 480px);
   gap: 18px;
   align-items: start;
   margin-top: 14px;
 }
 
-@media (max-width: 1100px) {
-  .ext-main { grid-template-columns: 1fr; }
+@media (max-width: 900px) {
+  .ext-main { grid-template-columns: minmax(0, 1fr); }
 }
 
 .ext-observe { min-width: 0; display: grid; gap: 16px; }
-.ext-edit { min-width: 0; display: grid; gap: 14px; position: sticky; top: 12px; }
+.ext-edit { min-width: 0; display: grid; gap: 14px; }
 
 .ext-card {
   background: var(--card, #fff);
@@ -52,7 +52,7 @@
 /* ---- stat tiles ---- */
 .ext-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
   gap: 10px;
   margin: 12px 0 4px;
 }
@@ -61,7 +61,7 @@
   border: 1px solid var(--line, #dde6de);
   border-radius: 10px;
   padding: 10px 12px;
-  background: rgba(227, 242, 234, 0.35);
+  background: var(--surface-alt);
 }
 
 .ext-tile b {
@@ -79,7 +79,7 @@
 .ext-tile > span {
   display: block;
   margin-top: 3px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: .05em;
   color: var(--muted, #66746c);
 }
@@ -95,21 +95,21 @@
   padding: 6px 8px;
   border-bottom: 1px solid var(--line, #dde6de);
 }
-.ext-table th { color: var(--muted, #66746c); font-weight: 600; font-size: 11px; letter-spacing: .05em; }
-.ext-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ext-table th { color: var(--muted, #66746c); font-weight: 600; font-size: 12px; letter-spacing: .05em; }
+.ext-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---- charts ---- */
 /* Explicit height, not `auto`: `preserveAspectRatio="none"` discards the
    viewBox ratio, so `auto` leaves the SVG to blow up to a stray default. */
 .ext-chart { width: 100%; height: 132px; display: block; margin: 6px 0 2px; }
-.ext-chart-legend { font-size: 11px; color: var(--muted, #66746c); display: flex; gap: 14px; flex-wrap: wrap; }
+.ext-chart-legend { font-size: 12px; color: var(--muted, #66746c); display: flex; gap: 14px; flex-wrap: wrap; }
 .ext-chart-legend i { display: inline-block; width: 10px; height: 3px; margin-right: 5px; vertical-align: middle; }
 
 /* ---- environment timeline ---- */
 .ext-day { border: 1px solid var(--line, #dde6de); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
 .ext-day-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .ext-day-head b { font-size: 14px; }
-.ext-day-head > span { font-size: 11.5px; color: var(--muted, #66746c); }
+.ext-day-head > span { font-size: 12.5px; color: var(--muted, #66746c); }
 .ext-day-summary { margin: 6px 0 10px; font-size: 12.5px; line-height: 1.65; color: var(--muted, #66746c); }
 
 .ext-event { border-top: 1px dashed var(--line, #dde6de); padding: 8px 0 2px; }
@@ -125,10 +125,10 @@
 
 .ext-badge {
   font-size: 10.5px; padding: 2px 7px; border-radius: 999px;
-  border: 1px solid var(--line, #dde6de); color: var(--muted, #66746c); white-space: nowrap;
+  border: 1px solid var(--line, #dde6de); color: var(--muted, #66746c); overflow-wrap: anywhere;
 }
 .ext-badge.t-natural { background: rgba(14, 122, 88, .1); color: var(--green-deep, #0a4a37); }
-.ext-badge.t-economic { background: rgba(214, 168, 30, .14); color: #8a6a05; }
+.ext-badge.t-economic { background: rgba(214, 168, 30, .14); color: var(--amber); }
 .ext-badge.t-political { background: rgba(192, 69, 69, .1); color: var(--red, #c04545); }
 .ext-badge.t-technology { background: rgba(60, 90, 104, .12); color: var(--steel, #3c5a68); }
 
@@ -139,8 +139,8 @@
 /* ---- service health ---- */
 .ext-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--line, #dde6de); margin-right: 6px; }
 .ext-dot.ok { background: var(--green, #0e7a58); }
-.ext-dot.down { background: var(--red, #c04545); }
-.ext-dot.disabled { background: #b9c6bd; }
+.ext-dot.down, .ext-dot.error, .ext-dot.invalid { background: var(--red, #c04545); }
+.ext-dot.disabled { background: var(--line-strong); }
 
 /* ---- edit panel ---- */
 .ext-edit-card {
@@ -153,7 +153,7 @@
 
 .ext-field { display: block; margin: 9px 0; }
 .ext-field > span {
-  display: block; font-size: 11.5px; color: var(--muted, #66746c);
+  display: block; font-size: 12.5px; color: var(--muted, #66746c);
   margin-bottom: 4px; line-height: 1.5;
 }
 .ext-field input[type="text"],
@@ -176,9 +176,9 @@
    full column width, which reads as a broken control rather than a toggle. */
 .ext-field.inline > input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 0; }
 .ext-field.is-dirty > span { color: var(--green, #0e7a58); font-weight: 600; }
-.ext-field.is-dirty input,
+.ext-field.is-dirty input:not([type="checkbox"]),
 .ext-field.is-dirty select,
-.ext-field.is-dirty textarea { border-color: var(--green, #0e7a58); background: rgba(227, 242, 234, .35); }
+.ext-field.is-dirty textarea { border-color: var(--green, #0e7a58); background: var(--green-pale); }
 .ext-field.is-bad input,
 .ext-field.is-bad textarea { border-color: var(--red, #c04545); }
 
@@ -192,26 +192,20 @@
 .ext-group[open] > summary::before { content: "▾ "; }
 .ext-group[open] > summary { border-bottom: 1px solid var(--line, #dde6de); }
 .ext-group > .ext-group-body { padding: 4px 10px 10px; }
-.ext-group .ext-group { background: rgba(238, 243, 238, .5); }
+.ext-group .ext-group { background: var(--surface-alt); }
 
 .ext-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
 
 .ext-edit-actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
-.ext-note { font-size: 11.5px; color: var(--muted, #66746c); line-height: 1.6; }
+.ext-note { font-size: 12.5px; color: var(--muted, #66746c); line-height: 1.6; }
 
 .ext-queue { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; }
 .ext-queue li {
   border: 1px solid var(--line, #dde6de); border-radius: 8px;
   padding: 7px 9px; margin-bottom: 6px; line-height: 1.6;
 }
-.ext-queue li code { font-size: 11px; color: var(--muted, #66746c); }
+.ext-queue li code { font-size: 12px; color: var(--muted, #66746c); }
 .ext-queue .del { float: right; border: none; background: none; cursor: pointer; color: var(--red, #c04545); font-size: 11.5px; }
-
-.ext-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 16px; }
-.ext-status { font-size: 12.5px; color: var(--muted, #66746c); min-height: 18px; }
-.ext-status.err { color: var(--red, #c04545); }
-.ext-status.ok { color: var(--green, #0e7a58); }
-.ext-actions { display: flex; gap: 8px; }
 
 /* ---- public sector ---- */
 .ext-gov {
@@ -219,7 +213,7 @@
   border-radius: 10px;
   padding: 10px 14px;
   margin: 8px 0 10px;
-  background: rgba(227, 242, 234, 0.35);
+  background: var(--surface-alt);
 }
 .ext-gov p { margin: 6px 0; font-size: 13px; line-height: 1.7; }
 .ext-gov ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.8; }
@@ -238,3 +232,154 @@
 .ext-compare th, .ext-compare td { white-space: nowrap; }
 .ext-compare .is-current { background: rgba(14, 122, 88, 0.08); font-weight: 600; }
 .ext-edit-actions + h3 { margin-top: 16px; }
+
+/* The same masthead carries the active view and its observation time. */
+.ext-body .studio-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  background: linear-gradient(110deg, var(--green-soft), var(--surface-alt) 75%);
+}
+.ext-body .studio-top > .topbar-status { grid-row: 1; padding: 8px 16px 0; }
+.ext-heading { display: flex; align-items: center; gap: 16px; padding: 18px 22px 16px; }
+.ext-heading .brand { flex: 1; min-width: 0; }
+.ext-heading .brand-copy h1 { margin: 3px 0 0; font-size: 23px; }
+.ext-heading .ext-topmeta { font-size: 12px; font-variant-numeric: tabular-nums; }
+.ext-heading .ext-topmeta strong { display: block; color: var(--ink); }
+.ext-heading .ext-topmeta b { color: var(--amber); }
+.ext-heading #extRefresh { flex-shrink: 0; }
+#extTabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0; padding: 0 12px;
+  border: none; border-radius: 0; box-shadow: none; background: transparent;
+}
+#extTabs .step {
+  position: relative;
+  min-width: 0;
+  justify-content: center;
+  min-height: 46px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  font-size: 14px;
+  white-space: normal;
+  line-height: 1.25;
+}
+#extTabs .step.is-active {
+  background: var(--card);
+  box-shadow: inset 0 3px var(--green);
+  border-bottom-color: var(--card);
+}
+#extTabs .step[data-changes]::after {
+  content: attr(data-changes);
+  font: 600 11px var(--font-mono);
+  color: var(--amber); background: var(--amber-soft);
+  padding: 3px 6px; border-radius: 8px;
+}
+.ext-jumps { display: flex; gap: 4px 15px; align-items: center; flex-wrap: wrap; margin: 10px 4px -4px; }
+.ext-jumps .ext-note { margin-right: auto; }
+.ext-jumps button {
+  padding: 5px 0; color: var(--green-deep); font-size: 13px; cursor: pointer;
+  border: 0; background: none; font-weight: 600;
+}
+.ext-jumps button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ext-status:not(:empty) {
+  position: sticky; top: 6px; z-index: 6; margin: 10px 0;
+  font-size: 13px; color: var(--ink); padding: 8px 14px; background: var(--card);
+  border-radius: var(--radius-sm); border: 1px solid var(--line); box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+.ext-status.err:not(:empty) { color: var(--red); background: var(--red-soft); }
+.ext-status.ok:not(:empty) { color: var(--green-deep); background: var(--green-pale); }
+.ext-main :is([tabindex="-1"], input, select, textarea, button) { scroll-margin-top: 66px; }
+.ext-main [tabindex="-1"]:focus { outline: 0; }
+.ext-card, .ext-edit-card, .ext-group, .ext-field { min-width: 0; overflow-wrap: anywhere; }
+.ext-card, .ext-edit-card { box-shadow: var(--shadow-sm); }
+.ext-card > h2, .ext-edit-card > h3:first-child { font-size: 17px; margin-bottom: 7px; color: var(--ink); }
+.ext-card > h3 { font-size: 14px; color: var(--ink-soft); }
+.ext-tiles { font-variant-numeric: tabular-nums; }
+#extTabs .step { transition: color .12s ease; }
+.ext-card .ext-tiles:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ext-card .ext-tiles:has(> :nth-child(8)) { grid-template-columns: repeat(4, minmax(0,1fr)); }
+.ext-tile { padding: 13px; border: 0; border-radius: var(--radius-sm); }
+.ext-tile b { font-size: clamp(18px, 1.75vw, 24px); letter-spacing: -.02em; }
+.ext-tile > span { letter-spacing: 0; }
+.ext-card .ext-table :is(th, td) { padding-block: 9px; }
+.ext-plot { position: relative; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ext-plot span { position: absolute; inset: 0 auto auto 0; }
+.ext-plot span:last-child { top: auto; bottom: 2px; }
+.ext-days { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.ext-chart-legend { margin: 10px 0; font-size: 12px; }
+.ext-chart-legend b { font: 600 13px var(--font-mono); color: var(--ink); }
+.ext-iv-summary { color: var(--green-deep); margin-top: 4px; font-size: 13px; }
+.ext-queue li { display: flow-root; padding: 10px 12px; }
+.ext-queue .del { margin-inline-start: 10px; font-size: 12px; }
+.ext-strength { font: 12px var(--font-mono); color: var(--muted); }
+.ext-targets { table-layout: fixed; }
+.ext-targets th:first-child { width: 24%; }
+.ext-targets th:last-child { width: 31%; }
+.ext-targets code { white-space: normal; overflow-wrap: anywhere; }
+.ext-compare :is(td, th):first-child { position: sticky; left: 0; background: var(--card); }
+
+/* Configuration tree */
+.ext-filters, .ext-filters label { display: flex; align-items: center; gap: 8px; }
+.ext-filters { margin: 12px 0; flex-wrap: wrap; font-size: 13px; }
+.ext-filters :is(input[type="search"], select) {
+  min-width: 0; width: auto; max-width: 100%;
+  border-radius: var(--radius-sm); border: 1px solid var(--line-strong);
+  background: var(--card); color: var(--ink); padding: 7px 9px;
+}
+.ext-filters input[type="search"] { flex: 1 1 160px; }
+.ext-filters input[type="checkbox"] { width: 16px; height: 16px; margin: 0; }
+.ext-filters label, .ext-field.inline { cursor: pointer; }
+.ext-main input[type="checkbox"] { accent-color: var(--green); }
+.ext-edit .ext-field :is(input, textarea, select) { min-width: 0; max-width: 100%; }
+.ext-field .ext-detail { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.ext-field.is-bad .ext-detail { color: var(--red); }
+.ext-group > summary { padding: 10px 12px; font-size: 13px; }
+.ext-config > .ext-edit-actions:has(#cfgSave:enabled) {
+  position: sticky; bottom: 0; z-index: 2; background: var(--card);
+  border-top: 1px solid var(--line); padding-block: 10px;
+}
+.ext-config .ext-group:has(.is-dirty) > summary { color: var(--green); }
+.ext-config .ext-group:has(.is-bad) > summary { color: var(--red); }
+.ext-body [hidden] { display: none !important; }
+@media (max-width: 900px) {
+  .ext-edit, .ext-observe { grid-template-columns: minmax(0, 1fr); }
+  .ext-heading { flex-wrap: wrap; padding: 14px; gap: 10px; }
+  .ext-heading .brand { flex: 1 1 270px; }
+  .ext-heading .ext-topmeta { text-align: left; }
+  #extTabs .step { padding: 8px 5px; gap: 5px; }
+  #extTabs .step > i { display: none; }
+  .ext-jumps .ext-note { flex: 1 0 100%; }
+  .ext-jumps button, .ext-main .button { min-height: 40px; }
+}
+@media (max-width: 600px) {
+  .ext-body .studio-shell { width: calc(100% - 20px); padding-block: 10px 20px; }
+  .ext-heading .brand-mark { display: none; }
+  .ext-heading .brand { flex-basis: 100%; }
+  .ext-heading .ext-topmeta { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ext-heading .brand-copy h1 { font-size: 20px; }
+  #extTabs { padding: 0 4px; gap: 1px; }
+  #extTabs .step { font-size: 13px; padding: 6px 2px; }
+  :lang(en) #extTabs { grid-template-columns: .9fr 1.2fr .85fr 1.05fr; }
+  :lang(en) #extTabs .step { font-size: 12px; }
+  .ext-jumps { justify-content: space-between; column-gap: 6px; }
+  .ext-jumps button { font-size: 12px; }
+  #extTabs .step .help-tip { display: none; }
+  #extTabs .step[data-changes]::after { position: absolute; right: 0; top: -6px; }
+  .ext-card, .ext-edit-card { padding: 14px; }
+  .ext-main .ext-card .ext-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ext-tile { padding: 10px; }
+  .ext-targets, .ext-targets :is(tbody, tr, td) { display: block; }
+  .ext-targets thead { display: none; }
+  .ext-targets tr { padding: 8px 0; border-block-end: 1px solid var(--line); }
+  .ext-targets tr td { padding: 3px 0 !important; border: 0; }
+  .ext-targets td:first-child { font-weight: 700; }
+  .ext-row { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); }
+  .ext-group .ext-group { margin-inline: -5px; }
+}
+@media (max-width: 345px) {
+  :lang(en) #extTabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #extTabs .step { font-size: 12px; }
+}

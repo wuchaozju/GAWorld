@@ -57,7 +57,7 @@ def get_social_context(agent: dict[str, Any], agents_by_id: dict[Any, dict[str, 
     neighbors = agent["social_neighbors"]
     agent["_recent_social_partners"] = []
     if not neighbors:
-        return "今天几乎没有与熟人互动。"
+        return "" if HUMAN_REALISM_ENABLED else "今天几乎没有与熟人互动。"
     k = min(3, len(neighbors))
     if HUMAN_REALISM_ENABLED:
         sampled: list[Any] = []
@@ -75,12 +75,21 @@ def get_social_context(agent: dict[str, Any], agents_by_id: dict[Any, dict[str, 
     fragments: list[str] = []
     relationships = agent.get("relationships", {})
     for neighbor_id in sampled:
-        name = agents_by_id.get(neighbor_id, {}).get("name", str(neighbor_id))
+        name = str(agents_by_id.get(neighbor_id, {}).get("name") or neighbor_id)
         rel = relationships.get(str(neighbor_id), {}) if isinstance(relationships, dict) else {}
         closeness = float(rel.get("closeness", 0.5))
         obligation = float(rel.get("obligation", 0.5))
         friction = float(rel.get("friction", 0.5))
-        if friction > 0.62:
+        if HUMAN_REALISM_ENABLED:
+            if friction > 0.62:
+                fragments.append(f"和{name}相处有些别扭")
+            elif obligation > 0.65:
+                fragments.append(f"对{name}有些责任感")
+            elif closeness > 0.65:
+                fragments.append(f"和{name}很亲近")
+            else:
+                fragments.append(name)
+        elif friction > 0.62:
             fragments.append(f"{name}最近让你有些顾虑，想到对方时会有一点摩擦感")
         elif obligation > 0.65:
             fragments.append(f"{name}最近可能等你回应或配合，这会带来一点责任压力")
@@ -88,6 +97,8 @@ def get_social_context(agent: dict[str, Any], agents_by_id: dict[Any, dict[str, 
             fragments.append(f"{name}会给你支持感，你更容易想到和对方保持联系")
         else:
             fragments.append(f"{name}的近况会偶尔分散你的注意力")
+    if HUMAN_REALISM_ENABLED:
+        return "可能想起的熟人（仅供回想）：" + "；".join(fragments)
     return "；".join(fragments) if fragments else "今天几乎没有与熟人互动。"
 
 
@@ -102,6 +113,8 @@ def perception(
     env_context: str,
     policy_event: str,
     extra_sections: list[str] | None = None,
+    *,
+    focus: str | None = None,
 ) -> str:
     """Perceive the current situation via LLM.
 
@@ -117,8 +130,24 @@ def perception(
             return f"我注意到{env_text}，也感到{social_text}，政策上的变化让我会顺手多留意一下。"
         return f"我注意到{env_text}，也感到{social_text}，所以更想先按当前节奏把这段时间过稳。"
     sections = [str(s).strip() for s in (extra_sections or []) if str(s).strip()]
-    skill_suffix = "\n" + "\n".join(sections) + "\n" if sections else ""
-    prompt = f"""
+    if focus is not None:
+        cues = (
+            focus,
+            social_context,
+            f"身边的情况：{env_context}" if env_context else "",
+            f"相关政策：{policy_event}" if policy_event else "",
+            *sections,
+        )
+        context = "\n".join(filter(None, cues))
+        prompt = f"""你是{agent['name']}。现在是 {time_str}。
+{context}
+
+用第一人称写此刻最留意的一件事，像脑中闪过的念头，一两句话即可。
+优先留意眼前的危险、直接找你的消息或实际阻碍。没什么变化时，注意力可以还在手头的事情上。
+想起熟人不代表见过面或收到了消息。只写有依据的细节，不替别人猜心思。"""
+    else:
+        skill_suffix = "\n" + "\n".join(sections) + "\n" if sections else ""
+        prompt = f"""
 你是{agent['name']}。
 现在是 {time_str}。
 你感知到的社交环境是：{social_context}

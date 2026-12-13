@@ -191,8 +191,10 @@ def test_cooperation_applies_user_leader_and_role_overrides(tmp_path):
         role_overrides={"1": "访谈员"},
     )
     store.create(session)
+    prompts = {}
 
     def llm(prompt, task=None, agent_id=None, **kwargs):
+        prompts[task] = json.loads(prompt)
         if task == "collaboration_plan":
             return json.dumps(
                 {
@@ -207,6 +209,8 @@ def test_cooperation_applies_user_leader_and_role_overrides(tmp_path):
     CooperationRunner(store=store, agent_loader=_agent, llm=llm).run(session.id)
 
     saved = store.get(session.id)
+    assert prompts["collaboration_plan"]["leader_id"] == 2
+    assert prompts["collaboration_plan"]["role_overrides"] == {"1": "访谈员"}
     assert saved.leader_id == 2
     assert saved.roles == {"1": "访谈员", "2": "分析员"}
 
@@ -219,11 +223,7 @@ def test_cooperation_replaces_unsafe_artifact_name(tmp_path):
     def llm(prompt, task=None, agent_id=None, **kwargs):
         if task == "collaboration_plan":
             return json.dumps(
-                {
-                    "steps": [
-                        {"title": "危险路径", "agent_id": 1, "artifact": "../../escape.md"}
-                    ]
-                }
+                {"steps": [{"title": "危险路径", "agent_id": 1, "artifact": "../../escape.md"}]}
             )
         return _basic_llm(prompt, task=task, agent_id=agent_id)
 
@@ -427,6 +427,7 @@ def test_cooperation_revises_rejected_artifact_once(tmp_path):
     )
     store.create(session)
     revision_calls = 0
+    synthesis = {}
 
     def llm(prompt, task=None, agent_id=None, **kwargs):
         nonlocal revision_calls
@@ -437,6 +438,8 @@ def test_cooperation_revises_rejected_artifact_once(tmp_path):
         if task == "collaboration_revision":
             revision_calls += 1
             return "修订稿"
+        if task == "collaboration_synthesis":
+            synthesis.update(json.loads(prompt))
         return "# 汇总"
 
     CooperationRunner(store=store, agent_loader=_agent, llm=llm).run(session.id)
@@ -446,6 +449,62 @@ def test_cooperation_revises_rejected_artifact_once(tmp_path):
     assert len([event for event in events if event.type == "review"]) == 1
     assert len([event for event in events if event.type == "revision"]) == 1
     assert (tmp_path / session.id / "artifacts" / "research.md").read_text() == "修订稿"
+    assert synthesis["artifacts"][0]["content"] == "修订稿"
+    assert not synthesis["artifacts"][0]["truncated"]
+    assert "content" not in store.get(session.id).artifacts[0]
+
+
+def test_cooperation_shares_synthesis_space_and_handles_a_missing_file_on_resume(tmp_path, monkeypatch):
+    monkeypatch.setattr("gaworld.collaboration.cooperation._SYNTHESIS_TEXT_LIMIT", 12)
+    store = SessionStore(tmp_path)
+    session = CollaborationSession.new(
+        kind="cooperation",
+        member_ids=[1, 2],
+        task="整合三份研究",
+        leader_id=1,
+        plan=[_step(f"调研 {index}", 1, f"{index}.md") for index in range(3)],
+        current_step=3,
+    )
+    store.create(session)
+    for index in reversed(range(3)):
+        store.write_artifact(session.id, f"{index}.md", f"成员{index}的报告正文", agent_id=1)
+    (tmp_path / session.id / "artifacts" / "1.md").unlink()
+    synthesis = {}
+
+    def llm(prompt, task=None, **kwargs):
+        assert task == "collaboration_synthesis"
+        synthesis.update(json.loads(prompt))
+        return "# 汇总"
+
+    CooperationRunner(store=store, agent_loader=_agent, llm=llm).run(session.id)
+
+    assert store.get(session.id).status is SessionStatus.COMPLETED
+    assert [item["content"] for item in synthesis["artifacts"]] == ["成员0的", None, "成员2的"]
+    assert [item["truncated"] for item in synthesis["artifacts"]] == [True, False, True]
+
+
+def test_cooperation_synthesis_rejects_an_artifact_directory_outside_the_session(tmp_path):
+    store = SessionStore(tmp_path / "sessions")
+    session = CollaborationSession.new(
+        kind="cooperation",
+        member_ids=[1, 2],
+        task="汇总",
+        leader_id=1,
+        plan=[_step("调研", 1, "draft.md")],
+        current_step=1,
+        artifacts=[{"filename": "draft.md", "path": "artifacts/draft.md"}],
+    )
+    store.create(session)
+    (tmp_path / "draft.md").write_text("不应发送给模型", encoding="utf-8")
+    (store.root / session.id / "artifacts").symlink_to(tmp_path, target_is_directory=True)
+
+    def unexpected_llm(*args, **kwargs):
+        pytest.fail("outside artifact reached synthesis")
+
+    CooperationRunner(store=store, agent_loader=_agent, llm=unexpected_llm).run(session.id)
+
+    assert store.get(session.id).status is SessionStatus.FAILED
+    assert "outside session artifacts" in store.get(session.id).error
 
 
 @pytest.mark.parametrize("target", [SessionStatus.PAUSED, SessionStatus.CANCELLED])
@@ -466,11 +525,7 @@ def test_cooperation_stops_at_step_boundary(tmp_path, monkeypatch, target):
     def inject_boundary_status(candidate):
         nonlocal injected
         saved = save(candidate)
-        if (
-            not injected
-            and candidate.status is SessionStatus.RUNNING
-            and candidate.current_step == 1
-        ):
+        if not injected and candidate.status is SessionStatus.RUNNING and candidate.current_step == 1:
             injected = True
             boundary = store.get(session.id)
             boundary.transition(target)
@@ -482,7 +537,8 @@ def test_cooperation_stops_at_step_boundary(tmp_path, monkeypatch, target):
 
     saved = store.get(session.id)
     step_artifacts = [
-        event for event in store.events(session.id)
+        event
+        for event in store.events(session.id)
         if event.type == "artifact" and "step_index" in event.metadata
     ]
     assert saved.status is target
@@ -563,11 +619,7 @@ def test_cooperation_resumes_current_step_without_duplicate_artifacts_or_reviews
         for event in events
         if event.type == "artifact" and "step_index" in event.metadata
     ]
-    step_reviews = [
-        event.metadata["step_index"]
-        for event in events
-        if event.type == "review"
-    ]
+    step_reviews = [event.metadata["step_index"] for event in events if event.type == "review"]
     assert store.get(session.id).status is SessionStatus.COMPLETED
     assert step_artifacts == [0, 1]
     assert step_reviews == [0, 1]
@@ -608,9 +660,7 @@ def test_cooperation_resumes_missing_episode_side_effect(tmp_path):
     assert store.get(session.id).status is SessionStatus.COMPLETED
     assert episode_attempts == [1, 2, 2]
     assert len([event for event in events if event.type == "completed"]) == 1
-    assert len(
-        [event for event in events if event.type == "artifact" and event.metadata.get("final")]
-    ) == 1
+    assert len([event for event in events if event.type == "artifact" and event.metadata.get("final")]) == 1
 
 
 def _specialist(agent_id):
@@ -697,6 +747,27 @@ def test_cooperation_reassigns_step_to_the_competent_member(tmp_path):
     assert [step["artifact"] for step in saved.plan] == ["member_1_1.md", "member_2_2.md"]
 
 
+def test_cooperation_never_moves_steps_to_or_from_a_member_with_a_manual_role(tmp_path):
+    store = SessionStore(tmp_path)
+    session = CollaborationSession.new(
+        kind="cooperation",
+        member_ids=[1, 2],
+        task="评估社区租金压力",
+        role_overrides={"2": "分析租金变化"},
+    )
+    store.create(session)
+
+    def llm(prompt, task=None, agent_id=None, **kwargs):
+        if task == "collaboration_plan":
+            return json.dumps(
+                {"steps": [{"title": "分析租金", "agent_id": 2}, {"title": "走访邻里", "agent_id": 1}]}
+            )
+        return _basic_llm(prompt, task=task, agent_id=agent_id)
+
+    CooperationRunner(store=store, agent_loader=_specialist, llm=llm).run(session.id)
+    assert [step["agent_id"] for step in store.get(session.id).plan] == [2, 1]
+
+
 def test_cooperation_keeps_assignment_when_no_member_matches(tmp_path):
     """With nobody competent the planner's own judgement must stand."""
     store = SessionStore(tmp_path)
@@ -748,9 +819,7 @@ def test_cooperation_reuses_completed_marker_after_snapshot_failure(tmp_path, mo
     runner.run(session.id)
 
     assert store.get(session.id).status is SessionStatus.FAILED
-    assert len(
-        [event for event in store.events(session.id) if event.type == "completed"]
-    ) == 1
+    assert len([event for event in store.events(session.id) if event.type == "completed"]) == 1
 
     runner.run(session.id)
 
@@ -758,6 +827,4 @@ def test_cooperation_reuses_completed_marker_after_snapshot_failure(tmp_path, mo
     assert store.get(session.id).status is SessionStatus.COMPLETED
     assert store.get(session.id).error == ""
     assert len([event for event in events if event.type == "completed"]) == 1
-    assert len(
-        [event for event in events if event.type == "artifact" and event.metadata.get("final")]
-    ) == 1
+    assert len([event for event in events if event.type == "artifact" and event.metadata.get("final")]) == 1

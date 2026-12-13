@@ -1,17 +1,23 @@
 # GAWorld Complete Tutorial
 
-> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-10-05 | [Documentation Index](../README.en.md)
-> English | [中文](TUTORIAL.en.md)
+> **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-12-13 | [Documentation Index](../README.en.md)
+> English | [中文](TUTORIAL.md)
 
->
-> This is GAWorld's only complete tutorial, and it is self-contained in a single file. To find other documentation, see the [Documentation Index](../README.en.md);
-> For thematic tutorials beyond this tutorial, see the [Related Tutorial Index](#related-tutorial-index) at the end.
->
-> - **Sections 1–3**: Quick Start (install dependencies → configure LLM → run your first simulation)
-> - **Sections 4–13**: Detailed explanations of core concepts and features—existing features (Section 5), physical environment perception and reactive replanning (6),
-> reusable Skill library (7), real-world task system (8), event comparison experiments (9), interviews and RAG (10),
-> distributed relay multi-machine communication (11), Dashboard guide (12), large-scale populations (13)
-> - **Sections 14–18**: Complete configuration table, output file map, FAQ, command quick reference, and microkernel plugin architecture
+## Try one day without a model
+
+Start by simulating one day for 50 residents. This example creates a temporary population in memory and advances it in groups. It leaves your current city and its residents’ memories intact.
+
+After [installing the dependencies](#22-installation), run this command at the project root. Keeping `--no-llm` skips model calls, so you can try it without an API key.
+
+```bash
+python -m gaworld.group --size 50 --days 1 --no-llm
+```
+
+Look for `群体模拟完成` (group run complete), `50 人` (50 people), `1 天` (one day) and `LLM 调用（实测）：0` (zero measured calls). This checks the group simulator. To see how individual residents spend their day, try the dashboard next.
+
+- **Already in the console?** [Test your model](#23-llm-configuration-required), then [run a day for two residents](#3-complete-your-first-simulation-in-5-minutes).
+- **Finished a run?** [Inspect state and memory](#15-output-file-map) or [compare the same residents with and without an event](#9-event-comparison-experiment).
+- **Something went wrong?** [Troubleshoot a run](#16-frequently-asked-questions) · [Check a command](#17-command-quick-reference) · [Find a related guide](#related-tutorial-index).
 
 ---
 
@@ -53,11 +59,9 @@
 
 ## 1. What Is GAWorld?
 
-GAWorld (Generative Agent World) is a generative multi-agent simulation system for urban social behavior experiments. It combines persona profiles, long-term memory, social influence, environmental disturbances, policy events, economic conditions, map movement, lightweight platform intervention evaluations, and LLM decision-making into a reproducible, comparable, and extensible simulation workflow.
+In GAWorld (Generative Agent World), virtual residents plan their lives around work, memories, family and their surroundings. Suppose a city introduces a temporary traffic restriction during rush hour. Who leaves early? Who changes plans? Read the residents’ actions, then compare them with the same residents on a day without the restriction.
 
-In one sentence: let a group of virtual urban residents "live" on your computer for a number of days—each with a job, social life, finances, emotions, habits, and memories—then use experiments to observe social phenomena.
-
-Use Cases:
+These differences describe simulated behavior under the chosen model and settings. Testing whether people in a real city would react similarly requires independent observations.
 
 | Scenario | Description |
 |------|------|
@@ -66,7 +70,7 @@ Use Cases:
 | Agent memory experiments | Effects of long-term memory and habit formation on behavioral consistency |
 | AI / complex systems education | Demonstrating how multi-agent systems give rise to complex social phenomena |
 
-There is already a set of established experimental programs and papers under `docs/proposals/` (memory consistency, misinformation dissemination, polarization, macroeconomics, network evolution, travel behavior, etc.) that can serve as design references.
+To try the traffic example, use [Parallel Worlds](PARALLEL_WORLDS_TUTORIAL.en.md) to keep the same residents and vary only the driving restriction. If you already have a paper or research question, use the [Research Workbench](RESEARCH_WORKBENCH_TUTORIAL.en.md) to define the outcomes you want to compare before running the experiment.
 
 ---
 
@@ -74,136 +78,114 @@ There is already a set of established experimental programs and papers under `do
 
 ### 2.1 Environment Requirements
 
-| Item | Requirement |
-|------|------|
-| Python | **Recommended ≥ 3.11** (3.10 can run the main workflow, but the full test suite depends on a few features introduced in 3.11) |
-| Operating system | macOS / Linux / Windows |
-| Memory | 16GB or more recommended |
-| Network | Access to cloud LLM APIs; local Ollama can be used offline |
+Use **Python 3.11 or later**. These instructions assume a source checkout and a terminal in the directory containing `generative_city_sim.py` and `requirements.txt`. If you installed the package, run `gaworld dashboard` and continue to [Section 2.3](#23-llm-configuration-required). See the [project overview](../../README.en.md) for package installation and separate workspaces.
 
 ### 2.2 Installation
 
+Activate a virtual environment if you use one. Install dependencies and check the entry point with the same Python interpreter.
+
 ```bash
-pip install -r requirements.txt
-python generative_city_sim.py --help   # Seeing the help message means the installation was successful.
+python --version
+python -m pip install -r requirements.txt
+python generative_city_sim.py --help
 ```
+
+The help output should include `run`, `dashboard` and `interview`. You can now [try the group run](#try-one-day-without-a-model) or start a local console.
+
+```bash
+python generative_city_sim.py dashboard --port 8766
+```
+
+Keep the terminal open and visit the [local console](http://127.0.0.1:8766/console). For a hosted installation, use the address your administrator provided. Browsing docs and settings requires no model key.
 
 ### 2.3 LLM Configuration (Required)
 
-GAWorld requires at least one available LLM Provider; choose one of the following:
+To generate individual residents’ briefs, open **Settings → Language models**. Choose a service you can access under **Configured backends**. These are three built-in options.
 
-**① OpenAI-compatible (cloud)**
+| Backend | What to prepare on the server |
+|---|---|
+| `ollama_qwen` | Start Ollama. Run `ollama list` in another terminal to check the model name. The preset uses `qwen3.5:9b`. If missing, download it with `ollama pull qwen3.5:9b` |
+| `openai_gpt` | Set `OPENAI_API_KEY` in the environment that starts the console |
+| `minimax` | Set the dedicated `MINIMAX_API_KEY` |
 
-```bash
-export OPENAI_API_KEY="your_key_here"
+1. If you just changed environment variables, restart the console from that shell. On a shared server with read-only settings, select your own world and follow the prompts for a personal key. Keep keys out of source code and version control.
+2. Click **Test connection** on the chosen row. Look for “Reached” and a response time. This sends a real request and may incur a charge from a cloud provider.
+3. Select that backend under **Default backend** and click **Save Config**. Check `llm.routing.tasks` for overrides, especially a separate `schedule` model.
+
+#### Run several backends in one simulation
+
+Open **Run setup → Models by resident**. For example, choose `ollama_qwen` for resident 4 and `openai_gpt` for resident 7 after testing both connections. Leave the others on **Auto**. Save and start the run. Assignments are saved separately for each city. Choose **Auto** to remove an assignment. The equivalent configuration is shown below.
+
+```json
+{"llm": {"routing": {"agents": {"4": "ollama_qwen", "7": "openai_gpt"}}}}
 ```
 
-**② Anthropic-compatible (cloud / proxy)**
+A resident’s assignment takes precedence over task and default models. **Auto** uses the task model if available, then the default. Calls without a resident ID, such as citywide events, follow the same task and default rules. A failed assignment can only switch backends under an explicit `ordered_fallback` policy.
 
-```bash
-export ANTHROPIC_API_KEY="your_key_here"
-# China-region Minimax’s Anthropic-compatible interface:
-export ANTHROPIC_BASE_URL="https://api.minimaxi.com/anthropic"
-export MINIMAX_API_KEY="your_key_here"   # or ANTHROPIC_AUTH_TOKEN
-```
-
-**③ Local Ollama (offline)**
-
-```bash
-brew install ollama        # macOS
-ollama pull qwen2.5
-ollama serve               # default port 11434
-```
-
-Then, in `config.py`, point `llm.routing.default` to the provider you have configured (such as `openai_gpt` / `ollama_qwen`). You can also use `llm.routing.tasks` to specify different models for different tasks (planning / reflection, etc.).
+Within a simulation process, different backends can generate daily routines and fast-forward briefs in parallel, with up to four groups at once by default. Existing `concurrency.enabled` and `concurrency.day_routine_workers` settings take precedence. Results merge in roster order. Interactions and shared resource allocation keep their original order.
 
 ---
 
 ## 3. Complete Your First Simulation in 5 Minutes
 
-```bash
-pip install -r requirements.txt
-export OPENAI_API_KEY="your_key_here"
-python generative_city_sim.py run
-```
+Try **two residents, one day, daily fast-forward**. Allow about five minutes for setup once the model is ready. Download, queue and inference times vary. This run updates state and memory in the selected world. Switch to a practice world if you have an ongoing experiment.
 
-Terminal output during the run (default `simple` mode, approximately 4 lines per tick):
+1. In **Dashboard**, choose a city with at least two residents. Under **Participants**, select **By ID** and enter `1,2`. If those IDs are missing, use any two from the current roster.
+2. Set **Simulation Days** to `1`, choose **Day** as the step unit and enable **Fast-forward**. Check that the default model matches the backend you tested.
+3. Click **Run Simulation**, then expand **Run Output**. Look for `Day 1 简报` (day 1 brief) in a new world. An existing world may resume on a later day. Wait for `模拟完成` (simulation complete) and check that the job exits successfully.
 
-```
-── [李泽宇 @ 09:30] 上午工作 ──
-Loc: 互联网公司
-Act: 推进最重要的一项任务
-Refl: 感受：情绪有一点波动；教训：下次要更早判断状态和代价；后续倾向：更偏向省力或稳妥
-```
+**Can you use the results?** Find a brief for each resident and compare their activities. If the log mentions `确定性占位` (deterministic placeholder) or `模型未产出可用结果` (no usable model output), see [Troubleshooting](#16-frequently-asked-questions). A run can finish with placeholders. Exclude those briefs from any analysis of model responses.
 
-To view all fields (perception / plans / memory retrieval / needs status), switch to detailed mode:
+**Want an hour-by-hour replay?** Disable fast-forward, run another day and drag the replay timeline. This mode uses more model calls. The second run may inherit memories from the first, so a direct comparison cannot isolate the effect of fast-forward.
+
+**Running from the command line?** The command below uses the model and roster in your current configuration. Check `agent_ids` first, particularly in a shared workspace. Skip this command if you already ran the exercise in the dashboard.
 
 ```bash
-GAWORLD_LOG_MODE=verbose python generative_city_sim.py run
-GAWORLD_LOG_LEVEL=DEBUG  python generative_city_sim.py run   # Includes token counts and latency
+python generative_city_sim.py run --sim-days 1 --fast-forward --time-unit day
 ```
 
-After the run, view `output/`:
-
-```
-output/
-├── logs/           运行日志（run.log 为完整结构化日志）
-├── memory/         智能体记忆、成长进度、向量库
-├── state/          状态时间序列 CSV
-├── economy/        账本、财富快照、宏观状态、部门池与守恒审计
-├── environment/    环境事件时间线
-├── intervention/   PolicySim 风格干预指标
-├── network/        社交网络图
-├── work/           真实工作产物（启用后）
-└── visualization/  轨迹回放数据
-```
-
-If you have changed key configuration (especially memory schema-related settings) or want to start over from Day 1:
-
-```bash
-python generative_city_sim.py reset && python generative_city_sim.py run
-```
+Use the [output file map](#15-output-file-map) to check each resident’s state. Next, [ask a group of residents a question](GROUP_INTERVIEW_TUTORIAL.en.md) or [compare a day with and without a traffic restriction](#9-event-comparison-experiment).
 
 ### 3.1 Long-Term Fast-Forward: Run 10 / 60 / 600 Days
 
-In the default fine-grained mode, the intra-day time-of-day cycle must run once per day (one cognition LLM call per agent per tick, approximately dozens of times per agent per day), making tens or hundreds of days impractical to simulate. Long-term fast-forward mode compresses an entire day into **one “daily briefing” per agent** (only 1 LLM call per agent per day), skipping the intra-day time-of-day cycle to provide a “fast-forward + approximation” effect suitable for observing long-term evolution.
+Fine-grained mode updates each resident’s actions many times a day. Daily fast-forward skips those steps and generates one brief per resident per day. To estimate the number of briefs, multiply the number of residents by the number of days. Setup, other tasks and retries may add model calls. Check actual usage when estimating costs.
 
 ```bash
 # Fast-forward run 600 days: each agent generates one daily summary per day.
 python generative_city_sim.py run --sim-days 600 --fast-forward
 ```
 
-- Output is no longer organized by specific time points; instead, each day produces one `Day N 简报` block: one row per agent + a prompt containing that day’s world events.
-- **State will still “approximately advance” and be persisted**: states such as mood/stress are updated through bounded small increments, while goal progress, relationship closeness, memory, and diaries are written as usual, and end-of-day growth/interest/economic hooks still run—only at a coarser resolution. Thus, after 600 days, the agents have been genuinely shaped by the simulation.
-- Turning off `--fast-forward` returns to the default time-step-by-time-step fine-grained mode.
+- Each `Day N 简报` block contains a brief for each resident and a note on the day’s events.
+- Mood, stress, goals and relationships update at each step. With persistence enabled, these changes carry over to future runs.
+- To return to fine-grained mode, turn off `long_run.enabled` and omit `--fast-forward`, `--time-unit`, `--sim-months` and `--sim-years`.
 
-Tuning parameters (the `long_run` section of `config.py` / `dashboard_config.json`):
+Search for `long_run` in Settings to review these options.
 
 | Field | Default | Purpose |
 |---|---|---|
 | `long_run.enabled` | `false` | Master switch for fast-forward (equivalent to `--fast-forward`) |
-| `long_run.brief_llm` | `true` | Use an LLM to write briefings; if set to `false`, use **zero LLM calls** and generate deterministic briefings |
-| `long_run.randomness` | `0.3` | **Randomness 0–1**: the higher the value, the more frequent **random events** and the greater the **state fluctuations** for agents during fast-forward; `0` = fully deterministic (no random events, no jitter) |
+| `long_run.brief_llm` | `true` | Set to `false` for rule-based briefs. Other features may still call the model |
+| `long_run.randomness` | `0.3` | **Randomness 0–1**: the higher the value, the more frequent **random events** and the greater the **state fluctuations** for agents during fast-forward; `0` disables these events and jitter |
 | `long_run.max_state_delta` | `0.15` | Upper bound for the approximated state increment per step (automatically ×2 / ×3 by month/year) |
 | `long_run.brief_max_chars` | `240` | Soft length limit for each daily briefing |
 | `long_run.unit` | `"day"` | **Step unit**: `day` / `month` / `year`; see 3.2 |
 | `long_run.period_brief_max_chars` | `480` | Soft length limit for monthly briefings (annual briefings use 1.5×) |
 | `long_run.hook_chunk_days` | `30` | Make-up block for day-boundary hooks at coarse granularity; see 3.2 |
 
-**How randomness works**: each agent rolls once per day for a random event with probability `≈0.3×randomness` (unexpected expenses/opportunities/conflicts/health issues/interpersonal changes, etc.). When an event is triggered, it naturally appears in the briefing, and the agent’s state fluctuates noticeably as a result (marked with `⚡` in the logs); in addition, a layer of zero-mean jitter whose magnitude increases with `randomness` is added each day to states such as mood/stress (with greater jitter on random-event days). Set `random_seed` for reproducibility.
+**How randomness works**: each agent rolls once per day for a random event with probability `≈0.3×randomness` (unexpected expenses/opportunities/conflicts/health issues/interpersonal changes, etc.). When an event is triggered, it naturally appears in the briefing, and the agent’s state fluctuates noticeably as a result (marked with `⚡` in the logs); in addition, a layer of zero-mean jitter whose magnitude increases with `randomness` is added each day to states such as mood/stress (with greater jitter on random-event days). Setting `random_seed` controls sampling in the simulator. Model responses can still vary.
 
 > It can also be enabled with one click on the Dashboard: check “Long-Term Fast-Forward” in the toolbar, select “Step Unit,” and drag
 > the “Randomness” slider (see Section 12).
 
 ### 3.2 Large-Scale Simulation: Using “Month” and “Year” as Time Units
 
-Fast-forwarding by day is sufficient to run for one or two years, but the call volume grows linearly with the number of days: 182,500 calls for 50 residents over 10 years. To run for several years to several decades, one step must cover more ground—compressing an entire month, or even an entire year, into one “stage brief” per agent.
+A ten-year simulation of 50 residents produces about 182,500 daily briefs. Switching to annual steps brings this down to 500 briefs. Monthly steps preserve more detail along the way.
 
 ```bash
 # Run for 24 months, one month per step: one monthly brief per person per month
 python generative_city_sim.py run --sim-months 24
 
-# Run for 10 years, one year per step: 50 people × 10 years = 500 calls (if daily, 182,500 calls)
+# Run for 10 years, one year per step: 50 people × 10 years = 500 annual briefs
 python generative_city_sim.py run --sim-years 10
 
 # You can also write it separately: specify the duration in years while keeping the step size monthly (10 years = 120 steps)
@@ -403,7 +385,7 @@ CONFIG["family"]["seed"] = 20260813                      # Swap in a new set of 
 - Artifact `output/records/family.{summary,household,agent,finance}.jsonl`;
 - The “Household Structure” card on the Dashboard main panel (see [12.5](#125-family-dashboard-card-and-workbench-editor-panel)).
 
-⚠️ Schedules are cached. To see households genuinely change schedules, first use `python generative_city_sim.py reset` and then `run`; otherwise, existing residents will directly reuse the base schedules generated in the previous run.
+Existing residents may reuse cached schedules. To see how households affect new schedules, start with a separate workspace. Resetting clears memory and logs. See the [FAQ](#16-frequently-asked-questions).
 
 For design trade-offs and pitfalls encountered, see [Household System Design](../design/FAMILY_DESIGN.md).
 
@@ -565,7 +547,7 @@ See the complete design and the pitfalls encountered in [`docs/proposals/2026-09
 ## 6. New Feature 1: Physical Environment Perception and Reactive Replanning
 
 > Modules: `gaworld/world/local_physical.py`, `gaworld/memory/spatial_preferences.py`.
-> Design principles: everything is configuration-gated and purely rule-based (with no new LLM calls), and backward-compatible—when data is missing, every layer automatically idles. All switches are in `CONFIG["environment"]`.
+> Design principles: everything is configuration-gated and purely rule-based (with no new LLM calls), and backward-compatible—when data is missing, every layer automatically idles. The four switches are top-level entries in `CONFIG`.
 > Complete design and parameter table: [`docs/physical_env_perception_changelog.md`](../dev/physical_env_perception_changelog.md).
 
 It connects node-level `occupancy` (occupancy) and `is_open` (open for business) states, which were already defined in the city map but never invoked, to the cognition loop, enabling agents to genuinely perceive and react to the physical environment around them at the present moment. It consists of five layers (P0–P4):
@@ -596,11 +578,10 @@ Four independent switches; setting any module `enabled` to `False` rolls back th
 
 ```python
 from gaworld.settings import CONFIG
-env = CONFIG["environment"]
-env["local_physical"]["enabled"]       # P0/P2 emergent anomalies
-env["anomaly"]["enabled"]              # P2 detection
-env["replan"]["enabled"]              # P3 interval rearrangement
-env["spatial_preferences"]["enabled"]  # P4 learning + persistence (also requires top-level stateful=True)
+CONFIG["local_physical"]["enabled"]       # P0/P2 emergent anomalies
+CONFIG["anomaly"]["enabled"]              # P2 detection
+CONFIG["replan"]["enabled"]              # P3 interval rearrangement
+CONFIG["spatial_preferences"]["enabled"]  # P4 learning + persistence (also requires top-level stateful=True)
 ```
 
 Common thresholds (default values): `local_physical.crowd_busy_ratio=0.6` / `crowd_packed_ratio=0.9`, `anomaly.severity_threshold=0.65`, `replan.window_minutes=120`, `spatial_preferences.avoid_threshold=1.5` / `half_life_days=7.0`.
@@ -615,7 +596,7 @@ Common thresholds (default values): `local_physical.crowd_busy_ratio=0.6` / `cro
 
 ## 7. New Feature Two: Reusable Skill Library
 
-> Module: `gaworld/skills/`. Full design and API: [`docs/SKILL_SYSTEM.md`](../design/SKILL_SYSTEM.md)].
+> See the [skill system design and API](../design/SKILL_SYSTEM.md) for how `gaworld/skills/` records, reuses and updates skills.
 
 Alongside "interest / skill growth," the Skill library gives agents a set of reusable, rearrangeable small skills, with an approach similar to Claude Code's Skill. Each Skill is a Markdown + YAML frontmatter file (`name` / `description` / `triggers` / body), from two sources:
 
@@ -654,14 +635,12 @@ Private skills do not need to be mounted; `list_for_agent` automatically include
 
 ### 7.3 Enable "Automatically Distill Private Skills from Experiences"
 
-Disabled by default. Enable it:
+Search for `memory.skill_consolidation` in Settings. The default configuration enables this feature. The skills plugin checks every three simulation days and looks back over the last three days. It skips residents with fewer than two episodes. A new private file appears only when the plugin extracts a valid skill.
 
 ```python
-CONFIG["memory"]["skill_consolidation"]["enabled"] = True
-# every_days=5 runs once every 5 simulation days; lookback_days=5; min_episodes=4
+from gaworld.settings import CONFIG
+print(CONFIG["memory"]["skill_consolidation"])
 ```
-
-Afterward, `run_daily_memory_lifecycle` periodically runs the distillation once for each agent and writes the result to its private directory (overwriting files with the same name and improving with each revision).
 
 ### 7.4 Injection Switch
 
@@ -677,7 +656,7 @@ When the switch is off or there are no skills, the prompt remains unchanged—th
 
 ## 8. New Feature Three: Real-World Task System
 
-> Module: `gaworld/work/`. Usage details: [`docs/REAL_WORK_USAGE.md`](REAL_WORK_USAGE.md); design: [`docs/REAL_WORK_DESIGN.md`](../design/REAL_WORK_DESIGN.md).
+> Follow the [work task guide](REAL_WORK_USAGE.md) to configure a task, or read the [design of the work module](../design/REAL_WORK_DESIGN.md) in `gaworld/work/`.
 
 Enable residents to perform real work based on their occupation / skills / interests, and browse, accept, and settle jobs on a mock job opportunity market. The output is real files:
 
@@ -763,7 +742,7 @@ with_event/    ...        ← 有事件分支（logs / memory / state / interven
 without_event/ ...        ← 无事件分支（对照）
 ```
 
-The report includes both conventional state metrics (changes in mood / stress / economic security / travel cost) and intervention metrics (differences in stance / toxicity / misinformation / cross_viewpoint). `--seed` ensures reproducibility.
+The report includes both conventional state metrics (changes in mood / stress / economic security / travel cost) and intervention metrics (differences in stance / toxicity / misinformation / cross_viewpoint). `--seed` controls sampling in the simulator. Model responses can vary, so keep the configuration and repeat comparisons.
 
 > This is a good entry point for observing **whether a new feature is effective**: choose an event that causes crowding / closure / emergencies and compare the differences in replanning and location-avoidance behavior between the two branches.
 
@@ -895,7 +874,7 @@ When an experiment’s agent population exceeds the computing capacity of a sing
 - **cluster**: A logical grouping in which only agents in the same cluster can see and communicate with each other; `node_id` identifies the machine (leave blank to use `主机名-pid` automatically).
 - **Agent partition**: Each machine uses `local_agent_ids` to specify the subset it is responsible for (when distributed mode is enabled and the value is non-empty, it overrides the top-level `agent_ids`); remote peers are discovered automatically from the relay directory by default, but can also be explicitly pinned using `peer_agent_ids`.
 
-> The same relay server also serves as the backend for OpenClaw external agent access (with additional token authentication and tick clock synchronization); see [`docs/OPENCLAW_INTEGRATION.md`](../integrations/OPENCLAW_INTEGRATION.md).
+> External OpenClaw agents use the same relay server. The [OpenClaw integration guide](../integrations/OPENCLAW_INTEGRATION.md) explains token authentication and tick synchronization.
 
 ### 11.2 Configuration (`CONFIG["distributed"]`)
 
@@ -926,7 +905,7 @@ python generative_city_sim.py serve-distributed --host 0.0.0.0 --port 8877
 # Seeing [distributed-relay] listening on http://0.0.0.0:8877 means success
 ```
 
-**② Configure it on each node** (modify `config.py`, or override it using dashboard / `GAWORLD_CONFIG_OVERRIDES`):
+**② Configure it on each node** (use the dashboard or `GAWORLD_CONFIG_OVERRIDES`):
 
 ```python
 CONFIG["distributed"]["enabled"]           = True
@@ -974,7 +953,7 @@ Launch:
 
 ```bash
 python generative_city_sim.py dashboard --port 8766
-# Open http://127.0.0.1:8766/dashboard in the browser
+# Open http://127.0.0.1:8766/console in the browser
 ```
 
 Feature panels:
@@ -990,14 +969,18 @@ Feature panels:
 | Memory Viewer | Inspect the memory contents of an individual agent |
 | Interview Runner | Ask agents questions and view their answers |
 | Log Viewer | View runtime logs in real time |
-| Life Events | Schedule an event for a specified resident (birthday / illness / job change / unemployment / relationship breakdown…), with configurable title, description, intensity, and occurrence time. **「Job Change」 and 「Unemployment」 are not plain-text events**: they actually rewrite the person's occupation and income—selecting 「Job Change」 adds a 「New Occupation」 input field, and leaving it blank automatically transfers the person to a different industry (see the 「Employment Events」 row in [FEATURES](../FEATURES.md)） |
+| Life Events | Pick a resident and open a suggestion as a draft. A template or custom event also lets you target several IDs or confirm delivery to all participants. Job change and unemployment affect simulated occupations and income. Leave New Job blank for an automatic career change. |
 | External Systems | Observe and edit the world itself: currency systems, external environment generators, and external service connections (see [12.3](#123-external-systems-observatory)） |
 
-**Configuration overrides**: Dashboard changes are written to `dashboard_config.json` and override the base configuration in `config.py` during runtime (`config.py` ← base, `dashboard_config.json` ← override). To restore the original values, delete `dashboard_config.json`.
+**Schedule a life event.** To change a resident’s job on day 3, pick the job change template, enter the new occupation and select Schedule. Enter `3` and `10:45`. Adjust severity to preview the direct state changes. State limits, other events and simulation rules affect the final result. Check the recipient and time, then click Add event to queue.
+
+The first available step at or after the scheduled time triggers the event. Fast-forward processes it in the corresponding period. Only residents participating then can receive it. In Event history, Current resident only includes broadcasts. Filter by Pending to cancel an event before it triggers.
+
+In local single-user mode, the dashboard saves changes to `dashboard_config.json`. To undo one change, find that field in Settings and restore its default. See the [configuration overview](#14-configuration-and-switches-overview).
 
 ### 12.1 Agent Studio (Single-Agent Builder/Viewer)
 
-Click 「Agent Studio ↗」 in the console toolbar, or open `http://127.0.0.1:8766/site/dashboard/studio.html` directly. It focuses on one agent and presents and edits it in seven steps, with every field corresponding to GAWorld's actual seed model:
+Choose Agent Studio in the console, or open `http://127.0.0.1:8766/site/dashboard/studio.html` directly. It focuses on one agent and presents and edits it in seven steps, with every field corresponding to GAWorld's actual seed model:
 
 | Step | Content | Data Source |
 |---|---|---|
@@ -1067,7 +1050,7 @@ Do not write interventions into `output/economy/macro_state.json`—that is an *
 
 ### 12.4 Parallel Worlds Laboratory
 
-Console “Parallel Worlds” tab → `http://127.0.0.1:8766/site/dashboard/worlds.html`. [Interactive version of §9.1](#91-parallel-worlds-two-or-more-branches): design on the left, observe on the right].
+Open Research Workbench → Parallel Worlds or visit `http://127.0.0.1:8766/site/dashboard/research.html?tab=worlds`. This [interactive version of §9.1](#91-parallel-worlds-two-or-more-branches) shows design controls on the left and results on the right.
 
 On the left, define what differs between worlds: experiment settings (days / seed / residents / model / concurrency, identical across all worlds), world cards (rename, set as baseline, duplicate, delete), and the event list for each world (day / time / name / description). Three templates (layoff shock / traffic restriction intensity / placebo control) can be opened and edited directly.
 
@@ -1126,7 +1109,7 @@ Console "Group Interview" tab → `/site/dashboard/survey.html`. Three steps:
 
 Running a round is a **background task**: one subprocess per city, with a progress bar describing each step. Only one round is allowed at a time (two concurrent rounds appending to the same session file would corrupt the record).
 
-Backend `gaworld/apps/interview_api.py`: `GET /api/interview/roster`, `POST /api/interview/plan` / `run`, `GET /api/interview/jobs/<id>`, `GET /api/interview/sessions[/<id>[/export]]`. Sessions are stored at `output/interviews/<session_id>/`. See the [Group Interview Tutorial](GROUP_INTERVIEW_TUTORIAL.en.md)] for details.
+Backend `gaworld/apps/interview_api.py`: `GET /api/interview/roster`, `POST /api/interview/plan` / `run`, `GET /api/interview/jobs/<id>`, `GET /api/interview/sessions[/<id>[/export]]`. Sessions are stored at `output/interviews/<session_id>/`. See the [Group Interview Tutorial](GROUP_INTERVIEW_TUTORIAL.en.md) for details.
 
 ---
 
@@ -1194,7 +1177,7 @@ Once enabled, the number of ticks is always equal to `1440 / step`, regardless o
 
 ## 14. Configuration and switches overview
 
-Basic configuration entry point: `config.py` (the actual stratification is in `gaworld/settings/`). Common fields:
+Modules in `gaworld/settings/` define the defaults. `gaworld/settings/__init__.py` assembles them into `CONFIG`. Search for these fields in Settings.
 
 | Configuration | Function |
 |---|---|
@@ -1207,12 +1190,12 @@ Basic configuration entry point: `config.py` (the actual stratification is in `g
 | `personality` | **New**: Big Five personality (OCEAN, plugin `big_five`, default ON)—`channels` switches for the `rules` / `prompt` / `voice` channels, with `strength=0` as the control group, plus `style_fit_amplitude` / `modifier_band` / `residual_ratio`, anchor-sentence rendering `prompt.*`, personal emotion baseline `emotion_baseline.*`, and population priors when no calibration file is available `sampling.*`; see [5.8](#58-big-five-personality) |
 | `dynamic_behavior` | Dynamic behavior system switches |
 | `travel` | **New**: Leaving the city—triggers for business trips / visiting relatives / travel, destinations, duration, ticket prices, and out-of-town expenses; `max_away_share` is the cap on the number of people away (**default OFF**; runs before and after enabling it are not comparable); see [5.9](#59-leaving-the-city-business-trips--visiting-relatives--travel) |
-| `environment.local_physical` / `.anomaly` / `.replan` / `.spatial_preferences` | **New**: Physical perception and reactive replanning |
+| `local_physical` / `anomaly` / `replan` / `spatial_preferences` | **New**: Physical perception and reactive replanning |
 | `local_physical.rooms` | **New**: Indoor rooms—household allocation, room assignment based on activities, and encounters only when sharing a room; when venue capacity is also enabled, capacity is calculated per room (**default OFF**; see [Indoor Room Design](../proposals/2026-10-04-indoor-rooms.md)) |
 | `external_environment` | External environment generator: daily probabilities for four event types, weather pool, generation method (`llm` / rules), and intraday emergencies (editable in the panel; see [12.3](#123-external-systems-observatory)) |
 | `external_environment_service` / `environment_server` / `external_rag` / `news` | External service connections: remote environment services, external information injection, and news sources (editable in the panel, with immediate connectivity checks) |
 | `skills` | **New**: Skill library (global catalog, injection switch, per-prompt cap) |
-| `memory.skill_consolidation` | **New**: Experience → Skill distillation (default OFF) |
+| `memory.skill_consolidation` | **New**: Experience → Skill distillation (enabled by default) |
 | `real_work` | **New**: Real-world task system |
 | `intervention` | PolicySim-style intervention evaluation |
 | `policy_events` / `distributed` | Policy events / multi-agent communication (relay; see Section 11 for details) |
@@ -1222,76 +1205,105 @@ Basic configuration entry point: `config.py` (the actual stratification is in `g
 
 Log mode: `GAWORLD_LOG_MODE=simple|verbose`; `GAWORLD_LOG_LEVEL=DEBUG` displays token / latency.
 
-> Dashboard modifications are written to `dashboard_config.json` and override `config.py` at runtime; when model routing does not behave as expected, check both locations.
+> In single-user mode, `dashboard_config.json` overrides the code defaults. The `GAWORLD_CONFIG_OVERRIDES` environment variable can override those values in turn. If you use a separate world, check which world is selected and inspect its own settings.
+
+### Reuse event and policy assessments in fine-grained mode
+
+Search **All Settings** for `cognition_cache`, turn on `cognition_cache.enabled` (off by default), and click **Save Config**. Start a new run with fast-forward off. Fast-forward skips these intraday assessments. Once you enable the cache, both `event_effect` and `policy_effect` are on by default. You can turn either off separately.
+
+For example, a resident may encounter the same rainstorm several times in a day. If the event, full model input and model route remain unchanged, the simulator reuses the previous assessment and applies the state changes at each step. Each world, run, simulated day and resident has separate entries. When the cache reaches `max_entries` (default `50000`), it evicts the least recently used entry first.
+
+After the run, check the `cognition_cache` field in the current world’s `records/performance.summary.jsonl` for cache hits. The report requires `performance.enabled`, which is on by default. Reusing assessments can reduce random variation. Keep cache settings consistent across experimental groups and record them with the results.
+
+### Reuse candidate actions and location preferences
+
+Under **All Settings → Cognition cache**, enable the master switch and either or both options below. Save the configuration and start a new fine-grained run. Both options default to off. To measure action caching alone, turn off event and policy reuse.
+
+- **Cache candidate actions** (`cognition_cache.action_space`) batches missing activities from the day’s schedule, skips sleep and routine commutes, and fills in interruptions on demand. The model uses the resident’s profile and long-term habits and skips the second refinement pass. Each step still uses current memories, state and social ties to select an action. Candidate sets and simulation trajectories may change.
+- **Cache location preferences by activity** (`cognition_cache.location_bias`) refreshes preferences when the map or the activity’s choices change. Explicitly neutral answers are reusable. Missing answers and choices outside the list are retried. A new activity may require an extra request at a previously visited location.
+
+Changes to the resident profile or model invalidate affected entries. Each resident keeps up to 256 entries per task. With `stateful` enabled, the simulator reuses `agent_<id>_action_cache.json` in the world’s memory directory across runs, separately from the legacy action files. Otherwise the new cache lasts for one run.
+
+Check `action_cache.action_space` and `action_cache.location_bias` in the same performance report. The `requests` field counts model requests and `hits` counts matching activity entries. A single request may generate several entries, so compare request counts and elapsed times. Use the same settings and initial cache conditions across experimental groups.
 
 ---
 
 ## 15. Output File Map
 
+The example below shows common files for the default world. Some files depend on the features you enabled. For a selected city, look under `output/cities/<slug>/`. For a separate world, look under `output/worlds/<id>/`.
+
+After the first run, open `state/agent_state_history.csv`. Filter by `agent_id` and choose a `metric` such as `stress`. Compare its `value` across successive `step` rows. Read the same resident’s log and memory for context.
+
 ```
 output/
-├── logs/        run.log（完整）、agent_<id>.log
-├── memory/      agent_<id>.json、agent_<id>_episodes.jsonl
-│                agent_<id>_growth.json、growth_profiles.json
-│                agent_<id>_env_preferences.json   ← 新：地点规避偏好
-│                agent_<id>_skills/*.md            ← 新：私有 Skill
+├── dashboard/   simulation_run.log (local single-user dashboard output)
+├── state/       agent_state_history.csv
+├── logs/        run.log, agent_<id>.log
+├── memory/      agent_<id>.json, agent_<id>_episodes.jsonl
+│                agent_<id>_growth.json, growth_profiles.json
+│                agent_<id>_env_preferences.json (place preferences)
+│                agent_<id>_skills/*.md (private skills)
 │                vector_db.sqlite
-├── economy/     daily_ledger.csv（含 debt 列）、wealth_snapshot.csv、macro_state.json
-│                sectors.json、conservation_audit.csv    ← 新：部门池 + 每日守恒审计
-│                interventions.json                      ← 新：货币干预队列（面板写入，仿真在日边界消费）
-│                agents/agent_<id>_ledger.csv、agent_<id>_snapshot.json
+├── economy/     daily_ledger.csv (includes debt), wealth_snapshot.csv, macro_state.json
+│                sectors.json, conservation_audit.csv
+│                interventions.json (queued economic interventions)
+│                agents/agent_<id>_ledger.csv, agent_<id>_snapshot.json
 ├── environment/ timeline.jsonl
 ├── intervention/intervention_metrics.csv
 ├── network/     social_network.png
-├── records/     family.{summary,household,agent,finance}.jsonl  ← 新：家庭结构与家庭开支
-│                travel.{depart,return}.jsonl                 ← 新：离城出行（谁、去哪、几天、多少钱）
-│                （以及其它插件的统一事件流）
-├── traits/      agent_traits.csv        ← 新：本次运行实际生效的五维人格分、来源与启用通道
-│                calibration_audit.csv   ← 新：标定脚本产出的审计表
-├── visualization/ simulation_trace.json、latest_frame.json
-├── work/        capabilities.json、queue.jsonl、market.jsonl、agent_<id>/<task_id>/  ← 新
-├── comparisons/ <事件名>/comparison_summary.md、comparison_metrics.csv
-├── interviews/  <session_id>/session.json、report.md          ← 新：群体采访
-│                <session_id>/round-<n>/（每城市的任务与原始回答、附的图片）
-│                跨城市的会话不属于任何一座城，所以不在 output/cities/ 下
-└── parallel_worlds/ <实验名>/divergence_summary.md、divergence_metrics.csv  ← 新：平行世界
-                     report.json、experiment.json、worlds/<world_id>/（每个世界一棵完整产物树）
+├── records/     family.{summary,household,agent,finance}.jsonl
+│                travel.{depart,return}.jsonl and other plugin events
+├── traits/      agent_traits.csv, calibration_audit.csv
+├── visualization/ simulation_trace.json, latest_frame.json
+├── work/        capabilities.json, queue.jsonl, market.jsonl, agent_<id>/<task_id>/
+├── comparisons/ <event>/comparison_summary.md, comparison_metrics.csv
+├── interviews/  <session_id>/session.json, report.md
+│                <session_id>/round-<n>/ (per-city answers and attachments)
+└── parallel_worlds/ <experiment>/divergence_summary.md, divergence_metrics.csv
+                     report.json, experiment.json, worlds/<world_id>/
 ```
+
+Cross-city interviews live under `output/interviews/` because they span multiple cities.
 
 ---
 
 ## 16. Frequently Asked Questions
 
-Q: Error indicating a missing API key — Check whether the environment variable is set and whether `config.py` in `llm.routing.default` points to the configured provider.
+| Symptom | First check |
+|---|---|
+| Missing `gaworld` or another dependency | Return to the project root, check `python --version`, then [install dependencies](#22-installation) with the same interpreter |
+| Local console fails to open | Check that the process is still running. If the port is busy, start with `python generative_city_sim.py dashboard --port 8767` and visit `http://127.0.0.1:8767/console` |
+| Missing key or unexpected model | [Check the backend](#23-llm-configuration-required), key and task routes. Setting a key alone leaves the default backend unchanged |
+| A `确定性占位` placeholder appears | Check whether `long_run.brief_llm` is enabled. If it is, test the backend and look in Run Output for timeouts, access errors or malformed responses |
+| Slow simulation | Try two residents and one day. Use [fast-forward](#31-long-term-fast-forward-run-10--60--600-days) if you need only long-term changes |
+| Missing trace or state file | The group example runs separately from the individual dashboard simulation. Daily fast-forward skips intra-day traces. Check the [active world’s output directory](#15-output-file-map) for state files |
+| The run starts after day 1 | The residents may have a history. Use a separate world or workspace for an independent run |
 
-Q: The run is very slow — Decrease `sim_days`, reduce `agent_ids`, disable `intervention` / `dynamic_behavior`, and use a faster model; if `real_work` is enabled, lower `max_concurrent_tasks` or disable it first.
+**What does reset do?** Restoring one default in Settings removes that override and keeps existing memories. Both `python generative_city_sim.py reset` and **Reset & Run** clear memory, logs, state and other outputs for the current run directory. Back up any results you need before starting over.
 
-Q: Behavior becomes abnormal after changing the configuration — The simulation has stateful memory, so run `reset` before `run`.
+**Why does a feature appear inactive?**
 
-Q: A new feature appears not to take effect —
-1. Physical awareness: Confirm `CONFIG["environment"]["local_physical"]["enabled"]=True` and use `verbose` to check whether “the physical environment around you” appears in perception; P4 also requires the top-level `stateful=True` before it is persisted.
-2. Skill injection: Confirm `CONFIG["skills"]["inject_into_*"]=True` and ensure that the agent actually holds or has mounted the Skill.
-3. Real work: Confirm `CONFIG["real_work"]["enabled"]=True` and check `WorkerPool started`; if the agent cannot receive a job, the market most likely has no job matching its `job_label` or the daily quota has been exhausted.
+- **Physical perception** requires `local_physical.enabled` and `local_physical.inject_into_perception`. Run in fine-grained mode with `verbose` logs to inspect perception. Saving spatial preferences also requires `stateful`.
+- **Skill injection** depends on the resident’s existing skills and either `skills.inject_into_cognition` or `skills.inject_into_work_brief`. For missing private files, check [the cadence and episode count](#73-enable-automatically-distill-private-skills-from-experiences).
+- **Real work** requires `real_work.enabled`. Look for `WorkerPool started` in the log. If no job arrives, check for matching `job_label` values and available daily quota.
 
-Q: Automatically distilling a private Skill produces no file — It is OFF by default and requires `CONFIG["memory"]["skill_consolidation"]["enabled"]=True`; it is also skipped when there are fewer than `min_episodes` recent episodes (default 4).
+**How do I read a memory file?** Run `python -m json.tool output/memory/agent_1.json` to format resident 1’s memory in the default world. Adjust the path and ID as needed.
 
-Q: Restoring the original configuration after changing it in the Dashboard — Dashboard modifications are written to `dashboard_config.json` and override `config.py` at runtime; deleting the file restores the original configuration in `config.py`.
-
-Q: The memory file appears to be garbled — It is in JSON format; use `cat output/memory/agent_31.json | python -m json.tool` to format it for viewing.
-
-Q: The complete Python test suite reports errors — Some test cases require Python ≥ 3.11, so it is recommended to run `pytest tests` on 3.11+.
+**How do I run the tests?** In a Python 3.11 or later development environment, install the dependencies listed in `requirements-dev.txt` and start with `python -m pytest --suite core`.
 
 ---
 
 ## 17. Command Quick Reference
+
+These are independent examples. Run only the line you need and replace sample arguments with your own values first.
 
 ```bash
 # Basic
 python generative_city_sim.py run                  # Run simulation
 python generative_city_sim.py run --sim-days 600 --fast-forward  # Long-duration fast-forward: one daily briefing per day
 python generative_city_sim.py run --sim-months 24  # Large time span: one month at a time, one monthly briefing per person
-python generative_city_sim.py run --sim-years 10   # Large time span: one year at a time (10 years × 50 people ≈ 500 calls)
-python generative_city_sim.py reset                # Reset (from Day 1)
+python generative_city_sim.py run --sim-years 10   # Large time span: one year at a time (10 years × 50 people = 500 briefs)
+# python generative_city_sim.py reset              # Clears memory, logs and state. Back up first
 python generative_city_sim.py --help               # Help
 
 # Services
@@ -1307,7 +1319,7 @@ python generative_city_sim.py rag-import --agent-id 31 --file ...
 python generative_city_sim.py create-agent-from-social --url "..."
 
 # Experiments / Map
-python generative_city_sim.py compare-event --event-name "..." --sim-days 3 --seed 42
+python generative_city_sim.py compare-event --event-name "..." --event-description "..." --event-day 2 --sim-days 3 --seed 42
 python generative_city_sim.py parallel-worlds --spec worlds.json --fast   # N parallel worlds (Section 9.1)
 python scripts/generate_citymap.py --description "..."
 
@@ -1417,7 +1429,7 @@ The `move` action passes through the Controller validation chain: `location_exis
 | Synthesize hundreds of residents from templates | [Group simulation tutorial](GROUP_SIMULATION_TUTORIAL.en.md) |
 | **Batch import external users as residents** | **[Batch import tutorial](../guides/BULK_IMPORT_TUTORIAL.md)** |
 | Distill a mental model from a real person | [Real-person distillation tutorial](../guides/PERSONA_DISTILL_TUTORIAL.md) |
-| Sample the same group of residents across cities | [Parallel worlds tutorial](PARALLEL_WORLDS_TUTORIAL.en.md) |
+| Compare the same residents under different events | [Parallel worlds tutorial](PARALLEL_WORLDS_TUTORIAL.en.md) |
 | Send a questionnaire to a group and aggregate the results | [Group interview tutorial](GROUP_INTERVIEW_TUTORIAL.en.md) |
 | Integrate external systems / ERP / customer service tickets | [External systems tutorial](EXTERNAL_SYSTEMS_TUTORIAL.en.md) |
 | Adjust the social network among residents | [Social network tutorial](../guides/SOCIAL_NETWORK_TUTORIAL.md) |

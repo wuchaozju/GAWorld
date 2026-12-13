@@ -36,6 +36,18 @@
       methods: ["组织智能", "组织方式", "决策方式", "团队分工", "团队投票", "团队协作", "集体决策", "组织结构", "分工", "拍板", "organizational", "organisational", "organization", "decision rules", "team structure", "division of labor"],
       topics: ["团队", "投票", "协作", "组织", "team", "voting", "coordination"],
     },
+    governance: {
+      methods: [
+        "多智能体治理", "制度库", "协作规则", "重复执行", "重复办理", "信息级联", "公地悲剧", "协调失灵", "规则膨胀", "规则增殖", "搭便车",
+        "群体迷思", "隐藏信息", "相关性忽视", "少数派", "群体极化", "交互记忆", "心理安全", "探索与利用", "间歇性交互", "双环学习",
+        "委托代理", "古德哈特", "重复博弈", "交易成本", "机制设计", "权力制衡", "寡头", "结构洞", "弱关系", "多中心治理",
+        "multi agent governance", "coordination failure", "information cascade", "rule proliferation", "free riding", "tragedy of the commons",
+        "groupthink", "hidden profile", "correlation neglect", "minority influence", "group polarization", "transactive memory",
+        "psychological safety", "exploration and exploitation", "intermittent interaction", "double loop learning", "principal agent",
+        "goodhart", "repeated games", "transaction costs", "mechanism design", "checks and balances", "oligarchy", "structural holes", "weak ties", "polycentric governance",
+      ],
+      topics: ["多智能体", "认领", "从众", "工单", "配额", "轮值", "公共品", "governance", "herding", "quota"],
+    },
     forecast: {
       methods: ["未来", "预测", "发生概率", "发生几率", "会发生", "会不会发生", "发生的可能", "明年", "半年后", "forecast", "forecasting", "predict", "prediction", "likelihood", "next year", "six months"],
       topics: ["趋势", "风险", "事件", "future", "event", "chance"],
@@ -67,7 +79,15 @@
 
   function render() {
     const query = normalize(input.value);
-    const ranked = choices.map(link => ({link, score: query ? score(link, query) : 0}));
+    // Both entry points open the same workspace. Route a governance question
+    // to the experiment stage without adding another search result or tab.
+    const organization = list.querySelector('[data-tool="organization-intelligence"]');
+    const terms = vocabulary.governance;
+    const governance = terms.methods.some(term => mentions(query, term)) ||
+      terms.topics.some(term => mentions(query, term)) && !vocabulary["organization-intelligence"].methods.some(term => mentions(query, term));
+    organization.setAttribute("href", governance ? "?tab=governance" : "?tab=organization-intelligence");
+    const ranked = choices.map(link => ({link, score: (query ? score(link, query) : 0) +
+      (link === organization && governance ? 5 : 0)}));
     ranked.sort((a, b) => b.score - a.score);
     const matches = ranked.filter(item => item.score > 0).length;
     ranked.forEach(({link, score}, i) => {
@@ -93,20 +113,12 @@
     return;
   }
   const explicit = url.hash === "#rwToolGuide";
-  const seenKey = "gaworld.research.tool-guide.seen";
-  let seen = false;
-  try { seen = sessionStorage.getItem(seenKey) === "1"; } catch { /* Storage is optional. */ }
-  const hasDestination = ["tab", "plan_id", "study_id", "session"].some(key => url.searchParams.has(key));
-  guide.open = explicit || (!seen && !hasDestination && !url.hash);
+  guide.open = explicit;
   if (explicit) {
     url.hash = "";
     history.replaceState(history.state, "", url);
     input.focus();
   }
-  guide.addEventListener("toggle", () => {
-    try { sessionStorage.setItem(seenKey, "1"); } catch { /* Private browsing. */ }
-  });
-
   input.addEventListener("input", render);
   window.addEventListener("pageshow", render);
   clear.addEventListener("click", () => {
@@ -124,7 +136,13 @@
     const tab = tabs.get(link.dataset.tool);
     if (!tab) return;
     event.preventDefault();
-    tab.click();
+    if (link.dataset.tool === "organization-intelligence") {
+      window.GAOrganizationWorkspace.open(new URL(link.href).searchParams.get("tab"));
+      guide.open = false;
+    } else tab.click();
+    if (link.dataset.tool === "plan") {
+      document.querySelector('#rwWorkflow [data-step="material"]').click();
+    }
     if (link.dataset.tool === "plan" && input.value.trim()) {
       const material = document.getElementById("rwText");
       const idea = document.querySelector('input[name="rwKind"][value="idea"]');

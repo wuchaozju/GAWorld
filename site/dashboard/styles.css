@@ -65,6 +65,19 @@ button, input, select, textarea { font: inherit; }
   background: var(--green);
 }
 .hero-copy { position: relative; min-width: 0; }
+.studio-run-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 18px;
+  border-inline-start: 3px solid var(--green);
+  border-radius: var(--radius);
+  background: var(--green-pale);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
 .hero h1 {
   margin: 6px 0 6px;
   font-size: var(--fs-xxl);
@@ -537,45 +550,88 @@ body.is-running .map-panel { border-color: rgba(14, 122, 88, 0.55); box-shadow: 
 /* ----------------------------------------------------------- lower grid */
 
 .compact-editor { min-height: 84px; margin-bottom: 8px; }
-.event-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+/* Life events share a narrow masonry column even on a desktop. */
+#lifeEventPanel { container: life / inline-size; overflow-wrap: anywhere; }
+#lifeEventPanel :is(input, select, textarea, label) { min-width: 0; }
+#lifeEventPanel :is(input, select, textarea) { font-size: var(--fs-sm); font-weight: 500; }
+#lifeEventPendingCount { color: var(--amber); font-size: var(--fs-xs); font-weight: 650; }
+#lifeEventEditor { border: 0; padding: 0; margin: 0; min-width: 0; }
+.candidate-head, .life-history-head, .life-actions, .life-record-head {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
 }
-.event-title-input { margin: 10px 0 8px; }
-.event-list { min-height: 180px; max-height: 300px; }
-
-/* State-aware candidate tags: one click fires that event on the selected
-   resident, and the set is re-ranked as their state moves. */
-.candidate-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+.candidate-head { margin: 10px 0; }
+#lifeEventResidentSelect, #lifeEventStatusFilter {
+  width: auto; max-width: 55%; margin-inline-start: auto; min-height: 33px;
 }
-.candidate-agent { margin-left: auto; color: var(--steel); font-size: 12px; }
-.candidate-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-.candidate-empty { color: var(--muted); font-size: 13px; font-weight: 600; }
+.candidate-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.candidate-empty { color: var(--muted); font-size: var(--fs-sm); }
 .candidate-tag {
-  padding: 5px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-alt);
+  color: var(--ink-soft); padding: 4px 10px; cursor: pointer; font-size: var(--fs-sm);
+  font-weight: 550; min-height: 32px;
 }
-.candidate-tag:hover { border-color: var(--green); background: var(--green-soft); }
-.candidate-tag:disabled { opacity: 0.5; cursor: default; }
-.candidate-tag[data-weight="mid"] { border-color: rgba(214, 168, 30, 0.55); }
-.candidate-tag[data-weight="high"] { border-color: rgba(192, 69, 69, 0.55); color: var(--red); }
-.candidate-tag[data-weight="high"]:hover { border-color: var(--red); background: rgba(192, 69, 69, 0.08); }
+.candidate-tag:hover { border-color: var(--green); }
+.candidate-tag[aria-pressed="true"] { color: var(--on-accent); background: var(--green); }
+.event-grid, .life-schedule, #lifeEventEffects {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px;
+}
+.event-grid { padding: 14px 0; border-top: 1px solid var(--line); margin-top: 15px; }
+.life-wide { grid-column: 1 / -1; }
+.life-strength { grid-template-rows: auto minmax(38px, 1fr); }
+.life-strength output { float: right; font: 650 13px var(--font-mono); color: var(--green); }
+#lifeEventSeverityInput { margin: 0; padding: 0; cursor: pointer; }
+.life-preview {
+  padding: 12px 14px; background: var(--green-pale);
+  border-inline-start: 3px solid var(--green); border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+#lifeEventSummary { display: block; color: var(--green-deep); font-size: var(--fs-sm); }
+#lifeEventSummary:not(:empty) { margin-bottom: 8px; }
+#lifeEventEffects { gap: 4px 22px; }
+.life-effect { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); }
+.life-effect b { min-width: 5ch; text-align: right; font: 600 12px var(--font-mono); }
+.life-track { position: relative; margin-left: auto; width: 37%; height: 5px; background: var(--line); border-radius: 3px; }
+.life-track::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--faint); }
+.life-track i { position: absolute; height: 100%; border-radius: 3px; }
+.life-track .increase { left: 50%; background: var(--green); }
+.life-track .decrease { right: 50%; background: var(--amber); }
+#lifeEventEffectNote, .life-note { margin: 6px 0 0; font-size: var(--fs-xs); }
+#lifeEventEffects:empty + p { margin: 0; }
+.life-note { color: var(--amber); }
+.life-note.invalid { color: var(--red); }
+.life-actions { justify-content: end; margin: 12px 0 18px; }
+.life-history-head, #lifeEventPanel .holiday-run { border-top: 1px solid var(--line); padding-top: 14px; }
+.life-history-head h3 { margin-right: 8px; }
+#lifeEventListBox { max-height: 380px; overflow-y: auto; margin: 8px 0; }
+#lifeEventListBox > p { font-size: var(--fs-sm); text-align: center; margin: 16px 0; }
+.life-record { position: relative; border-left: 1px solid var(--line-strong); margin-left: 5px; padding: 8px 6px 8px 16px; }
+.life-record::before {
+  content: ""; position: absolute; left: -5px; top: 18px; width: 9px; height: 9px;
+  border-radius: 50%; background: var(--faint); box-shadow: 0 0 0 3px var(--card);
+}
+.life-record[data-status="pending"]::before { background: var(--amber); }
+.life-record[data-status="consumed"]::before { background: var(--green); }
+.life-record-head { min-height: 30px; }
+.life-record-head strong { flex: 1; font-size: var(--fs-sm); }
+.life-record-head button { color: var(--red); }
+.life-state, .life-time, .life-record summary { color: var(--muted); font-size: var(--fs-xs); }
+.life-state { font-weight: 650; }
+.life-record[data-status="pending"] .life-state { color: var(--amber); }
+.life-record[data-status="consumed"] .life-state { color: var(--green); }
+.life-record summary { cursor: pointer; padding: 3px 0; }
+.life-record p { margin: 4px 0; font-size: var(--fs-sm); white-space: pre-wrap; }
+#lifeEventPanel .holiday-run { align-items: center; margin-top: 14px; }
+#lifeEventPanel .holiday-days { display: flex; align-items: center; gap: 10px; }
+#lifeEventPanel .holiday-days input { width: 80px; }
+@container life (max-width: 470px) {
+  #lifeEventEffects { grid-template-columns: minmax(0, 1fr); }
+  .life-track { width: 42%; }
+  .life-history-head h3 { flex-basis: 100%; }
+}
+@container life (max-width: 350px) {
+  .event-grid { grid-template-columns: minmax(0, 1fr); }
+  .life-actions .button { flex: 1 0 auto; }
+  #lifeEventResidentSelect { max-width: 100%; }
+}
 
 .memory-grid {
   display: grid;
@@ -1028,7 +1084,7 @@ body.is-running .map-panel { border-color: rgba(14, 122, 88, 0.55); box-shadow: 
   .workspace-masonry { columns: 1; }
   /* minmax(0, …) throughout, never a bare 1fr: a bare 1fr floors the column
      at its min-content, and one wide memory card then widens the whole page. */
-  .memory-grid, .event-grid { grid-template-columns: minmax(0, 1fr); }
+  .memory-grid { grid-template-columns: minmax(0, 1fr); }
   .family-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .timeline { grid-template-columns: minmax(0, 1fr); }
   .toolbar-groups { grid-template-columns: minmax(0, 1fr); }

@@ -150,6 +150,7 @@ class HttpTest(unittest.TestCase):
         remote.publish(self.ctx, self.qpath)
         status, listing = self._call("GET", "/api/interventions")
         self.assertTrue(listing["running"])
+        self.assertTrue(listing["can_write"])
         self.assertIn("remove_agent", listing["registered"])
         status, body = self._call("POST", "/api/interventions/nope", {})
         self.assertEqual(status, 404)
@@ -158,9 +159,12 @@ class HttpTest(unittest.TestCase):
             "POST", "/api/interventions/set_agent_state", {"agent_id": 1, "key": "stress", "value": 0.7}
         )
         self.assertEqual(status, 202)
+        self.assertEqual(self._call("GET", "/api/interventions?name=media.publish")[1]["pending"], [])
         remote.drain(self.ctx, self.qpath)
         status, done = self._call("GET", f"/api/interventions/{item['id']}")
         self.assertEqual((status, done["status"]), (200, "applied"))
+        self.assertEqual(self._call("GET", "/api/interventions?name=set_agent_state")[1]["applied"], [done])
+        self.assertEqual(self._call("GET", "/api/interventions?name=media.publish")[1]["applied"], [])
         self.assertEqual(self._call("GET", "/api/interventions/zzz")[0], 404)
 
     def test_stream_pushes_only_new_complete_rows_of_selected_tables(self):

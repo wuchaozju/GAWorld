@@ -202,6 +202,8 @@ def test_console_browser_tracks_single_and_paired_scenarios(monkeypatch):
                     ),
                 )
                 original_count = panel.locator("#scenarios option").count()
+                playwright.expect(panel.locator("#draft-description")).to_be_hidden()
+                panel.locator(".draft-option summary").click()
                 panel.locator("#draft-description").fill("模拟社区活动的票价和等待时间。")
                 panel.locator("#draft-form button").click()
                 playwright.expect(panel.locator(".indicator-editor")).to_have_count(2)

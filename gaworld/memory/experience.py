@@ -10,6 +10,7 @@ import json
 import os
 
 from gaworld.settings import CONFIG
+from gaworld.worlds.paths import atomic_write_json
 
 
 def _memory_dir(cfg=None):
@@ -144,6 +145,21 @@ def load_agent_habits(agent_id, cfg=None):
     return _load_json_dict(_habits_path(agent_id, cfg=cfg))
 
 
+def learned_habits(habits):
+    """Yield established preferences, leaving trial counts intact for future learning."""
+    if not isinstance(habits, dict):
+        return
+    for key, item in habits.items():
+        if not isinstance(item, dict) or not str(item.get("preferred_action") or "").strip():
+            continue
+        try:
+            strength = float(item.get("strength") or 0)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if 0 < strength <= 1:
+            yield key, item
+
+
 def save_agent_habits(agent_id, habits, cfg=None):
     if not isinstance(habits, dict):
         habits = {}
@@ -167,7 +183,7 @@ def load_agent_relationships(agent_id, cfg=None):
 def save_agent_relationships(agent_id, relationships, cfg=None):
     if not isinstance(relationships, dict):
         relationships = {}
-    _save_json_dict(_relationships_path(agent_id, cfg=cfg), relationships)
+    atomic_write_json(_relationships_path(agent_id, cfg=cfg), relationships)
 
 
 def load_agent_env_preferences(agent_id, cfg=None):

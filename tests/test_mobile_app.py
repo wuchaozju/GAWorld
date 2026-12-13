@@ -300,16 +300,16 @@ def test_two_phones_compare_resume_and_revoke(phone, tmp_path, monkeypatch):
             second.locator("#computeCode").fill(phone.locator("#invitation").inner_text())
             second.get_by_role("button", name="加入实验").click()
             second.wait_for_function(
-                "/对照一致 [1-9]/.test(document.querySelector('#computeCompared').textContent)"
+                "/与服务器一致 [1-9]/.test(document.querySelector('#computeCompared').textContent)"
             )
             second.context.set_offline(True)
             phone.locator("#computeToggle").click()
-            phone.get_by_text("继续领取", exact=True).wait_for()
+            phone.get_by_text("继续接收任务", exact=True).wait_for()
             phone.locator("#computeToggle").click()
             second.context.set_offline(False)
             second.reload()
             second.wait_for_function(
-                "/对照一致 [1-9]/.test(document.querySelector('#computeCompared').textContent)"
+                "/与服务器一致 [1-9]/.test(document.querySelector('#computeCompared').textContent)"
             )
             phone.locator("#deviceList button:enabled").click()
             second.get_by_text("当前世界的设备授权已失效", exact=False).wait_for()

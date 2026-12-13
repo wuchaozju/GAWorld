@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 225" fill="none">
+  <defs>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="84" height="28">
+      <path d="M0 0L84 28M0 28L84 0" stroke="#70bfa5" stroke-width=".65"/>
+    </pattern>
+    <radialGradient id="fade">
+      <stop offset=".54" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="oval"><ellipse cx="260" cy="123" rx="280" ry="135" fill="url(#fade)"/></mask>
+    <g id="tree">
+      <ellipse cx="4" rx="9" ry="3" fill="#205941" opacity=".2"/>
+      <path d="M0 1V-10" stroke="#735437" stroke-width="2"/>
+      <ellipse cy="-13" rx="7" ry="10" fill="currentColor"/>
+      <ellipse cx="-1.4" cy="-15" rx="5.6" ry="8" fill="white" opacity=".19"/>
+      <ellipse cx="-2.5" cy="-17" rx="3.5" ry="4.5" fill="#efffa5" opacity=".52"/>
+    </g>
+    <g id="house">
+      <path d="M-21 0l21 7 28-9-21-7" fill="#296550" opacity=".24"/>
+      <path d="M-21 0v-16l11-8L0-9V7" fill="#ffe1b6"/>
+      <path d="M0 7V-9l21-7V0" fill="#dda170"/>
+      <path d="M-23-16l13-11 22-7-13 11" fill="#ffb261"/>
+      <path d="M-10-27l22-7 12 18-22 8" fill="#d45b34"/>
+      <path d="M-16 2v-9l5 1v10M-7-8v5l4 1v-5M4-5V0l5-2v-5M13-8v5l5-2v-5" fill="#427876"/>
+      <circle cx="-10" cy="-16" r="2" fill="#aa7245"/>
+    </g>
+    <path id="windows" d="M4 8H26M4 18H26M4 28H26M4 38H26M4 48H26M4 58H26" stroke-width="6" stroke-dasharray="5 3"/>
+    <g id="block">
+      <path d="M-30 0L0 10 44-4 14-14" fill="#21554d" opacity=".22"/>
+      <g transform="matrix(1 .333 0 1 -30 -64)">
+        <path d="M0 0H30V64H0" fill="#fffceb"/>
+        <use href="#windows" stroke="currentColor"/>
+      </g>
+      <g transform="matrix(1 -.333 0 1 0 -54)">
+        <path d="M0 0H30V64H0" fill="#d4e3d4"/>
+        <use href="#windows" stroke="currentColor"/>
+        <path d="M0 0H30V64H0" fill="#043f3b" opacity=".16"/>
+      </g>
+      <path d="M-32-65L0-54 32-65 0-76" fill="#fffff5"/>
+      <path d="M-25-65L0-57 25-65 0-73" fill="currentColor" opacity=".58"/>
+      <path d="M-13-66v-5l11 4v5" fill="#efefdc"/>
+      <path d="M-2-62v-5l11-4v5" fill="#a1bcae"/>
+      <path d="M-13-71l11-4 11 4-11 4" fill="#fffef0"/>
+    </g>
+    <path id="roads" d="M0 80H240M0 166H240M96 0V240"/>
+    <g id="pin">
+      <circle r="10" fill="currentColor" opacity=".18"/>
+      <circle r="5.5" fill="white" stroke="currentColor" stroke-width="2"/>
+      <circle r="2.7" fill="currentColor"/>
+    </g>
+  </defs>
+  <path d="M0 0H520V225H0Z" fill="url(#grid)" mask="url(#oval)" opacity=".58"/>
+  <path d="M20 136l240 80v8L20 144" fill="#b1d0b5"/>
+  <path d="M500 136l-240 80v8l240-80" fill="#78a594"/>
+  <g transform="matrix(1 .3333 -1 .3333 260 56)">
+    <path d="M0 0H240V240H0Z" fill="#fff8e5"/>
+    <path d="M4 4H236V236H4Z" fill="#bedf9c"/>
+    <path d="M152 0H182V240H152Z" fill="#55b4ab" stroke="#fff9df" stroke-width="5"/>
+    <path d="M158 0H179V240H158Z" fill="#74d4cf"/>
+    <path d="M162 69V24m8 38v21m-6 19v13m10 5v25m-9 64v21m9-38v16" stroke="#edfff2" stroke-width="1.5"/>
+    <use href="#roads" stroke="#fff9e8" stroke-width="24"/>
+    <use href="#roads" stroke="#9cb5aa" stroke-width="15"/>
+    <use href="#roads" stroke="#fffce8" stroke-width="1.5" stroke-dasharray="7 5"/>
+  </g>
+  <g color="#20815f">
+    <use href="#block" transform="translate(207 85) scale(.69 .55)" color="#66a17d"/>
+    <use href="#block" transform="translate(328 95) scale(.78 .63)" color="#669fc3"/>
+    <use href="#tree" x="367" y="109"/>
+    <use href="#tree" x="386" y="116" color="#8cba49"/>
+    <use href="#block" transform="translate(148 111) scale(.8 .57)" color="#de8b4f"/>
+    <use href="#block" transform="translate(205 119) scale(.9 .77)" color="#65a79d"/>
+    <use href="#tree" x="104" y="118" color="#8db845"/>
+    <use href="#tree" x="117" y="125"/>
+    <use href="#tree" x="462" y="133"/>
+    <use href="#house" x="429" y="131"/>
+    <use href="#tree" x="396" y="137" color="#eb9a31"/>
+    <g transform="translate(264 135) scale(1 .94)">
+      <path d="M-33 0L0 11 48-5 15-16" fill="#155a4d" opacity=".24"/>
+      <g transform="matrix(1 .333 0 1 -33 -102)">
+        <path d="M0 0H33V102H0Z" fill="#62b4a9"/>
+        <path id="glass" d="M6 0V102M13 0V102M20 0V102M27 0V102M0 10H33M0 20H33M0 30H33M0 40H33M0 50H33M0 60H33M0 70H33M0 80H33M0 90H33" stroke="#cceede" stroke-width="1.2"/>
+      </g>
+      <g transform="matrix(1 -.333 0 1 0 -91)">
+        <path d="M0 0H33V102H0Z" fill="#148178"/>
+        <use href="#glass" opacity=".64"/>
+      </g>
+      <path d="M-35-102L0-90 35-102 0-114" fill="#fffff3"/>
+      <path d="M-27-102L0-93 27-102 0-111" fill="#9ecc83"/>
+    </g>
+    <use href="#tree" x="59" y="138"/>
+    <use href="#house" x="88" y="137"/>
+    <use href="#tree" x="186" y="135" color="#e79c35"/>
+    <use href="#tree" x="206" y="142"/>
+    <use href="#house" x="132" y="151"/>
+    <use href="#tree" x="161" y="145"/>
+    <use href="#block" transform="translate(364 151) scale(.86 .88)" color="#4f9991"/>
+    <use href="#tree" x="411" y="155" color="#80b453"/>
+    <use href="#block" transform="translate(321 165) scale(.82 .53)" color="#d77a47"/>
+    <use href="#tree" x="363" y="172"/>
+    <use href="#tree" x="380" y="167" color="#92bc48"/>
+    <g transform="matrix(1 .333 0 1 217 152)">
+      <path d="M0 0H25V-9H0" fill="#ef842d"/>
+      <path d="M0-9H25l7-5H7" fill="#ffcb6b"/>
+      <path d="M1-6h23" stroke="#235253" stroke-width="4" stroke-dasharray="5 1"/>
+      <path d="M25 0l7-5v-9l-7 5" fill="#ae4824"/>
+      <path d="M26-4l5-4v-4l-5 4" fill="#224244"/>
+      <circle cx="5" r="2" fill="#224244"/><circle cx="20" r="2" fill="#224244"/>
+    </g>
+    <use href="#house" x="188" y="166"/>
+    <use href="#tree" x="151" y="167" color="#86b657"/>
+    <use href="#tree" x="220" y="171"/>
+    <use href="#block" transform="translate(262 188) scale(.82 .47)" color="#5a9db0"/>
+    <use href="#tree" x="296" y="185" color="#e49432"/>
+    <use href="#tree" x="314" y="191"/>
+    <use href="#tree" x="237" y="201"/>
+    <use href="#tree" x="219" y="194" color="#8ab955"/>
+  </g>
+  <g stroke="#429982" stroke-dasharray="3 4">
+    <path d="M59 109V75L148 46 205 29 264 13 364 53 462 37V106" stroke-width="1.7"/>
+    <path d="M148 46V64M205 29V57M264 13V30M364 53V81"/>
+  </g>
+  <g color="#19856d">
+    <use href="#pin" x="59" y="75"/>
+    <use href="#pin" x="148" y="46" color="#ea8838"/>
+    <use href="#pin" x="205" y="29"/>
+    <use href="#pin" x="264" y="13"/>
+    <use href="#pin" x="364" y="53" color="#4187be"/>
+    <use href="#pin" x="462" y="37"/>
+  </g>
+</svg>

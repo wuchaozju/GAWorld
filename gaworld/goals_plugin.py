@@ -48,7 +48,7 @@ class GoalsPlugin(Plugin):
             return
         self._impl.bootstrap_goals(
             agents,
-            llm=lambda prompt: sim.llm(prompt, task="goals_bootstrap", agent_id=None),
+            llm=lambda prompt, agent_id=None: sim.llm(prompt, task="goals_bootstrap", agent_id=agent_id),
             memory_dir=sim.config.get("memory_dir", "output/memory"),
             stateful=bool(sim.config.get("stateful", False)),
             config=self._cfg,
@@ -95,8 +95,7 @@ class GoalsPlugin(Plugin):
                 continue
             _goals, summary = self._impl.run_goal_review(
                 agent,
-                llm=lambda prompt: sim.llm(
-                    prompt, task="goals_review", agent_id=agent["id"]),
+                llm=lambda prompt, aid=agent["id"]: sim.llm(prompt, task="goals_review", agent_id=aid),
                 day=day,
                 trigger=trigger,
                 trigger_event=trigger_event,

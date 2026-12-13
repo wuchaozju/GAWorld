@@ -427,17 +427,16 @@ class WrittenFileDescriptorTests(unittest.TestCase):
 
 
 class ConsoleWiringTests(unittest.TestCase):
-    def test_population_tab_is_registered_in_both_shell_files(self):
-        # console.js maps tab id → iframe src and index.html renders the button;
-        # adding one without the other yields a dead tab.
-        root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-        with open(os.path.join(root, "site", "console", "console.js"), encoding="utf-8") as fh:
-            js = fh.read()
-        with open(os.path.join(root, "site", "console", "index.html"), encoding="utf-8") as fh:
-            html = fh.read()
-        self.assertIn('id: "population"', js)
-        self.assertIn("/site/dashboard/population.html", js)
-        self.assertIn('data-tab="population"', html)
+    def test_population_uses_the_city_frame_and_sidebar_entry(self):
+        site = Path(__file__).resolve().parents[1] / "site"
+        js = (site / "console/console.js").read_text(encoding="utf-8")
+        html = (site / "console/index.html").read_text(encoding="utf-8")
+        workspace = (site / "community/workspace.html").read_text(encoding="utf-8")
+        self.assertIn('id: "city", src: "/site/dashboard/city.html"', js)
+        self.assertNotIn('id: "population"', js)
+        self.assertEqual(html.count('data-tab="city"'), 1)
+        self.assertNotIn('data-tab="population"', html)
+        self.assertIn('href="/console#city?tab=population"', workspace)
 
 
 if __name__ == "__main__":

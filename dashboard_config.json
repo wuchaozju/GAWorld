@@ -34,7 +34,7 @@
   "sim_days": 1,
   "seconds_per_day": 10,
   "agent_ids": [
-    1
+    29
   ],
   "simulate_realtime": true,
   "time_step_minutes": null,
@@ -47,5 +47,11 @@
     "randomness": 1.0
   },
   "city": "",
-  "real_routes": false
+  "real_routes": false,
+  "resident_feed": {
+    "enabled": true
+  },
+  "organizations": {
+    "enabled": true
+  }
 }

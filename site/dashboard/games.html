@@ -5,175 +5,300 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="games.page_title">GAWorld · 游戏场</title>
-  <meta name="description" data-i18n-content="games.meta_description" content="GAWorld 游戏场：和城里的智能体玩一局。斗兽场比答题，说服游戏比的是道理，灾害模式看他们在灾难里怎么选。" />
+  <meta name="description" data-i18n-content="games.meta_description" content="和城市里的模拟居民玩一局。按玩法选游戏，查看参与人数与模型用量。" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
-  <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
-  <link rel="stylesheet" href="/site/dashboard/games.css" />
   <link rel="stylesheet" href="/site/brand.css" />
+  <link rel="stylesheet" href="/site/dashboard/playground.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
-<body class="studio-body">
-  <main class="studio-shell games-shell">
-    <header class="studio-top">
-      <div class="brand">
-        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
-        <div class="brand-copy">
-          <p class="kicker" data-i18n="games.kicker">GAWorld Playground</p>
-          <h1 data-i18n="games.headline">游戏场：和城里的智能体玩一局</h1>
-          <p class="sub" data-i18n="games.sub">
-            每个游戏都拿真实居民当对手，他们的职业、性格、价值观都会影响结果。选一个开始。
-          </p>
-        </div>
+<body>
+  <main class="playground">
+    <header class="skyline brand-on-dark">
+      <div class="identity">
+        <img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="24" height="24" />
+        <span data-i18n="games.kicker">GAWorld Playground</span>
       </div>
-      <div class="top-actions">
-        <a class="button" href="../../../../../..#dashboard" target="_top" data-i18n="games.back">← 返回控制台</a>
+      <a class="back" href="/console#dashboard" target="_top" data-i18n="games.back">← 返回控制台</a>
+      <div data-pane-set="all">
+        <h1 data-i18n="playground.title">游戏场</h1>
+        <p data-i18n="playground.intro">选一款游戏，查看玩法、参与人数和预计的模型调用次数。</p>
       </div>
+      <div data-pane-set="saved" hidden>
+        <h1 data-i18n="playground.saved">我的收藏</h1>
+        <p data-i18n="playground.saved_intro">点亮星标，把喜欢的游戏留在这个浏览器里。</p>
+      </div>
+      <div data-pane-set="recent" hidden>
+        <h1 data-i18n="playground.recent">最近打开</h1>
+        <p data-i18n="playground.recent_intro">从这个大厅打开过的游戏，按最近打开的时间排列。</p>
+      </div>
+      <div class="launch">
+        <a class="start" href="/site/dashboard/guess.html" target="_top" id="quickGame">
+          <svg class="icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#play"/></svg>
+          <span data-i18n="playground.quick">快玩猜人局</span>
+        </a>
+        <button id="randomGame" type="button" aria-haspopup="dialog" hidden>
+          <svg class="icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#random"/></svg>
+          <span data-i18n="playground.random">随机推荐</span>
+        </button>
+      </div>
+      <nav class="collections" aria-label="游戏列表" data-i18n-aria="playground.views" hidden>
+        <button type="button" data-view="all" aria-pressed="true">
+          <svg class="icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#grid"/></svg>
+          <span data-i18n="playground.all">全部游戏</span><small></small>
+        </button>
+        <button type="button" data-view="saved" aria-pressed="false">
+          <svg class="icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#star"/></svg>
+          <span data-i18n="playground.saved">我的收藏</span><small></small>
+        </button>
+        <button type="button" data-view="recent" aria-pressed="false">
+          <svg class="icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#clock"/></svg>
+          <span data-i18n="playground.recent">最近打开</span>
+        </button>
+      </nav>
     </header>
 
-    <section class="games-grid">
-      <a class="game-card panel" href="/site/dashboard/arena.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">🏟️</span>
-        <h3 data-i18n="games.arena_title">斗兽场</h3>
-        <p class="game-tagline" data-i18n="games.arena_tagline">
-          选一组居民同台答题：数学、常识、逻辑、阅读、翻译。按正确率 + 中位耗时排座次，留存 Top-K，其余淘汰，再从别的城市补人。
-        </p>
-        <span class="game-meta" data-i18n="games.arena_meta">1 局 · 多名选手 · 需要 LLM</span>
-      </a>
+    <div id="discovery" hidden>
+      <div class="finder">
+        <div class="categories" role="group" aria-label="按玩法筛选" data-i18n-aria="playground.filters">
+          <button type="button" data-group="all" aria-pressed="true" data-i18n="playground.any">全部</button>
+          <button type="button" data-group="instant" data-i18n="playground.instant">即开即玩</button>
+          <button type="button" data-group="interactive" data-i18n="playground.interactive">互动挑战</button>
+          <button type="button" data-group="social" data-i18n="playground.social">群体决策</button>
+          <button type="button" data-group="scenario" data-i18n="playground.scenario">情境模拟</button>
+          <button type="button" data-group="contest" data-i18n="playground.contest">竞技比拼</button>
+          <button type="button" data-group="creative" data-i18n="playground.creative">故事创作</button>
+        </div>
+        <label class="game-search">
+          <svg class="icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#search"/></svg>
+          <input type="search" id="gameSearch" autocomplete="off" aria-label="搜索游戏或玩法" data-i18n-aria="playground.search"
+            placeholder="搜索游戏或玩法" data-i18n-placeholder="playground.search" aria-keyshortcuts="/" />
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+      </div>
+      <div class="matches">
+        <span role="status" id="gameCount"></span>
+        <button type="button" id="resetGames" data-i18n="playground.reset">清除筛选</button>
+        <button type="button" id="clearRecent" data-i18n="playground.clear" hidden>清空最近记录</button>
+      </div>
+      <div id="gameEmpty" hidden>
+        <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#guess"/></svg>
+        <p data-empty="filtered" data-i18n="playground.no_match">没有符合条件的游戏，试试其他玩法或关键词。</p>
+        <p data-empty="saved" data-i18n="playground.no_saved">还没有收藏。点击游戏卡片右上角的星标就能收藏。</p>
+        <p data-empty="recent" data-i18n="playground.no_recent">还没从这里打开过游戏。去挑一款吧。</p>
+        <button type="button" id="browseAll" data-i18n="playground.browse">浏览全部游戏</button>
+      </div>
+    </div>
 
-      <a class="game-card panel" href="/site/dashboard/persuade.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">🗣️</span>
-        <h3 data-i18n="games.persuade_title">说服游戏</h3>
-        <p class="game-tagline" data-i18n="games.persuade_tagline">
-          挑一个居民，问他一个问题，记下他的回答；然后在限定轮数内跟他聊，想办法说动他。结束时复问同一个问题，答案真的变了，你就赢了。
-        </p>
-        <span class="game-meta" data-i18n="games.persuade_meta">1 局 · 1 名对手 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/disaster.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">🌪️</span>
-        <h3 data-i18n="games.disaster_title">灾害模式</h3>
-        <p class="game-tagline" data-i18n="games.disaster_tagline">
-          选一批居民，扔进一场灾难：地震、疫情、战争、洪水、大停电，或者你自己写的。灾难分幕推进，每个人按自己的处境决定逃、囤、救人还是照常过；第二幕起他们还会看到身边人的选择。
-        </p>
-        <span class="game-meta" data-i18n="games.disaster_meta">1 场 · 最多 12 人 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/warzone.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">🛡️</span>
-        <h3 data-i18n="games.warzone_title">这是我的战争</h3>
-        <p class="game-tagline" data-i18n="games.warzone_tagline">
-          选一群居民，扔进 7 天的围困：他们共享一个会一天天见底的仓库，每天投票决定怎么分食物、药品、燃料、守卫时间。会牺牲谁、谁最早让步、道德在哪一天越过拐点，都画在结算板上。
-        </p>
-        <span class="game-meta" data-i18n="games.warzone_meta">1 局 · 最多 8 人 · 7 天 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/rumor.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">📣</span>
-        <h3 data-i18n="games.rumor_title">谣言扩散局</h3>
-        <p class="game-tagline" data-i18n="games.rumor_tagline">
-          写一条传闻，交给两个居民，看它沿着熟人关系往外走：谁转发、谁私下求证、谁站出来辟谣。关系网按档案推导（同小区、同行、同龄），传播树、信任度和"防火墙"都画在图上。
-        </p>
-        <span class="game-meta" data-i18n="games.rumor_meta">1 场 · 人数看当日 LLM 额度 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/duel.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">⚔️</span>
-        <h3 data-i18n="games.duel_title">双队竞赛</h3>
-        <p class="game-tagline" data-i18n="games.duel_tagline">
-          把居民编成两个队，扔同一个任务过去，但两队只能走各自那条路，一队自上而下，一队自下而上。每人按自己的本事出招，汇成方案，最后评审蒙着队名逐项打分。
-        </p>
-        <span class="game-meta" data-i18n="games.duel_meta">1 场 · 两队共 10 人 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/referendum.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">🗳️</span>
-        <h3 data-i18n="games.vote_title">公投局</h3>
-        <p class="game-tagline" data-i18n="games.vote_tagline">
-          一个有切身利害的议案交给一群居民：先私下表态，再看到大家的立场和你写的那句宣传口径，然后正式投票。差值就是被说动的人，同一批人跑两次，带口径和不带，一句话值几票一目了然。
-        </p>
-        <span class="game-meta" data-i18n="games.vote_meta">1 场 · 最多 14 人 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/guess.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">🎯</span>
-        <h3 data-i18n="games.guess_title">猜人局</h3>
-        <p class="game-tagline" data-i18n="games.guess_tagline">
-          读一份档案，猜他在两难里会怎么选，当场对答案。一局一次模型调用、几秒钟一把，是这里唯一能随手玩的游戏；「再问他一次」顺带量出这份档案稳不稳。
-        </p>
-        <span class="game-meta" data-i18n="games.guess_meta">一局 1 次调用 · 1 名居民 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/novel.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">📖</span>
-        <h3 data-i18n="games.novel_title">小说局</h3>
-        <p class="game-tagline" data-i18n="games.novel_tagline">
-          挑几个居民当主角，写一段故事大纲，设定目标字数：模型会按他们的档案（职业、年龄、口吻、价值观）写一本他们做主角的小说。不是贴名字，是让他们活过来。
-        </p>
-        <span class="game-meta" data-i18n="games.novel_meta">1 本 · 2–6 人主角团 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/jury.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">⚖️</span>
-        <h3 data-i18n="games.jury_title">陪审团</h3>
-        <p class="game-tagline" data-i18n="games.jury_tagline">
-          你写一个案件（内置的或自己编的），挑 3–5 名居民当陪审员。他们讨论三轮，再匿名投票表决有罪 / 无罪，再对一个量刑问题表态。分歧度比结论更显告诉你这群人在这座城里能不能把事情说清。
-        </p>
-        <span class="game-meta" data-i18n="games.jury_meta">1 庭 · 3–5 名陪审员 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/commentary.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">📰</span>
-        <h3 data-i18n="games.commentary_title">新闻评论</h3>
-        <p class="game-tagline" data-i18n="games.commentary_tagline">
-          给一条新闻（贴一段文字或一个网址），挑几个居民。每人用自己的口吻写一条短评，挑一个立场（支持 / 反对 / 中立 / 质疑），再给个强度。结尾一段总览告诉你这群人对这件事的整体反应。
-        </p>
-        <span class="game-meta" data-i18n="games.commentary_meta">1 场 · 最多 12 人 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/roommate.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">🛋️</span>
-        <h3 data-i18n="games.roommate_title">同居模式</h3>
-        <p class="game-tagline" data-i18n="games.roommate_tagline">
-          挑 2–6 位居民，给他们一间公寓，按下播放。看他们在客厅里寒暄、在厨房里搭伙做饭、在阳台上发呆，对话和内心独白从他们头顶冒出来，旁边的仪表盘告诉你谁今天心情好、谁和谁更亲了。
-        </p>
-        <span class="game-meta" data-i18n="games.roommate_meta">长会话 · 2–6 人同居 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/whois.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">🕵️</span>
-        <h3 data-i18n="games.whois_title">谁是真人</h3>
-        <p class="game-tagline" data-i18n="games.whois_tagline">
-          几位居民和几个真人坐进同一个匿名群聊，每人只显示编号。同时发言聊几轮，然后每个真人给其他号打勾：真人还是居民？揭晓之后，看居民骗过了几个人。
-        </p>
-        <span class="game-meta" data-i18n="games.whois_meta">1 局 · 3–8 个座位 · 需要 LLM · 多人</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/timeslip.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">🏺</span>
-        <h3 data-i18n="games.timeslip_title">穿越历史</h3>
-        <p class="game-tagline" data-i18n="games.timeslip_tagline">
-          选一个朝代、几个居民，让他们回到一个真实时刻。古人用那个朝代的口吻应对，现代的内心独白同时浮上来。谁最像古人、谁最撕裂、谁格格不入，一场戏演完一看就明白。
-        </p>
-        <span class="game-meta" data-i18n="games.timeslip_meta">1 场 · 2–8 人 · 2–6 幕 · 需要 LLM</span>
-      </a>
-
-      <a class="game-card panel" href="/site/dashboard/serial.html" target="_top">
-        <span class="game-emoji" aria-hidden="true">🎬</span>
-        <h3 data-i18n="games.serial_title">连续剧</h3>
-        <p class="game-tagline" data-i18n="games.serial_tagline">
-          挑几个居民当主演，选一个题材(内置 9 种或一句话自定义)。模型按他们的档案写一季连续剧，不是小说，是镜头脚本:每个镜头都有场景、时间、镜头类型、画面提示(可直接喂给可灵 / Sora / Veo)、台词、时长、转场，复制粘贴就能去生成。
-        </p>
-        <span class="game-meta" data-i18n="games.serial_meta">1 季 · 2–6 人主演 · 2–8 集 · 需要 LLM</span>
-      </a>
+    <section class="games-grid" aria-label="游戏列表" data-i18n-aria="playground.views">
+      <article class="game-card" data-game="seating" data-group="instant" data-tone="mint">
+        <a class="game-open" href="/site/dashboard/seating.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#seating"/></svg>
+          <div><h2 data-i18n="games.seating_title">同桌计划</h2><span data-i18n="games.seating_meta">6 位居民 · 逻辑推理 · 无需模型</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.seating_tagline">六位客人，五个心愿。有人想挨着坐，有人想隔开。你能只换三次座，就让所有人满意吗？</p>
+        <p class="rules" hidden data-i18n="games.seating_rules">依次点选两位客人交换座位，直到五条线索全部满足。三步内完成得满分，多换一次扣 5 分，每次提示扣 10 分。撤销可以收回步数。</p>
+        <p class="cost" hidden data-i18n="quick.cost">0 次。可以直接用示例街区开局，也可以从已有城市随机抽取居民。</p>
+      </article>
+      <article class="game-card" data-game="nightmarket" data-group="instant" data-tone="rose">
+        <a class="game-open" href="/site/dashboard/nightmarket.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#nightmarket"/></svg>
+          <div><h2 data-i18n="games.nightmarket_title">夜市掌柜</h2><span data-i18n="games.nightmarket_meta">8 位常客 · 经营策略 · 无需模型</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.nightmarket_tagline">雨夜里，一碗热面能卖多少钱？看天气备货，记住常客的预算，试试五晚能赚多少。</p>
+        <p class="rules" hidden data-i18n="games.nightmarket_rules">看天气和常客的预算，决定备几碗面、每碗卖多少钱。剩面当天报废。卖出至少 5 碗，次晚每位顾客的预算增加 ¥1。五晚净赚 ¥120 即可获胜。</p>
+        <p class="cost" hidden data-i18n="quick.cost">0 次。可以直接用示例街区开局，也可以从已有城市随机抽取居民。</p>
+      </article>
+      <article class="game-card" data-game="trust" data-group="instant" data-tone="sky">
+        <a class="game-open" href="/site/dashboard/trust.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#trust"/></svg>
+          <div><h2 data-i18n="games.trust_title">信任合伙人</h2><span data-i18n="games.trust_meta">1 位搭档 · 六轮博弈 · 无需模型</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.trust_tagline">你交出的每枚金币，到了对方手里都会变成三枚。你愿意交出多少？轮到你分钱时呢？</p>
+        <p class="rules" hidden data-i18n="games.trust_rules">六轮中轮流投资和分红。投资方有 10 枚金币，交出的部分翻三倍，收款方决定返还多少。合计至少 144 枚，双方相差不超过 18 枚，就能一起获胜。</p>
+        <p class="cost" hidden data-i18n="quick.cost">0 次。可以直接用示例街区开局，也可以从已有城市随机抽取居民。</p>
+      </article>
+      <article class="game-card" data-game="guess" data-group="interactive" data-tone="mint">
+        <a class="game-open" href="/site/dashboard/guess.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#guess"/></svg>
+          <div><h2 data-i18n="games.guess_title">猜人局</h2><span data-i18n="games.guess_meta">1 位居民 · 1 次模型调用</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.guess_tagline">捡到钱包，先报警还是自己找失主？读完居民档案，猜猜对方会怎么选。</p>
+        <p class="rules" hidden data-i18n="games.guess_rules">选城市和题目，读档案后猜一个选项。揭晓后可以复问，只有第一次回答计入战绩。</p>
+        <p class="cost" hidden data-i18n="games.guess_cost">发牌和换题不调用模型。提交猜测用 1 次，最多可复问 2 次，每次再用 1 次。</p>
+      </article>
+      <article class="game-card" data-game="whois" data-group="interactive" data-tone="lilac">
+        <a class="game-open" href="/site/dashboard/whois.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#whois"/></svg>
+          <div><h2 data-i18n="games.whois_title">谁是真人</h2><span data-i18n="games.whois_meta">3–8 个座位 · 真人参与</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.whois_tagline">混进一场匿名群聊。隔着一串编号，你能认出哪些发言来自真人吗？</p>
+        <p class="rules" hidden data-i18n="games.whois_rules">安排 1–5 位真人和 1–5 位模拟居民，总共 3–8 席。把座位链接发给玩家，聊完 2–5 轮，再互猜身份。</p>
+        <p class="cost" hidden data-i18n="games.whois_cost">每轮每位模拟居民调用 1 次。3 位居民聊 3 轮约用 9 次，真人发言不计。</p>
+      </article>
+      <article class="game-card" data-game="timeslip" data-group="scenario" data-tone="honey">
+        <a class="game-open" href="/site/dashboard/timeslip.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#timeslip"/></svg>
+          <div><h2 data-i18n="games.timeslip_title">穿越历史</h2><span data-i18n="games.timeslip_meta">2–8 位居民 · 2–8 幕</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.timeslip_tagline">把现代居民送回古代。听他们当众怎么说，再偷听他们心里怎么想。</p>
+        <p class="rules" hidden data-i18n="games.timeslip_rules">选一个朝代、历史时刻和演员。逐幕对照古人口吻的台词和现代人的心声，看看谁最入戏。</p>
+        <p class="cost" hidden data-i18n="games.timeslip_cost">每幕全员共用 1 次，最后总结 1 次。演 4 幕约用 5 次。</p>
+      </article>
+      <article class="game-card" data-game="persuade" data-group="interactive" data-tone="sky">
+        <a class="game-open" href="/site/dashboard/persuade.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#persuade"/></svg>
+          <div><h2 data-i18n="games.persuade_title">说服游戏</h2><span data-i18n="games.persuade_meta">1 位居民 · 1–20 轮</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.persuade_tagline">先问居民一个有明确选项的问题，聊几轮再问一次。对方会改变看法吗？</p>
+        <p class="rules" hidden data-i18n="games.persuade_rules">选一位居民，写下想讨论的问题。聊完后再问一次，由裁判对比前后回答，判断立场有没有变化。</p>
+        <p class="cost" hidden data-i18n="games.persuade_cost">初问、复问和裁判各 1 次，每轮对话再用 1 次。聊 3 轮约用 6 次。</p>
+      </article>
+      <article class="game-card" data-game="jury" data-group="social" data-tone="honey">
+        <a class="game-open" href="/site/dashboard/jury.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#jury"/></svg>
+          <div><h2 data-i18n="games.jury_title">陪审团</h2><span data-i18n="games.jury_meta">3–5 位居民 · 1–5 轮</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.jury_tagline">同一份证词，几种解读。旁听陪审员讨论案情，看他们最终如何投票。</p>
+        <p class="rules" hidden data-i18n="games.jury_rules">选择或编写案件，邀请 3–5 位陪审员。听完讨论，再对照每人的投票理由和把握度。</p>
+        <p class="cost" hidden data-i18n="games.jury_cost">每人每轮发言 1 次，最后每人投票 1 次。5 人讨论 3 轮约用 20 次。</p>
+      </article>
+      <article class="game-card" data-game="rumor" data-group="social" data-tone="rose">
+        <a class="game-open" href="/site/dashboard/rumor.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#rumor"/></svg>
+          <div><h2 data-i18n="games.rumor_title">谣言扩散局</h2><span data-i18n="games.rumor_meta">至少 2 位居民 · 1–5 轮</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.rumor_tagline">把一条传闻交给几位居民，沿着传播树追踪谁转发、谁求证、谁辟谣。</p>
+        <p class="rules" hidden data-i18n="games.rumor_rules">写一条传闻，指定最先听到的人。每轮沿熟人关系传播，结束后可以查看传播树和各人的反应。</p>
+        <p class="cost" hidden data-i18n="games.rumor_cost">每位居民最多调用 2 次，另加 1 次简报。实际用量取决于传闻传到了哪里。</p>
+      </article>
+      <article class="game-card" data-game="roommate" data-group="scenario" data-tone="mint">
+        <a class="game-open" href="/site/dashboard/roommate.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#roommate"/></svg>
+          <div><h2 data-i18n="games.roommate_title">同居模式</h2><span data-i18n="games.roommate_meta">2–6 位居民 · 连续模拟</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.roommate_tagline">把几位陌生人安排进同一间公寓。谁先聊起来，谁更喜欢独处？</p>
+        <p class="rules" hidden data-i18n="games.roommate_rules">选 2–6 位室友和入住时段。点击家具或室友安排活动，试试分工做饭或一起看剧。可以在对话出现时自动暂停，回看日记和关系变化。</p>
+        <p class="cost" hidden data-i18n="games.roommate_cost">触发对话时才调用模型。用量随相遇、互动频率和播放时长变化。</p>
+      </article>
+      <article class="game-card" data-game="arena" data-group="contest" data-tone="honey">
+        <a class="game-open" href="/site/dashboard/arena.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#arena"/></svg>
+          <div><h2 data-i18n="games.arena_title">斗兽场</h2><span data-i18n="games.arena_meta">多位选手 · 答题排名</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.arena_tagline">让选手同台答题，按正确率和答题速度排座次。谁能留到最后？</p>
+        <p class="rules" hidden data-i18n="games.arena_rules">让居民回答同一组题，按正确率和答题用时中位数查看排名，再决定谁晋级。补充选手会在参赛城市新增居民副本。</p>
+        <p class="cost" hidden data-i18n="games.arena_cost">每人每题回答 1 次，需要时另用 1 次判分。随机出题再加 1 次。</p>
+      </article>
+      <article class="game-card" data-game="novel" data-group="creative" data-tone="lilac">
+        <a class="game-open" href="/site/dashboard/novel.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#novel"/></svg>
+          <div><h2 data-i18n="games.novel_title">小说局</h2><span data-i18n="games.novel_meta">2–6 位主角 · 分章写作</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.novel_tagline">选几位居民做主角，给出一个故事开头，看看他们的个性把剧情带向哪里。</p>
+        <p class="rules" hidden data-i18n="games.novel_rules">挑主角、写梗概，设置文风和目标字数。模型根据居民档案拟大纲、分章撰写，再生成完整故事。</p>
+        <p class="cost" hidden data-i18n="games.novel_cost">初稿约用章节数加 3 次。章数随目标字数变化，生成长篇还会增加每次输出的长度。</p>
+      </article>
+      <article class="game-card" data-game="referendum" data-group="social" data-tone="mint">
+        <a class="game-open" href="/site/dashboard/referendum.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#referendum"/></svg>
+          <div><h2 data-i18n="games.vote_title">公投局</h2><span data-i18n="games.vote_meta">2–14 位居民 · 两次表态</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.vote_tagline">把议案交给居民。对照私下表态和正式投票，看看谁改了主意。</p>
+        <p class="rules" hidden data-i18n="games.vote_rules">选一个议案。居民私下表态后，会看到群体意见和你选填的宣传语，再正式投票。比较两轮票数，看看谁改了主意。</p>
+        <p class="cost" hidden data-i18n="games.vote_cost">每人 2 次，另加 1 次总结。6 人投票约用 13 次，无法识别的投票可能触发重试。</p>
+      </article>
+      <article class="game-card" data-game="disaster" data-group="scenario" data-tone="sky">
+        <a class="game-open" href="/site/dashboard/disaster.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#disaster"/></svg>
+          <div><h2 data-i18n="games.disaster_title">灾害模式</h2><span data-i18n="games.disaster_meta">1–12 位居民 · 1–3 幕</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.disaster_tagline">突遇地震、洪水或停电。有人先去帮忙，有人留在家里，下一幕会变吗？</p>
+        <p class="rules" hidden data-i18n="games.disaster_rules">选择内置灾害或写下自己的情境。每幕观察居民的选择，第二幕起他们还能看到身边人的行动。</p>
+        <p class="cost" hidden data-i18n="games.disaster_cost">每幕每人 1 次，最后总结 1 次。4 人演 3 幕约用 13 次。</p>
+      </article>
+      <article class="game-card" data-game="commentary" data-group="social" data-tone="rose">
+        <a class="game-open" href="/site/dashboard/commentary.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#commentary"/></svg>
+          <div><h2 data-i18n="games.commentary_title">新闻评论</h2><span data-i18n="games.commentary_meta">1–12 位居民 · 短评</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.commentary_tagline">同一条新闻，谁赞同、谁质疑？把几位居民的短评放在一起读。</p>
+        <p class="rules" hidden data-i18n="games.commentary_rules">粘贴正文或网址，选 1–12 位居民分别评论同一条新闻。对照短评，看看他们支持还是反对、态度有多强烈。</p>
+        <p class="cost" hidden data-i18n="games.commentary_cost">每人写短评 1 次，另加 1 次总览。3 位居民约用 4 次。</p>
+      </article>
+      <article class="game-card" data-game="duel" data-group="contest" data-tone="sky">
+        <a class="game-open" href="/site/dashboard/duel.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#duel"/></svg>
+          <div><h2 data-i18n="games.duel_title">双队竞赛</h2><span data-i18n="games.duel_meta">每队 1–5 位居民 · 1–3 轮</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.duel_tagline">给两队同一道难题，让他们各走一条路线。评审看不到队名，哪份方案能赢？</p>
+        <p class="rules" hidden data-i18n="games.duel_rules">给两队同一个任务和两种不同的做法。每队汇总成员的想法，评审模型在看不到队名的情况下逐项打分。总分高的队伍获胜。</p>
+        <p class="cost" hidden data-i18n="games.duel_cost">每轮每人 1 次、每队汇总 1 次，最后评审 1 次。两队共 6 人比 2 轮约用 17 次。</p>
+      </article>
+      <article class="game-card" data-game="serial" data-group="creative" data-tone="lilac">
+        <a class="game-open" href="/site/dashboard/serial.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#serial"/></svg>
+          <div><h2 data-i18n="games.serial_title">连续剧</h2><span data-i18n="games.serial_meta">2–6 位主演 · 2–8 集</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.serial_tagline">让居民出演一季连续剧。选个题材，拿到带台词、转场和画面提示的分镜脚本。</p>
+        <p class="rules" hidden data-i18n="games.serial_rules">选主演，确定题材和集数。逐集查看镜头、对白和时长，还可以把画面提示用于后续视频制作。</p>
+        <p class="cost" hidden data-i18n="games.serial_cost">每集 1 次，另有 3 次用于筹备和收尾。4 集约用 7 次，不包含视频生成。</p>
+      </article>
+      <article class="game-card" data-game="warzone" data-group="scenario" data-tone="rose">
+        <a class="game-open" href="/site/dashboard/warzone.html" target="_top">
+          <svg class="tile" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#warzone"/></svg>
+          <div><h2 data-i18n="games.warzone_title">这是我的战争</h2><span data-i18n="games.warzone_meta">1–8 位居民 · 1–7 天</span></div>
+        </a>
+        <p class="game-tagline" data-i18n="games.warzone_tagline">仓库里的物资越来越少。每天投票分配口粮与药品，看谁愿意先让一步。</p>
+        <p class="rules" hidden data-i18n="games.warzone_rules">选居民和模拟天数。每天听各人的分配提议，再看集体投票结果，最后比较物资分配和生存情况。</p>
+        <p class="cost" hidden data-i18n="games.warzone_cost">每天每位存活者提议和投票各 1 次，另加 1 次总结。4 人全部度过 3 天约用 25 次。</p>
+      </article>
     </section>
-
-    <p class="games-foot" data-i18n="games.foot">
-      想加新游戏？后端写一个 /api/games/&lt;game&gt;/ 分支，前端加一个页面和这里的一张卡片。见 docs/PLAYGROUND_TUTORIAL.md。
-    </p>
+    <footer class="playground-foot">
+      <span data-i18n="playground.note">游戏使用模拟居民。查看玩法和用量不会调用模型。</span>
+      <a id="tutorial" href="/site/dashboard/docs.html#playground" target="_top" data-i18n="playground.guide">游戏场教程 ↗</a>
+    </footer>
   </main>
 
+  <template id="gameActions">
+    <button type="button" class="save-game" aria-pressed="false">
+      <svg class="icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#star"/></svg>
+    </button>
+    <div class="card-actions">
+      <button type="button" class="game-info" aria-haspopup="dialog">
+        <svg class="icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#info"/></svg>
+        <span data-i18n="playground.info">玩法与用量</span>
+      </button>
+      <span class="enter" aria-hidden="true">
+        <span data-i18n="playground.enter">进入游戏</span>
+        <svg class="icon"><use href="/site/dashboard/playground-icons.svg#arrow"/></svg>
+      </span>
+    </div>
+  </template>
+  <dialog id="gamePreview" aria-labelledby="previewTitle">
+    <form method="dialog">
+      <button type="submit" class="close-preview" data-i18n-aria="playground.close" aria-label="关闭" autofocus>
+        <svg class="icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#clear"/></svg>
+      </button>
+    </form>
+    <div class="preview-head">
+      <svg class="tile" aria-hidden="true"><use/></svg>
+      <div><h2 id="previewTitle"></h2><span id="previewMeta"></span></div>
+    </div>
+    <h3 data-i18n="playground.rules">怎么玩</h3>
+    <p id="previewRules"></p>
+    <h3 data-i18n="playground.calls">预计模型调用</h3>
+    <p id="previewCost"></p>
+    <small data-i18n="playground.estimate">预计次数按正常流程计算，发生重试时可能增加。</small>
+    <div class="preview-actions">
+      <button id="reroll" type="button" data-i18n="playground.reroll">换一个</button>
+      <a class="start" id="previewOpen" target="_top">
+        <span data-i18n="playground.enter">进入游戏</span>
+        <svg class="icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#arrow"/></svg>
+      </a>
+    </div>
+  </dialog>
   <script src="/site/dashboard/i18n.js"></script>
-
-  <script src="/site/dashboard/_button-busy.js"></script></body>
+  <script src="/site/dashboard/playground.js"></script>
+</body>
 </html>

@@ -1,7 +1,8 @@
 """Who is available to interview, across every city on disk.
 
-The pool is deliberately read from the *bundles* rather than from the running
-config. A city bundle is self-contained (``data/cities/<slug>/agents.csv`` +
+The shared pool comes from city *bundles*. In a personal world, the interview
+picker substitutes that world's own copy for its active city, matching the
+interview child process. A city bundle is self-contained (``data/cities/<slug>/agents.csv`` +
 ``profiles.md``) and only one city is config-selected at a time, so building
 the roster through the simulator's globals would show the residents of
 exactly one city and make "跨城市" impossible by construction.
@@ -24,8 +25,9 @@ from __future__ import annotations
 
 import csv
 import re
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from gaworld.group.cohort import MIN_COHORT_SIZE, partition_cohorts
 from gaworld.interview.schema import Respondent
@@ -33,6 +35,9 @@ from gaworld.logging_setup import get_logger
 from gaworld.population.education import education_attributes
 from gaworld.population.income import profile_monthly_income
 from gaworld.population.schema import STATE_VAR_KEYS
+
+if TYPE_CHECKING:
+    from gaworld.city.bundle import CityBundle
 
 _LOG = get_logger("gaworld.interview.roster")
 
@@ -57,7 +62,7 @@ _PROFILE_SPLIT_RE = re.compile(r"^##\s*Profile\s*(\d+)\s*[｜|]\s*(.+)$", re.MUL
 _JOB_RE = re.compile(r"\*\*职业与工作节奏\*\*：(.+)")
 
 
-def _bundle(slug: str):
+def _bundle(slug: str) -> CityBundle | None:
     from gaworld.city.bundle import CityNotFoundError, resolve_city
 
     try:
@@ -100,19 +105,26 @@ def _jobs_by_id(md_path: Path) -> dict[int, str]:
     Free text, not a taxonomy — shown to the user so they can tell two
     residents apart in the picker, never used as a breakdown axis.
     """
+    return _profiles_and_jobs(md_path)[1]
+
+
+def _profiles_and_jobs(md_path: Path) -> tuple[dict[int, str], dict[int, str]]:
+    """Extract jobs and full profile blocks in the same pass over the Markdown."""
     try:
         text = md_path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
-        return {}
+        return {}, {}
+    profiles: dict[int, str] = {}
     jobs: dict[int, str] = {}
     matches = list(_PROFILE_SPLIT_RE.finditer(text))
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        block = text[match.end() : end]
-        job = _JOB_RE.search(block)
+        agent_id = int(match[1])
+        profiles[agent_id] = text[match.start() : end]
+        job = _JOB_RE.search(text, match.end(), end)
         if job:
-            jobs[int(match.group(1))] = job.group(1).strip()[:60]
-    return jobs
+            jobs[agent_id] = job.group(1).strip()[:60]
+    return profiles, jobs
 
 
 def profile_block(slug: str, agent_id: int) -> str:
@@ -183,65 +195,58 @@ def economic_population(slug: str) -> list[dict[str, Any]]:
     return _population_from_paths(*paths, include_economy=True)
 
 
-def _population_from_paths(
-    csv_path: Path, md_path: Path, *, include_economy: bool = False
-) -> list[dict[str, Any]]:
+def _population_rows(csv_path: Path) -> Iterator[tuple[int, dict[str, Any]]]:
+    """Count and materialize exactly the same residents, even in hand-edited files."""
     if not csv_path.exists():
-        return []
-    jobs = _jobs_by_id(md_path)
-    try:
-        profile_text = md_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        profile_text = ""
-    matches = list(_PROFILE_SPLIT_RE.finditer(profile_text))
-    profiles = {
-        int(match[1]): profile_text[
-            match.start() : matches[index + 1].start() if index + 1 < len(matches) else len(profile_text)
-        ]
-        for index, match in enumerate(matches)
-    }
-    people: list[dict[str, Any]] = []
-    # utf-8-sig: every population CSV in this repo carries a BOM, and reading
-    # it as plain utf-8 turns the first column name into "﻿id".
-    with open(csv_path, encoding="utf-8-sig", newline="") as handle:
+        return
+    with csv_path.open(encoding="utf-8-sig", newline="") as handle:
         for row in csv.DictReader(handle):
             try:
                 agent_id = int(str(row.get("id") or "").strip())
             except (TypeError, ValueError):
                 continue
-            state = {}
-            for key in STATE_VAR_KEYS:
-                try:
-                    state[key] = float(row.get(key, 0.5))
-                except (TypeError, ValueError):
-                    state[key] = 0.5
+            yield agent_id, row
+
+
+def _population_from_paths(
+    csv_path: Path, md_path: Path, *, include_economy: bool = False
+) -> list[dict[str, Any]]:
+    if not csv_path.exists():
+        return []
+    profiles, jobs = _profiles_and_jobs(md_path)
+    people: list[dict[str, Any]] = []
+    for agent_id, row in _population_rows(csv_path):
+        state = {}
+        for key in STATE_VAR_KEYS:
             try:
-                age = int(float(row.get("age") or 0))
+                state[key] = float(row.get(key, 0.5))
             except (TypeError, ValueError):
-                age = 0
-            economic = {}
-            if include_economy:
-                income = (row.get("monthly_income") or "").strip()
-                economic = {
-                    "employment": (row.get("employment") or "").strip(),
-                    "monthly_income": income
-                    if income
-                    else profile_monthly_income(profiles.get(agent_id, "")),
-                }
-            people.append(
-                {
-                    "id": agent_id,
-                    "name": str(row.get("name") or f"#{agent_id}").strip(),
-                    "gender": str(row.get("gender") or "未知").strip(),
-                    "age": age,
-                    "hukou": str(row.get("hukou") or "未知").strip(),
-                    "residence": str(row.get("residence") or "").strip(),
-                    "job": str(row.get("job") or jobs.get(agent_id, "")),
-                    **education_attributes(row, profiles.get(agent_id, "")),
-                    **economic,
-                    "state": state,
-                }
-            )
+                state[key] = 0.5
+        try:
+            age = int(float(row.get("age") or 0))
+        except (TypeError, ValueError):
+            age = 0
+        economic = {}
+        if include_economy:
+            income = (row.get("monthly_income") or "").strip()
+            economic = {
+                "employment": (row.get("employment") or "").strip(),
+                "monthly_income": income if income else profile_monthly_income(profiles.get(agent_id, "")),
+            }
+        people.append(
+            {
+                "id": agent_id,
+                "name": str(row.get("name") or f"#{agent_id}").strip(),
+                "gender": str(row.get("gender") or "未知").strip(),
+                "age": age,
+                "hukou": str(row.get("hukou") or "未知").strip(),
+                "residence": str(row.get("residence") or "").strip(),
+                "job": str(row.get("job") or jobs.get(agent_id, "")),
+                **education_attributes(row, profiles.get(agent_id, "")),
+                **economic,
+                "state": state,
+            }
+        )
     return people
 
 
@@ -296,7 +301,12 @@ def cohort_respondents(
     child process rebuild the exact group the user picked without repeating
     (and possibly disagreeing with) this partition.
     """
-    people = load_population(slug)
+    return _cohorts_from_people(slug, load_population(slug), axes, cohort_ids)
+
+
+def _cohorts_from_people(
+    slug: str, people: list[dict[str, Any]], axes: list[str] | None, cohort_ids: list[str] | None = None
+) -> list[Respondent]:
     if not people:
         return []
     chosen = tuple(axes) if axes else DEFAULT_COHORT_AXES
@@ -326,6 +336,45 @@ def cohort_respondents(
     return respondents
 
 
+def _city_populations(
+    selected: set[str] | None,
+    *,
+    interview: bool = False,
+) -> Iterator[tuple[dict[str, Any], list[dict[str, Any]] | None]]:
+    """Read one city at a time. Unselected cities need only a valid row count."""
+    from gaworld.city.bundle import list_cities
+    from gaworld.worlds import paths
+
+    bundles = list_cities()
+    seed = _recruitment_paths("") if interview else None
+    bound = str(paths.effective_config().get("city") or "") if seed else ""
+    # The child treats both slugs as the same world. List it only once, keeping
+    # the requested slug when a caller explicitly asks for the bound city.
+    alias = bound if selected and bound in selected and "" not in selected else ""
+    world_city = next((b.display_name for b in bundles if b.slug == bound), bound)
+    sources = [(alias, world_city or DEFAULT_CITY_LABEL, *(seed or _default_paths()))]
+    sources.extend(
+        (b.slug, b.display_name, b.state_csv_path, b.profiles_md_path) for b in bundles if b.slug != bound
+    )
+    for slug, name, csv_path, md_path in sources:
+        try:
+            if selected is None or slug in selected:
+                people = _population_from_paths(csv_path, md_path)
+                count = len(people)
+            else:
+                people = None
+                count = sum(1 for _ in _population_rows(csv_path))
+        except (OSError, ValueError) as exc:
+            if slug == alias:
+                raise
+            _LOG.warning("roster: skipping city %s (%s)", slug, exc)
+            continue
+        entry = {"slug": slug, "name": name, "count": count}
+        if world_city and slug == alias:
+            entry["world_city"] = world_city
+        yield entry, people
+
+
 def city_catalogue() -> list[dict[str, Any]]:
     """Every interviewable city, with its population size.
 
@@ -334,25 +383,21 @@ def city_catalogue() -> list[dict[str, Any]]:
     than hidden, so a user who just created a city can see why it has nobody
     to interview.
     """
-    from gaworld.city.bundle import list_cities
+    return [entry for entry, _ in _city_populations(set())]
 
-    entries: list[dict[str, Any]] = []
-    default_csv, _ = _default_paths()
-    entries.append(
-        {
-            "slug": "",
-            "name": DEFAULT_CITY_LABEL,
-            "count": len(load_population("")) if default_csv.exists() else 0,
-        }
-    )
-    for bundle in list_cities():
-        try:
-            count = len(load_population(bundle.slug))
-        except (OSError, ValueError) as exc:
-            _LOG.warning("roster: skipping city %s (%s)", bundle.slug, exc)
-            continue
-        entries.append({"slug": bundle.slug, "name": bundle.display_name, "count": count})
-    return entries
+
+def _picker_agent(person: dict[str, Any], slug: str) -> dict[str, Any]:
+    demographics = _demographics(person, slug)
+    return {
+        "ref": str(person["id"]),
+        "name": person["name"],
+        "age": person["age"],
+        "gender": person["gender"],
+        "hukou": person["hukou"],
+        "job": person["job"],
+        "district": demographics["district"],
+        "age_band": demographics["age_band"],
+    }
 
 
 def roster(cities: list[str] | None = None, *, axes: list[str] | None = None) -> dict[str, Any]:
@@ -362,43 +407,28 @@ def roster(cities: list[str] | None = None, *, axes: list[str] | None = None) ->
     plain rows (not respondents) because the panel needs a few extra display
     fields — job text, age — that a respondent does not carry.
     """
-    catalogue = city_catalogue()
-    known = {entry["slug"] for entry in catalogue}
-    selected = [slug for slug in (cities or [entry["slug"] for entry in catalogue]) if slug in known]
     chosen_axes = list(axes or DEFAULT_COHORT_AXES)
-    payload: dict[str, Any] = {
+    catalogue = []
+    groups = {}
+    for entry, people in _city_populations(set(cities) if cities else None, interview=True):
+        catalogue.append(entry)
+        if people is None:
+            continue
+        slug = entry["slug"]
+        cohorts = _cohorts_from_people(slug, people, chosen_axes)
+        groups[slug] = {
+            "slug": slug,
+            "name": entry["name"],
+            **({"world_city": entry["world_city"]} if "world_city" in entry else {}),
+            "agents": [_picker_agent(person, slug) for person in people],
+            "cohorts": [respondent.to_dict() for respondent in cohorts],
+        }
+    return {
         "cities": catalogue,
         "axes": list(AVAILABLE_COHORT_AXES),
         "selected_axes": chosen_axes,
-        "groups": [],
+        "groups": [groups[slug] for slug in cities if slug in groups] if cities else list(groups.values()),
     }
-    for slug in selected:
-        people = load_population(slug)
-        try:
-            cohorts = cohort_respondents(slug, axes=chosen_axes)
-        except ValueError as exc:
-            raise ValueError(str(exc)) from exc
-        payload["groups"].append(
-            {
-                "slug": slug,
-                "name": next((c["name"] for c in catalogue if c["slug"] == slug), slug),
-                "agents": [
-                    {
-                        "ref": str(person["id"]),
-                        "name": person["name"],
-                        "age": person["age"],
-                        "gender": person["gender"],
-                        "hukou": person["hukou"],
-                        "job": person["job"],
-                        "district": _demographics(person, slug)["district"],
-                        "age_band": _demographics(person, slug)["age_band"],
-                    }
-                    for person in people
-                ],
-                "cohorts": [respondent.to_dict() for respondent in cohorts],
-            }
-        )
-    return payload
 
 
 __all__ = [

@@ -173,9 +173,40 @@ test("selection drops picks that no longer exist and keeps unknown metrics out",
   assert.deepEqual(pick.metrics, ["emotion"]);
   assert.deepEqual(pick.agents, []);
   assert.deepEqual(pick.econSeries, ["balance"]);
-  // No selected agent has a ledger, so the economy section falls back to all
-  // of them — same rule renderEconomy() uses on screen.
-  assert.deepEqual(pick.ledgers.map((l) => l.id), [40, 33]);
+  assert.deepEqual(pick.ledgers, []);
+});
+
+test("empty or unmatched selections never widen a ledger export to all residents", () => {
+  for (const agents of [[], ["999"]]) {
+    const state = { ...fixture(), agents };
+    const payload = exporter.buildJson(state, LABELS, STAMP);
+    assert.deepEqual(payload.economy.ledger, []);
+    assert.equal(payload.economy.wealth.length, 2);
+    const files = exporter.buildCsvFiles(state, LABELS);
+    assert.equal(files.some(file => file.name === "economy_ledger.csv"), false);
+  }
+});
+
+test("scope includes ledger-only residents and standalone policy records survive export", () => {
+  const state = fixture();
+  state.history = { available: false };
+  state.events.timeline.push({ day: 2, date: "2026-01-02", events: [],
+    policy: { name: "公交免费", description: "仅周五", time: "08:00" } });
+  const payload = exporter.buildJson(state, LABELS, STAMP);
+  assert.deepEqual(payload.scope.agents, ["邓思琦"]);
+  assert.deepEqual(payload.economy.ledger.map(item => item.id), [40]);
+  assert.match(fileNamed(exporter.buildCsvFiles(state, LABELS), "policies.csv"), /08:00,公交免费,仅周五/);
+  assert.match(exporter.buildMarkdown(state, LABELS, STAMP), /政策记录 \| 公交免费/);
+});
+
+test("a wealth-only snapshot exports without stale economic metrics", () => {
+  const state = fixture();
+  state.economy = {available: true, wealth: state.economy.wealth};
+  const payload = exporter.buildJson(state, LABELS, STAMP);
+  assert.deepEqual(payload.economy.series_keys, []);
+  assert.deepEqual(payload.economy.ledger, []);
+  assert.equal(payload.economy.wealth.length, 2);
+  assert.match(fileNamed(exporter.buildCsvFiles(state, LABELS), "economy_wealth.csv"), /钱福生/);
 });
 
 test("json export carries only the selected metrics and agents", () => {
@@ -307,6 +338,43 @@ test("stamps are filename-safe and human-readable", () => {
   const when = new Date(2026, 6, 3, 9, 5, 7);
   assert.equal(exporter.timestamp(when), "2026-07-03 09:05:07");
   assert.equal(exporter.fileStamp(when), "20260703-0905");
+});
+
+test("Markdown distinguishes zero, a single reading and missing data, and reports observed ledger days", () => {
+  const state = fixture();
+  state.history.series.emotion[40] = [0];
+  state.history.deltas.emotion[40] = { first: 0, last: 0, mean: 0, delta: 0 };
+  delete state.history.series.stress[40];
+  delete state.history.deltas.stress[40];
+  Object.assign(state.economy.ledger[0], { days: [1, 2, 4, 5], balance: [null, 0, 12, null] });
+  const md = exporter.buildMarkdown(state, LABELS, STAMP);
+  assert.ok(md.includes("| 情绪 | 邓思琦 | 0.000 | 0.000 | — | 0.000 |"));
+  assert.ok(md.includes("| 压力 | 邓思琦 | — | — | — | — |"));
+  assert.ok(md.includes("| 总资产 | 邓思琦 | 2 → 4 | 0.00 | 12.00 | +12.00 |"));
+  assert.ok(!md.includes("| 总资产 | 钱福生 |"));
+  for (const key of ["ax.scope_note", "ax.delta_note", "analytics.mean_scope"]) assert.ok(md.includes(LOCALE[key]));
+  state.economy.ledger[0].balance = [null, 0, null, null];
+  assert.ok(exporter.buildMarkdown(state, LABELS, STAMP).includes("| 总资产 | 邓思琦 | 2 | 0.00 | 0.00 | — |"));
+});
+
+test("Markdown keeps multi-line values and markup inside a single table cell", () => {
+  const state = fixture();
+  state.behavior.places = [{ name: "a|b\n<b>c</b>", visits: 1 }];
+  const md = exporter.buildMarkdown(state, LABELS, STAMP);
+  assert.ok(md.includes("| a\\|b &lt;b&gt;c&lt;/b&gt; | 1 |"));
+});
+
+test("English HTML has local navigation only to the topics present in the report", () => {
+  const en = require("./locales/en.json");
+  const labels = { ...LABELS, lang: "en", t: key => en[key] };
+  const body = '<section class="panel" id="anTopicOverview"></section><section id="anTopicHistory"></section>';
+  const html = exporter.buildHtmlReport(fixture(), labels, STAMP, body, "");
+  assert.ok(html.includes('<a href="#anTopicOverview">' + en["analytics.overview"] + '</a>'));
+  assert.ok(html.includes('<a href="#anTopicHistory">' + en["analytics.topic_history"] + '</a>'));
+  assert.ok(!html.includes('#anTopicSocial'));
+  assert.ok(html.includes(en["ax.scope_note"]));
+  assert.equal(html.match(/<h1>/g).length, 1);
+  assert.ok(exporter.buildMarkdown(fixture(), labels, STAMP).includes(en["ax.delta_note"]));
 });
 
 test("every locale key the report asks for exists", () => {

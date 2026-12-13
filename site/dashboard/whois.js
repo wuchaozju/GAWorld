@@ -125,7 +125,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function statusText(status) {
     return {
       chatting: t("whois.status_chatting", "聊天中"),
-      guessing: t("whois.status_guessing", "猜真人中"),
+      guessing: t("whois.status_guessing", "正在猜身份"),
       revealed: t("whois.status_revealed", "已揭晓"),
     }[status] || status;
   }
@@ -146,7 +146,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     $("#wIdle").hidden = true;
     $("#wTitle").textContent = `${(view.topic || {}).emoji || ""} ${(view.topic || {}).text || ""}`;
     const roundText = view.status === "chatting"
-      ? " · " + t("whois.round_of", "第 {n}/{total} 轮").replace("{n}", view.round).replace("{total}", view.rounds_total)
+      ? " · " + __f("whois.round_of", { n: view.round, total: view.rounds_total })
       : "";
     $("#wStatus").textContent = statusText(view.status) + roundText;
 
@@ -186,13 +186,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     box.hidden = false;
     const rounds = (view.transcript || []).map((record) => `
       <div class="whois-round">
-        <p class="whois-round-head">${esc(t("whois.round_n", "第 {n} 轮").replace("{n}", record.round + 1))}</p>
+        <p class="whois-round-head">${esc(__f("whois.round_n", { n: record.round + 1 }))}</p>
         ${record.messages.map((m) => `
           <div class="whois-msg${m.alias === mine ? " is-me" : ""}">
             <span class="whois-alias">${esc(m.alias)}</span><span class="whois-text">${esc(m.text)}</span>
           </div>`).join("")}
       </div>`).join("");
-    box.innerHTML = gwHTML(rounds || `<p class="disaster-hint">${esc(t("whois.no_messages", "还没有人说话。这一轮大家同时写，写完一起出现。"))}</p>`);
+    box.innerHTML = gwHTML(rounds || `<p class="disaster-hint">${esc(t("whois.no_messages", "还没有公开的消息。等大家都写好后，本轮发言会一起显示。"))}</p>`);
   }
 
   function renderCompose(view) {
@@ -211,7 +211,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       box.appendChild(note);
     }
     note.textContent = posted
-      ? `${t("whois.waiting", "已发出，等这一轮其他人写完：")}「${me.my_message || ""}」`
+      ? `${t("whois.waiting", "已提交，正在等其他人发言。你写的是")}「${me.my_message || ""}」`
       : `${t("whois.you_are", "你是")} ${me.alias}`;
   }
 
@@ -254,8 +254,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       ${mine ? `<p class="whois-mine">${esc(t("whois.your_score", "你猜对了"))} ${mine.correct}/${mine.total}</p>` : ""}
       <ul class="whois-reveal">${rows}</ul>
       <p class="disaster-hint">${esc(t("whois.overall", "全场判断准确率"))} ${accuracy} ·
-        ${esc(t("whois.resident_rate", "居民被当成真人"))} ${res.resident_judged_human || 0}/${res.resident_judgments || 0} ·
-        ${esc(t("whois.human_rate", "真人被认出"))} ${res.human_judged_human || 0}/${res.human_judgments || 0}</p>`);
+        ${esc(t("whois.resident_rate", "把模拟居民猜成真人的次数"))} ${res.resident_judged_human || 0}/${res.resident_judgments || 0} ·
+        ${esc(t("whois.human_rate", "正确认出真人的次数"))} ${res.human_judged_human || 0}/${res.human_judgments || 0}</p>`);
   }
 
   // -- actions -------------------------------------------------------------

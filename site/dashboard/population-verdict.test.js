@@ -807,12 +807,23 @@ realSetTimeout(function () {
   api.setStep(5);
   api.render();
   var panel = els.popPanel.innerHTML;
+  var comparison = JSON.parse(JSON.stringify(VERDICT));
+  var associations = comparison.verdict.layers.find(l => l.layer === "L2").detail.by_key;
+  Object.values(associations).forEach(row => { row.group_morans_i = row.reference_morans_i; });
+  comparison.verdict.layers.find(l => l.layer === "L4").detail.group_ate = 0.1;
+  api.setVerdict(comparison);
+  api.render();
+  var changed = els.popPanel.innerHTML;
   var checks = [
     ["step 5 renders without throwing", panel.length > 500],
     ["verdict headline present", panel.indexOf("这次群体模拟") >= 0],
     ["can/cannot checklist present", panel.indexOf("这次结果可以用来") >= 0 && panel.indexOf("不要用来") >= 0],
     ["L2 explained in plain words", panel.indexOf("关系好的人是否一起变化") >= 0],
-    ["L2 direction diagnosed", panel.indexOf("传得太弱") >= 0 || panel.indexOf("传得过强") >= 0],
+    ["L2 compares association without claiming transmission", panel.includes("关联更弱")],
+    ["equal association strengths are shown as equal", changed.includes("关联强度相同")],
+    ["L4 zero effect does not imply an increase", panel.includes("两种模拟都未测出平均变化")],
+    ["a single zero does not imply a shared increase", changed.includes("至少一种模拟的平均影响为 0")],
+    ["key checks do not certify all four checks", panel.includes("总体判断只看 L2 和 L4") && !panel.includes("放心用它下结论")],
     ["L1 quotes a real number", /相差 0\.\d{3}/.test(panel)],
     ["L4 explains heterogeneity", panel.indexOf("谁受影响更大") >= 0],
     ["no undefined leaked into copy", panel.indexOf("undefined") < 0],

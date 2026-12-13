@@ -58,11 +58,11 @@ def connect_pair(left: dict, right: dict, day: int, *, role: str, origin: str) -
     return changed
 
 
-def record_encounter(left: dict, right: dict, day: int, signal: str) -> str:
+def record_encounter(left: dict, right: dict, day: int, signal: str, *, origin: str = "encounter") -> str:
     """Credit one encounter per pair per distinct day, including a resumed tie."""
     if left["id"] == right["id"]:
         return ""
-    new = connect_pair(left, right, day, role="acquaintance", origin="encounter")
+    new = connect_pair(left, right, day, role="acquaintance", origin=origin)
     change = "成为熟人" if new else ""
     for agent, peer in ((left, right), (right, left)):
         record = agent["relationships"][str(peer["id"])]

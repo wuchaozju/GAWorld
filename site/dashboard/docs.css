@@ -1,164 +1,358 @@
-/* 文档面板 —— 叠在 studio.css 之上，只写它没有的部分。
-   和 settings.css / external.css 同一套做法：不引构建步骤，不引外部样式库。 */
-
-.doc-topmeta { display: flex; gap: 8px; align-items: center; }
-.doc-chip {
-  font-size: 12px; color: var(--muted, #66746c);
-  border: 1px solid var(--line, #dde6de); border-radius: 999px;
-  padding: 4px 11px; background: var(--card, #fff); white-space: nowrap;
+/* The book and its navigation use the same surfaces as the console shell. */
+.doc-page {
+  --bar: 68px;
+  --rail: 246px;
+  --gutter: clamp(28px, 3.6vw, 64px);
+  --cover: #e8f5ed;
+  --cover-edge: #cee5d9;
+  --code-bg: #122f2b;
+  --code-text: #e5f3eb;
+  background: var(--card);
 }
-.doc-chip b { color: var(--ink, #17251f); font-variant-numeric: tabular-nums; }
-
-/* ---- 搜索条 ---- */
-
-.doc-toolbar {
-  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
-  margin-top: 14px; padding: 10px 12px;
-  border: 1px solid var(--line, #dde6de); border-radius: 10px;
-  background: var(--card, #fff); box-shadow: var(--shadow-sm);
+:root[data-theme="dark"] .doc-page {
+  --cover: #1b3a33;
+  --cover-edge: #37594f;
+  --code-bg: #0b1e1b;
+  --code-text: #e5f3eb;
 }
-.doc-search { flex: 1 1 340px; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.doc-search-icon { color: var(--muted, #66746c); font-size: 16px; }
-.doc-search input {
-  flex: 1 1 auto; min-width: 0; padding: 8px 11px;
-  border: 1px solid var(--line, #dde6de); border-radius: 8px;
-  background: var(--card); color: var(--ink, #17251f); font-size: 13px;
+.doc-page a { text-decoration: none; color: inherit; }
+.doc-page button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: none; padding: 0; cursor: pointer; background: transparent; color: inherit;
 }
-.doc-search input:focus { outline: none; border-color: var(--green, #0e7a58); }
-.doc-searchhint { font-size: 12.5px; color: var(--muted, #66746c); }
-
-/* 搜索命中高亮 —— 用品牌绿做淡底 + 加粗墨色文字，inline 包裹不动布局。
-   重置浏览器默认的亮黄底色，避免在亮色面板上跳出。 */
-.doc-mark {
-  background: rgba(19, 121, 91, 0.16);
-  color: var(--green, #0e7a58);
-  font-weight: 700;
-  padding: 0 2px;
-  border-radius: 3px;
+.doc-page svg {
+  flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
 }
-/* 当前打开文档里，命中的文字块靠左浮动可读 —— 标题、摘要、列表项一致。 */
-.doc-body .doc-mark { background: rgba(245, 184, 64, 0.32); color: #5a3b00; }
-.doc-body .doc-mark:hover { background: rgba(245, 184, 64, 0.55); }
-/* 侧栏摘要里多行 / 短上下文，深色品牌绿对比度更好 */
-.doc-item-note .doc-mark { background: rgba(19, 121, 91, 0.22); color: var(--ink, #17251f); }
-
-/* ---- 三栏：目录 / 正文 / 大纲 ---- */
-
-.doc-main {
-  display: grid; grid-template-columns: 268px minmax(0, 1fr) 210px;
-  gap: 16px; align-items: start; margin-top: 14px;
+.doc-bar {
+  position: sticky; top: 0; z-index: 6;
+  background: var(--card); border-bottom: 1px solid var(--line);
 }
-@media (max-width: 1200px) { .doc-main { grid-template-columns: 250px minmax(0, 1fr); } .doc-toc { display: none; } }
-@media (max-width: 860px) { .doc-main { grid-template-columns: 1fr; } }
+.doc-bar-inner, .doc-layout {
+  display: grid; grid-template-columns: var(--rail) minmax(0, 1fr);
+  max-width: 1536px; margin-inline: auto;
+}
+.doc-bar-inner {
+  grid-template-columns: var(--rail) 1fr var(--rail);
+  align-items: center; height: calc(var(--bar) - 1px);
+}
+.doc-brand, .doc-tools, .doc-console, .doc-guides, .doc-start, .doc-section-head a {
+  display: flex; align-items: center;
+}
+.doc-brand { gap: 9px; padding-left: 24px; white-space: nowrap; }
+.doc-brand .gaworld-logo { width: 34px; height: 34px; }
+.doc-brand strong { font-size: 21px; letter-spacing: -.8px; }
+.doc-brand span {
+  border-left: 1px solid var(--line-strong); padding-left: 11px;
+  line-height: 1.25; font-weight: 650; color: var(--ink-soft); font-size: 15px;
+}
+.doc-tools { justify-content: flex-end; gap: 24px; padding-right: 32px; font-size: 14px; font-weight: 600; }
+.doc-tools button, .doc-console { min-height: 36px; }
+.doc-console { gap: 6px; }
+.doc-console svg, .doc-section-head svg { width: 15px; height: 15px; }
+.doc-tools :is(button,a):hover, .doc-head :is(button,a):hover { color: var(--green); text-decoration: underline; }
+.is-embedded .doc-console, .is-embedded .doc-brand .gaworld-logo, .doc-page .doc-icon-btn { display: none; }
+#docProgress { position: absolute; inset: auto 0 -1px; height: 2px; background: var(--green); transform: scaleX(0); transform-origin: left; }
 
+/* Global search and keyboard selection. */
+#docFinder {
+  position: relative; display: flex; align-items: center;
+  justify-self: center; width: min(100%, 518px); min-width: 0; border-radius: 10px;
+  background: var(--paper); border: 1px solid var(--line); color: var(--muted);
+}
+#docFinder:focus-within { background: var(--card); border-color: var(--green); box-shadow: var(--ring); }
+.doc-search { display: flex; align-items: center; flex: 1; gap: 10px; min-width: 0; padding: 0 12px; }
+#docSearch {
+  padding: 0; min-width: 0; height: 40px; font-size: 14px; font-weight: 450;
+  border: none; background: transparent; outline: none; box-shadow: none;
+}
+#docSearch::placeholder { color: var(--muted); }
+.doc-search kbd {
+  background: var(--card); color: var(--muted); border-radius: 5px;
+  border: 1px solid var(--line); padding: 0 7px; font: 13px/22px var(--font-mono);
+}
+#docSearch:not(:placeholder-shown) ~ kbd { display: none; }
+#docPopup {
+  position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  width: min(640px, 92vw); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow-lg); background: var(--card); overflow: hidden;
+}
+#docSearchHint { padding: 10px 18px; font-size: 13px; background: var(--paper); }
+#docResults { max-height: min(58dvh, 580px); overflow: auto; overscroll-behavior: contain; }
+#docResults a { display: block; padding: 12px 18px; border-top: 1px solid var(--line); }
+#docResults strong { color: var(--ink); font-size: 15px; }
+#docResults small { margin-left: 12px; }
+#docResults span {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere; font-size: 13px;
+}
+#docResults a:hover, #docResults [aria-selected="true"] { background: var(--green-pale); }
+#docMatches { display: flex; align-items: center; font: 12px var(--font-mono); padding-right: 5px; }
+#docMatches button { font-size: 18px; width: 29px; height: 33px; border-radius: 6px; }
+#docMatches button:hover { background: var(--green-soft); }
+
+/* Shelf. */
+.doc-side, .doc-toc {
+  position: sticky; top: var(--bar); height: calc(100dvh - var(--bar));
+  align-self: start; scrollbar-width: thin; overscroll-behavior: contain;
+}
 .doc-side {
-  position: sticky; top: 12px; max-height: calc(100vh - 28px); overflow: auto;
-  padding: 12px 10px; border: 1px solid var(--line, #dde6de);
-  background: var(--card, #fff); border-radius: 12px; box-shadow: var(--shadow-sm);
+  padding: 23px 16px 48px; overflow: auto;
+  background: var(--paper); border-right: 1px solid var(--line);
 }
-@media (max-width: 860px) { .doc-side { position: static; max-height: none; } }
+.doc-group { margin-top: 12px; }
+.doc-side > .doc-item, .doc-group summary {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  cursor: pointer; list-style: none; font-size: 14.5px; font-weight: 700; border-radius: 8px;
+}
+.doc-group summary::-webkit-details-marker { display: none; }
+.doc-group summary svg:last-child { color: var(--muted); width: 14px; height: 14px; margin-left: auto; }
+.doc-group[open] > summary svg:last-child { transform: rotate(90deg); }
+.doc-group > div { border-left: 1px solid var(--line-strong); margin: 3px 0 0 21px; }
+.doc-group .doc-item {
+  display: block; padding: 6px 10px 6px 18px; font-size: 14px; color: var(--ink-soft);
+  margin-left: -1px; border-left: 2px solid transparent; line-height: 1.6;
+}
+.doc-item:hover, .doc-group summary:hover { background: var(--sunken); }
+.doc-side .doc-item[aria-current] { color: var(--green-deep); font-weight: 700; background: var(--green-soft); }
+.doc-group .doc-item[aria-current] { border-color: var(--green); border-radius: 0 6px 6px 0; }
+.doc-lang-note { margin-left: 7px; font: 11px var(--font-mono); color: var(--muted); }
 
-.doc-group + .doc-group { margin-top: 14px; }
-.doc-group > h2 {
-  margin: 0 0 6px; padding: 0 6px; font-size: 11px; font-weight: 800;
-  letter-spacing: .1em; text-transform: uppercase; color: var(--muted, #66746c);
+/* Overview. */
+/* Deep links need the final line wrapping before scrollIntoView. The shared
+   reduced-motion style otherwise briefly transitions the reader padding. */
+#docMain { min-width: 0; outline: none; transition-property: none; }
+#docHome { max-width: 1240px; margin: auto; padding: 32px var(--gutter) 56px; }
+.doc-cover {
+  position: relative; display: flex; align-items: center; overflow: hidden;
+  padding: clamp(28px, 2.8vw, 46px); border-radius: 18px;
+  border: 1px solid var(--cover-edge); background: var(--cover);
 }
-.doc-item {
-  display: block; padding: 7px 9px; margin-bottom: 2px; border-radius: 8px;
-  border: 1px solid transparent; text-decoration: none; color: var(--ink, #17251f);
+.doc-cover::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle, var(--green) .8px, transparent 1px) 50% 50% / 17px 17px;
+  opacity: .18; mask-image: linear-gradient(90deg, transparent 38%, black);
 }
-.doc-item:hover { background: rgba(19, 121, 91, 0.06); }
-.doc-item.is-active { border-color: var(--green, #0e7a58); background: rgba(19, 121, 91, 0.09); }
-.doc-item strong { font-size: 13.5px; font-weight: 700; }
-.doc-item em {
-  font-style: normal; font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase;
-  color: var(--muted, #66746c); margin-left: 6px;
+.doc-intro { position: relative; width: 53%; }
+.doc-intro h1 {
+  font-size: clamp(28px, 3vw, 44px); letter-spacing: -.035em;
+  font-weight: 760; line-height: 1.2; text-wrap: balance;
 }
-.doc-item-note {
-  display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.55;
-  color: var(--muted, #66746c);
+.doc-intro p {
+  margin: 14px 0 22px; max-width: 27em; font-size: 16px;
+  line-height: 1.75; color: var(--ink-soft);
 }
-.doc-empty { margin: 8px; font-size: 12.5px; color: var(--muted, #66746c); }
+.doc-intro .doc-start {
+  display: inline-flex; gap: 12px; padding: 10px 18px; color: var(--on-accent);
+  background: var(--green); border-radius: 8px; font-weight: 650; font-size: 15px;
+}
+.doc-start:hover { background: var(--green-deep); }
+.doc-art { position: absolute; right: 1.5%; width: 47%; height: 99%; object-fit: contain; }
+.doc-section-head { display: flex; align-items: center; justify-content: space-between; margin: 32px 0 16px; }
+.doc-section-head h2 { font-size: 21px; margin: 0; }
+.doc-section-head a { gap: 4px; color: var(--green); font-weight: 600; }
+.doc-section-head a:hover { text-decoration: underline; }
+.doc-guides { display: grid; grid-template-columns: repeat(3, 1fr); align-items: stretch; gap: 16px; }
+.doc-guide {
+  position: relative; padding: 20px 21px; border: 1px solid var(--line); border-radius: 13px;
+  box-shadow: var(--shadow-sm); transition: border-color .16s, box-shadow .16s;
+}
+.doc-guide > svg { position: absolute; top: 22px; right: 20px; color: var(--faint); width: 16px; }
+.doc-guide:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }
+.doc-guide:hover > svg, .doc-guide:hover h3 { color: var(--green); }
+.doc-guide h3 { color: var(--ink); margin: 13px 0 5px; font-size: 17px; }
+.doc-guide p { font-size: 14px; margin: 0; }
+.doc-symbol { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--green-soft); color: var(--green); }
+.doc-symbol svg { width: 23px; height: 23px; }
+.symbol-people, .symbol-lab { background: var(--amber-soft); color: var(--amber); }
+.symbol-chat, .symbol-fork { color: var(--steel-deep); background: var(--steel-pale); }
+.doc-reference {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block: 1px solid var(--line); padding: 12px 0;
+}
+.doc-reference a {
+  display: flex; align-items: center; gap: 10px; color: var(--ink-soft); font-size: 14px;
+  padding: 8px 14px; border-radius: 6px; font-weight: 600;
+}
+.doc-reference a:hover { color: var(--green); background: var(--paper); }
+.doc-reference svg:last-child { width: 14px; margin-left: auto; color: var(--faint); }
 
-.doc-article { min-width: 0; padding: 22px 26px 32px; }
-.doc-loading { color: var(--muted, #66746c); font-size: 13px; }
-.doc-error { color: var(--red); font-size: 13px; line-height: 1.8; }
-
-.doc-head { padding-bottom: 12px; margin-bottom: 6px; border-bottom: 1px solid var(--line, #dde6de); }
-.doc-kicker {
-  margin: 0; font-size: 11px; font-weight: 800; letter-spacing: .1em;
-  text-transform: uppercase; color: var(--muted, #66746c);
+/* Reader and outline. */
+#docMain.is-reading {
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(214px, 17vw, 270px);
+  gap: var(--gutter); padding-inline: var(--gutter) 24px;
 }
-.doc-head h1 { margin: 6px 0 4px; font-family: var(--font-sans); font-size: 26px; }
-.doc-source { margin: 0; font-size: 12px; color: var(--muted, #66746c); }
-.doc-source a { color: var(--green, #0e7a58); }
-
-/* ---- 大纲 ---- */
-
-.doc-toc { position: sticky; top: 12px; max-height: calc(100vh - 28px); overflow: auto; }
-.doc-toc > h2 {
-  margin: 0 0 8px; font-size: 11px; font-weight: 800; letter-spacing: .1em;
-  text-transform: uppercase; color: var(--muted, #66746c);
-}
+.doc-article { min-width: 0; width: 100%; max-width: 780px; justify-self: center; padding-block: 27px 15vh; overflow-wrap: anywhere; }
+.doc-head, .doc-head div, .doc-head a, .doc-crumb { display: flex; align-items: center; gap: 6px; }
+.doc-head { justify-content: space-between; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: 22px; }
+.doc-head div { margin-left: auto; gap: 16px; }
+.doc-head a, .doc-head button { min-height: 32px; }
+.doc-head svg { width: 16px; height: 16px; }
+.doc-crumb svg { width: 13px; }
+.doc-head .doc-twin { color: var(--green); font-weight: 600; }
+.doc-error { color: var(--red); }
+.doc-toc { padding: 34px 0 22px; display: flex; flex-direction: column; align-items: flex-start; }
+.doc-toc h2 { font-size: 15px; margin: 0 0 14px; }
+.doc-toc > div { width: 100%; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
 .doc-tocitem {
-  display: block; padding: 4px 8px; border-left: 2px solid var(--line, #dde6de);
-  font-size: 12px; line-height: 1.5; color: var(--muted, #66746c); text-decoration: none;
+  display: block; padding: 6px 10px 6px 14px; border-left: 2px solid var(--line);
+  font-size: 13px; line-height: 1.55; overflow-wrap: anywhere;
 }
-.doc-tocitem.level-3 { padding-left: 18px; font-size: 11.5px; }
-.doc-tocitem:hover { color: var(--ink, #17251f); }
-.doc-tocitem.is-active { color: var(--green, #0e7a58); border-left-color: var(--green, #0e7a58); font-weight: 700; }
+.doc-toc a { color: var(--muted); }
+.doc-tocitem.level-3 { padding-left: 26px; font-size: 12.5px; }
+.doc-toc a:hover { color: var(--ink); }
+.doc-tocitem[aria-current] { color: var(--green); border-color: var(--green); font-weight: 700; }
+.doc-top { margin-top: 15px; font-size: 13px; }
+#docNotice:not(:empty) {
+  position: fixed; z-index: 8; bottom: 22px; left: 50%; transform: translateX(-50%);
+  background: var(--ink); color: var(--card); padding: 10px 16px; border-radius: 8px;
+}
+.doc-clipboard { position: fixed; opacity: 0; top: 0; left: 0; width: 1px; }
 
-/* ---- Markdown 正文 ---- */
-
-/* Reading panel: 14px with 1.85 leading, and a measure so a wide monitor
-   does not stretch a sentence across the whole screen. */
-.doc-body {
-  font-size: 14px; line-height: 1.85; color: var(--ink, #17251f);
-  max-width: var(--measure, 46em);
+/* Keep long commands and wide tables scrollable without widening the page. */
+.doc-body { font-size: 16px; color: var(--ink-soft); line-height: 1.85; }
+.doc-body :is(h1,h2,h3,h4,h5,h6) {
+  color: var(--ink); line-height: 1.4; margin: 1.6em 0 .6em; scroll-margin-top: calc(var(--bar) + 22px);
 }
-.doc-body p, .doc-body li { text-wrap: pretty; }
-.doc-body h1, .doc-body h2, .doc-body h3, .doc-body h4 { text-wrap: balance; }
-.doc-body h1, .doc-body h2, .doc-body h3, .doc-body h4, .doc-body h5, .doc-body h6 {
-  font-family: var(--font-sans); line-height: 1.4;
-  margin: 26px 0 10px; scroll-margin-top: 16px;
+.doc-body h1 { font-size: clamp(26px, 2.4vw, 36px); letter-spacing: -.025em; }
+.doc-body > h1:first-child, .doc-body > h2:first-child { margin-top: 0; }
+.doc-body h2 { font-size: 23px; border-bottom: 1px solid var(--line); padding-bottom: 9px; }
+.doc-body h3 { font-size: 19px; }
+.doc-body .doc-copy-section {
+  vertical-align: middle; margin-left: 5px; border-radius: 5px;
+  width: 30px; height: 30px; color: var(--muted);
 }
-.doc-body h1 { font-size: 23px; }
-.doc-body h2 { font-size: 20px; padding-bottom: 5px; border-bottom: 1px solid var(--line, #dde6de); }
-.doc-body h3 { font-size: 16.5px; }
-.doc-body h4, .doc-body h5, .doc-body h6 { font-size: 14.5px; }
-/* 第一个标题紧贴文档头，不需要额外留白。 */
-.doc-body > h1:first-child, .doc-body > h2:first-child { margin-top: 10px; }
-
-.doc-body p { margin: 10px 0; }
-.doc-body ul, .doc-body ol { margin: 10px 0; padding-left: 24px; }
-.doc-body li { margin: 4px 0; }
-.doc-body li > ul, .doc-body li > ol { margin: 4px 0; }
-.doc-body a { color: var(--green, #0e7a58); }
-.doc-body hr { border: 0; border-top: 1px solid var(--line, #dde6de); margin: 22px 0; }
-.doc-body img { max-width: 100%; border-radius: 8px; border: 1px solid var(--line, #dde6de); }
-
-.doc-body code {
-  font-family: var(--font-mono); font-size: 12.5px;
-  background: var(--sunken); border-radius: 5px; padding: 1px 5px; word-break: break-word;
+.doc-copy-section svg { width: 16px; height: 16px; }
+.doc-body .doc-copy-section:hover { color: var(--green); background: var(--green-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .doc-body :is(h2,h3):not(:hover,:focus-within) .doc-copy-section { opacity: 0; }
 }
-.doc-body pre.md-code {
-  margin: 12px 0; padding: 12px 14px; overflow: auto;
-  background: #16221d; border-radius: 10px;
+.doc-body :is(h4,h5,h6) { font-size: 16px; }
+.doc-body p { color: inherit; line-height: inherit; margin: .85em 0; }
+.doc-body strong { color: var(--ink); }
+.doc-body ul, .doc-body ol { margin: 12px 0; padding-left: 1.6em; }
+.doc-body li { margin: .4em 0; }
+.doc-body li::marker { color: var(--green); }
+.doc-body a { color: var(--green); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+.doc-body a:hover { text-decoration-color: currentColor; }
+.doc-body hr { border: 0; border-top: 1px solid var(--line); margin: 30px 0; }
+.doc-body img { max-width: 100%; border-radius: 8px; }
+.md-centered { text-align: center; font-size: 14px; }
+.doc-body code { font: .89em/1.65 var(--font-mono); background: var(--sunken); border-radius: 4px; padding: 2px 5px; }
+.doc-code { background: var(--code-bg); color: var(--code-text); margin: 20px 0; border-radius: 11px; overflow: hidden; }
+.doc-code > div {
+  display: flex; justify-content: space-between; align-items: center; padding: 5px 16px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); font-size: 12px;
 }
-.doc-body pre.md-code code {
-  background: transparent; padding: 0; color: #d8e7de; font-size: 12.5px; line-height: 1.7;
-  white-space: pre; word-break: normal;
-}
-
+.doc-code span { font-family: var(--font-mono); }
+.doc-code button { min-height: 29px; padding-inline: 4px; }
+.doc-code button:hover { text-decoration: underline; }
+.doc-code svg { width: 15px; height: 15px; }
+.doc-code pre { overflow: auto; padding: 16px 20px 19px; margin: 0; }
+.doc-code code { padding: 0; background: transparent; font-size: 14px; white-space: pre; }
 .doc-body blockquote {
-  margin: 12px 0; padding: 2px 14px; color: var(--muted, #66746c);
-  border-left: 3px solid var(--green, #0e7a58); background: var(--sunken); border-radius: 0 8px 8px 0;
+  margin: 20px 0; background: var(--paper); border-left: 3px solid var(--green);
+  padding: 2px 18px; font-size: .94em; border-radius: 0 8px 8px 0;
 }
+.doc-body .doc-meta { border: none; padding: 0; margin: -7px 0 26px; background: transparent; color: var(--muted); font-size: 13px; }
+.doc-meta strong { color: inherit; font-weight: 500; }
+.md-tablewrap { overflow-x: auto; margin: 20px 0; border: 1px solid var(--line); border-radius: 9px; }
+.doc-body table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.doc-body th, .doc-body td { padding: 9px 13px; text-align: left; vertical-align: top; overflow-wrap: normal; min-width: 7.5em; }
+.doc-body td { border-top: 1px solid var(--line); }
+.doc-body th { background: var(--sunken); color: var(--ink); }
+.doc-body tbody tr:nth-child(even) { background: var(--paper); }
+.doc-mark { background: var(--amber-soft); color: var(--amber); border-radius: 3px; }
+.doc-mark.is-current { color: var(--card); background: var(--amber); outline: 2px solid var(--amber); }
 
-.md-tablewrap { overflow-x: auto; margin: 12px 0; }
-.doc-body table { border-collapse: collapse; width: 100%; font-size: 13px; }
-.doc-body th, .doc-body td {
-  border: 1px solid var(--line, #dde6de); padding: 7px 10px; text-align: left; vertical-align: top;
+@media (max-width: 1150px) {
+  .doc-page { --rail: 220px; --gutter: 28px; }
+  .doc-brand { padding-left: 15px; gap: 7px; }
+  .doc-brand strong { font-size: 19px; }
+  .doc-tools { gap: 16px; padding-right: 20px; }
+  .doc-guide { padding: 17px; }
+  .doc-page #docOutline { display: inline-flex; }
+  #docMain.is-reading { grid-template-columns: minmax(0, 1fr); padding-inline: var(--gutter); }
+  .doc-toc {
+    display: none; position: fixed; inset: var(--bar) 0 0 auto; background: var(--card);
+    z-index: 5; padding: 24px; width: min(350px, 88vw);
+  }
+  .doc-toc.is-open { display: flex; }
+  .doc-tocitem { padding-block: 9px; font-size: 14px; }
+  .has-drawer { overflow: hidden; }
+  #docShade { position: fixed; inset: var(--bar) 0 0; z-index: 4; background: #02181362; }
 }
-.doc-body th { background: var(--sunken); font-weight: 700; }
-.doc-body tbody tr:nth-child(even) { background: var(--surface); }
+@media (max-width: 960px) {
+  .doc-page { --bar: 62px; }
+  .doc-page #docMenu { display: inline-flex; width: 38px; height: 40px; }
+  .doc-side { display: none; position: fixed; inset: var(--bar) auto 0 0; width: min(310px, 88vw); z-index: 5; }
+  .doc-side.is-open { display: block; }
+  .doc-group .doc-item { padding-block: 10px; }
+  .doc-layout { display: block; }
+  .doc-bar-inner { grid-template-columns: auto auto 1fr auto; gap: 12px; padding: 0 16px; }
+  .doc-brand, .doc-tools { padding: 0; }
+  .doc-tools { gap: 12px; }
+  #docFinder { max-width: 440px; }
+  #docPopup { position: fixed; top: calc(var(--bar) - 2px); }
+  #docHome { padding-top: 24px; }
+  .doc-intro p { font-size: 15px; }
+}
+@media (max-width: 740px) {
+  .doc-page { --gutter: 18px; }
+  .doc-console, .doc-brand span, .doc-search kbd, .doc-crumb { display: none; }
+  .doc-bar-inner { gap: 9px; padding: 0 12px 0 6px; }
+  .doc-tools { gap: 6px; }
+  .doc-page .doc-icon-btn { min-width: 34px; }
+  .doc-tools svg, #docMenu svg { width: 21px; height: 21px; }
+  .doc-guides, .doc-reference { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .doc-guide > svg { display: none; }
+  .doc-intro { width: 57%; }
+  .doc-art { width: 43%; }
+  .doc-intro h1 { font-size: 26px; }
+  .doc-cover { padding: 22px; }
+  .doc-head div { gap: 12px; }
+  .doc-head svg { display: none; }
+  .doc-article { padding-top: 16px; }
+  .doc-body h2 { font-size: 21px; }
+  .doc-body code { font-size: .86em; }
+  #docSearch { font-size: 16px; }
+}
+@media (max-width: 540px) {
+  .doc-page { --bar: 58px; --gutter: 16px; }
+  .doc-brand { display: none; }
+  .doc-bar-inner { grid-template-columns: auto minmax(0, 1fr) auto; }
+  #docLang svg { display: none; }
+  #docLang { font-size: 13px; padding-inline: 4px; }
+  #docFinder:has(#docMatches:not([hidden])) .doc-search > svg { display: none; }
+  .doc-search { gap: 6px; padding-inline: 9px; }
+  #docSearch { height: 38px; }
+  #docSearch::placeholder { font-size: 13px; }
+  #docHome { padding-top: 16px; }
+  .doc-cover { flex-direction: column; align-items: flex-start; padding: 23px 22px 0; border-radius: 13px; }
+  .doc-intro { width: 100%; }
+  .doc-intro p { margin: 10px 0 15px; font-size: 14px; }
+  .doc-art { position: relative; width: 80%; max-width: 298px; height: auto; margin: -12px -16px 0 auto; }
+  .doc-intro .doc-start { padding: 9px 15px; font-size: 14px; }
+  .doc-section-head { margin: 25px 0 12px; }
+  .doc-section-head h2 { font-size: 19px; }
+  .doc-guides { grid-template-columns: 1fr; }
+  .doc-guide { padding: 14px 14px 14px 67px; }
+  .doc-symbol { position: absolute; left: 14px; top: 16px; }
+  .doc-guide h3 { margin: 0 0 3px; font-size: 16px; }
+  .doc-guide p { font-size: 13px; }
+  .doc-reference a { padding: 8px; font-size: 13px; gap: 7px; }
+  .doc-reference svg:last-child { display: none; }
+  .doc-head { margin-bottom: 15px; gap: 4px; font-size: 12px; }
+  .doc-head div { gap: 10px; }
+  .doc-body { font-size: 15.5px; }
+  .doc-body h1 { font-size: 25px; }
+  .doc-body .doc-meta { font-size: 12px; }
+  .doc-code pre { padding: 15px; }
+  .doc-code code { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+@media print {
+  .doc-bar, .doc-side, .doc-toc, .doc-head, .doc-code button, #docShade { display: none !important; }
+  .doc-layout, #docMain.is-reading { display: block; padding: 0; }
+  .doc-article { max-width: none; padding: 0; }
+  .doc-code code { white-space: pre-wrap; overflow-wrap: anywhere; }
+}

@@ -4,6 +4,7 @@ import random
 import re
 import shutil
 from collections import defaultdict
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -11,7 +12,6 @@ import requests
 
 from gaworld.core.performance import isolate_timings
 from gaworld.core.run_manifest import start_manifest
-from gaworld.core.runner import parallel_map, resolve_max_workers
 
 # Growth-profile lifecycle moved to gaworld.interests_plugin (K3d); only
 # the inline read-side consumers remain (schedule prompt context + matching).
@@ -20,6 +20,7 @@ from gaworld.logging_setup import LOG_MODE, get_logger
 from gaworld.population.lifecycle import enabled as lifecycle_enabled
 from gaworld.population.lifecycle import needs_caregiver
 from gaworld.settings import CONFIG
+from gaworld.sim.resident_calls import map_residents
 from gaworld.sim.resident_roster import (
     apply_development,
     initialize_schedule,
@@ -47,6 +48,7 @@ from gaworld.cognition.realism import (
     build_daily_intentions,
     consolidate_day,
     intention_text,
+    relax_needs,
     update_needs,  # noqa: F401 — re-exported: tests call sim.update_needs
 )
 from gaworld.distributed.comm import (
@@ -206,7 +208,7 @@ def reset_simulation():
         VISUALIZATION_OUTPUT_DIR,
         INTERVENTION_OUTPUT_DIR,
         life_event_dir(CONFIG),
-        # Recorder rows carry only _day/_time and the next run restarts at Day 1.
+        os.path.join(CONFIG.get("output_root", "output"), "media"),
         CONFIG.get("records", {}).get("output_dir", "output/records"),
         CONFIG.get("organizations", {}).get("output_dir", "output/organizations"),
     ]:
@@ -1654,6 +1656,7 @@ def generate_schedule(agent):
 # --------------------------------------------------------------------
 from gaworld.sim._action import (  # noqa: E402, F401
     DEFAULT_ACTIONS,
+    DeferredActions,
     _llm_generate_actions,
     _llm_generate_location_bias,
     _parse_action_space,
@@ -1697,38 +1700,16 @@ from gaworld.sim._step import (  # noqa: E402, F401
     maybe_generate_transient_thought,
 )
 
-
 # =========================================================
 # Policy effect inference
 # =========================================================
-def infer_event_effect(agent, event_desc, event_type="event"):
-    profile_text = "\n".join([
-        f"姓名：{agent.get('name', '')}",
-        f"年龄：{agent.get('age', '')}",
-        f"职业：{agent.get('job', '')}",
-        personality_line(agent, "news"),
-        f"日常生活与习惯：{agent.get('daily_life', '')}",
-        f"价值观与公共事务态度：{agent.get('values', '')}",
-    ])
-    prompt = f"""
-你是城市生活模拟器的影响评估器。请基于事件描述与角色资料，推断该事件对角色状态的短期影响。
-角色资料：
-{profile_text}
-事件类型：{event_type}
-事件描述：{event_desc}
-要求：
-1) 仅输出 JSON 对象，键为 emotion、stress、econ_security、city_identity、policy_sensitivity、
-   platform_dependence、risk_preference、voice_propensity、mobility_intent 的子集。
-2) 值为 -0.2 到 0.2 的小幅浮点数，正值为提升，负值为下降。
-3) 不要输出其他文字。
-"""
-    response = call_llm(prompt, task="event_effect", agent_id=agent["id"], on_failure="empty")
-    effect = _parse_policy_effect(response)
-    if not effect:
-        return {}
-    for k in effect:
-        effect[k] = float(np.clip(effect[k], -0.2, 0.2))
-    return effect
+from gaworld.sim.action_cache import prepare_daily_actions  # noqa: E402
+from gaworld.sim.event_effect import infer_event_effect as _infer_event_effect  # noqa: E402
+
+
+def infer_event_effect(agent, event_desc, event_type="event", **kwargs):
+    return _infer_event_effect(agent, event_desc, event_type, llm=call_llm, **kwargs)
+
 
 # =========================================================
 # A. 认知模块（使用社交网络）
@@ -1799,10 +1780,9 @@ def planning(agent, perception_text, recall_context=None, decision_refs=None):
   "expected_outcome": "..."
 }}
 要求：
-1) 每个字段 8-30 字，中文。
-2) constraint 必须是现实约束，urge 必须是内心冲动或偷懒/回避/社交/恢复倾向之一。
-3) plan 要体现妥协，而不是完美理性答案。
-4) 仅输出 JSON，不要其他文字。
+1) plan 用自己的话说眼下具体要做什么。顺手的事可以照常做，被打断后可以接着做或暂时放下。
+2) 只有真有顾虑、冲动或取舍时才写出来。分清已经做过的事和还在打算的事。
+3) 每项用中文短句，没想到的填空字符串。仅输出 JSON。
 """
     response = call_llm(prompt, task="planning", agent_id=agent["id"], on_failure="empty")
     parsed = _parse_structured_json(
@@ -1821,6 +1801,7 @@ def reflection(agent, outcome, recall_context=None):
     prompt = f"""
 你是{agent['name']}。
 刚刚发生的事情是：{outcome}
+{recall_context.get("expectation_hint", "")}
 你的相关记忆：{memory_hint}
 你此刻想起了：{recollection}
 
@@ -1832,18 +1813,17 @@ def reflection(agent, outcome, recall_context=None):
   "next_bias": "..."
 }}
 要求：
-1) 每个字段 8-30 字，中文。
-2) feeling 要体现真实情绪，不要只写“平静”。
-3) lesson 要体现模式或代价，不要重复流水账。
-4) next_bias 要体现接下来会更偏向什么做法。
-5) 仅输出 JSON，不要其他文字。
+1) result 只记这次实际发生的事。做了一个动作不等于达成目的，不补写他人的反应。
+2) feeling 写当时的感受。日常小事可以只写 result，其他项填空字符串。
+3) 只有出现值得记住的结果或落差才写 lesson，确实改变了下一步打算才写 next_bias。
+4) 每项用中文短句，仅输出 JSON。
 """
     response = call_llm(prompt, task="reflection", agent_id=agent["id"], on_failure="empty")
     parsed = _parse_structured_json(
         response,
         ["result", "feeling", "lesson", "next_bias"],
     )
-    return parsed or _fallback_reflection_struct(response)
+    return parsed if parsed.get("result") else _fallback_reflection_struct(outcome)
 
 # _parse_interview moved to gaworld.sim._schedule (joins _parse_schedule
 # as another LLM-JSON list parser) during the S3 refactor.
@@ -1861,33 +1841,19 @@ def interview_agent(agent, questions, context=None, max_questions=6):
         return []
     questions = questions[:max_questions]
 
-    context_text = context if context else "无"
-    question_text = "\n".join(f"- {q}" for q in questions)
-    recall_context = evoke_memory(agent, "interview", context_text, questions)
-    memory_hint = recall_context.get("hint", "暂无重要经验")
-    recollection = recall_context.get("recollection", "").strip() or "无明显回忆"
-    goals_hint = _goals_hint(agent)
-    prompt = f"""
-你是{agent['name']}。
-这是一次访谈，回答要真实且基于角色经历。
-背景：{context_text}
-你的近期经验：{memory_hint}
-你的目标与追求：{goals_hint}
-这些问题勾起的回忆：{recollection}
+    from gaworld.interview.resident_voice import ResidentInterview, plain_answer
 
-请逐题回答以下问题，每题1-3句。
-要求：
-1) 输出 JSON 数组，每项为 {{"question":"...","answer":"..."}} 或 ["question","answer"]。
-2) 仅输出 JSON，不要其他文字。
-3) 回答前先在心里调动与你问题最相关的经历，而不是泛泛而谈。
-问题列表：
-{question_text}
-"""
+    interview = ResidentInterview.from_context(context)
+    recall = evoke_memory(agent, "interview", interview.recall_cue(), questions)
+    prompt = interview.prompt(
+        agent, questions, recall, _goals_hint(agent),
+        realism=HUMAN_REALISM_ENABLED, personality=CONFIG.get("personality") or {},
+    )
     response = call_llm(prompt, task="interview", agent_id=agent["id"], on_failure="empty")
     parsed = _parse_interview(response, questions)
     if parsed:
         return parsed
-    fallback = response.strip()
+    fallback = plain_answer(response)
     if not fallback:
         return []
     return [{"question": q, "answer": fallback} for q in questions]
@@ -1910,7 +1876,7 @@ def _apply_state_tendency(state, key, target, rate, noise_lo, noise_hi):
     state[key] = current + rate * (target - current) + random.uniform(noise_lo, noise_hi)
 
 
-def update_state(agent):
+def update_state(agent, *, needs_settled=False):
     s = agent["state"]
     s.setdefault("policy_sensitivity", 0.5)
     s.setdefault("platform_dependence", 0.5)
@@ -2014,13 +1980,8 @@ def update_state(agent):
     _apply_state_tendency(s, "risk_preference", risk_target, 0.12, -0.008, 0.008)
     _apply_state_tendency(s, "voice_propensity", voice_target, 0.12, -0.008, 0.008)
     _apply_state_tendency(s, "mobility_intent", mobility_target, 0.14, -0.008, 0.008)
-    if HUMAN_REALISM_ENABLED:
-        _apply_state_tendency(s, "energy", 0.72, 0.08, -0.004, 0.004)
-        _apply_state_tendency(s, "hunger", 0.35, 0.10, -0.003, 0.003)
-        _apply_state_tendency(s, "social_need", 0.45, 0.08, -0.004, 0.004)
-        _apply_state_tendency(s, "fatigue_debt", 0.24, 0.08, -0.004, 0.004)
-        _apply_state_tendency(s, "self_control", 0.60, 0.10, -0.004, 0.004)
-        _apply_state_tendency(s, "time_pressure", 0.28, 0.08, -0.004, 0.004)
+    if HUMAN_REALISM_ENABLED and not needs_settled:
+        relax_needs(s)
 
     for k in s:
         s[k] = float(np.clip(s[k], 0, 1))
@@ -2093,6 +2054,8 @@ def validate_action_space(schedules, action_space):
         return ((agent_id, action_space) for agent_id in schedules.keys())
 
     for agent_id, space in iter_action_spaces():
+        if isinstance(space, DeferredActions):
+            continue
         sch = schedules.get(agent_id, [])
         for _, activity in sch:
             if activity not in space:
@@ -2239,8 +2202,7 @@ def run_simulation():
         print_agent_profiles([a["id"] for a in agents])
     start_day = 1
     agent_day_cursor = {}
-    _resume_completed_day = None
-    _resume_env_state = None
+    _resume_completed_day = _resume_env_state = None
     _ckpt_mgr = None
     if CONFIG.get("resume_from_checkpoint"):
         # Phase 5: restore from a durable day-boundary checkpoint instead of
@@ -2264,13 +2226,14 @@ def run_simulation():
         # have never run start the calendar at Day 1 rather than inheriting
         # someone else's elapsed years.
         agent_day_cursor = _agent_last_day_map(sim_state)
-        start_day = _resume_start_day(agent_day_cursor, AGENT_IDS)
+        start_day = _resume_start_day(agent_day_cursor, hook_bus.filter("run.resume_ids", AGENT_IDS))
         if registry is not None:
             restored_roster = load_roster(sim_state.get("resident_roster"), AGENT_IDS)
             if restored_roster is not None:
                 agents[:] = restored_roster
                 start_day = sim_state["last_day"] + 1
                 restore_run_state(extension_state, sim_state["resident_roster"])
+    start_day = hook_bus.filter("run.start_day", start_day)
     if registry is not None:
         registry.bind(agents)
         agents, _ = open_roster(sim_ctx, agents, start_day, set())
@@ -2435,10 +2398,11 @@ def run_simulation():
                     exc,
                 )
 
+    action_cache = sim_ctx.extras.get("action_cache")
     for a in agents:
         if not a.get("locations"):
             init_agent_locations(a, city_map)
-        a["location_action_bias"] = load_agent_location_action_bias(a["id"])
+        a["location_action_bias"] = {} if action_cache else load_agent_location_action_bias(a["id"])
         locs = a.get("locations", {})
         init_loc_line = (
             f"[InitLocation] {a.get('name', a['id'])}: "
@@ -2471,7 +2435,7 @@ def run_simulation():
     actions = {}
     routine_stages = {}
     def prepare_schedule(a):
-        initialize_schedule(a, schedules, actions, stateful=STATEFUL, generate_schedule=generate_schedule)
+        initialize_schedule(a, schedules, actions, stateful=STATEFUL, generate_schedule=generate_schedule, cache=action_cache)
         routine_stages[a["id"]] = routine_stage(a)
     for a in agents:
         prepare_schedule(a)
@@ -2532,7 +2496,7 @@ def run_simulation():
         log_simple=_LOG_SIMPLE,
         planning=planning,
         reflection=reflection,
-        update_state=update_state,
+        update_state=partial(update_state, needs_settled=True),
         infer_event_effect=infer_event_effect,
         resolve_location=resolve_location,
         persist_agent_locations_if_changed=persist_agent_locations_if_changed,
@@ -2652,14 +2616,12 @@ def run_simulation():
 
         # Digests are one independent LLM call per agent (like routine
         # generation), so they ride the same concurrency knob.
-        _digest_workers = resolve_max_workers(
-            CONFIG, key="day_routine_workers", default=1
-        )
         _digest_results = dict(
-            parallel_map(
+            map_residents(
                 _compute_digest,
                 digest_agents,
-                max_workers=_digest_workers,
+                CONFIG,
+                task="fast_forward_day" if period.unit == "day" else "fast_forward_period",
                 label=f"fast_forward_{period.unit}",
             )
         )
@@ -2972,12 +2934,8 @@ def run_simulation():
         # Daily routine generation is one LLM call per agent and the
         # only cross-agent state it touches is `actions[agent_id]`,
         # which is keyed by id (no aliasing across agents). It is the
-        # safest concurrency point in the main loop, so we route it
-        # through gaworld.core.runner.parallel_map. Default is serial:
-        # set CONFIG["concurrency"]["day_routine_workers"] > 1 to opt in.
-        # Per-agent IO (save_agent_actions, log writes) is left in the
-        # serial merge phase below to keep the SQLite + log file
-        # writers single-writer for now.
+        # safest concurrency point in the main loop. Mixed backends
+        # can work independently, just like the fast-forward digests.
         def _compute_daily_routine(agent):
             agent_id = agent["id"]
             # Kernel extension point: a plugin may keep the base schedule for
@@ -3000,20 +2958,11 @@ def run_simulation():
                 # schedule map, master timeline) reads it, so all of them stay
                 # consistent and the timeline cannot grow with the population.
                 daily_schedule = snap_schedule_to_grid(daily_schedule, TIME_STEP_MINUTES)
-            updated = False
-            new_actions = actions[agent_id]
-            for _, activity in daily_schedule:
-                updated = ensure_action_space_for_activity(agent, new_actions, activity) or updated
+            updated = prepare_daily_actions(agent, actions[agent_id], daily_schedule, action_cache)
             return agent_id, daily_schedule, updated
 
-        _routine_workers = resolve_max_workers(
-            CONFIG, key="day_routine_workers", default=1
-        )
-        _routine_results = parallel_map(
-            _compute_daily_routine,
-            agents,
-            max_workers=_routine_workers,
-            label="day_routine",
+        _routine_results = map_residents(
+            _compute_daily_routine, agents, CONFIG, task="daily_routine", label="day_routine"
         )
 
         # Serial merge phase: ordering matters for log files / save calls.
@@ -3042,9 +2991,9 @@ def run_simulation():
 
         schedule_map = build_schedule_map(daily_schedules)
         timeline = build_master_timeline(daily_schedules, TIME_STEP_MINUTES)
+        timeline = hook_bus.filter("day.timeline", timeline, day=day)
         sleep_step = SECONDS_PER_DAY / (SIM_DAYS * max(len(timeline), 1))
-        info_schedule = {}
-        curiosity_budget = {}
+        info_schedule, curiosity_budget = {}, {}
         daily_info_seen = defaultdict(set)
         daily_query_seen = defaultdict(set)
         preferred_sites_map = {}
@@ -3821,7 +3770,6 @@ def _load_questions_from_file(path):
 
 
 def _cli_serve_viz(host="127.0.0.1", port=8000):
-    from functools import partial
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
     from gaworld.apps import replay_runs

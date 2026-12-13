@@ -25,7 +25,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from gaworld.settings import CONFIG
 from gaworld.twin.backend import TwinBackend
 
-
 REPO_ROOT = str(Path(__file__).resolve().parents[2])
 MAX_BODY_BYTES = 1_000_000
 MOBILE_ASSETS = frozenset({
@@ -107,6 +106,8 @@ def make_handler(backend):
             path = unquote(parsed.path)
             query = parse_qs(parsed.query)
 
+            if path == "/api/twin/shared-profile":
+                return self._reply(backend.shared(self._token()))
             if path == "/api/twin/personal":
                 return self._reply(backend.personal(self._token(), query.get("since", [0])[0]))
             if path == "/api/twin/devices":
@@ -154,11 +155,17 @@ def make_handler(backend):
             except (ValueError, json.JSONDecodeError) as exc:
                 return self._json({"ok": False, "error": str(exc)}, status=400)
 
+            if path in ("/api/twin/distill", "/api/twin/create", "/api/twin/advance"):
+                return self._reply(backend.onboarding(self._token(), path.rsplit("/", 1)[1], body))
+            if path == "/api/twin/shared-profile":
+                return self._reply(backend.shared(self._token(), payload=body, write=True))
             if path == "/api/twin/personal":
                 return self._reply(backend.save_personal(self._token(), body))
             if path == "/api/twin/devices/disconnect":
                 device = body.get("id") if isinstance(body, dict) else None
                 return self._reply(backend.disconnect(self._token(), device))
+            if path == "/api/twin/logout":
+                return self._reply(backend.logout(self._token()))
             if path == "/api/twin/pair":
                 return self._reply(backend.pair_device(self._token()))
             if path == "/api/twin/auth":
@@ -211,6 +218,7 @@ def build_backend(config=None):
         # The picker reads the simulator's own seed CSV, so it always offers
         # exactly the residents of the selected city.
         roster_path=base.get("csv_path", ""),
+        profiles_path=base.get("md_path", ""),
         simulated_ids=base.get("agent_ids", ()),
     )
 

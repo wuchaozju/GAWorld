@@ -1,7 +1,7 @@
 # Group Simulation Tutorial
 
 > **Type**: Tutorial | **Status**: ✅ Available | **Updated**: 2026-10-10 | [Document Index](../README.en.md)
-> English | [中文](GROUP_SIMULATION_TUTORIAL.en.md)
+> English | [中文](GROUP_SIMULATION_TUTORIAL.md)
 
 > From “parameterizing a 500-person town” to “simulating it as a group” to “determining which questions this approximation can answer.”
 > The entire process can be completed with zero LLM cost.

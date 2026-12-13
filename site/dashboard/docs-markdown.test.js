@@ -122,3 +122,82 @@ test("段落内的换行保留为 <br>，遇到块级元素结束段落", () => 
   const out = md.render("第一行\n第二行\n## 标题");
   assert.equal(out.html, "<p>第一行<br />第二行</p>\n" + '<h2 id="标题">标题</h2>');
 });
+
+
+test("API 表格保留转义竖线、代码中的参数选择和单元格内换行", () => {
+  const out = md.render("| 项 | 取值 |\n| --- | --- |\n| 方向 | 左\\|右<br> `a|b`，`c\\|d` |");
+  assert.match(out.html, /<tr><td>方向<\/td><td>左\|右<br \/> <code>a\|b<\/code>，<code>c\|d<\/code><\/td><\/tr>/);
+});
+
+
+test("步骤之间插入无序要点后继续原有编号", () => {
+  const out = md.render("1. 选择\n   - 城市\n   - 居民\n2. 核对\n- 数量\n- 成本\n\n3. 开始");
+  assert.equal(out.html,
+    "<ol><li>选择\n<ul><li>城市</li><li>居民</li></ul></li><li>核对</li></ol>\n"
+    + '<ul><li>数量</li><li>成本</li></ul>\n<ol start="3"><li>开始</li></ol>');
+});
+
+
+test("长围栏里的短围栏与空行保留在可复制代码中", () => {
+  const out = md.render("1. 示例\n   ````md\n   ```\n\n\n   ## 不是标题\n   ```\n   ````\n\n## 继续");
+  assert.deepEqual(out.headings.map(h => h.slug), ["继续"]);
+  assert.ok(out.html.includes('<code class="lang-md">```\n\n\n## 不是标题\n```</code>'));
+});
+
+
+test("同名标题的数字后缀不占用已有标题锚点", () => {
+  const out = md.render("## A\n## A-1\n## A\n## A-1");
+  assert.deepEqual(out.headings.map(h => h.slug), ["a", "a-1", "a-2", "a-1-1"]);
+});
+
+
+test("代码标签、强调、图片替代文字与链接参数互不影响", () => {
+  const out = md.render('**[`x*y`](./a?m=*x*&n=1)** ![a "caption"](fig.png)', {
+    resolveLink: href => "/docs/" + href.replace(/^\.\//, ""),
+  });
+  assert.equal(out.html, '<p><strong><a href="/docs/a?m=*x*&amp;n=1"><code>x*y</code></a></strong>'
+    + ' <img src="/docs/fig.png" alt="a &quot;caption&quot;" loading="lazy" /></p>');
+});
+
+
+test("对源链接、改写后的链接和图片都只接受安全的目标", () => {
+  const out = md.render("[A](javascript:x) [B](p) ![C](data:text/html,x) [D](//example.org) [E](q)", {
+    resolveLink: href => ({ p: "javascript:y", q: '/docs/file" onclick="x' }[href] || href),
+  });
+  assert.equal(out.html, "<p>A B C D E</p>");
+});
+
+
+test("README 的本地封面与导航使用相同的地址改写，不载入外部徽章", () => {
+  const out = md.render([
+    '<p align="center"><img src="docs/assets/cover.svg" width="100%" alt="GAWorld" /></p>',
+    '<p align="center">\n<a href="docs/FEATURES.md">功能</a> ·\n<a href="https://example.org">项目</a>\n</p>',
+    '<p align="center"><img src="https://example.org/badge" alt="Python 3.11+" /></p>',
+    '<p align="center"><a href="x" onclick="f()">Bad</a></p>',
+  ].join("\n\n"), {
+    resolveLink: href => href === "docs/FEATURES.md" ? "#features" : href.replace(/^docs\//, "/docs/"),
+  });
+  assert.ok(out.html.includes('<img src="/docs/assets/cover.svg" alt="GAWorld" loading="lazy" />'));
+  assert.ok(out.html.includes('<a href="#features">功能</a> · <a href="https://example.org" target="_blank" rel="noopener">项目</a>'));
+  assert.ok(out.html.includes("Python 3.11+"));
+  assert.doesNotMatch(out.html, /example.org\/badge|<a href="x"/);
+  assert.ok(out.html.includes("&lt;a href="));
+});
+
+
+test("跨行强调与包含多个参数的自动链接保持完整", () => {
+  const out = md.render("**长段落\n第二行**，<https://example.org/a?x=1&y=2>");
+  assert.equal(out.html, '<p><strong>长段落<br />第二行</strong>，'
+    + '<a href="https://example.org/a?x=1&amp;y=2" target="_blank" rel="noopener">'
+    + 'https://example.org/a?x=1&amp;y=2</a></p>');
+});
+
+
+test("README 的头像与文字链接只显示一次，代码块里的同一段 HTML 保持原样", () => {
+  const name = '<p align="center"><a href="https://example.org">Author</a></p>';
+  const picture = name.replace("Author", '<img src="https://example.org/avatar" width="64" height="64" alt="Author" />');
+  const out = md.render(picture + "\n\n" + name + "\n\n```html\n" + name + "\n```");
+  assert.equal((out.html.match(/<a href=/g) || []).length, 1);
+  assert.doesNotMatch(out.html, /avatar/);
+  assert.ok(out.html.includes('<code class="lang-html">&lt;p align=&quot;center&quot;&gt;'));
+});

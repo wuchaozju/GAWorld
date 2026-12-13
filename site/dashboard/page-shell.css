@@ -49,6 +49,21 @@ html.is-embedded .studio-top { padding: 12px 18px; }
 html.is-embedded .brand-mark { display: none; }
 html.is-embedded .brand-copy h1 { font-size: var(--fs-lg); }
 
+/* Game pages share a return link, including the Arena with its own layout. */
+@media (max-width: 800px) {
+  .studio-top:has(a[href$="/games.html"]) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px;
+  }
+  .studio-top:has(a[href$="/games.html"]) .brand { flex: none; gap: 10px; }
+  .studio-top:has(a[href$="/games.html"]) .brand-copy h1 { font-size: 19px; margin-top: 0; }
+  .studio-top:has(a[href$="/games.html"]) .kicker { display: none; }
+  .studio-top:has(a[href$="/games.html"]) .top-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .studio-top:has(a[href$="/games.html"]) .button { min-height: 42px; }
+}
+
 /* ---- Step rail ---- */
 /* The rail container. Studio styles its own .step-rail; every other page uses
    .studio-steps, which used to have no rule at all, so the steps stacked

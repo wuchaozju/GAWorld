@@ -33,7 +33,11 @@
     const n = Object.values(groups).reduce((sum, ids) => sum + ids.length, 0);
     el("counts").textContent = fmt("counts", {items: checked.size, people: n});
     el("breakdown").textContent = scopes.filter(s => groups[s.id]).map(s => s.label + " (" + groups[s.id].length + ")").join(" · ");
-    el("batchLimit").textContent = maxMaterials ? fmt(checked.size > maxMaterials ? "overLimit" : "limit", {max: maxMaterials}) : "";
+    let hint = maxMaterials ? fmt("limit", {max: maxMaterials}) : "";
+    if (!checked.size) hint = t(materials.length ? "checkMaterials" : "needMaterials");
+    else if (maxMaterials && checked.size > maxMaterials) hint = fmt("overLimit", {max: maxMaterials});
+    else if (!loading && scopes.length && !n) hint = t("needRecipients");
+    el("batchLimit").textContent = hint;
     el("send").disabled = sending || loading || reading || !n || !checked.size || checked.size > maxMaterials;
     el("listActions").hidden = materials.length === 0;
     el("toggleMaterials").textContent = t(checked.size === materials.length ? "uncheck" : "checkAll");
@@ -143,9 +147,9 @@
     const errors = [];
     const inputs = kind === "file" ? Array.from(el("file").files)
       : kind === "url" ? [...new Set(el("url").value.split(/\s+/).filter(Boolean))]
-      : [el("query").value];
+      : [el("query").value.trim()].filter(Boolean);
     if (!inputs.length) {
-      el("importStatus").textContent = t(kind === "file" ? "chooseFile" : "enterLinks");
+      el("importStatus").textContent = t({file: "chooseFile", url: "enterLinks", search: "needQuery"}[kind]);
       return;
     }
     reading = true; update();

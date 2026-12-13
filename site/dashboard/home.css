@@ -1,265 +1,184 @@
-/* Home Mode panel — at-a-glance home design + per-tick activity observation.
-   The panel lives inside the indoor mode now: the flat's floor plan and the
-   resident's home sit side by side. */
-
-.home-panel .home-overview { margin-top: 6px; }
-
-/* The card inside the indoor mode. */
+/* Resident profile next to the indoor plan. Its width depends on the console
+   sidebar as well as the viewport, so reflow the contents at the card edge. */
 .iv-card {
+  container: home / inline-size;
+  padding: 12px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px 14px;
+  border-radius: var(--radius);
   color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
-
 .iv-card:empty { display: none; }
 
-.home-card-head {
+.home-card-head,
+.home-section-head,
+.home-room-head,
+.home-now {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: 7px;
 }
 
-.home-card-title {
+.home-card-head,
+.home-section-head {
+  justify-content: space-between;
+  margin-bottom: 7px;
+}
+.home-card-head .button { flex: none; }
+.home-card-title { font-weight: 700; font-size: 14px; }
+.home-section-head {
+  flex-wrap: wrap;
+  margin-top: 12px;
   font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-weight: 650;
+}
+
+.home-hint,
+.home-ambiance-stamp,
+.home-observations-count,
+.home-room-size {
+  font-size: 12px;
+  font-weight: 400;
   color: var(--muted);
 }
 
 .home-now {
-  display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--surface-alt);
-  border: 1px solid var(--line-soft);
-  font-size: 13px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--amber-soft);
+  color: var(--amber);
 }
 
-.home-now.is-away { color: var(--muted); }
-
-.home-now-label {
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
+.home-now-label { flex: none; font-size: 12px; }
 .home-now-value { font-weight: 600; color: var(--ink); }
 
 .home-summary-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 10px;
-  margin-top: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line-soft);
 }
+.home-summary-item { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; }
+.home-summary-label { font-size: 12px; color: var(--muted); }
+.home-summary-value { font-size: 14px; font-weight: 650; }
+.home-vibe { margin-top: 8px; color: var(--ink-soft); }
+.home-vibe-label { color: var(--muted); font-size: 12px; margin-right: 6px; }
 
-.home-summary-item {
-  background: var(--surface-alt);
-  border: 1px solid var(--line-soft);
-  border-radius: 10px;
-  padding: 10px 12px;
-}
-
-.home-summary-item .home-summary-label {
-  font-size: 11px;
-  color: var(--muted);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.home-summary-item .home-summary-value {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-  margin-top: 2px;
-}
-
+/* The amber badge is the resident's location in the trace. A green outline
+   marks the room chosen by the viewer, which can be a different room. */
 .home-rooms {
-  margin-top: 14px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 4px;
+  align-items: start;
 }
 
 .home-room {
-  background: var(--surface);
+  min-width: 0;
+  padding: 8px 9px;
   border: 1px solid var(--line-soft);
-  border-radius: 12px;
-  padding: 12px 14px;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.home-room.is-current {
-  border-color: rgba(190, 116, 41, 0.6);
-  box-shadow: 0 0 0 2px rgba(190, 116, 41, 0.16);
-}
-
-.home-room .home-room-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
-.home-room .home-room-name {
-  font-weight: 650;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--ink);
+  text-align: start;
+  overflow-wrap: anywhere;
 }
-
-.home-room .home-room-size {
+.home-room-name { font-weight: 650; }
+.home-room-current {
+  display: none;
+  padding: 1px 6px;
+  border-radius: 4px;
   font-size: 11px;
-  color: var(--muted);
+  font-weight: 600;
+  background: var(--amber-soft);
+  color: var(--amber);
 }
-
-.home-room-furniture {
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.5;
-}
-
+.home-room.is-current .home-room-current { display: inline; }
+.home-room-size { margin-inline-start: auto; flex: none; }
+.home-room-furniture,
 .home-room-activities {
-  margin-top: 8px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-soft);
 }
 
-.home-room-tag {
-  background: rgba(20, 121, 91, 0.10);
-  color: var(--green);
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 500;
+button.home-room {
+  min-height: 40px;
+  cursor: pointer;
+  font: inherit;
+}
+button.home-room:hover { background: var(--surface-alt); border-color: var(--line-strong); }
+button.home-room:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+button.home-room .home-room-head::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg) translate(-1px, -1px);
+  margin-inline: 3px;
 }
 
-.home-vibe {
-  margin-top: 14px;
-  padding: 10px 14px;
-  background: rgba(20, 121, 91, 0.08);
-  border-left: 3px solid rgba(20, 121, 91, 0.6);
-  border-radius: 0 8px 8px 0;
-  font-size: 13px;
-  color: var(--ink);
+button.home-room:not(.is-focused) :is(.home-room-furniture, .home-room-activities) { display: none; }
+button.home-room.is-focused .home-room-head::after { transform: rotate(225deg) translate(-1px, -1px); }
+.home-rooms .home-room.is-focused {
+  background: var(--green-pale);
+  border-color: var(--green);
 }
-
-.home-vibe .home-vibe-label {
-  font-size: 11px;
-  color: var(--muted);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  margin-right: 4px;
-}
+.home-room.is-focused .home-room-name { color: var(--green-deep); }
 
 .home-ambiance {
-  margin-top: 14px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr));
+  gap: 6px;
+  padding: 8px;
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
 }
-
-.home-ambiance-item {
-  background: var(--surface);
-  border-radius: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--line-soft);
-}
-
-.home-ambiance-item .home-ambiance-label {
-  font-size: 11px;
-  color: var(--muted);
-  margin-bottom: 2px;
-}
-
-.home-ambiance-item .home-ambiance-value {
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.home-observations {
-  margin-top: 14px;
-  border-top: 1px dashed var(--line-soft);
-  padding-top: 12px;
-}
-
-.home-observations-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-
-.home-observations-title {
-  font-size: 12px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
+.home-ambiance-label { font-size: 12px; color: var(--muted); }
 
 .home-observations-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 240px;
+  max-height: 195px;
   overflow-y: auto;
-  border: 1px solid var(--line-soft);
-  border-radius: 8px;
+  border-top: 1px solid var(--line-soft);
 }
-
 .home-observation-row {
-  padding: 6px 10px;
+  padding-block: 6px;
   display: grid;
-  grid-template-columns: 56px 56px 1fr;
-  gap: 10px;
-  align-items: center;
+  grid-template-columns: minmax(34px, 1fr) minmax(44px, 1fr) minmax(0, 2fr);
+  gap: 5px;
+  align-items: baseline;
   font-size: 12px;
   border-bottom: 1px solid var(--line-soft);
 }
+.home-obs-day,
+.home-obs-time,
+.home-ambiance-stamp { color: var(--muted); font-family: var(--font-mono); }
+.home-obs-room { font-weight: 600; color: var(--green-deep); }
+.home-observation-row.is-out .home-obs-room { font-weight: 400; color: var(--muted); }
 
-.home-observation-row:last-child {
-  border-bottom: none;
-}
-
-.home-observation-row.is-out {
-  color: var(--muted);
-  background: var(--sunken);
-}
-
-.home-observation-row .home-obs-day,
-.home-observation-row .home-obs-time {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-
-.home-observation-row .home-obs-room {
-  font-weight: 600;
-  color: var(--green-deep);
-}
-
-.home-empty {
-  padding: 12px;
-  color: var(--muted);
-  font-size: 13px;
-  text-align: center;
-}
-
-/* A flat that was rebuilt from the roster instead of simulated. */
+.home-empty,
 .home-preview-note {
-  margin: 0 0 8px;
-  padding: 7px 10px;
-  border: 1px dashed var(--line-soft);
-  border-radius: 8px;
-  background: var(--surface-alt);
+  padding: 8px 10px;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+}
+.home-preview-note { margin-bottom: 8px; font-size: 12px; }
+
+@container home (min-width: 360px) {
+  .home-summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-summary-item { display: block; }
+  .home-summary-value { font-size: 16px; }
 }

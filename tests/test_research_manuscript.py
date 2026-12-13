@@ -160,3 +160,98 @@ def test_write_prose_survives_a_model_that_fails():
         raise RuntimeError("no model today")
 
     assert manuscript.write_prose(protocol(), evaluation(), slots, boom) == {}
+
+
+def test_writer_sees_the_comparison_and_verdict_but_not_raw_data_or_numeric_results():
+    design = protocol()
+    design["sample"]["agent_ids"] = [7654321]
+    design["conditions"][0]["config"] = {"private": "omit-me"}
+    scores = evaluation()
+    scores["hypotheses"][0]["verdict"] = "contradicted"
+    slots = manuscript.build_slots(design, scores, None, None)
+    prompt = manuscript.build_prompt(design, scores, slots)
+    for expected in ("压力与睡眠", "处理组压力更低", "基线", '"verdict": "contradicted"', "{{H1.mean}}"):
+        assert expected in prompt
+    for excluded in ("7654321", "omit-me", "-0.42"):
+        assert excluded not in prompt
+
+
+def test_no_model_still_produces_a_study_specific_draft():
+    design = protocol()
+    design["sample"]["agent_ids"] = []
+    scores = evaluation()
+    scores["hypotheses"][0].update(verdict="contradicted", mean_effect=0.42, seed_ci=[0.15, 0.7])
+    review = {
+        "audit_degraded": True,
+        "verdict": "major_revision",
+        "warnings": ["审稿人模型调用失败：private-detail"],
+        "checks": [{"status": "insufficient", "label": "重复次数"}],
+        "severity_counts": {"major": 1},
+    }
+    result = manuscript.build(design, scores, None, review)
+    sections = result["sections"]
+    assert "由研究者补写" not in result["markdown"]
+    assert "压力" in sections["introduction"] and "基线" in sections["introduction"]
+    assert "全体" in sections["method"] and "0 位居民" not in sections["abstract"]
+    assert "仅" in sections["method"] and "代码检查" in sections["method"]
+    assert "与预测相反" in sections["conclusion"] and "与预测相反" in sections["abstract"]
+    assert "压力" in sections["discussion"] and "高" in sections["discussion"]
+    assert "private-detail" not in result["markdown"]
+    assert "重复次数" in result["markdown"] and "重要问题 1 项" in result["markdown"]
+
+
+def test_unsafe_prose_falls_back_independently_and_keeps_warnings():
+    scores = evaluation()
+    scores["hypotheses"][0].update(verdict="inconclusive", direction_only=True)
+    result = manuscript.build(
+        protocol(),
+        scores,
+        None,
+        None,
+        prose={"abstract": "本次研究有12345人。", "discussion": "差值为{{H1.mean}}，另有{{H9.mean}}。"},
+    )
+    assert "12345" not in result["markdown"]
+    assert "{{" not in result["markdown"]
+    assert "证据不足" in result["sections"]["abstract"]
+    assert "方向" in result["sections"]["discussion"]
+    assert "-0.4200" not in result["markdown"]
+    assert result["warnings"]["unresolved_tokens"] == ["H1.mean", "H9.mean"]
+    assert result["warnings"]["unbound_numbers"] == ["12345"]
+
+
+def test_missing_measurements_and_valid_model_sections_remain_distinct():
+    scores = evaluation()
+    scores["hypotheses"][0].update(
+        verdict="unmeasured",
+        direction_only=True,
+        mean_effect=None,
+        seed_ci=None,
+        seeds_with_data=0,
+        effects=[],
+    )
+    result = manuscript.build(protocol(), scores, None, None, prose={"discussion": "请检查缺失的测量。"})
+    assert "缺少可比较的测量" in result["sections"]["conclusion"]
+    assert "仅看方向" not in result["sections"]["results"]
+    assert result["sections"]["discussion"] == "请检查缺失的测量。"
+
+
+def test_direction_only_does_not_leak_magnitude_through_a_batch_slot():
+    scores = evaluation()
+    scores["hypotheses"][0]["direction_only"] = True
+    comparison = {
+        "groups": [{"hypothesis": "H1", "provider": "pilot", "city": "city", "mean": -0.42}],
+        "contrasts": [{"kind": "city", "hypothesis": "H1", "left": "A", "right": "B", "difference": 1.8}],
+    }
+    prompt = manuscript.build_prompt(
+        protocol(), scores, manuscript.build_slots(protocol(), scores, comparison, None)
+    )
+    for forbidden in (
+        "{{H1.mean}}",
+        "{{H1.effect[42]}}",
+        "{{batch.pilot.city.H1.mean}}",
+        "{{contrast.city.H1.A.B.difference}}",
+    ):
+        assert forbidden not in prompt
+    assert "{{H1.seeds_with_data}}" in prompt
+    results = manuscript.build(protocol(), scores, comparison, None)["sections"]["results"]
+    assert "仅看方向" in results and "+1.8000" not in results

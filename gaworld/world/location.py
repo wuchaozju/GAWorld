@@ -2,7 +2,7 @@
 
 Home / workplace inference via category-based spatial matching, commute memory,
 transit progress, and the ``move_agent`` dispatcher. Everything here reads the
-city map and mutates one agent dict; nothing here knows about days or ticks.
+city map and uses the resident's own clock and location state.
 
 Moved out of ``gaworld/sim/_location.py``: it is geography, it only ever
 imported ``gaworld.world.city_map``, and ``gaworld/family`` needed
@@ -24,9 +24,11 @@ from __future__ import annotations
 import random
 from typing import Any
 
+from gaworld.behavior.activities import is_sleep_activity
 from gaworld.core.clock import minutes_to_time_str as _minutes_to_time_str
 from gaworld.core.clock import time_str_to_minutes as _time_str_to_minutes
 from gaworld.settings import CONFIG
+from gaworld.world.away import is_away
 from gaworld.world.city_map import (
     all_locations as city_all_locations,
 )
@@ -39,6 +41,7 @@ from gaworld.world.city_map import (
 from gaworld.world.city_map import (
     travel_plan as build_travel_plan,
 )
+from gaworld.world.mobility import MODE_LABELS
 
 # Home / workplace assignment. "nearest" is the original behaviour, kept so a
 # run can be compared against one made before this existed.
@@ -292,52 +295,153 @@ def _update_commute_memory(
 
 
 # ---------------------------------------------------------------------------
-# Transit progress tracking.
+# Activity continuity and transit progress.
 # ---------------------------------------------------------------------------
+
+
+# These are self-contained interruptions from the behaviour and cognition
+# engines. Match the *whole* label so "回复消息后去买菜" is still an outing.
+COMMUTE_TO_WORK = frozenset({"通勤上班", "上班通勤"})
+COMMUTE_TO_HOME = frozenset({"下班通勤", "通勤回家"})
+COMMUTE_ACTIVITIES = COMMUTE_TO_WORK | COMMUTE_TO_HOME | {"通勤"}
+
+_IN_PLACE = frozenset(
+    {
+        "回复消息",
+        "处理待办",
+        "整理待办",
+        "反复确认计划",
+        "休息片刻",
+        "小憩片刻",
+        "午休",
+        "午睡",
+        "刷手机",
+        "查看新闻",
+        "查看突发新闻",
+        "关注本地动态",
+        "刷一下热搜",
+        "就地避险",
+        "发消息聊天",
+        "发消息给朋友",
+        "打电话给家人",
+        "刷社交媒体",
+        "听音乐",
+        "坐下来发呆",
+        "深呼吸放松",
+        "来回踱步",
+    }
+)
+
+
+def activity_destination(agent: dict[str, Any], activity: str, time_str: str, day: int) -> str | None:
+    """An anchored destination before location filters and validation, or None to draw a new one."""
+    if is_away(agent):
+        return ""
+    locs = agent.get("locations") or {}
+    text = activity.strip()
+    continuing = (
+        text
+        and locs.get("destination_activity") == text
+        and (locs.get("in_transit") or locs.get("destination_day") == day)
+    )
+    if continuing or text in _IN_PLACE or still_in_transit(agent, time_str, day):
+        # An unfinished trip's "current" is still the origin. On arrival an
+        # interruption there must not send the resident straight back.
+        return locs.get("destination") if locs.get("in_transit") else locs.get("current")
+    if text == "通勤":
+        return locs.get("home") if locs.get("current") == locs.get("workplace") else locs.get("workplace")
+    if (
+        text in COMMUTE_TO_HOME
+        or text in {"回家", "下班回家", "返家"}
+        or text.startswith(("居家", "宅家", "留家", "回家休息", "起床洗漱"))
+        or (text.startswith("在家") and not text.startswith(("在家附近", "在家门口", "在家乡")))
+    ):
+        return locs.get("home")
+    if (
+        text in COMMUTE_TO_WORK
+        or text in {"工作", "上午工作", "下午工作", "上班", "到岗", "返岗"}
+        or text.startswith(("开门营业", "继续看店", "在店里", "留店", "在办公室", "在单位"))
+    ):
+        return locs.get("workplace")
+    if is_sleep_activity(text) and "午睡" not in text and not text.startswith("在"):
+        return locs.get("home")
+    return None
+
+
+def describe_transit(movement: dict[str, Any]) -> tuple[str, str]:
+    """Describe what the resident is doing now and how much of this trip remains."""
+    travel = movement["travel"]
+    mode = travel.get("mode")
+    verb = MODE_LABELS.get(mode, "")
+    if mode in {"bike", "e-bike"}:
+        verb = f"骑{verb}"
+    elif mode in {"bus", "metro"}:
+        verb = f"乘{verb}"
+    target = movement["target_location"]
+    minutes = travel.get("minutes", 0)
+    if travel["status"] == "arrived" or movement.get("just_arrived"):
+        action = f"{verb}抵达{target}"
+        return action, f"{action}，用时 {minutes} 分钟"
+    if travel["status"] == "in_transit":
+        remaining = max(1, round(minutes * (1 - travel["progress"])))
+        action = f"继续{verb}前往{target}"
+        return action, f"{action}，预计还需 {remaining} 分钟"
+    action = f"{verb}前往{target}"
+    return action, (
+        f"从【{movement['resolved_location']}】出发，{action}，"
+        f"全程约 {travel.get('distance_km', 0.0):.1f} 公里，预计 {minutes} 分钟"
+    )
+
+
+def _transit_fraction(locations: dict[str, Any], current_minutes: int, day: int | None) -> float:
+    """Fraction of a trip already travelled, including checkpoints from before day tracking."""
+    arrival_minutes = _time_str_to_minutes(locations.get("arrival_time", ""))
+    if arrival_minutes is None:
+        return 1.0
+    travel_minutes = max(1, int(locations.get("travel_minutes", 1) or 1))
+    start_minutes = _time_str_to_minutes(locations.get("depart_time", ""))
+    if start_minutes is None:
+        start_minutes = current_minutes
+
+    elapsed = current_minutes - start_minutes
+    departure_day = locations.get("destination_day")
+    if departure_day is None and locations.get("street_path"):
+        departure_day = locations.get("street_departure_day")  # legacy street checkpoint
+    if day is not None and departure_day is not None and day >= departure_day:
+        elapsed += (day - departure_day) * 24 * 60
+    else:
+        if current_minutes == arrival_minutes:
+            return 1.0
+        if elapsed < 0:
+            elapsed += 24 * 60
+    return max(0.0, min(1.0, elapsed / travel_minutes))
+
+
+def still_in_transit(agent: dict[str, Any], time_str: str, day: int | None = None) -> bool:
+    """Check a pending trip before decisions, without settling or charging for it."""
+    locations = agent.get("locations") or {}
+    if not locations.get("in_transit") or is_away(agent):
+        return False
+    return _transit_fraction(locations, _time_str_to_minutes(time_str) or 0, day) < 1.0
 
 
 def _update_transit_progress(agent: dict[str, Any], current_minutes: int, day: int | None = None) -> bool:
     locations = agent.get("locations", {})
     if not locations.get("in_transit"):
         return False
-    arrival_time = locations.get("arrival_time", "")
-    arrival_minutes = _time_str_to_minutes(arrival_time)
-    travel_minutes = max(1, int(locations.get("travel_minutes", 1) or 1))
-    start_minutes = _time_str_to_minutes(locations.get("depart_time", ""))
-    if start_minutes is None:
-        start_minutes = current_minutes
-
-    def _complete_transit() -> None:
-        locations["in_transit"] = False
-        dest = locations.get("destination", locations.get("current", ""))
-        departure = locations.get("current") if locations.get("street_path") else None
-        locations["current"] = dest
-        locations["travel_progress"] = 1.0
-        _update_commute_memory(
-            agent,
-            dest,
-            locations.get("transport_mode", ""),
-            float(locations.get("travel_cost", 0.0) or 0.0),
-            origin=departure,
-        )
-
-    if arrival_minutes is None:
-        _complete_transit()
-        return True
-    elapsed = current_minutes - start_minutes
-    departure_day = locations.get("street_departure_day") if locations.get("street_path") else None
-    if day is not None and departure_day is not None:
-        elapsed += (day - departure_day) * 24 * 60
-        arrived = elapsed >= travel_minutes
-    else:
-        if elapsed < 0:
-            elapsed += 24 * 60
-        arrived = current_minutes == arrival_minutes or elapsed >= travel_minutes
-    if arrived:
-        _complete_transit()
-        return True
-    locations["travel_progress"] = max(0.0, min(0.99, elapsed / float(travel_minutes)))
-    return False
+    locations["travel_progress"] = _transit_fraction(locations, current_minutes, day)
+    if locations["travel_progress"] < 1.0:
+        return False
+    locations["in_transit"] = False
+    dest = locations.get("destination", locations.get("current", ""))
+    _update_commute_memory(
+        agent,
+        dest,
+        locations.get("transport_mode", ""),
+        float(locations.get("travel_cost", 0.0) or 0.0),
+    )
+    locations["current"] = dest
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -359,6 +463,11 @@ def move_agent(
     current_minutes = _time_str_to_minutes(time_str)
     if current_minutes is None:
         current_minutes = 0
+    if is_away(agent):
+        # A trip or a real device fix supersedes an outstanding local route.
+        desired_location = ""
+        locations["in_transit"] = False
+        locations.pop("destination_activity", None)
     if (
         city_map
         and city_map.get("street_graph_path")
@@ -367,34 +476,13 @@ def move_agent(
     ):
         # A checkpoint made with abstract routing has no street geometry.
         # Replan its outstanding trip from its last resolved place.
-        desired_location = locations.get("destination") or desired_location
+        if desired_location:
+            desired_location = locations.get("destination") or desired_location
         locations["in_transit"] = False
     if not locations.get("in_transit"):
         locations.pop("street_path", None)
     just_arrived = _update_transit_progress(agent, current_minutes, day)
     street_path = locations.get("street_path")
-    completed = {}
-    if just_arrived and street_path and desired_location and desired_location != locations["current"]:
-        completed["completed_street_path"] = locations.pop("street_path")
-    elif just_arrived and street_path:
-        dest = locations["current"]
-        # This trip was counted on departure. Mark the arrival frame as a
-        # stationary observation and retain the final stretch for the replay.
-        return {
-            "display_location": dest,
-            "resolved_location": dest,
-            "target_location": dest,
-            "travel": {
-                "status": "stationary",
-                "progress": 1.0,
-                "street_path": locations.pop("street_path"),
-                "distance_km": locations["travel_distance_km"],
-                "minutes": locations["travel_minutes"],
-                "mode": locations["transport_mode"],
-                "route": locations["travel_route"],
-            },
-            "just_arrived": True,
-        }
     if locations.get("in_transit"):
         return {
             "display_location": f"Transit to {locations.get('destination', '')}",
@@ -412,35 +500,46 @@ def move_agent(
                 **({"street_path": street_path} if street_path else {}),
                 "status": "in_transit",
             },
-            "just_arrived": just_arrived,
+            "just_arrived": False,
         }
 
     origin = locations.get("current", locations.get("home", "Home"))
     target = desired_location or origin
     if target == origin:
+        if desired_location and activity.strip() not in _IN_PLACE:
+            locations["destination_activity"] = activity.strip()
+            locations["destination_day"] = day
         locations["destination"] = target
         locations["travel_progress"] = 1.0
-        locations["transport_mode"] = ""
-        locations["travel_minutes"] = 0
-        locations["travel_distance_km"] = 0.0
-        locations["travel_route"] = [origin]
-        locations["arrival_time"] = time_str
-        locations["depart_time"] = time_str
+        # The trip was counted on departure. Keep the completed leg in its
+        # arrival frame for travel-time accounting and street replay.
+        if not just_arrived:
+            locations["transport_mode"] = ""
+            locations["travel_minutes"] = 0
+            locations["travel_distance_km"] = 0.0
+            locations["travel_route"] = [origin]
+            locations["arrival_time"] = time_str
+            locations["depart_time"] = time_str
         return {
             "display_location": origin,
             "resolved_location": origin,
             "target_location": target,
             "travel": {
-                "mode": "",
-                "distance_km": 0.0,
-                "minutes": 0,
+                "mode": locations.get("transport_mode", ""),
+                "distance_km": locations.get("travel_distance_km", 0.0),
+                "minutes": locations.get("travel_minutes", 0),
                 "progress": 1.0,
-                "route": [origin],
-                "congestion": 1.0,
+                "route": locations.get("travel_route", [origin]),
+                "congestion": locations.get("travel_congestion", 1.0) if just_arrived else 1.0,
+                **({"street_path": locations.pop("street_path")} if street_path else {}),
                 "status": "stationary",
             },
-            "just_arrived": False,
+            "just_arrived": just_arrived,
         }
+
+    completed = {}
+    if just_arrived and street_path:
+        completed["completed_street_path"] = locations.pop("street_path")
 
     # Pass time_str for rush-hour detection; weather from environment if available
     _weather = agent.get("_env_weather")
@@ -476,13 +575,14 @@ def move_agent(
     street_path = travel.get("street_path")
     if street_path:
         locations["street_path"] = street_path
-        locations["street_departure_day"] = day
     travel_minutes = max(1, int(travel.get("travel_minutes", 1) or 1))
     arrival_minutes = (current_minutes + travel_minutes) % (24 * 60)
     arrival_time = _minutes_to_time_str(arrival_minutes)
     travel_cost = float(travel.get("travel_cost", 0.0) or 0.0)
     is_rush = travel.get("rush_hour", False)
     locations["destination"] = target
+    locations["destination_activity"] = activity.strip()
+    locations["destination_day"] = day
     locations["transport_mode"] = travel.get("mode", "")
     locations["travel_minutes"] = travel_minutes
     locations["travel_distance_km"] = float(travel.get("distance_km", 0.0) or 0.0)
@@ -497,7 +597,7 @@ def move_agent(
         locations["current"] = target
         locations["in_transit"] = False
         locations["travel_progress"] = 1.0
-        _update_commute_memory(agent, target, travel.get("mode", ""), travel_cost)
+        _update_commute_memory(agent, target, travel.get("mode", ""), travel_cost, origin=origin)
         return {
             "display_location": target,
             "resolved_location": target,
@@ -519,9 +619,8 @@ def move_agent(
         }
 
     locations["in_transit"] = True
-    locations["travel_progress"] = (
-        0.0 if street_path else max(0.05, min(0.95, float(step_minutes) / float(travel_minutes)))
-    )
+    # The next tick can be irregular. Its elapsed time is not part of this frame.
+    locations["travel_progress"] = 0.0
     return {
         "display_location": f"Transit to {target}",
         "resolved_location": origin,
@@ -558,8 +657,11 @@ __all__ = [
     "_pick_first_available",
     "_update_commute_memory",
     "_update_transit_progress",
+    "activity_destination",
     "assign_agent_locations",
+    "describe_transit",
     "infer_home",
     "infer_workplace",
     "move_agent",
+    "still_in_transit",
 ]

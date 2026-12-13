@@ -19,7 +19,9 @@ def test_scoped_interview_replays_recent_turns_and_selected_earlier_answer(monke
         interviews.residents, "agent_profile", lambda agent_id: {"text": f"profile {agent_id}"}
     )
     monkeypatch.setattr(
-        interviews.runs, "simulation_env", lambda: {"GAWORLD_CONFIG_OVERRIDES": '{"memory_dir":"world-a"}'}
+        interviews.runs,
+        "simulation_env",
+        lambda **kw: {"GAWORLD_CONFIG_OVERRIDES": '{"memory_dir":"world-a"}'},
     )
     with patch.object(
         interviews.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout, "")

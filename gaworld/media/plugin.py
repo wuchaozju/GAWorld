@@ -81,7 +81,7 @@ class MediaPlugin(Plugin):
         outlet: str = "",
         title: str = "",
         body: str = "",
-        topic: str = "",
+        topic: str = "社会",
         tone: float = 0.0,
         importance: float = 0.5,
         broadcast: bool = False,
@@ -92,41 +92,34 @@ class MediaPlugin(Plugin):
         ``broadcast`` marks it as a city-wide notice: everybody sees it, and
         what differs between readers is only how hard it lands.
         """
-        from gaworld.media.schema import Message
+        from gaworld.media.reporting import last_sequence
+        from gaworld.media.schema import Message, publication
 
-        headline = str(title or "").strip()
-        if not headline:
-            raise ValueError("publish requires a `title`")
-        outlet_id = str(outlet or "").strip()
-        if not outlet_id:
-            enabled = [o for o in self._outlets if o.enabled]
-            if not enabled:
-                raise ValueError("no media outlet is enabled")
-            outlet_id = enabled[0].id
-        target = self._outlets_by_id.get(outlet_id)
-        if target is None:
-            raise ValueError(f"unknown outlet {outlet_id!r}; known: {sorted(self._outlets_by_id)}")
-
+        fields = publication(
+            self._outlets_by_id,
+            outlet=outlet,
+            title=title,
+            body=body,
+            topic=topic,
+            tone=tone,
+            importance=importance,
+            broadcast=broadcast,
+        )
         state = ctx.plugin_state(self.id)
+        if "seq" not in state:
+            state["seq"] = last_sequence(self._messages_path(ctx))
         seq = int(state.get("seq") or 0) + 1
         state["seq"] = seq
-        day = state.get("day")
-        try:
-            day = int(day)
-        except (TypeError, ValueError):
-            day = int(ctx.clock.day)
+        # The kernel drains before on_day_start, when the previous day's
+        # plugin state can still be present. Use the intervention's clock.
+        day = int(ctx.clock.day or state.get("day") or 0)
         message = Message(
             id=f"m{seq:05d}",
-            outlet_id=target.id,
-            title=headline,
-            body=str(body or "").strip(),
-            topic=str(topic or "社会"),
-            tone=_num(tone, 0.0),
-            importance=_num(importance, 0.5),
+            outlet_id=fields.pop("outlet"),
             day=day,
             time_str=str(ctx.clock.time_str),
             source="manual",
-            broadcast=bool(broadcast),
+            **fields,
         )
         self._record_message(ctx, message)
         return message.to_dict()
@@ -159,8 +152,7 @@ class MediaPlugin(Plugin):
             day = int(ctx.clock.day)
         auto_cfg = self._cfg.get("auto_digest") or {}
         state = ctx.plugin_state(self.id)
-        # The plugin's own idea of "today": a message published during this
-        # day carries this stamp, whichever pipeline we are in.
+        # Some in-process runners only supply time through hook boundaries.
         state["day"] = day
         if not bool(auto_cfg.get("enabled", True)):
             return
@@ -431,28 +423,18 @@ class MediaPlugin(Plugin):
             _LOG.warning("media: append to %s failed: %s", path, exc)
 
     def _load_stats(self, ctx) -> dict[str, Any]:
-        path = self._stats_path(ctx)
-        try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
+        from gaworld.media.reporting import daily_stats
+
+        return daily_stats(self._stats_path(ctx))
 
     def _write_json(self, path: Path, data: dict[str, Any]) -> None:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            pending = path.with_suffix(".json.tmp")
+            pending.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            pending.replace(path)
         except OSError as exc:
             _LOG.warning("media: write %s failed: %s", path, exc)
-
-
-def _num(value: Any, default: float) -> float:
-    try:
-        num = float(value)
-    except (TypeError, ValueError):
-        return float(default)
-    if num != num:
-        return float(default)
-    return num
 
 
 __all__ = ["MediaPlugin"]

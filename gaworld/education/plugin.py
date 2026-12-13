@@ -69,6 +69,7 @@ class EducationPlugin(Plugin):
             start_date=epoch.isoformat(),
             fresh=not cfg.get("stateful", False) and not cfg.get("resume_from_checkpoint"),
         )
+        self.next_day = int(hook.get("day") or 1)
         self.engine.register(hook.get("agents") or [])
         self.sync(hook)
         self.checkpoint_state(hook)
@@ -96,6 +97,7 @@ class EducationPlugin(Plugin):
 
         day = int(hook["day"])
         self.engine.advance(day - int(hook.get("period_days", 1)) + 1, day, coarse=bool(hook.get("coarse")))
+        self.next_day = day + 1
         agents = hook.get("agents") or hook["sim"].agents
         work = hook["sim"].plugin_state("real_work").get("runtime")
         self.engine.observe_outcomes(agents, day, work=work)
@@ -173,6 +175,10 @@ class EducationPlugin(Plugin):
 
     def change(self, ctx, resident_id, action, target=""):
         day = max(1, int(ctx.clock.day))
+        # The kernel drains before opening a period but its clock already names
+        # the final day of a month or year. Apply changes at the opening boundary.
+        if ctx.clock.tick_index < 0:
+            day = min(day, self.next_day)
         row = self.engine.change(resident_id, action, target=target, day=day)
         self.sync({"sim": ctx})
-        return {"id": row["id"], "status": row["status"]}
+        return {"id": row["id"], "status": row["status"], "day": day}

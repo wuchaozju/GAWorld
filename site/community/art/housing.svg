@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180">
+  <defs>
+    <pattern id="shade" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(27)">
+      <path stroke="#702f25" stroke-opacity=".36" d="M0 0v4"/>
+    </pattern>
+    <pattern id="tiles" width="6" height="5" patternUnits="userSpaceOnUse" patternTransform="skewX(26)">
+      <rect width="6" height="5" fill="#c95536"/>
+      <path d="M0 5V0H6" fill="none" stroke="#89362c" stroke-width="1.2"/>
+      <path d="M2 1v3" stroke="#f88a58"/>
+    </pattern>
+    <pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 0h1M2 2h1" stroke="#8f522d" opacity=".25"/>
+    </pattern>
+    <path id="cloud" d="M0 0q6-8 22-6 1-7 12-5c4-24 42-28 49-7 10-5 17-1 19 8q18-3 23 5l16 5Z"/>
+    <g id="plant">
+      <path fill="#3b5840" d="M0 2q-9-4-6-9 6 2 6 6-4-11 2-13 2 3-1 12 3-7 7-6 0 6-8 10Z"/>
+      <path fill="#c44729" d="M-5-1H5L4 6h-8Z"/>
+    </g>
+    <g id="window">
+      <path fill="#ffe2af" d="M-2-2h19v27H-2z"/>
+      <path fill="#293f3b" d="M0 0h15v24H0z"/>
+      <path fill="#517061" d="M0 23l14-13V2L0 17zm0-9V8l8-8h6z"/>
+      <path stroke="#f5b581" d="M7.5 0v23M0 6h15"/>
+      <path fill="#89442f" d="M-3 25h21l-3 4H-1z" opacity=".62"/>
+      <path stroke="#ffe4ac" stroke-width="2" d="M-4 24h23"/>
+    </g>
+    <g id="balcony">
+      <use href="#window"/><use href="#window" x="23"/>
+      <path fill="#903e2e" d="M-7 27h51l-10 8h-46Z" opacity=".55"/>
+      <use href="#plant" x="20" y="19"/>
+      <path stroke="#67342a" d="M-5 17h49m-49 4h49"/>
+      <path stroke="#482e26" stroke-dasharray="1 3" stroke-width="9" d="M-5 22h49"/>
+      <path fill="#ffe3ab" d="M-7 25h52v3H-7z"/>
+    </g>
+    <g id="shutter">
+      <use href="#window"/>
+      <path d="M-8 0h6v23h-6zm25 0h6v23h-6z" fill="#416554"/>
+      <path d="M-5 1v21M20 1v21" stroke="#83a177" stroke-width="4" stroke-dasharray="1 2"/>
+    </g>
+    <g id="roof">
+      <path fill="url(#tiles)" d="M-10 0 13-24h106L142 0Z"/>
+      <path fill="#f68854" d="M-10 0l23-24h4L-4 0Z"/>
+      <path stroke="#783b29" stroke-width="3" d="M11-24h109M-11 0h154"/>
+      <path fill="#833728" d="M0 2h132v10L10 9 0 16Z" opacity=".69"/>
+    </g>
+    <g id="chimney">
+      <path fill="#ffe0ac" d="M0 0v-22h12V0Z"/>
+      <path fill="#ac4732" d="M7 0v-22h5V0Z"/>
+      <path stroke="#78372a" stroke-width="3" d="M-2-22h16"/>
+    </g>
+    <path id="crown" d="M0 35q-7-14 5-23-1-18 16-13 10-19 26-6Q69-11 66 8q19-2 18 17 11 3 8 20H-1Z"/>
+    <g id="tree">
+      <use href="#crown" fill="currentColor"/>
+      <use href="#crown" fill="url(#dots)"/>
+      <use href="#crown" x="9" y="14" fill="#1a493d" opacity=".72"/>
+      <path fill="none" stroke="#253e31" stroke-width="2" d="M42 55 38 5m4 40L12 17m30 20 19-24"/>
+    </g>
+  </defs>
+  <path fill="#f8cca3" d="M0 0h480v180H0z"/>
+  <path fill="url(#dots)" opacity=".48" d="M0 0h480v70H0z"/>
+  <g fill="#fff1cf">
+    <use href="#cloud" x="-8" y="42"/>
+    <use href="#cloud" transform="translate(322 39) scale(1.3 1)"/>
+    <use href="#cloud" transform="translate(258 56) scale(.65)"/>
+  </g>
+  <path fill="#e8a17c" d="M0 102h48V60h22v18h29V61h23v26h145V75h25V58h26v36h43V78h40V44h34v45h20V52h25v128H0Z"/>
+  <g fill="none" stroke="#724032" stroke-width="1.3" stroke-linecap="round">
+    <path d="M75 23q5-2 10 2 0-5 7-8m7-5q5 0 7 3 2-4 6-4m168 17q7-2 10 3 3-6 10-7m-38-7q5 0 7 3 2-4 6-4"/>
+    <path d="M237 42V5m-12 3 22 3m-16 4 13 2m-14-7v4m13-3v4"/>
+  </g>
+  <!-- Sunlit facade, with a deep shaded return. -->
+  <path fill="#c96747" d="M107 52l49-14v142h-49Z"/>
+  <path fill="url(#shade)" d="M107 52l49-14v142h-49Z"/>
+  <path fill="#ffc183" d="M143 46h128v134H143z"/>
+  <path fill="url(#dots)" d="M143 46h128v134H143z"/>
+  <path stroke="#ffdda3" stroke-width="3" d="M143 97h128M143 137h128"/>
+  <path fill="#89422f" d="m100 54 42-30 44-4-49 29Z"/>
+  <use href="#chimney" x="154" y="34"/>
+  <use href="#roof" transform="translate(143 45) scale(.97)"/>
+  <use href="#chimney" x="208" y="33"/>
+  <g transform="matrix(.65 -.15 0 1 113 66)">
+    <use href="#window"/><use href="#window" x="24"/>
+    <use href="#window" y="39"/><use href="#window" x="24" y="39"/>
+  </g>
+  <g transform="translate(163 61)">
+    <use href="#balcony"/><use href="#shutter" x="67"/>
+    <use href="#balcony" y="40"/><use href="#shutter" x="67" y="40"/>
+    <use href="#plant" x="70" y="57"/>
+    <use href="#balcony" y="80"/><use href="#shutter" x="67" y="80"/>
+  </g>
+  <path d="M143 46h4v134h-4zm118 0h4v134h-4Z" fill="#fff2c7"/>
+  <g transform="translate(-29 84)">
+    <path fill="#f39a74" d="M0 0h133v100H0Z"/>
+    <use href="#roof"/><use href="#chimney" x="84" y="-14"/>
+    <use href="#shutter" x="62" y="15"/>
+    <use href="#shutter" x="98" y="15"/>
+    <use href="#balcony" x="68" y="54"/>
+  </g>
+  <g transform="translate(318 79)">
+    <path fill="#a6553b" d="M-46 10 0 0v101h-46Z"/>
+    <path fill="url(#shade)" d="M-46 10 0 0v101h-46Z"/>
+    <path fill="#93432f" d="m-52 10 29-27 37-7-21 24Z"/>
+    <path fill="#f99167" d="M0 0h134v101H0Z"/>
+    <path fill="#ffc583" d="M3 0h5v101H3Zm0 50h127v3H3Z"/>
+    <use href="#roof"/><use href="#chimney" x="46" y="-13"/>
+    <use href="#window" x="-31" y="24"/>
+    <use href="#window" x="-31" y="63"/>
+    <use href="#balcony" x="25" y="17"/>
+    <use href="#balcony" x="25" y="59"/>
+    <use href="#balcony" x="86" y="17"/>
+  </g>
+  <g color="#829445">
+    <use href="#tree" transform="translate(-55 82) scale(1.3 1.9)"/>
+    <use href="#tree" x="82" y="144"/>
+    <use href="#tree" x="210" y="151"/>
+    <use href="#tree" x="373" y="141"/>
+    <use href="#tree" transform="translate(451 89) scale(1 2)"/>
+    <use href="#tree" x="31" y="143" color="#567e41"/>
+    <use href="#tree" x="149" y="174" color="#517643"/>
+    <use href="#tree" x="275" y="157" color="#496d3a"/>
+    <use href="#tree" x="415" y="131" color="#547432"/>
+    <use href="#tree" x="-33" y="149" color="#275645"/>
+  </g>
+</svg>

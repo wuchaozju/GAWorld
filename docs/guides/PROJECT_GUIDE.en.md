@@ -1,8 +1,7 @@
 # GAWorld
 
-> **类型**：教程 ｜ **状态**：✅ 可用 ｜ **更新**：2026-12-08 ｜ [文档索引](../README.md)
-
-[English](../../README.md) | [中文](../../README.zh-CN.md)
+> **Type**: Tutorial ｜ **Status**: ✅ Available ｜ **Updated**: 2026-12-08 ｜ [Docs index](../README.en.md)
+> English | [中文](PROJECT_GUIDE.zh-CN.md)
 
 GAWorld is a generative multi-agent simulator for urban social behavior experiments.
 It combines agent profiles, memory, social influence, environment events, policy shocks,

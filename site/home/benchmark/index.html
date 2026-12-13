@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="GAWorld 基准评测。按模型和数据集比较三个仿真平台的任务表现与人类参照结果，查看评分方法和样本覆盖。">
+  <title data-en="Benchmark · GAWorld">基准评测 · GAWorld</title>
+  <link rel="icon" href="/site/auth/brand/gaworld-symbol-a.png">
+  <script src="/site/theme.js"></script>
+  <link rel="stylesheet" href="/site/home/style.css">
+  <link rel="stylesheet" href="/site/brand.css">
+  <link rel="stylesheet" href="/site/city-lab.css">
+  <link rel="stylesheet" href="benchmark.css">
+  <script src="benchmark.js" type="module"></script>
+</head>
+<body>
+  <a class="skip" href="#results" data-en="Skip to results">跳至评测结果</a>
+  <header class="header">
+    <div class="wrap topbar">
+      <a class="brand" href="/">
+        <span class="brand-mark brand-logo"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="44" height="44"></span>
+        GAWorld
+      </a>
+      <nav aria-label="评测导航" data-en-label="Benchmark navigation">
+        <a href="/" data-en="Home">返回首页</a>
+        <a href="#method" data-en="Method">评测方法</a>
+        <button type="button" id="language" hidden aria-label="Switch to English" data-en-label="切换为中文">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>
+          <span data-en="中文">EN</span>
+        </button>
+      </nav>
+      <a class="button primary" href="https://s2014628.github.io/gaworld-bench/" target="_blank" rel="noopener noreferrer">
+        <span data-en="Live board">实时榜单</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+      </a>
+    </div>
+  </header>
+  <main>
+    <div class="intro">
+      <div class="wrap spread">
+        <div>
+          <p class="eyebrow">
+            <svg width="23" height="18" viewBox="0 0 23 18" fill="currentColor" aria-hidden="true">
+              <rect x="1" y="8" width="5" height="10" rx="1"/><rect x="9" width="5" height="18" rx="1"/><rect x="17" y="4" width="5" height="14" rx="1"/>
+            </svg>
+            GAWORLD BENCH
+          </p>
+          <h1 data-en="Benchmark">基准评测</h1>
+          <p class="lead" data-en="Compare how three simulation platforms perform on the same tasks and how closely their responses match human data.">对比三个仿真平台在同一任务上的表现，查看模拟回答与人类数据的差距。</p>
+          <div class="stamp" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+            <label for="snapshots" data-en="Snapshots">历史快照</label>
+            <time class="sr-only"></time>
+            <select id="snapshots"></select>
+            <button type="button" id="refresh-board">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>
+              <span data-en="Refresh board">刷新榜单</span>
+            </button>
+          </div>
+          <p class="notice" id="board-status" role="status"></p>
+        </div>
+        <img class="city" src="benchmark-city.svg" width="520" height="225" alt="">
+      </div>
+    </div>
+    <section class="wrap" id="local-bench" aria-labelledby="local-title" hidden>
+      <div class="run-bar">
+        <div>
+          <div class="run-options">
+            <h2 id="local-title" data-en="Local benchmark · A–D">本地评测 · A–D</h2>
+            <label>
+              <input type="checkbox" autocomplete="off" id="simulate" aria-describedby="saved-note live-note">
+              <span data-en="Rerun C with a model">用模型重跑 C 项仿真</span>
+            </label>
+          </div>
+          <p id="saved-note" data-en="Rescore saved simulations, games and comparisons. No model calls or changes to the public board.">用已有仿真、对局和对照记录重新评分，不调用模型，也不改变公开榜单。</p>
+          <p id="live-note" hidden data-en="Runs four paired 3-day simulations for C with seed 42. Model calls may incur costs. A, B and D use saved data.">C 项将运行 4 组对照仿真，每组 3 天，随机种子 42。调用模型可能产生费用。A、B、D 项沿用已有记录。</p>
+        </div>
+        <div class="run-actions">
+          <button type="button" id="history" aria-controls="run-panel" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6m2-2v5l3 2"/></svg>
+            <span data-en="Score history">历史分数</span>
+          </button>
+          <button type="button" id="rerun">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8z" fill="currentColor"/></svg>
+            <span data-en="Run again">重新运行评测</span>
+            <span data-en="Simulate &amp; score" hidden>开始仿真并评分</span>
+          </button>
+        </div>
+      </div>
+      <div id="run-panel" hidden>
+        <div class="run-feedback">
+          <p role="status" id="run-status"></p>
+          <a href="/login" id="bench-login" hidden data-en="Sign in">登录</a>
+          <button type="button" id="refresh-local" data-en="Refresh scores">刷新分数</button>
+        </div>
+        <table id="scores" hidden>
+          <caption class="sr-only" data-en="Local scores, newest first">本地分数，按时间倒序</caption>
+          <thead>
+            <tr>
+              <th scope="col" data-en="Run time">运行时间</th>
+              <th scope="col" data-en="A · Macro fit">A · 宏观拟合</th>
+              <th scope="col" data-en="B · Game patterns">B · 对局规律</th>
+              <th scope="col" data-en="C · Causal tests">C · 因果检验</th>
+              <th scope="col" data-en="D · Human judgments">D · 真人判别</th>
+              <th scope="col" data-en="Verification">验证状态</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <p id="score-note" hidden data-en="Server history across runs. Scores range from 0 to 1. A dash means there was no score. Runs can use different samples and settings. Unverified runs lack a reproducibility check.">这里列出服务器保存的历次分数，范围为 0 到 1。破折号表示缺少评分。各次样本和设置可能不同，未经验证的结果尚未通过可复现性检查。</p>
+        <button id="older" type="button" hidden data-en="Load earlier reports">加载更早的报告</button>
+      </div>
+    </section>
+    <section class="wrap" id="results" aria-label="公开评测结果" data-en-label="Public results">
+      <noscript>请启用 JavaScript 查看对比，或<a href="results.json" download>下载数据</a>。Enable JavaScript to compare results or download the data.</noscript>
+      <p id="loading" role="status" data-en="Loading results…">正在载入评测结果…</p>
+      <p id="error" role="alert" hidden>
+        <span data-en="Could not load this snapshot.">未能载入数据快照。</span>
+        <button type="button" id="retry" data-en="Try again">重新加载</button>
+      </p>
+      <div id="explorer" hidden>
+        <div class="axis-bar">
+          <div role="group" aria-label="评测维度" data-en-label="Validity axis" class="axis">
+            <button type="button" value="functional" aria-pressed="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+              <span data-en="Can it do the task?">能完成任务吗？</span>
+            </button>
+            <button type="button" value="human" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20v-2a5 5 0 0 1 5-4h4a5 5 0 0 1 5 4v2M16 4.5a3.6 3.6 0 0 1 0 7M18 14a5 5 0 0 1 4 5v1"/></svg>
+              <span data-en="How close to human responses?">回答和真人接近吗？</span>
+            </button>
+          </div>
+          <button type="button" id="export">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>
+            <span data-en="Export CSV">导出 CSV</span>
+          </button>
+        </div>
+        <div class="filters">
+          <label><span data-en="Suite">评测项目</span><select id="suite"></select></label>
+          <label><span data-en="Model">基础模型</span><select id="model"></select></label>
+          <label class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <input id="search" type="search" aria-label="搜索数据集或实验" data-en-label="Search datasets or experiments" placeholder="搜索数据集或实验">
+          </label>
+        </div>
+        <div class="caption">
+          <h2 id="metric"></h2>
+          <a href="#method" data-en="How to read scores">如何读分</a>
+        </div>
+        <div class="matrix">
+          <div class="columns legend" aria-hidden="true">
+            <span data-en="Dataset / experiment">数据集 / 实验</span>
+          </div>
+          <div id="rows"></div>
+          <p id="empty" hidden data-en="No matching results. Try another search.">没有匹配的结果，请尝试其他关键词。</p>
+        </div>
+        <div class="pages">
+          <span id="count" role="status"></span>
+          <div>
+            <button type="button" id="prev" data-en="Previous">上一页</button>
+            <button type="button" id="next" data-en="Next">下一页</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="method" class="wrap" aria-labelledby="method-title">
+      <h2 id="method-title" data-en="Reading the results">评测方法</h2>
+      <div>
+        <h3 id="protocol" hidden></h3>
+        <p id="explanation"></p>
+        <p data-en="Functional validity measures task performance. Human validity compares simulated responses or behavior patterns with human data. The two scores are separate. Even high scores on both cannot establish how well a city reproduces real behavior over time.">“功能效度”衡量平台完成任务的表现。“人类效度”比较模拟居民和真人的回答或行为分布。两项分别评分。即使两项得分都高，也不能据此判断模拟城市能否长期复现真实社会行为。</p>
+        <p data-en="Compare platforms within a row using the same model. Expand a row to inspect scored and planned counts, format failures or exclusions. Partial samples may cover different items. A dash means no score is available.">在同一行、同一模型下比较平台。展开一行可查看已评分数、计划样本数和格式错误或剔除数。样本未完成时，各平台已答题目可能不同。破折号表示暂无可用分数。</p>
+        <div class="sources">
+          <a href="https://s2014628.github.io/gaworld-bench/" target="_blank" rel="noopener noreferrer" data-en="GAWorld Bench · source and protocols ↗">GAWorld Bench · 数据来源与协议 ↗</a>
+          <a id="download-snapshot" href="results.json" download data-en="Download selected snapshot (JSON) ↓">下载所选快照（JSON）↓</a>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

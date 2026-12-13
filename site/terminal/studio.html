@@ -1,16 +1,19 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+  <script src="/site/theme.js"></script>
   <meta charset="utf-8" />
-  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="studio.page_title">GAWorld · Agent Studio</title>
-  <meta name="description" data-i18n-content="studio.meta_description" content="GAWorld 智能体展示与编辑工作台" />
-  <link rel="stylesheet" href="/terminal/terminal-styles.css" />
-  <link rel="stylesheet" href="/terminal/terminal-shell.css" />
+  <meta name="description" data-i18n-content="studio.meta_description" content="查看或编辑模拟居民的档案，了解他们的经历、技能和关系，也可以直接采访。" />
+  <link rel="stylesheet" href="/site/terminal/terminal-styles.css" />
+  <link rel="stylesheet" href="/site/terminal/terminal-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/studio.css" />
-  <link rel="stylesheet" href="/terminal/terminal-override.css" />
   <link rel="stylesheet" href="/site/brand.css" />
+  <link rel="stylesheet" href="/site/dashboard/resident-filters.css" />
+  <link rel="stylesheet" href="/site/city-lab.css" />
+  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
+  <link rel="stylesheet" href="/site/terminal/terminal-override.css" />
 </head>
 <body class="brand-on-dark studio-body">
   <div class="crt crt-scanlines" aria-hidden="true"></div>
@@ -22,81 +25,109 @@
     <!-- Top bar -->
     <header class="studio-top">
       <div class="brand">
-        <div class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></div>
+        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <div class="brand-copy">
           <p class="kicker">GAWorld Agent Studio</p>
-          <h1><span data-i18n="studio.headline">构建一个数字居民</span> <span class="help-tip" data-i18n-help="studio.headline_hint" data-help="智能体工作台：按“身份 → 状态·性格 → 能力·技能 → 记忆 → 社交·关系 → 行为·目标 → 复核·部署”七步，设计并部署一个具有状态、记忆、社交与目标的城市居民。左侧可切换已有居民。"></span></h1>
-          <p class="sub" data-i18n="studio.sub">设计具有状态、记忆、社交与目标的生成式城市居民智能体。</p>
+          <h1><span data-i18n="studio.headline">智能体工作台</span> <span class="help-tip" data-i18n-help="studio.headline_hint" data-help="先选择城市，再选择居民或新建一位。可以分步编辑身份、状态、记忆和关系。每个面板会提示哪些修改需要单独保存。"></span></h1>
         </div>
       </div>
-      <div class="top-actions">
-        <button id="newAgentBtn" class="button" data-i18n="studio.new">＋ 新建</button>
+      <div class="studio-tools">
+        <button id="newAgentBtn" class="button primary" data-i18n="studio.new">＋ 新建</button>
         <details class="studio-more">
           <summary class="button" data-i18n="studio.more_tools">更多工具</summary>
           <div class="studio-more-list">
-            <a class="button" href="../../../../../..#dashboard" target="_top" data-i18n="studio.back">← 返回控制台</a>
+            <a class="button" href="/console#dashboard" target="_top" data-i18n="studio.back">← 返回控制台</a>
             <button id="bulkImportBtn" class="button" data-i18n="studio.bulk_import">＋ 批量导入</button>
-            <button id="distillBtn" class="button" data-i18n="studio.distill">＋ 从真人蒸馏</button>
+            <button id="distillBtn" class="button" data-i18n="studio.distill">＋ 根据真人资料创建</button>
+            <a class="button" href="/site/dashboard/knowledge.html" data-i18n="knowledge.title">知识通道</a>
+            <button id="cohortBtn" class="button" data-i18n="studio.cohort">＋ 按群体生成</button>
+            <button id="generatePersonaBtn" class="button" data-i18n="studio.generate">＋ AI 生成画像</button>
           </div>
         </details>
-        <button id="saveBtn" class="button primary" data-i18n="studio.save">保存</button>
-        <button id="runBtn" class="button steel" data-i18n="studio.run">运行仿真</button>
+      </div>
+      <div class="resident-pickers">
+        <label class="field">
+          <span><span data-i18n="studio.pick_city">选择城市</span> <span class="help-tip" data-i18n-help="studio.pick_city_hint" data-help="切换要查看哪座城市的居民。只有“当前运行城市”的居民可以编辑：智能体编号在每座城市里各自从 1 开始，而记忆、大五人格、社交与财务都按编号存放，跨城市读会张冠李戴。"></span></span>
+          <select id="citySelect"></select>
+        </label>
+        <label class="field picker-search">
+          <span data-i18n="studio.search">快速查找</span>
+          <input id="studioSearch" type="search" autocomplete="off" data-i18n-placeholder="studio.search_hint" placeholder="姓名、编号或职业，按回车选中" />
+        </label>
+        <label class="field picker-resident">
+          <span><span data-i18n="studio.pick_agent">选择居民</span> <span class="help-tip" data-i18n-help="studio.pick_agent_hint" data-help="选择要查看或编辑的居民，下方编辑区会载入该居民的设定；也可点右上角“＋ 新建”创建新居民。"></span></span>
+          <select id="agentSelect"></select>
+        </label>
+        <div class="picker-nav">
+          <button class="button" id="agentPrev" disabled data-i18n-aria="studio.prev" aria-label="上一位居民" data-i18n-title="studio.prev" title="上一位居民">‹</button>
+          <button class="button" id="agentNext" disabled data-i18n-aria="studio.next" aria-label="下一位居民" data-i18n-title="studio.next" title="下一位居民">›</button>
+        </div>
+        <div class="picker-refine">
+          <button type="button" id="studioToggleFilters" class="text-action" aria-expanded="false" aria-controls="studioFilters" data-i18n="sample.filter_title">筛选居民</button>
+          <span id="studioFilterCount" class="resident-filter-count" role="status"></span>
+          <button type="button" id="studioResetFilters" class="text-action" data-i18n="studio.reset_filters">清空筛选</button>
+          <div id="studioFilters" hidden></div>
+        </div>
       </div>
     <span class="topbar-status">
         <span class="pulse-dot" aria-hidden="true"></span>
-        TERMINAL_VARIANT · <a href="/terminal/console.html" style="color: var(--green); text-decoration: none;">back_to_console</a>
+        TERMINAL_VARIANT · <a href="/site/terminal/console.html" style="color: var(--green); text-decoration: none;">back_to_console</a>
       </span>
     </header>
 
-    <!-- Step rail -->
-    <nav class="step-rail" id="stepRail" aria-label="steps">
-      <button class="step is-active" data-step="1"><span class="num">1</span><span data-i18n="studio.step1">身份</span></button>
-      <button class="step" data-step="2"><span class="num">2</span><span data-i18n="studio.step2">状态 · 性格</span></button>
-      <button class="step" data-step="3"><span class="num">3</span><span data-i18n="studio.step3">能力 · 技能</span></button>
-      <button class="step" data-step="4"><span class="num">4</span><span data-i18n="studio.step4">记忆</span></button>
-      <button class="step" data-step="5"><span class="num">5</span><span data-i18n="studio.step5">社交 · 关系</span></button>
-      <button class="step" data-step="6"><span class="num">6</span><span data-i18n="studio.step6">行为 · 目标</span></button>
-      <button class="step" data-step="7"><span class="num">7</span><span data-i18n="studio.step7">复核 · 部署</span></button>
-    </nav>
+    <section class="resident-editor" aria-labelledby="actionName">
+      <div class="top-actions">
+        <div class="action-subject">
+          <span class="action-caption" data-i18n="studio.current_agent">当前智能体</span>
+          <span class="action-identity"><strong id="actionName">—</strong><small id="actionId"></small></span>
+        </div>
+        <div class="subject-buttons">
+          <button id="saveBtn" class="button primary" aria-describedby="saveHint" data-i18n-title="studio.save_scope" data-i18n="studio.save">保存</button>
+          <button id="runBtn" class="button steel" data-i18n="studio.run">用此智能体运行仿真</button>
+        </div>
+        <div class="studio-feedback">
+          <span id="saveHint" data-i18n="studio.save_scope">保存身份和状态，其他改动在各自面板确认</span>
+          <div id="pendingChanges" hidden></div>
+          <span id="footMsg" class="foot-msg" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+      <!-- Step rail -->
+      <nav class="step-rail" id="stepRail" data-i18n-aria="studio.steps" aria-label="居民编辑步骤">
+        <button class="step is-active" data-step="1"><span class="num">1</span><span data-i18n="studio.step1">身份</span></button>
+        <button class="step" data-step="2"><span class="num">2</span><span data-i18n="studio.step2">状态 · 性格</span></button>
+        <button class="step" data-step="3"><span class="num">3</span><span data-i18n="studio.step3">能力 · 技能</span></button>
+        <button class="step" data-step="4"><span class="num">4</span><span data-i18n="studio.step4">记忆</span></button>
+        <button class="step" data-step="5"><span class="num">5</span><span data-i18n="studio.step5">社交 · 关系</span></button>
+        <button class="step" data-step="6"><span class="num">6</span><span data-i18n="studio.step6">行为 · 目标</span></button>
+        <button class="step" data-step="7"><span class="num">7</span><span data-i18n="studio.step7">复核 · 部署</span></button>
+      </nav>
 
-    <div class="studio-grid">
-      <!-- Persistent subject rail -->
-      <aside class="subject panel">
-        <div class="subject-head">
-          <label class="field">
-            <span><span data-i18n="studio.pick_city">选择城市</span> <span class="help-tip" data-i18n-help="studio.pick_city_hint" data-help="切换要查看哪座城市的居民。只有“当前运行城市”的居民可以编辑：智能体编号在每座城市里各自从 1 开始，而记忆、大五人格、社交与财务都按编号存放，跨城市读会张冠李戴。"></span></span>
-            <select id="citySelect"></select>
-          </label>
-          <label class="field">
-            <span><span data-i18n="studio.pick_agent">选择居民</span> <span class="help-tip" data-i18n-help="studio.pick_agent_hint" data-help="选择要查看或编辑的居民，右侧表单会载入其对应设定；也可点右上角“＋ 新建”创建新居民。"></span></span>
-            <select id="agentSelect"></select>
-          </label>
-        </div>
-        <div class="avatar-wrap">
-          <img id="subjectAvatar" class="subject-avatar" alt="" />
-          <span class="idle-dot"><span></span>Idle</span>
-        </div>
-        <div class="subject-id">
-          <strong id="subjectName">—</strong>
-          <button type="button" id="openDepthInterview" class="button" disabled data-i18n="depth.open">采访这位居民</button>
-          <span id="subjectMeta" class="muted-line"></span>
-        </div>
-        <div class="mini-radar">
-          <svg id="miniRadar" viewBox="0 0 200 200" aria-label="state radar"></svg>
-        </div>
-        <p class="autosave" id="saveHint" data-i18n="studio.not_loaded">未加载</p>
-      </aside>
+      <div class="studio-grid">
+        <!-- Persistent subject rail -->
+        <aside class="subject panel" hidden>
+          <div class="avatar-wrap">
+            <img id="subjectAvatar" class="subject-avatar" alt="" />
+          </div>
+          <div class="subject-id">
+            <strong id="subjectName">—</strong>
+            <span id="subjectMeta" class="muted-line"></span>
+          </div>
+          <div class="resident-tools">
+            <button type="button" id="openDepthInterview" class="button small studio-secondary" disabled data-i18n="depth.open">采访居民</button>
+            <button type="button" id="assignProject" class="button small studio-secondary" disabled data-i18n="project.open">分配任务</button>
+          </div>
+          <details class="city-card" id="residentEducation" hidden><summary data-i18n="edu.resident">学籍与培养进度</summary><div role="status"></div></details>
+          <div class="mini-radar">
+            <h3 data-i18n="sd.state_glance">状态速览</h3>
+            <div id="miniRadar"></div>
+          </div>
+        </aside>
 
-      <!-- Step body -->
-      <section class="stepbody panel" id="stepBody"></section>
-    </div>
+        <!-- Step body -->
+        <section class="stepbody panel" id="stepBody"></section>
+      </div>
+    </section>
 
-    <footer class="studio-foot">
-      <span>Model <b>GAWorld Sim</b></span>
-      <span>State <b>9 vars · [0,1]</b></span>
-      <span>Seed <b id="footSeed">data/hangzhou_agents_state_init.csv</b></span>
-      <span id="footMsg" class="foot-msg"></span>
-    </footer>
   </main>
 
   <!-- Bulk import modal (rendered on demand by import.js) -->
@@ -104,19 +135,24 @@
     <div class="imp-modal-box" id="importModalBox">
       <div class="imp-modal-head">
         <h3 id="importTitle" data-i18n="studio.bulk_import_title">批量导入居民</h3>
-        <button class="button mini" id="importClose" data-i18n-title="studio.close" title="关闭">×</button>
+        <button type="button" class="button small studio-secondary" id="importClose" data-i18n-title="sd.close" title="关闭" data-i18n-aria="sd.close" aria-label="关闭">×</button>
       </div>
       <div id="importBody"></div>
     </div>
   </div>
   <script src="/site/dashboard/i18n.js"></script>
-  <script src="/site/dashboard/help.js"></script>
+
+  <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/help.js"></script>
   <script src="/site/dashboard/city-agents.js"></script>
   <script src="/site/dashboard/persona-view.js"></script>
   <script src="/site/dashboard/persona.js"></script>
-  <dialog id="depthDialog" aria-labelledby="depthTitle"></dialog>
+  <script src="/site/dashboard/cohort.js"></script>
   <script src="/site/dashboard/resident-filters.js"></script>
+  <script src="/site/dashboard/education.js"></script>
+  <script src="/site/dashboard/resident-project.js"></script>
+  <dialog id="depthDialog" aria-labelledby="depthTitle"></dialog>
   <script src="/site/dashboard/studio-interview.js"></script>
+  <script src="/site/dashboard/studio-skills.js"></script>
   <script src="/site/dashboard/studio.js"></script>
   <script src="/site/dashboard/import.js"></script>
 </body>

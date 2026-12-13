@@ -433,3 +433,133 @@ def test_education_world_read_and_write_permissions():
     assert policy.required("GET", "/api/education/resident") == "member"
     assert policy.required("POST", "/api/interventions/education.change") == "world"
     assert not policy.allows(None, "member")
+
+
+def test_university_preview_only_exposes_configured_programs(tmp_path, monkeypatch):
+    from gaworld.apps import routes, world_paths
+
+    cfg = scenario()
+    cfg["enabled"] = False
+    cfg["programs"]["primary"] = {"school": "小学", "stage": "小学", "terms": 12, "capacity": 15}
+    cfg["programs"]["nursing"]["courses"][0]["teacher_id"] = 77
+    monkeypatch.setattr(world_paths, "effective_config", lambda: {"education": cfg})
+    monkeypatch.setattr(world_paths, "records_dir", lambda: str(tmp_path / "records"))
+    path = "/api/education/schools"
+    view = {"view": ["university"]}
+    assert routes.dispatch_get(path, {})[0]["programs"] == []
+    body, status = routes.dispatch_get(path, view)
+    assert status == 200 and body["preview"] and not body["enabled"]
+    assert "roster" not in body and "students" not in body and "catalog" not in body
+    assert {p["id"] for p in body["programs"]} == {"accounts", "nursing"}
+    program = next(p for p in body["programs"] if p["id"] == "nursing")
+    assert program["terms"] == 1 and program["tuition_cents"] == 10000
+    assert program["practice"] == {"provider": "医院", "capacity": 1, "requires_signoff": False}
+    assert program["courses"][0]["credits"] == 4 and "teacher_id" not in program["courses"][0]
+    assert program["available"] is None and program["enrolled"] is None
+    assert routes.dispatch_get(path, {**view, "program": ["nursing"]})[0]["roster"] == []
+    assert routes.dispatch_get(path, {**view, "program": ["primary"]})[1] == 404
+    assert routes.dispatch_get(path, {"program": ["nursing"]})[1] == 400
+    assert not (tmp_path / "records").exists()
+
+
+def test_registrar_uses_actual_requirements_for_resident_choices(tmp_path, monkeypatch):
+    from gaworld.apps import education_api, world_paths
+
+    cfg = scenario()
+    cfg["programs"]["accounts"]["districts"] = ["新区"]
+    cfg["programs"]["nursing"]["entry_degrees"] = ["高中/中专"]
+    engine = Education(tmp_path / "education.sqlite", cfg, seed=1, start_date="2025-09-01")
+    engine.register(roster())
+    monkeypatch.setattr(world_paths, "records_dir", lambda: str(tmp_path))
+    data, _ = education_api.handle_get("/api/education/resident", {"id": ["1"]})
+    assert data["eligible_programs"] == ["nursing"]
+    with pytest.raises(ValueError, match="ineligible"):
+        engine.change(1, "apply", target="accounts")
+    engine.change(1, "apply", target="nursing")
+    engine.advance(1, 1)
+    data, _ = education_api.handle_get("/api/education/resident", {"id": ["1"]})
+    assert data["student"]["program"] == "nursing"
+    assert data["eligible_programs"] == []
+
+
+def test_university_live_caps_roster_and_cohort_filter(tmp_path, monkeypatch):
+    from gaworld.apps import routes, world_paths
+
+    cfg = scenario()
+    cfg["programs"]["nursing"].update(capacity=4, mentors={"陈老师": 2}, milestones=["报告"])
+    cfg["students"]["1"].update(priority={"nursing": 10}, manual_report=True)
+    cfg["students"]["2"].update(priority={"nursing": 5})
+    cfg["students"]["3"] = {"choices": ["nursing"]}
+    cfg["students"]["4"] = {"choices": ["accounts"]}
+    sim = Education(tmp_path / "education.sqlite", cfg, seed=8, start_date="2025-09-01")
+    sim.register([{"id": i, "name": f"同学{i}"} for i in range(1, 5)])
+    sim.advance(1, 1)
+    sim.change(2, "pause")
+    # Editing the next run's configuration must not rewrite historical capacity.
+    monkeypatch.setattr(world_paths, "effective_config", lambda: {"education": scenario()})
+    monkeypatch.setattr(world_paths, "records_dir", lambda: str(tmp_path))
+    path = "/api/education/schools"
+    view = {"view": ["university"], "program": ["nursing"]}
+    body, status = routes.dispatch_get(path, view)
+    assert status == 200 and not body["preview"] and body["enabled"]
+    assert [c["program"] for c in body["cohorts"]] == ["nursing"]
+    (p,) = body["programs"]
+    assert (p["capacity"], p["enrolled"], p["paused"], p["offered"], p["available"]) == (4, 1, 1, 1, 0)
+    assert (p["applied"], p["waiting"], p["reported"]) == (3, 1, 1)
+    assert [r["status"] for r in body["roster"]] == ["offered", "paused", "waitlisted"]
+    assert body["roster"][2]["position"] == 1
+    assert all(
+        not {"plan", "district", "payer", "applications", "history"} & r.keys() for r in body["roster"]
+    )
+    other, _ = routes.dispatch_get(path, {**view, "cohort": ["2"]})
+    assert not other["roster"] and not other["cohorts"]
+    assert other["programs"][0]["enrolled"] == 0 and other["programs"][0]["available"] == 0
+    sim.change(1, "decline")
+    sim.change(2, "resume")
+    updated, _ = routes.dispatch_get(path, view)
+    assert [(r["id"], r["status"]) for r in updated["roster"]] == [(2, "active"), (3, "active")]
+    assert updated["programs"][0]["barriers"] == {"practice_full": 1}
+    assert updated["programs"][0]["waiting"] == updated["programs"][0]["offered"] == 0
+
+
+@pytest.mark.parametrize("span", [1, 30])
+def test_university_queue_applies_at_opening_then_updates_roster(tmp_path, monkeypatch, span):
+    from gaworld.apps import routes, world_paths
+    from gaworld.education.plugin import EducationPlugin
+    from gaworld.kernel import build_kernel, remote
+    from gaworld.sim.period import DayBoundary, emit_day_end, emit_day_start
+
+    cfg = {
+        "kernel": {"interventions_path": str(tmp_path / "queue.json")},
+        "records": {"output_dir": str(tmp_path)},
+        "calendar": {"start_date": "2025-09-01"},
+        "education": dict(scenario(), terms=[["09-01", "12-31"]], students={}),
+    }
+    monkeypatch.setattr(world_paths, "effective_config", lambda: cfg)
+    monkeypatch.setattr(world_paths, "records_dir", lambda: str(tmp_path))
+    ctx = build_kernel(cfg, load_entry_points=False)
+    ctx.set_agents(roster()[:1])
+    EducationPlugin().setup(ctx)
+    ctx.bus.emit("on_simulation_start", agents=ctx.agents, day=1)
+    remote.publish(ctx)
+    path = "/api/interventions/education.change"
+    query = {"view": ["university"], "program": ["nursing"]}
+    for step, action in enumerate(("apply", "pause")):
+        item, status = routes.dispatch_post(path, {"resident_id": 1, "action": action, "target": "nursing"})
+        assert status == 202 and item["status"] == "pending"
+        end = (step + 1) * span
+        boundary = (
+            DayBoundary.intra_day(end)
+            if span == 1
+            else DayBoundary.coarse_chunk(chunk_end=end, chunk_days=span, period_end=True)
+        )
+        ctx.clock.start_day(end)
+        assert remote.drain(ctx) == 1
+        seen, _ = routes.dispatch_get("/api/interventions/" + item["id"], {})
+        assert seen["status"] == "applied" and seen["result"]["day"] == boundary.start_day
+        emit_day_start(ctx.bus, boundary.opening(), agents=ctx.agents)
+        emit_day_end(ctx.bus, boundary, agents=ctx.agents)
+        body, _ = routes.dispatch_get("/api/education/schools", query)
+        assert body["roster"][0]["status"] == ("active" if step == 0 else "paused")
+    remote.close(ctx)
+    assert routes.dispatch_post(path, {"resident_id": 1, "action": "resume"})[1] == 409

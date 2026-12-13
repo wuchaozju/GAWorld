@@ -1,16 +1,18 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+  <script src="/site/theme.js"></script>
   <meta charset="utf-8" />
-  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="games.page_title">GAWorld · 游戏场</title>
   <meta name="description" data-i18n-content="games.meta_description" content="GAWorld 游戏场：和城里的智能体玩一局。斗兽场比答题，说服游戏比的是道理，灾害模式看他们在灾难里怎么选。" />
-  <link rel="stylesheet" href="/terminal/terminal-styles.css" />
-  <link rel="stylesheet" href="/terminal/terminal-shell.css" />
+  <link rel="stylesheet" href="/site/terminal/terminal-styles.css" />
+  <link rel="stylesheet" href="/site/terminal/terminal-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/games.css" />
-  <link rel="stylesheet" href="/terminal/terminal-override.css" />
   <link rel="stylesheet" href="/site/brand.css" />
+  <link rel="stylesheet" href="/site/city-lab.css" />
+  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
+  <link rel="stylesheet" href="/site/terminal/terminal-override.css" />
 </head>
 <body class="brand-on-dark studio-body">
   <div class="crt crt-scanlines" aria-hidden="true"></div>
@@ -21,13 +23,11 @@
   <main class="studio-shell games-shell">
     <header class="studio-top">
       <div class="brand">
-        <div class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></div>
+        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <div class="brand-copy">
           <p class="kicker" data-i18n="games.kicker">GAWorld Playground</p>
-          <h1 data-i18n="games.headline">游戏场：和城里的智能体玩一局</h1>
-          <p class="sub" data-i18n="games.sub">
-            每个游戏都拿真实居民当对手，他们的职业、性格、价值观都会影响结果。选一个开始。
-          </p>
+          <h1 data-i18n="games.headline">和模拟居民玩一局</h1>
+          <p class="sub" data-i18n="games.sub">每个游戏都从城市里挑真实居民当对手。职业和性格会改变结果，关系也会带来影响。选一个游戏，先看玩法和模型调用量，再开始。</p>
         </div>
       </div>
       <div class="top-actions">
@@ -35,11 +35,32 @@
       </div>
     <span class="topbar-status">
         <span class="pulse-dot" aria-hidden="true"></span>
-        TERMINAL_VARIANT · <a href="/terminal/console.html" style="color: var(--green); text-decoration: none;">back_to_console</a>
+        TERMINAL_VARIANT · <a href="/site/terminal/console.html" style="color: var(--green); text-decoration: none;">back_to_console</a>
       </span>
     </header>
 
     <section class="games-grid">
+      <a class="game-card panel" href="/site/dashboard/seating.html" target="_top">
+        <svg width="40" height="40" shape-rendering="crispEdges" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#seating"/></svg>
+        <h3 data-i18n="games.seating_title">同桌计划</h3>
+        <p class="game-tagline" data-i18n="games.seating_tagline">六位客人，五个心愿。有人想挨着坐，有人想隔开。你能只换三次座，就让所有人满意吗？</p>
+        <span class="game-meta" data-i18n="games.seating_meta">6 位居民 · 逻辑推理 · 无需模型</span>
+      </a>
+
+      <a class="game-card panel" href="/site/dashboard/nightmarket.html" target="_top">
+        <svg width="40" height="40" shape-rendering="crispEdges" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#nightmarket"/></svg>
+        <h3 data-i18n="games.nightmarket_title">夜市掌柜</h3>
+        <p class="game-tagline" data-i18n="games.nightmarket_tagline">雨夜里，一碗热面能卖多少钱？看天气备货，记住常客的预算，试试五晚能赚多少。</p>
+        <span class="game-meta" data-i18n="games.nightmarket_meta">8 位常客 · 经营策略 · 无需模型</span>
+      </a>
+
+      <a class="game-card panel" href="/site/dashboard/trust.html" target="_top">
+        <svg width="40" height="40" shape-rendering="crispEdges" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#trust"/></svg>
+        <h3 data-i18n="games.trust_title">信任合伙人</h3>
+        <p class="game-tagline" data-i18n="games.trust_tagline">你交出的每枚金币，到了对方手里都会变成三枚。你愿意交出多少？轮到你分钱时呢？</p>
+        <span class="game-meta" data-i18n="games.trust_meta">1 位搭档 · 六轮博弈 · 无需模型</span>
+      </a>
+
       <a class="game-card panel" href="/site/dashboard/arena.html" target="_top">
         <span class="game-emoji" aria-hidden="true">🏟️</span>
         <h3 data-i18n="games.arena_title">斗兽场</h3>
@@ -52,9 +73,7 @@
       <a class="game-card panel" href="/site/dashboard/persuade.html" target="_top">
         <span class="game-emoji" aria-hidden="true">🗣️</span>
         <h3 data-i18n="games.persuade_title">说服游戏</h3>
-        <p class="game-tagline" data-i18n="games.persuade_tagline">
-          挑一个居民，问他一个问题，记下他的回答；然后在限定轮数内跟他聊，想办法说动他。结束时复问同一个问题，答案真的变了，你就赢了。
-        </p>
+        <p class="game-tagline" data-i18n="games.persuade_tagline">先问居民一个有明确选项的问题，聊几轮再问一次。对方会改变看法吗？</p>
         <span class="game-meta" data-i18n="games.persuade_meta">1 局 · 1 名对手 · 需要 LLM</span>
       </a>
 
@@ -67,13 +86,22 @@
         <span class="game-meta" data-i18n="games.disaster_meta">1 场 · 最多 12 人 · 需要 LLM</span>
       </a>
 
+      <a class="game-card panel" href="/site/dashboard/warzone.html" target="_top">
+        <span class="game-emoji" aria-hidden="true">🛡️</span>
+        <h3 data-i18n="games.warzone_title">这是我的战争</h3>
+        <p class="game-tagline" data-i18n="games.warzone_tagline">
+          选一群居民，扔进 7 天的围困：他们共享一个会一天天见底的仓库，每天投票决定怎么分食物、药品、燃料、守卫时间。会牺牲谁、谁最早让步、道德在哪一天越过拐点，都画在结算板上。
+        </p>
+        <span class="game-meta" data-i18n="games.warzone_meta">1 局 · 最多 8 人 · 7 天 · 需要 LLM</span>
+      </a>
+
       <a class="game-card panel" href="/site/dashboard/rumor.html" target="_top">
         <span class="game-emoji" aria-hidden="true">📣</span>
         <h3 data-i18n="games.rumor_title">谣言扩散局</h3>
         <p class="game-tagline" data-i18n="games.rumor_tagline">
           写一条传闻，交给两个居民，看它沿着熟人关系往外走：谁转发、谁私下求证、谁站出来辟谣。关系网按档案推导（同小区、同行、同龄），传播树、信任度和"防火墙"都画在图上。
         </p>
-        <span class="game-meta" data-i18n="games.rumor_meta">1 场 · 最多 14 人 · 需要 LLM</span>
+        <span class="game-meta" data-i18n="games.rumor_meta">1 场 · 人数看当日 LLM 额度 · 需要 LLM</span>
       </a>
 
       <a class="game-card panel" href="/site/dashboard/duel.html" target="_top">
@@ -102,6 +130,69 @@
         </p>
         <span class="game-meta" data-i18n="games.guess_meta">一局 1 次调用 · 1 名居民 · 需要 LLM</span>
       </a>
+
+      <a class="game-card panel" href="/site/dashboard/novel.html" target="_top">
+        <span class="game-emoji" aria-hidden="true">📖</span>
+        <h3 data-i18n="games.novel_title">小说局</h3>
+        <p class="game-tagline" data-i18n="games.novel_tagline">
+          挑几个居民当主角，写一段故事大纲，设定目标字数：模型会按他们的档案（职业、年龄、口吻、价值观）写一本他们做主角的小说。不是贴名字，是让他们活过来。
+        </p>
+        <span class="game-meta" data-i18n="games.novel_meta">1 本 · 2–6 人主角团 · 需要 LLM</span>
+      </a>
+
+      <a class="game-card panel" href="/site/dashboard/jury.html" target="_top">
+        <span class="game-emoji" aria-hidden="true">⚖️</span>
+        <h3 data-i18n="games.jury_title">陪审团</h3>
+        <p class="game-tagline" data-i18n="games.jury_tagline">
+          你写一个案件（内置的或自己编的），挑 3–5 名居民当陪审员。他们讨论三轮，再匿名投票表决有罪 / 无罪，再对一个量刑问题表态。分歧度比结论更显告诉你这群人在这座城里能不能把事情说清。
+        </p>
+        <span class="game-meta" data-i18n="games.jury_meta">1 庭 · 3–5 名陪审员 · 需要 LLM</span>
+      </a>
+
+      <a class="game-card panel" href="/site/dashboard/commentary.html" target="_top">
+        <span class="game-emoji" aria-hidden="true">📰</span>
+        <h3 data-i18n="games.commentary_title">新闻评论</h3>
+        <p class="game-tagline" data-i18n="games.commentary_tagline">
+          给一条新闻（贴一段文字或一个网址），挑几个居民。每人用自己的口吻写一条短评，挑一个立场（支持 / 反对 / 中立 / 质疑），再给个强度。结尾一段总览告诉你这群人对这件事的整体反应。
+        </p>
+        <span class="game-meta" data-i18n="games.commentary_meta">1 场 · 最多 12 人 · 需要 LLM</span>
+      </a>
+
+      <a class="game-card panel" href="/site/dashboard/roommate.html" target="_top">
+        <span class="game-emoji" aria-hidden="true">🛋️</span>
+        <h3 data-i18n="games.roommate_title">同居模式</h3>
+        <p class="game-tagline" data-i18n="games.roommate_tagline">
+          挑 2–6 位居民，给他们一间公寓，按下播放。看他们在客厅里寒暄、在厨房里搭伙做饭、在阳台上发呆，对话和内心独白从他们头顶冒出来，旁边的仪表盘告诉你谁今天心情好、谁和谁更亲了。
+        </p>
+        <span class="game-meta" data-i18n="games.roommate_meta">长会话 · 2–6 人同居 · 需要 LLM</span>
+      </a>
+
+      <a class="game-card panel" href="/site/dashboard/whois.html" target="_top">
+        <span class="game-emoji" aria-hidden="true">🕵️</span>
+        <h3 data-i18n="games.whois_title">谁是真人</h3>
+        <p class="game-tagline" data-i18n="games.whois_tagline">
+          几位居民和几个真人坐进同一个匿名群聊，每人只显示编号。同时发言聊几轮，然后每个真人给其他号打勾：真人还是居民？揭晓之后，看居民骗过了几个人。
+        </p>
+        <span class="game-meta" data-i18n="games.whois_meta">1 局 · 3–8 个座位 · 需要 LLM · 多人</span>
+      </a>
+
+      <a class="game-card panel" href="/site/dashboard/timeslip.html" target="_top">
+        <span class="game-emoji" aria-hidden="true">🏺</span>
+        <h3 data-i18n="games.timeslip_title">穿越历史</h3>
+        <p class="game-tagline" data-i18n="games.timeslip_tagline">
+          选一个朝代、几个居民，让他们回到一个真实时刻。古人用那个朝代的口吻应对，现代的内心独白同时浮上来。谁最像古人、谁最撕裂、谁格格不入，一场戏演完一看就明白。
+        </p>
+        <span class="game-meta" data-i18n="games.timeslip_meta">1 场 · 2–8 人 · 2–6 幕 · 需要 LLM</span>
+      </a>
+
+      <a class="game-card panel" href="/site/dashboard/serial.html" target="_top">
+        <span class="game-emoji" aria-hidden="true">🎬</span>
+        <h3 data-i18n="games.serial_title">连续剧</h3>
+        <p class="game-tagline" data-i18n="games.serial_tagline">
+          挑几个居民当主演，选一个题材(内置 9 种或一句话自定义)。模型按他们的档案写一季连续剧，不是小说，是镜头脚本:每个镜头都有场景、时间、镜头类型、画面提示(可直接喂给可灵 / Sora / Veo)、台词、时长、转场，复制粘贴就能去生成。
+        </p>
+        <span class="game-meta" data-i18n="games.serial_meta">1 季 · 2–6 人主演 · 2–8 集 · 需要 LLM</span>
+      </a>
     </section>
 
     <p class="games-foot" data-i18n="games.foot">
@@ -110,5 +201,6 @@
   </main>
 
   <script src="/site/dashboard/i18n.js"></script>
-</body>
+
+  <script src="/site/dashboard/_button-busy.js"></script></body>
 </html>

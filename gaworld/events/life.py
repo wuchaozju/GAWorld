@@ -1032,6 +1032,34 @@ def add_life_event(payload, config=None, current_frame=None, *, generated=False)
     return event
 
 
+class LifeEventConflict(ValueError):
+    """The requested event is ambiguous or is no longer pending."""
+
+
+def cancel_life_event(event_id: str, config=None) -> dict[str, Any]:
+    """Cancel one pending event under the same lock used to deliver it."""
+    if not isinstance(event_id, str) or not event_id.strip():
+        raise ValueError("请提供要取消的人生事件 id")
+    with _event_lock(config):
+        events = _read_events_unlocked(config)
+        matches = [event for event in events if event.get("id") == event_id]
+        if not matches:
+            raise LookupError("当前世界中找不到该人生事件")
+        if len(matches) != 1:
+            raise LifeEventConflict("存在多条相同 id 的人生事件，无法确定要取消哪一条")
+        event = matches[0]
+        if (
+            event.get("status", "pending") != "pending"
+            or event.get("triggered_at")
+            or event.get("triggered_day")
+        ):
+            raise LifeEventConflict("只能取消待触发的人生事件，请刷新事件列表")
+        event["status"] = "cancelled"
+        event["cancelled_at"] = _now_text()
+        _write_events_unlocked(events, config)
+        return event
+
+
 def _time_to_minutes(value):
     cleaned = _clean_time(value)
     if not cleaned:
@@ -1137,6 +1165,21 @@ def life_events_for_agent(events, agent_id):
         if not ids or agent_id in ids:
             selected.append(event)
     return selected
+
+
+def consumed_life_events_for_agent(events, agent_id):
+    """Past events for a recap or biography, including older single-resident records."""
+    fired = []
+    for event in events or []:
+        # Older personal histories have a single resident ID and no queue status.
+        if "agent_ids" not in event and ("agent_id" in event or "resident_id" in event):
+            if event.get("status", "consumed") == "consumed" and int(agent_id) in _coerce_agent_ids(
+                event.get("agent_id") or event.get("resident_id")
+            ):
+                fired.append(event)
+        elif event.get("status") == "consumed":
+            fired.append(event)
+    return life_events_for_agent(fired, agent_id)
 
 
 DEFAULT_AFTERMATH_CONFIG = {

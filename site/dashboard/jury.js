@@ -5,7 +5,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 // One server call carries the trial:
 //
 //   POST /api/games/jury/run → {job_id}; poll /jobs/<id> for progress, then
-//        draw the verdict card, the per-round transcript, and the anonymous ballots.
+//        draw the verdict card, the per-round transcript, and the individual ballots.
 //
 // Two things the page does on its own:
 //
@@ -66,10 +66,13 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     $("#jCity").addEventListener("change", () => {
       state.city = $("#jCity").value;
       state.jurors.clear();
+      state.agents = [];
+      renderCost();
       loadAgents();
     });
     $("#jCase").addEventListener("change", renderCase);
     $("#jRounds").addEventListener("input", renderCost);
+    document.addEventListener("locale-changed", renderCost);
     $("#jQuestion").addEventListener("change", renderQuestion);
     await Promise.all([loadCities().then(loadAgents), loadCatalogue()]);
     loadHistory();
@@ -150,11 +153,24 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     $("#jQuestionText").textContent = q ? q.text : "";
   }
 
+  function roundCount() {
+    const requested = parseInt($("#jRounds").value, 10) || state.defaultRounds;
+    return Math.max(1, Math.min(state.maxRounds, requested));
+  }
+
   function renderCost() {
-    const rounds = Math.max(1, parseInt($("#jRounds").value, 10) || 1);
-    const jurors = state.jurors.size;
-    const calls = rounds * jurors + 1;
-    $("#jCost").textContent = t("jury.cost_prefix", "开销:轮数 × 陪审人数 + 1 次模型调用 = ") + calls;
+    const rounds = roundCount();
+    const count = state.jurors.size;
+    $("#jCount").textContent = String(count);
+    // Each juror also submits an individual ballot after the discussion.
+    const jurors = count < state.minJurors ? `${state.minJurors}–${state.maxJurors}` : count;
+    const calls = count < state.minJurors
+      ? `${state.minJurors * (rounds + 1)}–${state.maxJurors * (rounds + 1)}`
+      : count * (rounds + 1);
+    const estimate = typeof __f === "function" ? __f("jury.cost_estimate", { jurors, rounds, calls }) : "";
+    $("#jCost").textContent = estimate && estimate !== "jury.cost_estimate"
+      ? estimate
+      : `${jurors} 位陪审员各讨论 ${rounds} 轮、投票 1 次，预计调用模型 ${calls} 次。`;
   }
 
   // -- roster -------------------------------------------------------------
@@ -206,7 +222,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         renderCost();
       });
     });
-    $("#jCount").textContent = state.jurors.size;
   }
 
   function pickRandom() {
@@ -244,7 +259,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const body = {
       city: state.city,
       agent_ids: jurorIds,
-      rounds: Math.max(1, parseInt($("#jRounds").value, 10) || state.defaultRounds),
+      rounds: roundCount(),
       question_key: $("#jQuestion").value || (state.questions[0] && state.questions[0].key) || "",
       case_id: isCustom ? "" : $("#jCase").value,
     };
@@ -263,7 +278,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       body.custom = { title, defendants, facts };
     }
 
-    $("#jRunBtn").disabled = true;
     state.runRelease = setButtonBusy($("#jRunBtn"), "jury.running", "开庭…");
     setProgress(0);
     setStatus(t("jury.running", "开庭…"));
@@ -354,8 +368,8 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         </span>
       </div>
       <h4>${esc(verdict)}${esc(t("jury.verdict_tail", "  " + jurors.length + " 人陪审"))}</h4>
-      <p>${esc(t("jury.spread", "意见分歧度:"))} <b>${stats.spread || 0}</b> / 100
-         · ${esc(t("jury.median_conf", "中位信心:"))} <b>${stats.median_confidence || 0}</b></p>
+      <p>${esc(t("jury.spread", "把握度差值"))} <b>${stats.spread || 0}</b> / 100
+         · ${esc(t("jury.median_conf", "把握度中位数"))} <b>${stats.median_confidence || 0}</b></p>
     `);
   }
 
@@ -366,9 +380,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       [t("jury.stat_jurors", "陪审人数"), stats.jurors || 0],
       [t("jury.stat_guilty", "有罪票"), stats.guilty || 0],
       [t("jury.stat_not", "无罪票"), stats.not_guilty || 0],
-      [t("jury.stat_conf_guilty", "坚决有罪"), stats.confident_guilty || 0],
-      [t("jury.stat_conf_not", "坚决无罪"), stats.confident_not_guilty || 0],
-      [t("jury.stat_spread", "分歧度"), (stats.spread || 0) + " / 100"],
+      [t("jury.stat_conf_guilty", "有把握判有罪"), stats.confident_guilty || 0],
+      [t("jury.stat_conf_not", "有把握判无罪"), stats.confident_not_guilty || 0],
+      [t("jury.stat_spread", "把握度差值"), (stats.spread || 0) + " / 100"],
     ];
     $("#jStats").innerHTML = gwHTML(`
       <div class="jury-stats-head">
@@ -389,10 +403,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   function renderRounds(run) {
     const logs = run.rounds_log || [];
     if (!logs.length) {
-      $("#jRounds").innerHTML = gwHTML("");
+      $("#jTranscript").innerHTML = gwHTML("");
       return;
     }
-    $("#jRounds").innerHTML = gwHTML(`
+    $("#jTranscript").innerHTML = gwHTML(`
       <h4>${esc(t("jury.rounds_title", "庭审记录"))}</h4>
       ${logs.map((log) => `
         <section class="jury-round">
@@ -419,8 +433,8 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const dissenting = tally.dissenting || [];
     const verdict = tally.verdict || "无罪";
     $("#jBallots").innerHTML = gwHTML(`
-      <h4>${esc(t("jury.ballots_title", "匿名投票"))}</h4>
-      <p class="jury-hint">${esc(t("jury.ballots_hint", "下面是每个陪审员的最终选票。陪审员 ID 故意不暴露,只看立场。" ))}</p>
+      <h4>${esc(t("jury.ballots_title", "陪审员投票"))}</h4>
+      <p class="jury-hint">${esc(t("jury.ballots_hint", "按陪审员查看投票结果、信心和理由。"))}</p>
       <div class="jury-ballots-grid">
         ${jurors.map((j, i) => {
           const vote = (j.verdict || "无罪") === "有罪" ? "is-guilty" : "is-not";
@@ -486,7 +500,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       }
       ul.innerHTML = gwHTML(runs.slice(0, 5).map((row) => {
         const title = `${row.emoji || ""} ${esc(row.case_title || "未命名")}`;
-        const meta = `${row.guilty || 0} 有罪 / ${row.not_guilty || 0} 无罪 · 分歧 ${row.spread || 0}`;
+        const meta = __f("jury.history_vote", {
+          guilty: row.guilty || 0, innocent: row.not_guilty || 0, gap: row.spread || 0,
+        });
         return `<li><button type="button" data-job="${esc(row.job_id)}">
           <span class="who">${title}</span>
           <span class="meta">${esc(row.verdict || "—")} · ${esc(meta)}</span>

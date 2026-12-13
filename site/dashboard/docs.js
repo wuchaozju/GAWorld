@@ -1,10 +1,9 @@
 
 var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (value) { return value; };
-var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value) { return value; };
 // 文档面板：把仓库里的 Markdown 文档直接读出来渲染。
 //
-// 文档就是 docs/ 下那些 .md 文件本身，dashboard_server 已经把仓库根目录当静态
-// 目录服务了，所以这里直接 fetch 原文，不需要新的 API，也不会出现「网页上的教程
+// 文档就是 docs/ 下那些 .md 文件本身，dashboard_server 已经提供这些静态
+// 文件，所以这里直接 fetch 原文，不需要新的 API，也不会出现「网页上的教程
 // 和仓库里的教程各说各话」。
 //
 // 清单是手写的：docs/ 里混着重构计划、审计记录这类只对维护者有意义的文件，
@@ -54,9 +53,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "Playground",
       en: "Playground",
       group: "专题教程",
-      summary: "英文版：Playground。和居民玩一局：斗兽场按 benchmark 排座次并留存 Top-K，说服游戏在限定轮数内劝他改口，复问时答案真的变了才算赢。",
-      en_summary: "Play a round against the residents: the Arena ranks them on a benchmark and keeps the top K, while Persuasion gives you a turn limit to change one resident's mind — only a real change on the re-ask counts as a win.",
-      tags: ["english", "en", "playground", "arena", "persuasion", "game", "游戏场", "斗兽场", "说服", "对局"],
+      summary: "英文版：Playground。18 款游戏的规则和计分。无需模型就能玩同桌计划、夜市掌柜和信任合伙人。",
+      en_summary: "Rules and scoring for 18 games. Play Table for Six, Night Market or Trust Partners without a model.",
+      tags: ["english", "en", "playground", "arena", "persuasion", "game", "游戏场", "斗兽场", "说服", "对局", "即开即玩", "同桌计划", "夜市掌柜", "信任合伙人"],
     },
     {
       id: "research-workbench-en",
@@ -64,9 +63,19 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "Research Workbench",
       en: "Research Workbench",
       group: "专题教程",
-      summary: "英文版：Research Workbench。把研究想法或一篇论文变成能在 GAWorld 里执行的实验方案，编译成预注册协议，按种子跑平行世界，由代码判定每条假设。",
-      en_summary: "Turn a research idea or a paper into an experiment GAWorld can run, compile it into a pre-registered protocol, run parallel worlds across seeds and let code judge each hypothesis.",
-      tags: ["english", "en", "research", "研究工作台", "预注册", "论文", "hypothesis", "经济政策检验", "economic policy", "AI 社会科学家"],
+      summary: "英文版。把想法或论文转成预注册协议，按种子运行平行世界，查看假设判定。研究完成后可生成论文粗稿、查看评审并下载 Markdown。",
+      en_summary: "Turn an idea or paper into a preregistered study, run parallel worlds across seeds and check hypothesis verdicts. Generate a paper draft, read the review and download Markdown.",
+      tags: ["english", "en", "research", "研究工作台", "预注册", "论文", "hypothesis", "经济政策检验", "economic policy", "AI 社会科学家", "组织智能与治理", "多智能体治理", "multi-agent governance", "information cascades", "free riding", "rule library", "groupthink", "Goodhart", "transactive memory", "correlation neglect"],
+    },
+    {
+      id: "organization-intelligence-en",
+      path: "/docs/guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.en.md",
+      title: "Organizational Intelligence and Governance",
+      en: "Organizational Intelligence and Governance",
+      group: "专题教程",
+      summary: "英文版。检验协作制度，比较模拟居民团队，保存组织方式并用于合作任务。",
+      en_summary: "Test a rule, compare resident teams and save the reviewed method for Cooperation.",
+      tags: ["english", "en", "organizational intelligence", "organization intelligence", "multi-agent governance", "rule library", "cooperation", "organization comparison", "team handover"],
     },
     {
       id: "city-en",
@@ -74,9 +83,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "Cities",
       en: "Cities",
       group: "功能与玩法",
-      summary: "英文版：Cities。给一个地名造一座城：配置城市地图、环境和居民，切换城市，准备离线路网并开启真实路线回放，也可以按国家管理城市并核对补贴。",
-      en_summary: "Build a city, switch between residents and environments, prepare offline streets for real-route simulation and replay, and manage national transfer standards across cities.",
-      tags: ["english", "en", "city", "城市", "地名", "osm", "造城", "迁入", "知识通道", "knowledge channel", "国家治理", "national transfer standards", "资料库", "RAG", "place library"],
+      summary: "英文版：Cities。从地名或草图建城，设计人口结构，核对样本并追加居民。还可设置真实路线回放、管理城市归属和核对补贴。",
+      en_summary: "Build a city, design a population, review and add residents, prepare real routes for replay and manage national benefits.",
+      tags: ["english", "en", "city", "城市", "地名", "城市与人口", "人口与群体", "population", "osm", "造城", "迁入", "知识通道", "knowledge channel", "国家治理", "national transfer standards", "资料库", "RAG", "place library"],
     },
     {
       id: "tutorial-en",
@@ -84,8 +93,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "Tutorial",
       en: "Tutorial",
       group: "快速上手",
-      summary: "英文版：Tutorial。10 分钟跑通第一次仿真（前 3 节），往后是长时段快进与月/年尺度长跑、对照实验、群体模拟、外部系统、分析导出。",
-      en_summary: "Get a first simulation running in ten minutes, then fast-forward and month/year-scale runs, controlled experiments, population simulation, external systems, analytics export.",
+      summary: "英文版：Tutorial。先用 50 位居民试跑一天，无需密钥。再配置模型，查看个人行动、快进和结果文件。",
+      en_summary: "Try a day with 50 residents without an API key. Then configure a model and inspect individual actions, fast-forward runs and output files.",
       tags: ["english", "en", "quickstart", "run", "ollama", "openai", "第一次", "手册", "快进", "fast-forward", "月", "年", "长跑", "对照", "analytics"],
     },
     {
@@ -114,9 +123,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "External Systems",
       en: "External Systems",
       group: "专题教程",
-      summary: "英文版：External Systems。接入外部平台/服务，让仿真和外面的系统互相影响。",
-      en_summary: "Wiring in outside platforms and services so the simulation and the real systems affect each other.",
-      tags: ["english", "en", "external", "外部系统", "接入"],
+      summary: "英文版。查看货币、环境与服务，安排政府换届，核对政策执行、财政与民意。",
+      en_summary: "Monitor money, the environment and services. Schedule government changes and review policy implementation, finances and public opinion.",
+      tags: ["english", "en", "external", "外部系统", "接入", "政府与政策", "公共部门", "换届", "选举", "government", "public sector", "elections"],
     },
     {
       id: "group-interview-en",
@@ -134,7 +143,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "Group Simulation",
       en: "Group Simulation",
       group: "专题教程",
-      summary: "英文版：Group Simulation。从个体扩到人群：人口构成、群体智能体、规模化跑法。",
+      summary: "英文版：Group Simulation。设置人口构成与模拟天数，运行无需模型的群体示例。",
       en_summary: "Scaling from individuals to a population: demographics, group agents, running at size.",
       tags: ["english", "en", "group", "population", "人口", "群体"],
     },
@@ -164,9 +173,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "完整教程",
       en: "Tutorial",
       group: "快速上手",
-      summary: "10 分钟跑通第一次仿真（前 3 节），往后是长时段快进与月/年尺度长跑、对照实验、群体模拟、外部系统、分析导出。",
-      en_summary: "Get a first simulation running in ten minutes, then fast-forward and month/year-scale runs, controlled experiments, population simulation, external systems, analytics export.",
-      tags: ["quickstart", "run", "ollama", "openai", "第一次", "手册", "快进", "fast-forward", "月", "年", "长跑", "对照", "analytics"],
+      summary: "先用 50 位居民试跑一天，无需密钥。再配置模型，查看个人行动、快进和结果文件。",
+      en_summary: "Try a day with 50 residents without an API key. Then configure a model and inspect individual actions, fast-forward runs and output files.",
+      tags: ["quickstart", "run", "ollama", "openai", "第一次", "手册", "快进", "fast-forward", "月", "年", "长跑", "对照", "analytics", "--no-llm", "免密钥", "试跑", "安装", "快速上手"],
     },
     {
       id: "readme",
@@ -194,9 +203,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "城市教程",
       en: "Cities",
       group: "功能与玩法",
-      summary: "给一个地名造一座城：配置城市地图、环境和居民，切换城市，准备离线路网并开启真实路线回放，也可以按国家管理城市并核对补贴。",
-      en_summary: "Build a city, switch between residents and environments, prepare offline streets for real-route simulation and replay, and manage national transfer standards across cities.",
-      tags: ["city", "城市", "地名", "osm", "造城", "迁入", "知识通道", "knowledge channel", "国家治理", "national transfer standards", "资料库", "RAG", "place library"],
+      summary: "从地名或草图建城，设计人口结构，核对样本并追加居民。还可设置真实路线回放、管理城市归属和核对补贴。",
+      en_summary: "Build a city, design a population, review and add residents, prepare real routes for replay and manage national benefits.",
+      tags: ["city", "城市", "地名", "城市与人口", "人口与群体", "population", "osm", "造城", "迁入", "知识通道", "knowledge channel", "国家治理", "national transfer standards", "资料库", "RAG", "place library"],
     },
     {
       id: "map-modes",
@@ -224,8 +233,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "公共媒体",
       en: "Public Media",
       group: "功能与玩法",
-      summary: "城市自己的新闻业：电视台、报纸、广播、网络媒体每天播报城市要闻，消息可以全员可见，可见性由媒体、居民与消息共同决定。",
-      en_summary: "The city's own press: television, newspaper, radio and online outlets broadcast the day's city news, a message can reach everybody, and visibility is decided by the outlet, the resident and the message together.",
+      summary: "从组织页编写电视新闻、查看收视记录，了解城市要闻如何通过不同媒体触达居民。",
+      en_summary: "Publish news from Organizations, check viewing records and see how local media reach residents.",
       tags: ["media", "媒体", "电视", "报纸", "广播", "新闻", "news", "outlet", "reach", "触达"],
     },
     {
@@ -244,7 +253,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "群体模拟教程",
       en: "Group Simulation",
       group: "专题教程",
-      summary: "从个体扩到人群：人口构成、群体智能体、规模化跑法。",
+      summary: "设置人口构成与模拟天数，运行无需模型的群体示例。",
       en_summary: "Scaling from individuals to a population: demographics, group agents, running at size.",
       tags: ["group", "population", "人口", "群体"],
     },
@@ -274,9 +283,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "外部系统教程",
       en: "External Systems",
       group: "专题教程",
-      summary: "接入外部平台/服务，让仿真和外面的系统互相影响。",
-      en_summary: "Wiring in outside platforms and services so the simulation and the real systems affect each other.",
-      tags: ["external", "外部系统", "接入"],
+      summary: "查看货币、环境与服务，安排政府换届，核对政策执行、财政与民意。",
+      en_summary: "Monitor money, the environment and services. Schedule government changes and review policy implementation, finances and public opinion.",
+      tags: ["external", "外部系统", "接入", "政府与政策", "公共部门", "换届", "选举", "government", "public sector", "elections"],
     },
     {
       id: "parallel-worlds",
@@ -294,9 +303,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "游戏场教程",
       en: "Playground",
       group: "专题教程",
-      summary: "和居民玩一局：斗兽场按 benchmark 排座次并留存 Top-K，说服游戏在限定轮数内劝他改口，复问时答案真的变了才算赢。",
-      en_summary: "Play a round against the residents: the Arena ranks them on a benchmark and keeps the top K, while Persuasion gives you a turn limit to change one resident's mind — only a real change on the re-ask counts as a win.",
-      tags: ["playground", "arena", "persuasion", "game", "游戏场", "斗兽场", "说服", "对局"],
+      summary: "18 款游戏的规则和计分。无需模型就能玩同桌计划、夜市掌柜和信任合伙人。",
+      en_summary: "Rules and scoring for 18 games. Play Table for Six, Night Market or Trust Partners without a model.",
+      tags: ["playground", "arena", "persuasion", "game", "游戏场", "斗兽场", "说服", "对局", "即开即玩", "同桌计划", "夜市掌柜", "信任合伙人"],
     },
     {
       id: "research-workbench",
@@ -304,19 +313,19 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "研究工作台教程",
       en: "Research Workbench",
       group: "专题教程",
-      summary: "把研究想法或一篇论文变成能在 GAWorld 里执行的实验方案，编译成预注册协议，按种子跑平行世界，由代码判定每条假设。",
-      en_summary: "Turn a research idea or a paper into an experiment GAWorld can run, compile it into a pre-registered protocol, run parallel worlds across seeds and let code judge each hypothesis.",
-      tags: ["research", "研究工作台", "预注册", "论文", "hypothesis", "经济政策检验", "economic policy", "AI 社会科学家"],
+      summary: "把想法或论文转成预注册协议，按种子运行平行世界，查看假设判定。研究完成后可生成论文粗稿、查看评审并下载 Markdown。",
+      en_summary: "Turn an idea or paper into a preregistered study, run parallel worlds across seeds and check hypothesis verdicts. Generate a paper draft, read the review and download Markdown.",
+      tags: ["research", "研究工作台", "预注册", "论文", "hypothesis", "经济政策检验", "economic policy", "AI 社会科学家", "组织智能与治理", "多智能体治理", "multi-agent governance", "协调失灵", "公地悲剧", "规则膨胀", "信息级联", "搭便车", "制度库", "相关性忽视", "交互记忆", "古德哈特", "群体迷思"],
     },
     {
       id: "organization-intelligence",
       path: "/docs/guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md",
-      title: "组织智能教程",
-      en: "Organization Intelligence",
+      title: "组织智能与治理教程",
+      en: "Organizational Intelligence and Governance",
       group: "专题教程",
-      summary: "冻结救援任务、人口与模型，对照组织档案保留、移除和全员更替，按请求审计并导出结果。",
-      en_summary: "Freeze the rescue task, population and model, compare archive retention, removal and member turnover, and audit and export results.",
-      tags: ["organization intelligence", "组织智能", "研究", "救援"],
+      summary: "从制度实验、论文或草稿设计组织，用同一批模拟居民比较规则和代价，再把选定的做法用于合作任务。",
+      en_summary: "Start from a rule experiment, paper or draft. Compare methods and costs with the same residents, then reuse a method in Cooperation.",
+      tags: ["组织智能", "多智能体治理", "制度实验", "制度库", "规则文本", "组织对照", "合作任务", "团队换人", "救援", "organization intelligence", "organizational intelligence", "multi-agent governance", "rule library"],
     },
     {
       id: "organizations",
@@ -324,9 +333,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       title: "持久组织教程",
       en: "Organizations",
       group: "专题教程",
-      summary: "社区资助与企业招聘：稳定身份、负责人、版本化规则、有限账户与执行历史，默认关闭；规则对照报告与指标导出。",
-      en_summary: "Community grants and company hiring: stable identities, leads, versioned rules, finite accounts and an execution history (off by default), plus rule-comparison reports and metric exports.",
-      tags: ["organizations", "组织", "社区", "企业", "招聘", "资助"],
+      summary: "在组织页管理社区与企业、办理大学学籍、发布电视新闻并查看处理结果。",
+      en_summary: "Manage communities and businesses, review university enrollment and broadcast TV news from Organizations.",
+      tags: ["organizations", "组织", "社区", "企业", "招聘", "资助", "大学", "电视台", "university", "TV"],
     },
     {
       id: "classic-experiments",
@@ -473,9 +482,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       path: "/docs/guides/SCHOOL_SYSTEM.md",
       title: "运行学校与大学",
       en: "Running Schools and Universities",
-      group: "使用教程",
-      summary: "配置校历、招生与带教名额，追踪学生到毕业和就业。",
-      en_summary: "Configure intake and placement seats, then follow a cohort through graduation.",
+      group: "专题教程",
+      summary: "从组织页办理大学学籍，配置校历和培养名额，追踪各届学生的毕业与就业情况。",
+      en_summary: "Use the registrar in Organizations and track cohorts through graduation and employment.",
       tags: ["教育", "大学", "学校", "education"],
     },
     {
@@ -483,7 +492,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       path: "/docs/guides/SCHOOL_SYSTEM.en.md",
       title: "运行学校与大学（英文）",
       en: "Running Schools and Universities (English)",
-      group: "使用教程",
+      group: "专题教程",
       summary: "英文版学校与大学教程。",
       en_summary: "English edition of the school simulation tutorial.",
       tags: ["education", "school", "university"],
@@ -588,6 +597,76 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       en_summary: "Every HTTP endpoint on Dashboard / Twin / Agent Relay / External Environment, every CLI subcommand, and the Python entry points for embedding GAWorld in your own script.",
       tags: ["api", "http", "cli", "python", "embed", "嵌入", "接口"],
     },
+    {
+      id: "project-guide",
+      path: "/docs/guides/PROJECT_GUIDE.zh-CN.md",
+      title: "使用指南",
+      en: "Project guide",
+      group: "快速上手",
+      summary: "按步骤了解居民、环境、运行方式和分析结果。",
+      en_summary: "Explore residents, environments, runs and analysis.",
+      tags: ["使用指南", "项目", "guide"],
+    },
+    {
+      id: "project-guide-en",
+      path: "/docs/guides/PROJECT_GUIDE.en.md",
+      title: "Project guide",
+      en: "Project guide",
+      group: "快速上手",
+      summary: "使用指南的英文版。",
+      en_summary: "Explore residents, environments, runs and analysis.",
+      tags: ["guide", "overview"],
+    },
+    {
+      id: "models",
+      path: "/docs/reference/MODEL_PROVIDERS.md",
+      title: "模型与 API 密钥",
+      en: "Models and API keys",
+      group: "快速上手",
+      summary: "选择模型、设置个人密钥，了解管理员配置的作用。",
+      en_summary: "Choose a model and configure a personal API key.",
+      tags: ["模型", "provider", "API key", "设置", "LLM"],
+    },
+    {
+      id: "bulk-import",
+      path: "/docs/guides/BULK_IMPORT_TUTORIAL.md",
+      title: "批量导入居民",
+      en: "Import residents",
+      group: "功能与玩法",
+      summary: "映射表格列名、检查重复记录，把居民导入城市。",
+      en_summary: "Map columns and check records before importing residents.",
+      tags: ["导入", "csv", "批量", "import"],
+    },
+    {
+      id: "persona",
+      path: "/docs/guides/PERSONA_DISTILL_TUTORIAL.md",
+      title: "真人蒸馏",
+      en: "Persona distillation",
+      group: "功能与玩法",
+      summary: "从公开资料整理人物画像，核对来源后创建模拟居民。",
+      en_summary: "Review a sourced portrait before creating a resident.",
+      tags: ["蒸馏", "画像", "persona", "人物", "studio"],
+    },
+    {
+      id: "games-overview",
+      path: "/docs/guides/GAMES_OVERVIEW.md",
+      title: "游戏场一览",
+      en: "Games overview",
+      group: "专题教程",
+      summary: "按研究问题选择游戏，查看各自的流程和结果。",
+      en_summary: "Choose a game by question, flow and outputs.",
+      tags: ["游戏", "game", "玩法"],
+    },
+    {
+      id: "deployment",
+      path: "/docs/ops/SERVER_DEPLOYMENT.md",
+      title: "服务器部署",
+      en: "Server deployment",
+      group: "开发与扩展",
+      summary: "部署控制台，管理账号、邀请码与访问权限。",
+      en_summary: "Deploy the console and manage accounts, invitations and access.",
+      tags: ["部署", "accounts", "服务器", "邀请码", "权限"],
+    },
   ];
   /* i18n-exempt-end */
 
@@ -609,427 +688,591 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return key ? __(key) : group;
   }
 
-  /* Summaries live beside the entry they describe, matching the title/en pair
-     the catalogue already uses, rather than being scattered into the locale
-     files — they are metadata about a document, not interface chrome. */
-  function summaryOf(doc) {
-    var english = typeof getLocale === "function" && getLocale() === "en";
-    return (english && doc.en_summary) || doc.summary;
+  // Editions keep their original deep links. The shelf shows one entry per topic.
+  const byId = new Map(DOCS.map(doc => [doc.id, doc]));
+  const byPath = new Map(DOCS.map(doc => [doc.path, doc]));
+  const topics = DOCS.filter(doc => !doc.id.endsWith("-en"));
+  const english = () => getLocale() === "en";
+  const baseId = doc => doc.id.replace(/-en$/, "");
+  const edition = id => (english() && byId.get(id + "-en")) || byId.get(id);
+  const titleOf = doc => english() ? doc.en : doc.title;
+  const summaryOf = doc => english() ? doc.en_summary : doc.summary;
+  const H = window.GAWorldHighlight;
+  const escape = H.escapeHtml;
+  const el = id => document.getElementById(id);
+  const side = el("docSide");
+  const toc = el("docToc");
+  const main = el("docMain");
+  const article = el("docArticle");
+  const search = el("docSearch");
+  const results = el("docResults");
+  const popup = el("docPopup");
+  const outline = el("docOutline");
+  const menu = el("docMenu");
+  const cache = new Map();
+  const pending = new Map();
+  let current = null;
+  let outlineLinks = [];
+  let activeLink = null;
+  let revision = 0;
+
+  const paths = {
+    home: "M3 10 12 3l9 7v10H15v-7H9v7H3Z",
+    book: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14",
+    layers: "m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5",
+    city: "M2 21h20M4 21V8h6v13m0-16 9-2v18M7 12v1m0 3v1m7-9h1m-1 4h1m-1 4h1",
+    people: "M2 20v-1a6 6 0 0 1 6-6h1a6 6 0 0 1 6 6v1M5 7a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0Zm11-3a3.5 3.5 0 0 1 0 7m1 3q5 1 5 6",
+    chat: "M5 17 2 20V6q0-2 2-2h12q2 0 2 2v7q0 2-2 2H7ZM7 8h6m-6 3h4m0 8h8l3 2V9",
+    fork: "M4 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 7v10m-2 2a2 2 0 1 0 4 0 2 2 0 1 0-4 0M16 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M18 7c0 8-12 2-12 10",
+    lab: "M8 3h8m-6 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M7 15q2-2 5 0t5 0",
+    play: "M7 6h10c4 0 5 9 5 12q-1 5-7-1H9q-6 6-7 1C2 15 3 6 7 6ZM6 12h4m-2-2v4m7-1h.3m2-2h.3",
+    code: "m7 7-5 5 5 5M17 7l5 5-5 5M14 4l-4 16",
+    plan: "M3 3h7v7H3zM14 14h7v7h-7zM14 6h6v4M10 18H5v-4",
+    terminal: "M3 4h18v16H3Zm4 5 3 3-3 3m6 0h4",
+    help: "M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0Zm7-3a3 3 0 1 1 5 2q-2 1-2 3m0 3v.2",
+    file: "M5 3h10l4 4v14H5ZM9 11h6m-6 4h6",
+    arrow: "m9 5 7 7-7 7",
+    up: "M5 19 19 5M6 5h13v13",
+    copy: "M8 9q0-1 1-1h11q1 0 1 1v11q0 1-1 1H9q-1 0-1-1ZM3 15V4q0-1 1-1h11",
+    link: "M10 14l4-4m-4-1 4-4a4 4 0 1 1 6 6l-4 4m-2 0-4 4a4 4 0 0 1-6-6l4-4",
+  };
+
+  function icon(name) {
+    return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + paths[name] + '"/></svg>';
   }
 
-  var byId = {};
-  var byPath = {};
-  DOCS.forEach(function (doc) {
-    byId[doc.id] = doc;
-    byPath[doc.path] = doc;
-  });
+  const guides = [
+    ["city", "city"], ["cohort", "people"], ["group-interview", "chat"],
+    ["parallel-worlds", "fork"], ["research-workbench", "lab"], ["playground", "play"],
+  ];
 
-  var sideEl = document.getElementById("docSide");
-  var articleEl = document.getElementById("docArticle");
-  var tocEl = document.getElementById("docToc");
-  var metaEl = document.getElementById("docTopMeta");
-  var searchEl = document.getElementById("docSearch");
-  var hintEl = document.getElementById("docSearchHint");
-
-  var cache = {};        // id -> Markdown 原文
-  var current = null;    // 当前文档
-  var headings = [];     // 当前文档的大纲
-  var query = "";
-  var fullTextReady = false;
-  var fullTextLoading = false;
-
-  // ------------------------------------------------------------ 链接改写
-
-  function joinPath(basePath, href) {
-    if (href.charAt(0) === "/") return href;
-    var parts = basePath.split("/");
-    parts.pop();
-    href.split("/").forEach(function (segment) {
-      if (!segment || segment === ".") return;
-      if (segment === "..") parts.pop();
-      else parts.push(segment);
-    });
-    return parts.join("/");
-  }
-
-  // 文档之间互相引用得留在面板里；指向仓库其它文件的相对链接则交给静态服务，
-  // 这样 `gaworld/kernel/bus.py` 这种引用点开就能看到源码。
-  function makeResolver(doc) {
-    return function (href) {
-      if (!href) return href;
-      if (/^(https?:|mailto:)/i.test(href)) return href;
-      if (href.charAt(0) === "#") return "#" + doc.id + "/" + href.slice(1);
-
-      var hash = "";
-      var hashAt = href.indexOf("#");
-      if (hashAt >= 0) {
-        hash = href.slice(hashAt + 1);
-        href = href.slice(0, hashAt);
-      }
-      var abs = joinPath(doc.path, href);
-      var target = byPath[abs];
-      if (target) return "#" + target.id + (hash ? "/" + hash : "");
-      return abs + (hash ? "#" + hash : "");
-    };
-  }
-
-  // ------------------------------------------------------------ 搜索
-
-  // highlight / escapeHtml / tokensOf / snippetOf 都是无副作用的纯函数，
-  // 写在 highlight.js 里：浏览器走 globalThis.GAWorldHighlight，Node 测试走
-  // require()。这里只保留 wrap，用一致 API 接管三处调用。
-  var H = (typeof window !== "undefined" && window.GAWorldHighlight) || {};
-  function highlight(text, needle, opts) { return H.highlight(text, needle, opts); }
-  function snippetOf(text, needle) { return H.snippetOf(text, needle); }
-
-  /* Replace every <mark class="doc-mark"> in the article body with its text
-     content, leaving the surrounding text nodes intact. Cheap (no Markdown
-     re-parse) and safe even when marks sit inside headings or list items. */
-  function clearMarks() {
-    var body = articleEl.querySelector(".doc-body");
-    if (!body) return;
-    var marks = body.querySelectorAll("mark.doc-mark");
-    Array.prototype.forEach.call(marks, function (mark) {
-      var parent = mark.parentNode;
-      if (!parent) return;
-      // Splice the mark back out as a plain text node; multiple sibling marks
-      // become one text node each, preserving the original whitespace.
-      while (mark.firstChild) {
-        parent.insertBefore(mark.firstChild, mark);
-      }
-      parent.removeChild(mark);
-    });
-  }
-
-  /* Walk the rendered article body and mark every occurrence of any token in
-     `query` with <mark class="doc-mark">. Done in place over text nodes so we
-     don't re-parse Markdown (which would lose anchors and strip markup).
-     Returns the slug (id attribute) of the first block-level element that
-     contains at least one mark, so the caller can scroll the user there.
-
-     Code blocks and inline code are excluded: a hit inside `\`fast-forward\``
-     would just decorate a token the reader has mentally marked as "literal",
-     and dark-background code on the dark background wouldn't carry the green
-     highlight cleanly anyway. */
-  function highlightArticle() {
-    // Strip any marks left over from a previous search before drawing new ones;
-    // otherwise a sequence of searches would leave <mark> inside <mark> and
-    // double-count hits when the user widens their query.
-    clearMarks();
-    var tokens = H.tokensOf(query).filter(function (t) { return t.length >= 2; });
-    if (!tokens.length) return "";
-    var pattern = tokens
-      .map(function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); })
-      .join("|");
-    var re = new RegExp("(" + pattern + ")", "gi");
-    var body = articleEl.querySelector(".doc-body");
-    if (!body) return "";
-
-    var firstHitId = "";
-    var walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
-      acceptNode: function (node) {
-        // Skip empty text, whitespace-only text, and any text inside <code> /
-        // <pre> / <script> — those are literal contexts.
-        if (!node.nodeValue || !/\S/.test(node.nodeValue)) {
-          return NodeFilter.FILTER_REJECT;
-        }
-        var p = node.parentNode;
-        while (p && p !== body) {
-          var tag = p.nodeName;
-          if (tag === "CODE" || tag === "PRE" || tag === "SCRIPT" || tag === "STYLE") {
-            return NodeFilter.FILTER_REJECT;
-          }
-          p = p.parentNode;
-        }
-        return NodeFilter.FILTER_ACCEPT;
-      },
-    });
-
-    var textNodeList = [];
-    var n;
-    while ((n = walker.nextNode())) textNodeList.push(n);
-
-    textNodeList.forEach(function (textNode) {
-      var value = textNode.nodeValue;
-      if (!re.test(value)) {
-        re.lastIndex = 0;
-        return;
-      }
-      re.lastIndex = 0;
-      var container = document.createDocumentFragment();
-      var lastIndex = 0;
-      var match;
-      while ((match = re.exec(value)) !== null) {
-        var before = value.slice(lastIndex, match.index);
-        if (before) container.appendChild(document.createTextNode(before));
-        var mark = document.createElement("mark");
-        mark.className = "doc-mark";
-        mark.textContent = match[0];
-        container.appendChild(mark);
-        lastIndex = match.index + match[0].length;
-        if (!firstHitId) {
-          // Walk up to the closest block-level ancestor that has an id, so the
-          // scroll target lines up with a heading rather than the middle of a
-          // paragraph (which has no id of its own).
-          var block = textNode.parentNode;
-          while (block && block !== body) {
-            if (block.id) { break; }
-            block = block.parentNode;
-          }
-          if (block && block.id) firstHitId = block.id;
-        }
-      }
-      var tail = value.slice(lastIndex);
-      if (tail) container.appendChild(document.createTextNode(tail));
-      textNode.parentNode.replaceChild(container, textNode);
-    });
-
-    return firstHitId;
-  }
-
-  function matchDoc(doc, needle) {
-    var haystack = [doc.title, doc.en, doc.summary, doc.en_summary || "", doc.group, doc.tags.join(" ")]
-      .join(" ")
-      .toLowerCase();
-    if (haystack.indexOf(needle) >= 0) return { doc: doc, snippet: "" };
-    var text = cache[doc.id];
-    if (text && text.toLowerCase().indexOf(needle) >= 0) {
-      return { doc: doc, snippet: snippetOf(text, needle) };
-    }
-    return null;
-  }
-
-  function visibleDocs() {
-    if (!query) return DOCS.map(function (doc) { return { doc: doc, snippet: "" }; });
-    var needle = query.toLowerCase();
-    var hits = [];
-    DOCS.forEach(function (doc) {
-      var hit = matchDoc(doc, needle);
-      if (hit) hits.push(hit);
-    });
-    return hits;
-  }
-
-  // 正文搜索需要全部原文，但开面板时没必要都拉下来：第一次真正搜索时再补齐。
-  function ensureFullText() {
-    if (fullTextReady || fullTextLoading) return;
-    fullTextLoading = true;
-    Promise.all(DOCS.map(function (doc) {
-      return fetchDoc(doc).catch(function () { return ""; });
-    })).then(function () {
-      fullTextReady = true;
-      fullTextLoading = false;
-      renderSide();
-    });
-  }
-
-  // ------------------------------------------------------------ 读取
-
-  function fetchDoc(doc) {
-    if (cache[doc.id] != null) return Promise.resolve(cache[doc.id]);
-    return fetch(doc.path).then(function (response) {
-      if (!response.ok) throw new Error(doc.path + " → HTTP " + response.status);
-      return response.text();
-    }).then(function (text) {
-      cache[doc.id] = text;
-      return text;
-    });
-  }
-
-  // ------------------------------------------------------------ 渲染
-
-  function renderMeta() {
-    metaEl.innerHTML = gwHTML("");
-    var chip = document.createElement("span");
-    chip.className = "doc-chip";
-    chip.innerHTML = gwHTML(__f("docs.count", { count: DOCS.length }));
-    metaEl.appendChild(chip);
-    var source = document.createElement("span");
-    source.className = "doc-chip";
-    source.textContent = __("docs.source_chip");
-    metaEl.appendChild(source);
+  function renderHome() {
+    const tutorial = "#" + edition("tutorial").id;
+    el("docStart").href = tutorial;
+    el("docIndex").href = "#" + edition("docs-index").id;
+    el("docGuides").innerHTML = gwHTML(guides.map(([id, type]) =>
+      `<a href="#${edition(id).id}" class="doc-guide">
+        <span class="doc-symbol symbol-${type}">${icon(type)}</span>${icon("up")}
+        <h3>${__("docs.guide." + type)}</h3><p>${__("docs.hint." + type)}</p>
+      </a>`
+    ).join(""));
+    /* i18n-exempt-start: anchors from the two tutorial source files */
+    const reference = [
+      ["terminal", __("docs.commands"), tutorial + (english() ? "/17-command-quick-reference" : "/17-命令速查表")],
+      ["code", __("docs.api"), "#" + edition("api-reference").id],
+      ["plan", __("docs.plugins"), "#" + edition("plugin-authoring").id],
+      ["help", __("docs.faq"), tutorial + (english() ? "/16-frequently-asked-questions" : "/16-常见问题")],
+    ];
+    /* i18n-exempt-end */
+    el("docReference").innerHTML = gwHTML(reference.map(([name, label, href]) =>
+      `<a href="${href}">${icon(name)}${label}${icon("arrow")}</a>`
+    ).join(""));
   }
 
   function renderSide() {
-    var hits = visibleDocs();
-    var shown = {};
-    hits.forEach(function (hit) { shown[hit.doc.id] = hit.snippet; });
+    const groupIcons = ["book", "layers", "lab", "code", "plan"];
+    const open = new Set(Array.from(side.querySelectorAll("details[open]"), node => node.dataset.group));
+    if (!side.childElementCount) GROUPS.slice(0, 2).forEach(group => open.add(group));
+    const active = current ? baseId(current) : "home";
+    const item = (id, label, prefix = "", summary = "") => {
+      const selected = active === id ? ' aria-current="page"' : "";
+      const target = id === "home" ? id : edition(id).id;
+      const untranslated = english() && id !== "home" && id !== "fos" && id === target;
+      const badge = untranslated ? '<small class="doc-lang-note">ZH</small>' : "";
+      return `<a class="doc-item" href="#${target}"${selected} title="${escape(summary || label)}">${prefix}${escape(label)}${badge}</a>`;
+    };
+    side.innerHTML = gwHTML(item("home", __("docs.home"), icon("home")) +
+      GROUPS.map((group, i) => {
+        const entries = topics.filter(doc => doc.group === group);
+        const expanded = open.has(group) || entries.some(doc => doc.id === active);
+        return `<details class="doc-group" data-group="${group}"${expanded ? " open" : ""}>
+          <summary>${icon(groupIcons[i])}${groupLabel(group)}${icon("arrow")}</summary>
+          <div>${entries.map(doc => item(doc.id, titleOf(doc), "", summaryOf(doc))).join("")}</div>
+        </details>`;
+      }).join(""));
+    const selected = side.querySelector('[aria-current="page"]');
+    if (selected) reveal(side, selected);
+  }
 
-    sideEl.innerHTML = gwHTML("");
-    GROUPS.forEach(function (group) {
-      var docs = DOCS.filter(function (doc) {
-        return doc.group === group && Object.prototype.hasOwnProperty.call(shown, doc.id);
-      });
-      if (!docs.length) return;
-
-      var section = document.createElement("div");
-      section.className = "doc-group";
-      var title = document.createElement("h2");
-      title.textContent = groupLabel(group);
-      section.appendChild(title);
-
-      docs.forEach(function (doc) {
-        var item = document.createElement("a");
-        item.className = "doc-item" + (current && current.id === doc.id ? " is-active" : "");
-        item.href = gwURL("#" + doc.id);
-        // Highlight query matches in the title and English subtitle too; users
-        // typing a Chinese keyword get the Chinese title highlighted, an English
-        // keyword the subtitle. textContent is built from already-trusted DOCS
-        // metadata, but we run the strings through escapeHtml() so the
-        // highlight machinery's escaping is the only path into innerHTML.
-        item.innerHTML = gwHTML("<strong>" + highlight(doc.title, query)
-          + "</strong><em>" + highlight(doc.en, query) + "</em>");
-        var note = document.createElement("span");
-        note.className = "doc-item-note";
-        // Prefer the matched snippet from the body when one was captured; fall
-        // back to the static summary otherwise. Both are run through
-        // highlight() so a keyword in the summary also shows up.
-        var noteText = shown[doc.id] || summaryOf(doc);
-        note.innerHTML = gwHTML(highlight(noteText, query));
-        item.appendChild(note);
-        section.appendChild(item);
-      });
-      sideEl.appendChild(section);
-    });
-
-    if (!hits.length) {
-      var empty = document.createElement("p");
-      empty.className = "doc-empty";
-      empty.textContent = __(fullTextReady ? "docs.no_match" : "docs.searching");
-      sideEl.appendChild(empty);
-    }
-
-    if (!query) {
-      hintEl.textContent = "";
-    } else if (!fullTextReady) {
-      hintEl.textContent = __("docs.loading_bodies");
-    } else {
-      hintEl.textContent = __f("docs.match_count", { count: hits.length });
+  function reveal(container, item) {
+    const rect = item.getBoundingClientRect();
+    const box = container.getBoundingClientRect();
+    if (rect.top < box.top || rect.bottom > box.bottom) {
+      container.scrollTop += rect.top - box.top - box.height / 3;
     }
   }
 
-  function renderToc() {
-    tocEl.innerHTML = gwHTML("");
-    var items = headings.filter(function (item) {
-      return item.level >= 2 && item.level <= 3;
-    });
-    if (!items.length) return;
-
-    var title = document.createElement("h2");
-    title.textContent = __("docs.outline");
-    tocEl.appendChild(title);
-    items.forEach(function (item) {
-      var link = document.createElement("a");
-      link.className = "doc-tocitem level-" + item.level;
-      link.href = gwURL("#" + current.id + "/" + item.slug);
-      link.textContent = item.text;
-      link.dataset.slug = item.slug;
-      tocEl.appendChild(link);
-    });
+  // Only the curated shelf is indexed. Other Markdown files reached through
+  // the index can still be read, linked and revisited in the same reader.
+  function linkedDoc(path) {
+    if (byPath.has(path)) return byPath.get(path);
+    if (!/^\/docs\/(?:[\p{L}\p{N}_-]+\/)*[\p{L}\p{N}_. -]+\.md$/u.test(path)) return null;
+    const title = path.split("/").pop();
+    return { id: "file=" + encodeURIComponent(path.slice(6)), path, title, en: title };
   }
 
-  function markTocActive() {
-    var links = tocEl.querySelectorAll(".doc-tocitem");
-    if (!links.length) return;
-    var activeSlug = "";
-    for (var i = 0; i < headings.length; i++) {
-      var node = document.getElementById(headings[i].slug);
-      if (node && node.getBoundingClientRect().top <= 90) activeSlug = headings[i].slug;
+  function resolveLink(doc, href) {
+    if (/^(https?:|mailto:)/i.test(href)) return href;
+    const url = new URL(href, location.origin + doc.path);
+    const path = decode(url.pathname);
+    const target = /^\/docs\/?$/.test(path) ? edition("docs-index") : linkedDoc(path);
+    if (target) return "#" + target.id + (url.hash ? "/" + url.hash.slice(1) : "");
+    // The dashboard does not serve project source or deployment files. Link to
+    // Dev, which carries the code referenced by the developer guides.
+    const repo = "https://github.com/wuchaozju/GAWorld/";
+    if (/^\/(?:textbook|deployment\/twin)\/?$/.test(path)) {
+      return repo + "tree/Dev" + url.pathname + url.hash;
     }
-    Array.prototype.forEach.call(links, function (link) {
-      link.classList.toggle("is-active", link.dataset.slug === activeSlug);
-    });
-  }
-
-  function scrollToSlug(slug) {
-    if (!slug) {
-      window.scrollTo(0, 0);
-      return;
+    if (/^\/(?:README(?:\.en)?\.md|CONTRIBUTING\.md|textbook\/README\.md)$/.test(path)
+      || /^\/(?:benchmark|deployment|gaworld|scripts|tests)\/[\w./-]+\.(?:md|py|txt|conf)$/.test(path)) {
+      return repo + "blob/Dev" + url.pathname + url.hash;
     }
-    var node = document.getElementById(slug);
-    if (node) node.scrollIntoView({ block: "start" });
-    markTocActive();
+    return url.pathname + url.search + url.hash;
   }
 
-  function renderDoc(doc, slug) {
-    current = doc;
-    document.title = __f("docs.doc_title", { title: doc.title });
-    articleEl.innerHTML = gwHTML('<p class="doc-loading">' + __f("docs.loading_doc", { path: doc.path }) + "</p>");
-    renderSide();
+  function decode(value) {
+    try { return decodeURIComponent(value); } catch (_) { return value; }
+  }
 
-    fetchDoc(doc).then(function (text) {
-      if (current !== doc) return; // 用户已经切走了
-      var result = window.GAWorldMarkdown.render(text, { resolveLink: makeResolver(doc) });
-      headings = result.headings;
-      articleEl.innerHTML =
-        gwHTML('<header class="doc-head">'
-        + '<p class="doc-kicker">' + groupLabel(doc.group) + " · " + doc.en + "</p>"
-        + "<h1>" + doc.title + "</h1>"
-        + '<p class="doc-source">' + __("docs.source_file") + ' <a href="' + doc.path + '" target="_blank" rel="noopener">'
-        + doc.path + "</a></p>"
-        + "</header>"
-        + '<div class="doc-body">' + result.html + "</div>");
-      var firstHitId = highlightArticle();
-      renderToc();
-      // A direct #id/anchor in the URL wins over a search hit, but if the user
-      // opened this document via search we jump to the first matching block so
-      // they can see where the term appeared. After that, the scroll listener
-      // keeps the active section in the TOC.
-      scrollToSlug(slug || firstHitId);
-    }).catch(function (error) {
-      if (current !== doc) return;
-      headings = [];
-      renderToc();
-      articleEl.innerHTML =
-        gwHTML('<p class="doc-error">'
-        + __f("docs.read_failed", { path: doc.path, error: error.message })
-        + "</p>");
+  function fetchDoc(doc) {
+    if (cache.has(doc.id)) return Promise.resolve(cache.get(doc.id));
+    if (!pending.has(doc.id)) {
+      pending.set(doc.id, fetch(doc.path).then(response => {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.text();
+      }).then(text => {
+        cache.set(doc.id, text);
+        return text;
+      }).finally(() => pending.delete(doc.id)));
+    }
+    return pending.get(doc.id);
+  }
+
+  // Search the catalogue immediately. Fetch bodies only after a query, in a
+  // bounded queue shared with the reader. Failed requests remain retryable.
+  let loading = false;
+  let indexTimer;
+  let selected = -1;
+  let hits = [];
+  let marks = [];
+  let markIndex = -1;
+
+  async function indexDocs() {
+    if (loading) return;
+    const queue = DOCS.filter(doc => !cache.has(doc.id));
+    if (!queue.length) return;
+    loading = true;
+    async function worker() {
+      while (queue.length) {
+        await fetchDoc(queue.shift()).catch(() => {});
+      }
+    }
+    await Promise.all(Array.from({length: 5}, worker));
+    loading = false;
+    if (!popup.hidden) showResults();
+  }
+
+  function searchDocs(query) {
+    const tokens = H.tokensOf(query);
+    const best = new Map();
+    DOCS.forEach(doc => {
+      const topic = byId.get(baseId(doc));
+      const titles = [topic.title, topic.en].join(" ").toLowerCase();
+      const metadata = [titles, topic.group, groupLabel(topic.group), topic.summary, topic.en_summary,
+        topic.tags.join(" "), doc.tags.join(" "), doc.path.split("/").pop()].join(" ").toLowerCase();
+      const text = cache.get(doc.id) || "";
+      const lower = text.toLowerCase();
+      if (!tokens.every(t => metadata.includes(t) || lower.includes(t))) return;
+      const score = tokens.reduce((n, t) =>
+        n + (titles.includes(t) ? 6 : metadata.includes(t) ? 3 : 0) + (lower.includes(t) ? 1 : 0), 0);
+      const previous = best.get(topic.id);
+      if (!previous || previous.score < score || (previous.score === score && doc === edition(topic.id))) {
+        best.set(topic.id, { doc, topic, score, text });
+      }
     });
+    return Array.from(best.values()).sort((a, b) => b.score - a.score);
   }
 
-  // ------------------------------------------------------------ 路由
+  function selectResult(index) {
+    if (!hits.length) return;
+    if (selected !== -1) results.children[selected].setAttribute("aria-selected", "false");
+    selected = (index + hits.length) % hits.length;
+    const option = results.children[selected];
+    option.setAttribute("aria-selected", "true");
+    search.setAttribute("aria-activedescendant", option.id);
+    reveal(results, option);
+  }
 
-  function route() {
-    var raw = (location.hash || "").replace(/^#/, "");
-    // 中文锚点在 location.hash 里是百分号编码的，不解码就对不上标题的 id。
+  function showResults() {
+    const query = search.value.trim();
+    if (!query) return closeSearch();
+    const previous = hits[selected]?.doc.id;
+    hits = searchDocs(query);
+    const missing = DOCS.filter(doc => !cache.has(doc.id)).length;
+    el("docSearchHint").textContent = missing && (loading || indexTimer)
+      ? __("docs.loading_bodies")
+      : (hits.length ? __f("docs.match_count", {count: hits.length}) : __("docs.no_match"))
+        + (missing ? " " + __f("docs.partial", {count: missing}) : "");
+    results.innerHTML = gwHTML(hits.map(({doc, topic, text}, i) => {
+      const snippet = H.snippetOf(text, query);
+      const note = snippet ? window.GAWorldMarkdown.plainText(snippet)
+        .replace(/^\s*(?:#+|>|\|)\s*|\s*\|\s*$/g, "") : summaryOf(topic);
+      const other = doc !== edition(topic.id) ? (doc.id.endsWith("-en") ? "EN" : "ZH") : "";
+      return `<a role="option" id="docResult${i}" aria-selected="false" tabindex="-1" href="#${doc.id}">
+        <strong>${H.highlight(titleOf(topic), query)}</strong><small>${groupLabel(topic.group)} ${other}</small>
+        <span>${H.highlight(note, query)}</span></a>`;
+    }).join(""));
+    popup.hidden = false;
+    search.setAttribute("aria-expanded", "true");
+    search.removeAttribute("aria-activedescendant");
+    selected = -1;
+    if (previous) selectResult(Math.max(0, hits.findIndex(hit => hit.doc.id === previous)));
+  }
+
+  function closeSearch() {
+    clearTimeout(indexTimer);
+    indexTimer = null;
+    popup.hidden = true;
+    search.setAttribute("aria-expanded", "false");
+    search.removeAttribute("aria-activedescendant");
+    selected = -1;
+  }
+
+  function startSearch() {
+    clearTimeout(indexTimer);
+    if (search.value.trim()) {
+      indexTimer = setTimeout(() => {
+        indexTimer = null;
+        indexDocs();
+      }, 180);
+    }
+    showResults();
+  }
+
+  function clearMatches() {
+    marks.forEach(mark => mark.replaceWith(mark.textContent));
+    if (marks.length) article.normalize();
+    marks = [];
+    markIndex = -1;
+    el("docMatches").hidden = true;
+  }
+
+  function stepMatch(delta) {
+    if (!marks.length) return;
+    marks[markIndex]?.classList.remove("is-current");
+    markIndex = (markIndex + marks.length + delta) % marks.length;
+    const mark = marks[markIndex];
+    mark.classList.add("is-current");
+    mark.scrollIntoView({block: "center", inline: "nearest"});
+    el("docPosition").textContent = (markIndex + 1) + "/" + marks.length;
+  }
+
+  function highlightArticle(query) {
+    clearMatches();
+    if (!query) return;
+    const body = article.querySelector(".doc-body");
+    if (!body) return;
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    const tokens = H.tokensOf(query);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.parentElement.closest("button")) continue;
+      const lower = node.data.toLowerCase();
+      if (tokens.some(t => lower.includes(t))) nodes.push(node);
+    }
+    for (const node of nodes) {
+      const fragment = document.createElement("template");
+      fragment.innerHTML = gwHTML(H.highlight(node.data, query));
+      node.replaceWith(fragment.content);
+    }
+    marks = Array.from(body.querySelectorAll("mark.doc-mark"));
+    if (marks.length) {
+      el("docMatches").hidden = false;
+      stepMatch(1);
+    }
+  }
+
+  search.addEventListener("input", () => {
+    clearMatches();
+    startSearch();
+  });
+  search.addEventListener("focus", () => {
+    setDrawer(null);
+    startSearch();
+  });
+  search.addEventListener("keydown", event => {
+    if (event.isComposing || popup.hidden || !hits.length) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      results.children[Math.max(0, selected)].click();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const down = event.key === "ArrowDown";
+      selectResult(selected < 0 ? (down ? 0 : hits.length - 1) : selected + (down ? 1 : -1));
+    }
+  });
+  el("docPrev").onclick = () => stepMatch(-1);
+  el("docNext").onclick = () => stepMatch(1);
+  document.addEventListener("pointerdown", event => {
+    if (!el("docFinder").contains(event.target)) closeSearch();
+  });
+  document.addEventListener("focusin", event => {
+    if (!el("docFinder").contains(event.target)) closeSearch();
+  });
+
+  // Reader. Keep headings from the source so copied anchors also work after
+  // reloading or switching between an embedded and a standalone view.
+  function renderOutline(headings) {
+    const items = headings.filter(h => h.level === 2 || h.level === 3);
+    toc.hidden = outline.hidden = !items.length;
+    toc.innerHTML = gwHTML(`<h2>${__("docs.outline")}</h2><div>` + items.map(h =>
+      `<a class="doc-tocitem level-${h.level}" href="#${current.id}/${h.slug}">${escape(h.text)}</a>`
+    ).join("") + `</div><a class="doc-top" href="#${current.id}">↑ ${__("docs.top")}</a>`);
+    outlineLinks = Array.from(toc.querySelectorAll(".doc-tocitem"), (link, i) =>
+      ({link, heading: el(items[i].slug)}));
+    activeLink = null;
+    toc.querySelector("div").scrollTop = 0;
+  }
+
+  function trackReading() {
+    const distance = document.documentElement.scrollHeight - window.innerHeight;
+    const progress = current && distance > 0 ? Math.min(1, window.scrollY / distance) : 0;
+    el("docProgress").style.transform = "scaleX(" + progress + ")";
+    if (!outlineLinks.length) return;
+    const threshold = el("docProgress").getBoundingClientRect().bottom + 34;
+    let active = null;
+    for (const entry of outlineLinks) {
+      if (entry.heading.getBoundingClientRect().top > threshold && progress < 0.999) break;
+      active = entry.link;
+    }
+    if (active === activeLink) return;
+    activeLink?.removeAttribute("aria-current");
+    activeLink = active;
+    if (active) {
+      active.setAttribute("aria-current", "location");
+      reveal(active.parentElement, active);
+    }
+  }
+
+  function goToSection(slug) {
+    const target = slug && el(slug);
+    if (target && article.contains(target)) target.scrollIntoView({block: "start"});
+    else window.scrollTo(0, 0);
+    trackReading();
+  }
+
+  let noticeTimer;
+  function notify(text) {
+    clearTimeout(noticeTimer);
+    el("docNotice").textContent = text;
+    noticeTimer = setTimeout(() => { el("docNotice").textContent = ""; }, 2500);
+  }
+
+  async function copyText(text) {
     try {
-      raw = decodeURIComponent(raw);
-    } catch (error) {
-      /* 非法转义序列：按原样用 */
+      await navigator.clipboard.writeText(text);
+      notify(__("docs.copied"));
+    } catch (_) {
+      // Local HTTP deployments may not have the async clipboard API.
+      const field = document.createElement("textarea");
+      const focus = document.activeElement;
+      field.className = "doc-clipboard";
+      field.value = text;
+      document.body.append(field);
+      field.select();
+      try {
+        if (!document.execCommand("copy")) throw new Error();
+        notify(__("docs.copied"));
+      } catch (_) {
+        notify(__("docs.copy_error"));
+      } finally {
+        field.remove();
+        focus?.focus({preventScroll: true});
+      }
     }
-    var slash = raw.indexOf("/");
-    var id = slash >= 0 ? raw.slice(0, slash) : raw;
-    var slug = slash >= 0 ? raw.slice(slash + 1) : "";
-    var doc = byId[id] || DOCS[0];
-
-    if (current && current.id === doc.id) {
-      scrollToSlug(slug); // 同一篇里跳锚点，不重新渲染
-      return;
-    }
-    renderDoc(doc, slug);
   }
 
-  searchEl.addEventListener("input", function () {
-    query = searchEl.value.trim();
-    if (query.length >= 2) ensureFullText();
+  function renderArticle(doc, text) {
+    const result = window.GAWorldMarkdown.render(text, {resolveLink: href => resolveLink(doc, href)});
+    const heading = result.headings.find(h => h.level === 1);
+    const topic = byId.get(baseId(doc)) || doc;
+    const title = heading?.text || titleOf(topic);
+    document.title = __f("docs.doc_title", {title});
+    const twin = byId.get(doc === topic ? doc.id + "-en" : topic.id);
+    const language = doc.path.endsWith(".en.md") || doc.id === "fos" ? "en" : "zh-CN";
+    article.innerHTML = gwHTML(`<header class="doc-head">
+      <a href="#home">${icon("home")}${__("docs.home")}</a>
+      <span class="doc-crumb">${icon("arrow")}${doc.group ? groupLabel(doc.group) : __("docs.all")}</span>
+      <div>
+        ${twin ? `<a href="#${twin.id}" class="doc-twin">${language === "en" ? __("docs.chinese") : "English"}</a>` : ""}
+        <a class="doc-source" href="${escape(doc.path)}" target="_blank" rel="noopener">${icon("file")}${__("docs.source_file")}</a>
+        <button type="button" id="docCopyLink">${icon("link")}${__("docs.copy_link")}</button>
+      </div></header>
+      <div class="doc-body" lang="${language}">${heading ? "" : "<h1>" + escape(title) + "</h1>"}${result.html}</div>`);
+    const body = article.querySelector(".doc-body");
+    const metadata = body.querySelector(":scope > h1 + blockquote");
+    if (metadata?.querySelector("strong") && /\d{4}-\d{2}-\d{2}/.test(metadata.textContent)) {
+      metadata.classList.add("doc-meta");
+      // The toolbar already links to the other edition. Keep the status,
+      // date, and index, without repeating that switch inside the metadata.
+      const p = metadata.querySelector("p");
+      const br = p?.querySelector("br");
+      if (br && twin && br.nextSibling?.textContent.length < 15 && p.lastElementChild?.hash === "#" + twin.id) {
+        while (br.nextSibling) br.nextSibling.remove();
+        br.remove();
+      }
+    }
+    body.querySelectorAll("h2[id], h3[id]").forEach(heading => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "doc-copy-section";
+      button.title = __("docs.copy_section");
+      button.setAttribute("aria-label", button.title + " · " + heading.textContent);
+      button.innerHTML = gwHTML(icon("link"));
+      heading.append(button);
+    });
+    body.querySelectorAll("pre.md-code").forEach(pre => {
+      const block = document.createElement("div");
+      block.className = "doc-code";
+      const lang = pre.querySelector("code").className.replace(/^lang-/, "");
+      block.innerHTML = gwHTML(`<div><span>${escape(lang)}</span><button type="button" class="doc-copy-code">
+        ${icon("copy")}${__("docs.copy_code")}</button></div>`);
+      pre.replaceWith(block);
+      block.append(pre);
+    });
+    renderOutline(result.headings);
+  }
+
+  article.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.matches(".doc-copy-code")) copyText(button.closest(".doc-code").querySelector("code").textContent);
+    if (button.id === "docCopyLink" || button.matches(".doc-copy-section")) {
+      const url = new URL(location.href);
+      url.hash = current.id + (button.id === "docCopyLink" ? "" : "/" + button.parentElement.id);
+      copyText(url.href);
+    }
+    if (button.id === "docRetry") route(true);
+  });
+
+  let drawer = null;
+  function setDrawer(panel) {
+    if (panel) closeSearch();
+    drawer = panel;
+    el("docShade").hidden = !panel;
+    document.body.classList.toggle("has-drawer", !!panel);
+    for (const [element, button] of [[side, menu], [toc, outline]]) {
+      element.classList.toggle("is-open", element === panel);
+      button.setAttribute("aria-expanded", String(element === panel));
+    }
+    if (panel) {
+      const item = panel.querySelector("[aria-current]") || panel.querySelector("a");
+      item?.focus({preventScroll: true});
+      if (item) reveal(panel === toc ? item.parentElement : panel, item);
+    }
+  }
+  menu.onclick = () => setDrawer(drawer === side ? null : side);
+  outline.onclick = () => setDrawer(drawer === toc ? null : toc);
+  el("docShade").onclick = () => setDrawer(null);
+  window.addEventListener("resize", () => {
+    if (drawer && !(drawer === toc ? outline : menu).offsetWidth) setDrawer(null);
+    trackReading();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (event.key === "/" && event.target !== search) {
+      event.preventDefault();
+      search.focus();
+      search.select();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      if (drawer) {
+        const trigger = drawer === toc ? outline : menu;
+        setDrawer(null);
+        trigger.focus();
+      } else {
+        search.value = "";
+        search.blur();
+        closeSearch();
+        clearMatches();
+      }
+    }
+  });
+
+  let selectedQuery = "";
+  async function route(force = false) {
+    const [id, rawSlug] = location.hash.slice(1).split("/");
+    const slug = decode(rawSlug || "");
+    const doc = id.startsWith("file=") ? linkedDoc("/docs/" + decode(id.slice(5))) : byId.get(id);
+    const query = selectedQuery;
+    selectedQuery = "";
+    setDrawer(null);
+    closeSearch();
+    if (!force && doc && current?.id === doc.id && article.querySelector(".doc-body")) {
+      if (query) highlightArticle(query);
+      if (!query || !marks.length) goToSection(slug);
+      return;
+    }
+    const ticket = ++revision;
+    current = doc || null;
+    outlineLinks = [];
+    toc.hidden = outline.hidden = true;
+    clearMatches();
+    search.value = query;
+    el("docHome").hidden = !!doc;
+    article.hidden = !doc;
+    main.classList.toggle("is-reading", !!doc);
     renderSide();
+    window.scrollTo(0, 0);
+    trackReading();
+    if (!doc) {
+      article.removeAttribute("aria-busy");
+      document.title = __("docs.page_title");
+      article.replaceChildren();
+      return;
+    }
+    article.textContent = __("docs.loading");
+    article.setAttribute("aria-busy", "true");
+    try {
+      const text = await fetchDoc(doc);
+      if (ticket !== revision) return;
+      renderArticle(doc, text);
+      if (query && search.value === query) highlightArticle(query);
+      if (slug || !marks.length) goToSection(slug);
+    } catch (error) {
+      if (ticket !== revision) return;
+      article.innerHTML = gwHTML(`<p class="doc-error">${escape(__f("docs.read_failed", {path: doc.path, error: error.message}))}</p>
+        <button id="docRetry" type="button">${__("docs.retry")}</button>`);
+    } finally {
+      if (ticket === revision) article.removeAttribute("aria-busy");
+    }
+  }
+
+  document.addEventListener("click", event => {
+    const link = event.target.closest('a[href^="#"]');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (results.contains(link)) selectedQuery = search.value.trim();
+    main.focus({preventScroll: true});
+    if (link.hash === location.hash) {
+      event.preventDefault();
+      route();
+    }
   });
+  window.addEventListener("hashchange", () => route());
+  window.addEventListener("scroll", trackReading, {passive: true});
+  el("docLang").onclick = () => setLocale(english() ? "zh-CN" : "en");
 
-  window.addEventListener("hashchange", route);
-  window.addEventListener("scroll", markTocActive, { passive: true });
-
-  /* Redraw on a language switch: the chrome, the group headings and the
-     summaries all come from JS, and the first paint can land before the locale
-     file does. route() re-renders the open document too, so its kicker and
-     source line follow. */
-  document.addEventListener("locale-changed", function () {
-    renderMeta();
-    // route() short-circuits when the same document is already open, so clear
-    // `current` to make it redraw the article, its kicker and the sidebar.
-    current = null;
-    route();
-  });
-
-  renderMeta();
-  route();
+  let initialized = false;
+  function localize() {
+    if (initialized && current && byId.has(current.id)) {
+      const next = edition(baseId(current));
+      if (next !== current) history.replaceState(null, "", "#" + next.id);
+    }
+    initialized = true;
+    renderHome();
+    route(true);
+  }
+  document.addEventListener("locale-changed", localize);
+  if (getLocale()) localize();
 }());

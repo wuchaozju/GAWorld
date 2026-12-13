@@ -2,11 +2,47 @@
 :root[data-theme="dark"] .oc-workbench { --oc-sheet: #192722; --oc-wash: #22372e; --oc-accent: #8dceae; --oc-ink: #e0eee6; --oc-muted: #a4bdb0; --oc-line: #3b5147; }
 .oi-pane { display: block; }
 .oc-workbench [hidden] { display: none !important; }
-.oc-steps { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); border-bottom: 1px solid var(--oc-line); margin-bottom: 1.5rem; }
-.oc-steps button { border: 0; border-bottom: 3px solid transparent; padding: .8rem .5rem; background: transparent; color: var(--oc-muted); text-align: left; font: inherit; cursor: pointer; }
-.oc-steps b { display: block; margin-bottom: .45rem; font-family: Georgia,serif; font-size: 1.5rem; font-weight: 400; }
-.oc-steps [aria-current="step"] { color: var(--oc-accent); border-bottom-color: var(--oc-accent); }
-.oc-steps button:disabled { opacity: .45; cursor: default; }
+#rwPaneOrganizationIntelligence { min-width: 0; }
+#rwPaneOrganizationIntelligence[hidden], #rwPaneGovernance[hidden], #oiComparisonPane[hidden], .oi-shared [hidden] { display: none !important; }
+.oi-workflow {
+  display: grid; grid-template-columns: repeat(7,minmax(0,1fr));
+  border-block: 1px solid var(--line); margin: 4px 0 14px;
+}
+.oi-workflow button {
+  display: flex; align-items: center; gap: 9px; padding: 13px 10px;
+  border: none; background: none; color: var(--ink-soft); text-align: left;
+  font: 600 var(--fs-sm)/1.4 var(--font-sans); cursor: pointer;
+}
+.oi-workflow b { font: 500 19px/1.1 var(--font-serif); font-variant-numeric: tabular-nums; }
+.oi-workflow [aria-current="step"] {
+  background: var(--green-soft); color: var(--green-deep); box-shadow: inset 0 -3px 0 var(--green);
+}
+.oi-workflow button:disabled { color: var(--muted); opacity: .72; cursor: default; }
+.oi-workflow button:hover:not(:disabled) { background-color: var(--green-pale); }
+.oi-workflow button:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.oi-shared .rw-card { margin: 0 0 14px; padding: 12px 18px; overflow-wrap: anywhere; }
+.oi-shared .gov-error { color: var(--red); }
+.oi-shared .btn { min-height: 40px; white-space: normal; }
+.oi-shared .rw-hint { font-size: var(--fs-sm); }
+.oc-rule-context {
+  color: var(--oc-ink); padding: 12px 16px; margin-block: 12px;
+  background: var(--oc-wash); border-inline-start: 3px solid var(--oc-accent);
+  font-size: var(--fs-sm); overflow-wrap: anywhere;
+}
+.oc-rule-context p { margin: 5px 0 0; }
+.oc-rule-context a, #ocGuide { color: var(--oc-accent); text-decoration: underline; text-underline-offset: 3px; }
+.oc-rule-context .btn { margin-top: 10px; }
+.oc-empty-comparison dt { padding-top: .9rem; border-top: 1px solid var(--oc-line); font-weight: 600; }
+.oc-empty-comparison dd { margin: .3rem 0 1.2rem; color: var(--oc-muted); line-height: 1.75; font-size: var(--fs-sm); }
+.oc-workbench [data-oc-pane] h2 { scroll-margin-top: 18px; }
+@media (max-width: 950px) {
+  .oi-workflow button { flex-direction: column; align-items: flex-start; padding: 9px 5px; gap: 4px; }
+}
+@media (max-width: 640px) {
+  .oi-workflow { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .oi-workflow button { font-size: 12px; padding: 8px 5px; min-height: 44px; gap: 3px; }
+  .oi-workflow b { font-size: 14px; }
+}
 .oc-layout { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(235px,1fr); align-items: start; gap: 1.5rem; }
 .oc-main,.oc-sidebar { min-width: 0; }
 .oc-workbench .rw-card { color: var(--oc-ink); background: var(--oc-sheet); border: 1px solid var(--oc-line); border-radius: 7px; padding: clamp(1.1rem,2.2vw,2rem); margin-bottom: 1rem; }
@@ -38,7 +74,10 @@
 .oc-check-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap: .3rem .9rem; }
 .oc-check-grid .oc-check { margin-top: .35rem; }
 .oc-method { border-top: 1px solid var(--oc-line); padding-top: .6rem; }
-.oc-method h4 { margin: .25rem 0; font-size: 1.1rem; }
+.oc-method h4 { margin: .25rem 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.oc-rules-preview { font-size: var(--fs-sm); overflow-wrap: anywhere; margin-block: .6rem; }
+.oc-rules-preview summary { cursor: pointer; color: var(--oc-accent); font-weight: 600; }
+.oc-rules-preview ol { padding-inline-start: 1.35rem; line-height: 1.6; }
 .oc-method svg { display: block; max-width: 260px; width: 100%; margin: auto; color: var(--oc-muted); }
 .oc-method circle { fill: var(--oc-wash); stroke: var(--oc-accent); }
 .oc-method text { fill: var(--oc-ink); font-size: 12px; }
@@ -57,8 +96,8 @@
 .oc-workbench button[aria-busy="true"] { cursor: progress; }
 .oc-legacy { margin-top: 2rem; }.oc-legacy-layout { display: grid; grid-template-columns: minmax(0,2fr) minmax(240px,1fr); gap: 1rem; }
 @media(max-width:850px) { .oc-layout { grid-template-columns: minmax(0,1fr); }.oc-sidebar { display:grid;grid-template-columns: 1fr 1fr;gap:1rem; }.oc-method svg { max-height:180px; }.oc-legacy-layout{grid-template-columns:1fr;} }
-@media(max-width:540px) { .oc-steps { grid-template-columns: repeat(3,minmax(0,1fr)); }.oc-steps button { font-size:.78rem; }.oc-steps b { font-size:1.15rem; }.oc-fields,.oc-sidebar,.oc-baselines{grid-template-columns:minmax(0,1fr);}.oc-score{gap:.5rem;}.oc-score small{font-size:.7rem;}.oc-actions .btn{font-size:.83rem;} }
-@media(prefers-reduced-motion:no-preference) { .oc-steps [aria-current="step"] { transition: border-color .2s; } }
+@media(max-width:540px) { .oc-fields,.oc-sidebar,.oc-baselines{grid-template-columns:minmax(0,1fr);}.oc-score{gap:.5rem;}.oc-score small{font-size:.7rem;}.oc-actions .btn{font-size:.83rem;} }
+@media(prefers-reduced-motion:no-preference) { .oi-workflow [aria-current="step"] { transition: border-color .2s; } }
 
 /* The verdict of every candidate against the shared control. */
 .oc-verdicts{margin:.6rem 0;padding:.5rem .7rem;border-left:3px solid var(--oc-accent,#5b7cfa);background:var(--oc-surface-soft,rgba(91,124,250,.06));border-radius:.3rem}

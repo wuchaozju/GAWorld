@@ -12,6 +12,7 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -43,6 +44,104 @@ class PublicSectorRouteTests(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as f:
             for row in rows:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    def test_overview_filters_by_run_before_taking_each_history_window(self):
+        self._write("public_sector.change", [{"run": "latest", "government": "welfare"}])
+        recent = [{"run": "latest", "day": day} for day in range(1, 131)]
+        other = [{"run": "other", "day": day} for day in range(1, 131)]
+        for table in ("daily", "fiscal", "metrics", "commitment", "opinion", "election"):
+            self._write(f"public_sector.{table}", recent + other)
+
+        runtime = api.public_runtime()
+        self.assertEqual("latest", runtime["run"])
+        for key in ("daily", "fiscal", "metrics", "commitments", "opinion"):
+            self.assertEqual(recent[-120:], runtime[key], key)
+        self.assertEqual(recent[-50:], runtime["elections"])
+        # The standalone history endpoint remains a cross-run audit trail.
+        self.assertEqual(other[-50:], api.public_elections()["rows"])
+
+    def test_national_minimum_comes_from_the_live_registry_but_history_stays_pinned(self):
+        from gaworld.country import registry
+
+        root = Path(self.tmp.name)
+        registry.create(root, "测试国", "XX")
+        registry.default_seed(root).write_text("id\n1\n", encoding="utf-8")
+        registry.assign(root, "", "XX")
+        country = registry.publish(root, "XX", "basic_income_daily", 35)
+        preview = api.public_runtime()
+        self.assertIsNone(preview["run"])
+        self.assertTrue(preview["enabled"])
+        self.assertEqual({"basic_income_daily": 35}, preview["minimums"])
+        self.assertEqual(35, preview["announced_policies"]["basic_income_daily"])
+
+        row = {"run": "previous", "government": "baseline"}
+        self._write("public_sector.change", [{**row, "day": 0, "policies": {"basic_income_daily": 35}}])
+        self._write(
+            "public_sector.daily",
+            [{**row, "day": 1, "country": country, "target_policies": {"basic_income_daily": 35}}],
+        )
+        self._write("public_sector.decree", [{**row, "day": 2, "lever": "basic_income_daily", "to": 10}])
+        registry.publish(root, "XX", "basic_income_daily", 50)
+        runtime = api.public_runtime()
+        self.assertEqual({"basic_income_daily": 50}, runtime["minimums"])
+        self.assertEqual(35, runtime["announced_policies"]["basic_income_daily"])
+
+    def test_an_untagged_legacy_change_cannot_claim_a_tagged_settlement(self):
+        self._write("public_sector.change", [{"government": "minimal"}])
+        self.assertEqual("minimal", api.public_runtime()["government"])
+        self._write("public_sector.daily", [{"run": "r", "government": "welfare"}])
+        runtime = api.public_runtime()
+        self.assertEqual("r", runtime["run"])
+        self.assertEqual([], runtime["changes"])
+        self.assertEqual("welfare", runtime["government"])
+        self.assertFalse(runtime["has_policy_snapshot"])
+
+    def test_historical_program_survives_a_government_being_replaced_or_removed(self):
+        current = {"run": "r", "government": "removed"}
+        previous = {"run": "r", "government": "welfare"}
+        self._write(
+            "public_sector.change",
+            [
+                {**previous, "day": 0},
+                {
+                    **current,
+                    "day": 4,
+                    "_time": "11:00",
+                    "name": "当时名称",
+                    "policies": {"min_hourly_wage": 13, "pension_daily": 20},
+                },
+            ],
+        )
+        self._write("public_sector.daily", [{**previous, "day": 3, "target_policies": {"pension_daily": 99}}])
+        self._write(
+            "public_sector.decree",
+            [
+                {**current, "day": 4, "_time": "09:00", "lever": "pension_daily", "to": 5},
+                {**previous, "day": 4, "lever": "pension_daily", "to": 7},
+                {**current, "day": 4, "_time": "12:00", "lever": "min_hourly_wage", "to": 15},
+            ],
+        )
+        runtime = api.public_runtime()
+        self.assertEqual("当时名称", runtime["announced_name"])
+        self.assertTrue(runtime["has_policy_snapshot"])
+        self.assertEqual({"min_hourly_wage": 15, "pension_daily": 20}, runtime["announced_policies"])
+        self.assertIn("当时名称", runtime["announced_brief"])
+        self.assertIn("最低时薪 15 元", runtime["announced_summary"])
+
+    def test_daily_target_is_a_snapshot_even_when_the_change_log_is_unavailable(self):
+        row = {"run": "r", "government": "welfare"}
+        self._write("public_sector.daily", [{**row, "day": 3, "target_policies": {"pension_daily": 90}}])
+        self._write(
+            "public_sector.decree",
+            [
+                {**row, "day": 1, "lever": "pension_daily", "to": 10},
+                {**row, "day": 4, "lever": "min_hourly_wage", "to": 20},
+            ],
+        )
+        runtime = api.public_runtime()
+        self.assertEqual("welfare", runtime["government"])
+        self.assertEqual({"pension_daily": 90, "min_hourly_wage": 20}, runtime["announced_policies"])
+        self.assertTrue(runtime["has_policy_snapshot"])
 
     def test_the_fiscal_route_serves_the_books(self):
         self._write(

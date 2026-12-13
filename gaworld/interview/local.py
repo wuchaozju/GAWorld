@@ -104,7 +104,9 @@ class CityInterviewer:
         if self._population is None:
             from gaworld.interview.roster import load_population
 
-            self._population = load_population(self._selected_city())
+            # The child's configured paths already point at the selected city
+            # or personal seed. Resolving its slug again bypasses private edits.
+            self._population = load_population("")
         return self._population
 
     def final_states(self) -> dict[int, dict[str, float]]:
@@ -112,9 +114,6 @@ class CityInterviewer:
         if self._final_states is None:
             self._final_states = read_final_states(self._final_state_csv) if self._final_state_csv else {}
         return self._final_states
-
-    def _selected_city(self) -> str:
-        return str(self._config().get("city") or "")
 
     # -- persona -----------------------------------------------------------
 

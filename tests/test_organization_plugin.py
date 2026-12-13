@@ -313,7 +313,9 @@ def test_dashboard_reset_can_discard_incomplete_prior_organization_state(tmp_pat
 
     monkeypatch.setattr(runs.subprocess, "run", reset)
     monkeypatch.setattr(
-        runs.subprocess, "Popen", lambda cmd, **kw: commands.append(cmd[-1]) or SimpleNamespace()
+        runs.subprocess,
+        "Popen",
+        lambda cmd, **kw: commands.append(cmd[-1]) or SimpleNamespace(wait=lambda: 0),
     )
     runs.launch({}, {"reset": True})
     assert commands == ["reset", "run"]
@@ -390,7 +392,11 @@ def test_reset_clears_organization_output_without_removing_seed_definition(tmp_p
     output = tmp_path / "organizations"
     output.mkdir()
     (output / "snapshot.json").write_text("{}")
-    config = _config(tmp_path)
+    config = _config(tmp_path, output_root=str(tmp_path), log_dir=str(tmp_path / "logs"))
+    media = tmp_path / "media"
+    media.mkdir()
+    (media / "messages.jsonl").write_text("{}\n")
+    (media / "stats.json").write_text("{}")
     config["organizations"]["output_dir"] = str(output)
     monkeypatch.setattr(sim, "CONFIG", config)
     monkeypatch.setattr(sim, "save_sim_state", lambda state: None)
@@ -406,4 +412,5 @@ def test_reset_clears_organization_output_without_removing_seed_definition(tmp_p
         monkeypatch.setattr(sim, name, str(tmp_path / name))
     sim.reset_simulation()
     assert list(output.iterdir()) == []
+    assert list(media.iterdir()) == []
     assert config["organizations"]["seeds"] == []

@@ -37,7 +37,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   C.bindWorld = async function (world) {
     if (C.embedded && window.parent.GAWorldConsole.worldReady) {
       var expected = await window.parent.GAWorldConsole.worldReady;
-      if (expected !== world) throw new Error('世界已在其他页面切换，请刷新整个 Dashboard 后继续');
+      if (expected !== world) throw new Error('其他页面已切换世界。请刷新整个控制台，确认当前世界后再继续。');
     }
     C.world = world;
   };

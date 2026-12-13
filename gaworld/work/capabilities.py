@@ -21,6 +21,7 @@ import os
 import re
 from typing import Any, Callable, Iterable, Optional
 
+from gaworld.llm.providers import bind_resident
 from gaworld.logging_setup import get_logger
 from gaworld.work.schemas import (
     ADAPTERS,
@@ -252,7 +253,7 @@ def derive_one(
             return _merge_growth_surface(agent, cached)
     prompt = _build_prompt(agent)
     try:
-        raw = llm(prompt)
+        raw = bind_resident(llm, agent_id)(prompt)
     except Exception as exc:  # noqa: BLE001 — degrade gracefully
         _LOG.warning("capability LLM call failed for agent %s: %s", agent_id, exc)
         raw = ""

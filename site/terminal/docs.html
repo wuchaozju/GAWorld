@@ -7,7 +7,7 @@
   <meta name="description" content="GAWorld Terminal Docs — 文档概览与导航" />
   <meta name="robots" content="noindex" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
-  <link rel="stylesheet" href="/terminal/docs.css" />
+  <link rel="stylesheet" href="/site/terminal/docs.css?v=20261213" />
   <link rel="stylesheet" href="/site/brand.css" />
 </head>
 <body class="brand-on-dark">
@@ -18,21 +18,21 @@
 
   <div class="shell">
     <header class="topbar">
-      <a class="brand" href="/terminal/index.html" aria-label="GAWorld home">
+      <a class="brand" href="/site/terminal/index.html" aria-label="GAWorld home">
         <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <span class="brand-name">GAWorld</span>
         <span class="brand-tag">// docs</span>
       </a>
       <nav class="topnav" aria-label="页面导航">
-        <a href="/terminal/index.html">landing</a>
-        <a href="/terminal/console.html">console</a>
-        <a href="/terminal/simviz.html">simviz</a>
-        <a href="/terminal/citymap.html">citymap</a>
-        <a href="/site/dashboard/docs.html" class="is-active">cream_docs</a>
+        <a href="/site/terminal/index.html">home</a>
+        <a href="/site/terminal/console.html">console</a>
+        <a href="/site/terminal/simviz.html">replay</a>
+        <a href="/site/terminal/citymap.html">map</a>
+        <a href="/site/dashboard/docs.html">docs ↗</a>
       </nav>
       <span class="topbar-status">
         <span class="pulse-dot" aria-hidden="true"></span>
-        DOC_LIVE · 17 files
+        QUICK_START
       </span>
     </header>
 
@@ -40,20 +40,20 @@
       <aside class="toc" aria-label="文档目录">
         <p class="toc-label">// table_of_contents</p>
         <ul>
-          <li><a href="#overview" class="is-active">overview</a></li>
+          <li><a href="#overview">overview · 概览</a></li>
           <li><a href="#install">install · 安装</a></li>
           <li><a href="#first-run">first_run · 第一次跑仿真</a></li>
           <li><a href="#counterfactual">counterfactual · 反事实对照</a></li>
           <li><a href="#city">city · 造一座城</a></li>
           <li><a href="#persona">persona · 从真人蒸馏</a></li>
           <li><a href="#plugin">plugin · 写自己的插件</a></li>
-          <li><a href="#research">research · 实验写作</a></li>
-          <li><a href="#playground">playground · 互动场</a></li>
+          <li><a href="#research">research · 研究工作台</a></li>
+          <li><a href="#playground">playground · 游戏场</a></li>
         </ul>
         <p class="toc-label" style="margin-top: 22px;">// all_docs</p>
         <ul>
-          <li><a href="/site/dashboard/docs.html">cream view ↗</a></li>
-          <li><a href="/console#docs">in-console docs ↗</a></li>
+          <li><a href="/site/dashboard/docs.html#docs-index">文档索引 ↗</a></li>
+          <li><a href="/console#docs">在控制台查看 ↗</a></li>
         </ul>
       </aside>
 
@@ -64,103 +64,104 @@
           到<span style="color: var(--amber);">写自己的插件</span><span style="color: var(--phosphor);">.</span>
         </h1>
         <p>
-          这里显示的就是仓库 <code>docs/</code> 里的文档本身 <span class="quiet">— 不是复制过来的副本</span>。
-          改了代码库里的文档,这里立刻同步。下面给一份终端风的快速入口。
+          在终端试跑一天，再到控制台查看居民的行动。每节末尾都有对应的操作指南。
         </p>
 
         <div class="callout">
           <b>// QUICK PATH</b>
-          如果你只是想跑一次仿真:<code>python generative_city_sim.py run --sim-days 30</code>。
-          想做对照实验,加 <code>--with-event policy.json</code>。
+          已安装依赖？在项目根目录运行 <code>python -m gaworld.group --size 50 --days 1 --no-llm</code>。
+          这次试跑在内存里生成 50 位模拟居民，无需模型密钥。完成后确认终端显示 <code>LLM 调用（实测）：0</code>。
         </div>
 
         <h2 id="overview">overview · 概览</h2>
         <p>
-          GAWorld 把城市社会仿真拆成 5 个阶段: <b>build</b> → <b>run</b> → <b>experiment</b> → <b>analyze</b> → <b>playground</b>。
-          每个阶段对应控制台里的若干视图。下表把 13 个视图按阶段排好:
+          想知道一位居民为什么换了出行路线，可以先看行动记录，再到 Agent Studio 采访这位居民。
+          想知道同一批居民遇到不同事件时会怎样选择，可以在研究工作台设计平行世界。
         </p>
-        <pre><span class="comment"># 13 views · 5 stages · 同一批居民 + 同一份配置</span>
-1 build    · cities · population · agent_studio
-2 run      · dashboard · simulation_replay
-3 experiment · parallel_worlds · cooperation · survey · external
-4 analyze  · analytics · research
-5 playground · games (persuasion / disaster / rumor) · docs · settings</pre>
+        <a class="btn btn-ghost" href="/site/dashboard/docs.html#group-interview">单人和群体采访 ↗</a>
 
         <h2 id="install">install · 安装</h2>
-        <p>Python ≥ 3.11。本地运行,无构建步骤,无需联网即可查看控制台。</p>
-<pre>$ git clone https://github.com/&lt;org&gt;/gaworld.git
-$ cd gaworld
-$ pip install -r requirements.txt
-$ python generative_city_sim.py run   <span class="comment"># 打开控制台</span></pre>
+        <p>源码安装需要 Python 3.11 或更高版本。已有源码时，直接在项目根目录安装依赖。</p>
+        <pre><span class="comment"># 获取源码</span>
+git clone https://github.com/wuchaozju/GAWorld.git
+cd GAWorld
+
+<span class="comment"># 安装依赖，启动控制台</span>
+python -m pip install -r requirements.txt
+python generative_city_sim.py dashboard --port 8766</pre>
+        <p>保持终端运行，在本机浏览器打开 <code>http://127.0.0.1:8766/console</code>。使用已部署的平台时，直接访问管理员提供的地址。</p>
+        <a class="btn btn-ghost" href="/site/dashboard/docs.html#tutorial">完整教程 ↗</a>
 
         <h2 id="first-run">first_run · 第一次跑仿真</h2>
-        <p>
-          默认人口 51,默认城市 <code style="color: var(--phosphor)">杭州 · 临安</code>。控制台打开后:
-        </p>
+        <p>打开控制台后，先切换到练习用的世界。这次仿真会更新所选世界的居民状态和记忆。</p>
         <ul>
-          <li>进入 <code>/terminal/console.html</code>(或 cream 版 <code>/console</code>)</li>
-          <li>侧栏 <b>run / dashboard</b> → 看 4 个核心指标</li>
-          <li>侧栏 <b>run / simulation</b> → 进入 <code>/terminal/simviz.html</code> 逐帧回放</li>
+          <li>在「配置 → 语言模型」测试连接，选好默认后端并保存。云服务可能按调用收费。</li>
+          <li>核对城市和两位居民的编号。设置仿真天数为 1、步长单位为天，打开「长时段快进」。</li>
+          <li>点击「运行仿真」，在「运行输出」检查任务是否正常结束，并找出两位居民各自的日简报。</li>
         </ul>
-
         <div class="callout steel">
-          <b>// TIP · LIVE</b>
-          仿真默认就在跑。控制台右上角会显示 <code>SIM_LIVE · 51 agents · day 14</code>。
-          想暂停,直接关掉终端进程即可 — 数据会写到 <code>output/state/</code>。
+          <b>// CHECK OUTPUT</b>
+          如果日志出现「确定性占位」，请先检查模型连接和任务路由。分析模型回答时要排除占位简报。
         </div>
+        <a class="btn btn-ghost" href="/site/dashboard/docs.html#tutorial/16-常见问题">运行排障 ↗</a>
 
         <h2 id="counterfactual">counterfactual · 反事实对照</h2>
         <p>
-          「同一批居民 / 同一个种子 / 只换一件事」是 GAWorld 的核心姿势。
-          通过 <code>parallel_worlds</code> 视图同时跑两个世界,然后在 <code>analytics</code> 里看 Δ。
+          政务窗口晚一点关门，哪些居民更容易办成事？在「研究工作台 → 平行世界」选择「政务窗口延时开放」。
+          核对名单后点「运行平行世界」，对比同一批模拟居民在不同开放时段的办成率和总耗时。
         </p>
-<pre><span class="comment"># 例:拥堵对出行的影响</span>
-<span class="who">with_event</span>   = baseline + transit_delay(8min)
-<span class="who">without</span>      = baseline
-<span class="who">impact</span>       = Δ(with, without) → stress / time_use / mood</pre>
+        <pre><span class="comment"># 窗口每天开放八小时</span>
+<span class="who">常规</span>   09:00–17:00
+<span class="who">延时</span>   12:00–20:00
+<span class="who">分段</span>   08:00–12:00 / 16:00–20:00</pre>
+        <a class="btn btn-ghost" href="/site/dashboard/docs.html#parallel-worlds/14-政务窗口延时开放">平行世界案例 ↗</a>
 
         <h2 id="city">city · 造一座城</h2>
-        <p>
-          通过 <code>gaworld.city create</code> 命令创建可复用的城市 bundle,落到 <code>data/cities/&lt;slug&gt;/</code>。
-          控制台顶部会自动列出已建城市,直接切换即可。
-        </p>
+        <p>在项目根目录离线建城，用 <code>list</code> 核对城市名称。创建城市和切换当前城市是两个步骤。</p>
+        <pre>python -m gaworld.city create "柳溪村" --offline --scale tiny --size 100
+python -m gaworld.city list</pre>
+        <p>离线模式按地名生成模拟地图。打开控制台的「城市」页面，切换到新城，核对居民名单。</p>
+        <a class="btn btn-ghost" href="/site/dashboard/docs.html#city">城市教程 ↗</a>
 
         <h2 id="persona">persona · 从真人蒸馏</h2>
         <p>
-          Agent Studio 的「+ 从真人蒸馏」入口,接受人名或 URL,自动调研 + 提炼
-          思维框架,落到 <code>output/personas/&lt;slug&gt;/persona.json</code>。
-          <b>蒸馏</b>与<b>部署</b>是分开的两步 — 部署才会写 seed CSV。
+          在 Agent Studio 选择「＋ 从真人蒸馏」，输入姓名或公开资料网址。
+          先核对资料来源和画像边界，再决定是否部署为居民。系统只在部署或保存居民时写入城市名单。
         </p>
+        <a class="btn btn-ghost" href="/site/dashboard/docs.html#persona">真人蒸馏教程 ↗</a>
 
         <h2 id="plugin">plugin · 写自己的插件</h2>
         <p>
-          写一个 <code>gaworld.kernel.Plugin</code> 子类,经 <code>CONFIG["plugins"]</code> 或
-          entry point 装配。新代码只写进 <code>gaworld/</code> 包,不再加根目录模块。
+          继承 <code>gaworld.kernel.Plugin</code>，在 <code>setup</code> 中订阅需要的事件。
+          例如，想在每天开始时记录一次状态，可以监听 <code>on_day_start</code>。
+          通过 <code>CONFIG["plugins"]</code> 或包的 entry point 注册插件。
         </p>
         <div class="callout red">
-          <b>// WARNING</b>
-          旧 <code>legacy/</code> 是 flat 模块的归档,与新代码不互通。导入请走 <code>gaworld.*</code>。
+          <b>// IMPORTS</b>
+          <code>legacy/</code> 存放旧模块。新增代码请从 <code>gaworld.*</code> 导入。
         </div>
+        <a class="btn btn-ghost" href="/site/dashboard/docs.html#plugin-authoring">插件作者指南 ↗</a>
 
-        <h2 id="research">research · 实验写作</h2>
+        <h2 id="research">research · 研究工作台</h2>
         <p>
-          <code>research</code> 视图把一次实验写进可复现的 research notebook —
-          配置 / 事件 / 种子 / 关键指标全在;Markdown 可直接导出。
+          输入研究问题或上传论文，核对研究方案、预注册指标和预算，再运行实验。
+          解读结果时请注明模型、样本和种子。要判断现实中的政策效果，还需要独立的实测数据。
         </p>
+        <a class="btn btn-ghost" href="/site/dashboard/docs.html#research-workbench">研究工作台教程 ↗</a>
 
-        <h2 id="playground">playground · 互动场</h2>
-        <p>
-          控制台 <code>games</code> 视图聚合了三个轻量交互:
-        </p>
+        <h2 id="playground">playground · 游戏场</h2>
+        <p>可以从这些玩法开始，观察模拟居民怎样回应同一个问题或事件。</p>
         <ul>
-          <li><b>persuasion</b> — 辩论,在 turn 限制内反复说服</li>
-          <li><b>disaster mode</b> — 一批居民走完一个灾难阶段,结构化作答</li>
-          <li><b>rumor spread</b> — 谣言沿社会网络扩散,报告扩散树</li>
+          <li><b>persuasion · 说服游戏</b> 在限定轮数内对话，比较居民前后两次回答。</li>
+          <li><b>disaster mode · 灾害模式</b> 逐幕查看居民的行动、恐慌程度和互助情况。</li>
+          <li><b>rumor spread · 谣言扩散</b> 沿传播树追踪谁转发、谁求证、谁辟谣。</li>
         </ul>
+        <a class="btn btn-ghost" href="/site/dashboard/docs.html#playground">游戏场教程 ↗</a>
 
         <p style="margin-top: 36px; color: var(--muted); font-size: 0.85rem;">
-          完整文档请看 <a href="/site/dashboard/docs.html" style="color: var(--phosphor); text-decoration: none;">cream 版的 /dashboard/docs.html</a>,
-          或在控制台内的 <code>docs</code> 视图里搜索。
+          查看更多教程与开发参考，或在
+          <a href="/site/dashboard/docs.html" style="color: var(--phosphor); text-decoration: none;">文档中心</a>
+          搜索标题和正文。
         </p>
       </article>
     </div>

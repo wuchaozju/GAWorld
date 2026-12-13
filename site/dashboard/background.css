@@ -50,3 +50,5 @@ table{border-collapse:collapse;width:100%;margin-top:8px;font-variant-numeric:ta
 #draft-form{margin:12px 0;align-items:end}.draft-description{flex:1 1 24rem}
 .indicator-editor{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;padding:12px}
 .indicator-editor .event-fields{margin:0 0 8px}#event-summary{margin:16px 0}#event-summary .inline{margin-top:12px}
+
+.draft-option { margin-top: 8px; }

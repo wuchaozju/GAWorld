@@ -153,17 +153,24 @@ entry = "`/site/dashboard/research.html?tab=replication`"
 features = ["社会调查/实验拟合度（研究工作台页签）"]
 
 [[axis.group.feature]]
-name = "经济政策检验"
-desc = "同一居民名册配对核算 30 天的税收、补贴、收入和预算"
+name = "政策仿真与优化"
+desc = "比较政策文本与修订版，按共同有效回答、评分权重和生活变差比例上限推荐方案。也可推演家庭续租与搬迁"
 entry = "`/site/dashboard/research.html?tab=policy`"
+features = ["政策仿真与优化"]
+doc = "docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md"
+
+[[axis.group.feature]]
+name = "经济政策检验"
+desc = "同一名册核算 30 天收支，在样本预算内比较最多 8 个税收或补贴参数"
+entry = "`/site/dashboard/research.html?tab=policy&policy_mode=economic`"
 features = ["经济政策检验"]
 doc = "docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md"
 
 [[axis.group.feature]]
-name = "组织智能"
-desc = "冻结救援任务与人口，对照组织档案保留、移除和全员更替"
-entry = "`/site/dashboard/research.html?tab=organization-intelligence`"
-features = ["组织智能（研究工作台页签）"]
+name = "组织智能与治理"
+desc = "用 25 个制度实验或已有材料设计组织，比较居民团队的成绩与代价，保存做法供合作任务使用"
+entry = "制度实验 `/site/dashboard/research.html?tab=governance` · 设计组织 `/site/dashboard/research.html?tab=organization-intelligence`"
+features = ["组织智能与治理 · 制度实验", "组织智能与治理 · 居民组织对照"]
 doc = "docs/guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md"
 
 [[axis.group.feature]]
@@ -317,6 +324,12 @@ features = ["跨城市查看居民（只读）"]
 name = "城市媒体"
 
 [[axis.group.feature]]
+name = "线上社区"
+desc = "居民可在日常仿真中发帖、接话，并通过持续交谈结识朋友。每个世界有独立的时间线和讨论串"
+entry = "控制台 → 运行 → 线上社区"
+features = ["线上社区"]
+
+[[axis.group.feature]]
 name = "公共媒体（城市新闻业）"
 desc = "电视/报纸/广播每天播报城市要闻，消息可全员可见"
 entry = "`CONFIG[\"media\"]` · `POST /api/media/publish`"
@@ -465,7 +478,7 @@ features = ["记忆系统"]
 [[axis.group.feature]]
 name = "社交网络"
 desc = "关系衰减、Dunbar 分层、off-screen ghost 事件"
-features = ["社交网络"]
+features = ["社交网络", "居民结交朋友"]
 
 [[axis.group.feature]]
 name = "居民生命周期"
@@ -528,6 +541,12 @@ features = ["可复用 Skill 库"]
 name = "工作与产出"
 
 [[axis.group.feature]]
+name = "工作介绍所"
+desc = "手动填写或从公开网址导入委托，居民按技能和兴趣接单，交付文件，验收后收取模拟报酬"
+entry = "控制台「运行 → 工作介绍所」"
+features = ["工作介绍所"]
+
+[[axis.group.feature]]
 name = "真实工作任务系统"
 desc = "agent 按职业产出 HTML/Python/文章/教案并接单结算"
 entry = "`CONFIG[\"real_work\"][\"enabled\"]`"
@@ -539,14 +558,14 @@ desc = "真改 job/收入，日程跟着换"
 features = ["就业事件（换工作 / 失业）"]
 
 [[axis.group.feature]]
-name = "生命事件"
-desc = "生日、疾病、关系破裂等调度事件"
-features = ["生命事件"]
+name = "人生事件"
+desc = "指定对象与时间，筛选事件记录，撤回待触发事件"
+features = ["人生事件"]
 
 [[axis.group.feature]]
-name = "状态候选事件（一点即触发）"
-desc = "42 条目录按门槛过滤 + 冷却期"
-features = ["状态候选事件（一点即触发）"]
+name = "人生事件推荐与预览"
+desc = "按居民处境推荐事件，预览强度对状态的直接影响"
+features = ["人生事件推荐与预览"]
 
 [[axis.group.feature]]
 name = "政策/环境事件"
@@ -601,7 +620,7 @@ features = ["内生通胀（默认关）"]
 
 [[axis.group.feature]]
 name = "持久组织主体"
-desc = "社区资助与企业招聘：稳定身份、版本化规则、账目与历史（默认关）"
+desc = "结社与治理、企业经营、集体行动、政策执行和社会机制追踪（默认关）"
 entry = "`/site/dashboard/organizations.html`"
 features = ["持久组织主体（默认关闭）"]
 doc = "docs/guides/ORGANIZATIONS_TUTORIAL.md"

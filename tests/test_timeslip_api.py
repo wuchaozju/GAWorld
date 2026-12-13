@@ -210,8 +210,7 @@ class RunTest(unittest.TestCase):
                 self.assertIn("stability", entry["scores"])
                 self.assertIn("inner_conflict", entry["scores"])
 
-        # 2 residents * 4 stages + 1 essay (the test fixture sticks to the
-        # last reply, so essay_fn.calls ends at 1).
+        # One shared call per stage for the whole cast, then one recap.
         self.assertEqual(len(stage_fn.calls), len(dynasty["stages"]))
         self.assertEqual(len(essay_fn.calls), 1)
 
@@ -226,6 +225,24 @@ class RunTest(unittest.TestCase):
         self.assertIn("least_in_period", stats)
         self.assertIn("most_torn", stats)
         self.assertTrue(run["essay"])
+
+    def test_explicit_short_run_uses_only_the_requested_scenes(self) -> None:
+        bank = timeslip_api.resolve_dynasty("tang_revolt")["stages"]
+        stage = _scripted([_stage_reply(dynasty_words=["府衙"])])
+        essay = _scripted(["短评"])
+        result = timeslip_api.run_timeslip(
+            city="wuzhen",
+            agent_ids=[1, 2],
+            dynasty_id="tang_revolt",
+            cards=[_card(1, "甲"), _card(2, "乙")],
+            stages=2,
+            stage_fn=stage,
+            essay_fn=essay,
+        )
+        self.assertEqual([scene["text"] for scene in result["stages"]], bank[:2])
+        self.assertEqual(result["stats"]["stages"], 2)
+        self.assertEqual(len(stage.calls), 2)
+        self.assertEqual(len(essay.calls), 1)
 
     def test_run_caps_stages(self) -> None:
         cards = [_card(1, "甲"), _card(2, "乙")]
@@ -347,21 +364,11 @@ class HandleTest(unittest.TestCase):
         dynasty = timeslip_api.dynasty_by_id("tang_revolt")
         reply = _stage_reply(dynasty_words=["府衙", "米"])
 
-        def stage_fn(_prompt: str) -> str:
-            return reply
-
-        def essay_fn(_prompt: str) -> str:
-            return "短评一句。"
-
-        fake = timeslip_api.run_timeslip(
-            city="wuzhen",
-            agent_ids=[1, 2],
-            dynasty_id="tang_revolt",
-            cards=cards,
-            stage_fn=stage_fn,
-            essay_fn=essay_fn,
-        )
-        with mock.patch("gaworld.apps.timeslip_api.run_timeslip", return_value=fake):
+        with (
+            mock.patch.object(timeslip_api, "_load_personas", return_value=cards),
+            mock.patch.object(timeslip_api, "_default_stage_llm", return_value=reply),
+            mock.patch.object(timeslip_api, "_default_essay_llm", return_value="短评一句。"),
+        ):
             body, status = timeslip_api.handle_post(
                 "/api/games/timeslip/run",
                 {"city": "wuzhen", "agent_ids": [1, 2], "dynasty_id": "tang_revolt"},

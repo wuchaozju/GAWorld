@@ -223,8 +223,8 @@ def human_realism_settings() -> dict[str, Any]:
             },
             "behavior": {
                 "habit_learning_rate": 0.08,
-                # A context must recur this many times before it counts as a
-                # habit — keeps one-off interrupts out of the habit table.
+                # A new preference also needs a majority of the last 2 × N
+                # choices made in this context.
                 "habit_min_occurrences": 3,
                 "inertia_weight": 0.25,
                 "decision_noise": 0.18,

@@ -62,9 +62,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     $("#nCity").addEventListener("change", () => {
       state.city = $("#nCity").value;
       state.picked.clear();
+      refreshRunEnabled();
       loadAgents();
     });
-    $("#nStyle").addEventListener("change", renderStyleText);
+    $("#nStyle").addEventListener("change", () => { renderStyleText(); refreshRunEnabled(); });
+    document.addEventListener("locale-changed", refreshRunEnabled);
     $("#nTabReader").addEventListener("click", () => showPane("reader"));
     $("#nTabViz").addEventListener("click", () => showPane("viz"));
     $("#nCustomStyleText").addEventListener("input", refreshRunEnabled);
@@ -177,14 +179,15 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const btn = $("#nRunBtn");
     if (!btn) return;
     const reasons = [];
-    if (state.picked.size < 2) reasons.push("agents");
-    if (state.picked.size > state.maxAgents) reasons.push("agents");
-    if (state.style == null && $("#nStyle").value === CUSTOM_STYLE && !$("#nCustomStyleText").value.trim()) reasons.push("custom-style");
-    const target = parseInt($("#nTargetWords").value, 10);
-    if (!(target >= 1000 && target <= 80000)) reasons.push("target");
-    btn.disabled = reasons.length > 0;
-    btn.setAttribute("aria-disabled", btn.disabled ? "true" : "false");
-    btn.title = reasons.length ? t("novel.disabled_hint", "把右侧填完整才能开始写") : "";
+    if (state.picked.size < 2) reasons.push(t("novel.needCast", "请选择至少两位主角。"));
+    if (state.style == null && $("#nStyle").value === CUSTOM_STYLE && !$("#nCustomStyleText").value.trim()) {
+      reasons.push(t("novel.needStyle", "请填写自定义写作风格。"));
+    }
+    const target = $("#nTargetWords").valueAsNumber;
+    if (!Number.isInteger(target) || target < 1000 || target > 80000) reasons.push(t("novel.needTarget", "目标字数须在 1,000–80,000 之间。"));
+    btn.disabled = reasons.length > 0 || state.picked.size > state.maxAgents;
+    btn.setAttribute("aria-disabled", String(btn.disabled));
+    $("#nRunHint").textContent = reasons.join(" ");
   }
 
   // -- run ----------------------------------------------------------------
@@ -216,7 +219,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       styleId = "";
     }
 
-    const targetWords = Math.max(1000, Math.min(80000, parseInt($("#nTargetWords").value, 10) || 10000));
+    const targetWords = $("#nTargetWords").valueAsNumber;
 
     const payload = {
       city: state.city || "",
@@ -264,7 +267,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       return;
     }
     const regenBtn = $("#nRegenBtn");
-    if (regenBtn) regenBtn.disabled = true;
     if (regenBtn._release) clearTimeout(regenBtn._release); regenBtn._release = null;
     state.regenRelease = setButtonBusy(regenBtn, "novel.regenerating", "正在按新梗概重写…");
     $("#nStatus").textContent = t("novel.regenerating", "正在按新梗概重写…");
@@ -358,7 +360,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       <span>${esc(t("novel.stat_chapters", "章数"))}：${stats.chapters || (novel.chapters || []).length}</span>
       <span>${esc(t("novel.stat_total_words", "总字数"))}：${stats.total_words || 0}</span>
       <span>${esc(t("novel.stat_target_words", "目标"))}：${stats.target_words || novel.target_words || 0}</span>
-      <span>${esc(t("novel.stat_actual_words", "实写/目标"))}：${stats.on_target ? "✓" : "≈"}</span>
+      <span>${esc(t("novel.stat_actual_words", "实际字数 / 目标字数"))}：${stats.on_target ? "✓" : "≈"}</span>
     `);
 
     const toc = $("#nToc");

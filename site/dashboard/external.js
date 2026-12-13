@@ -23,10 +23,27 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     tab: "currency",
     data: null,
     health: null,
-    dirty: {},    // "economy.macro.initial_inflation_rate" -> value
-    invalid: {},  // same key -> true when the textarea holds unparseable JSON
+    drafts: {},
+    get dirty() { return draft().dirty; },
+    get invalid() { return draft().invalid; },
     busy: false,
+    stale: false,
+    eventType: "",
+    highOnly: false,
   };
+
+  // Drafts live only in this page. Never write a draft from another tab.
+  function draft(tab) {
+    var key = tab || state.tab;
+    if (!state.drafts[key]) {
+      state.drafts[key] = { dirty: {}, invalid: {}, form: {}, groups: {}, query: "", changedOnly: false };
+    }
+    return state.drafts[key];
+  }
+
+  function canEdit() {
+    return !!state.data && state.data.context?.can_edit !== false && !state.stale;
+  }
 
   /* ----------------------------------------------------------------- utils */
 
@@ -41,18 +58,21 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function money(v) {
+    if (v == null) return "—";
     var n = Number(v);
     if (!isFinite(n)) return "—";
     return n.toLocaleString("zh-CN", { maximumFractionDigits: 0 });
   }
 
   function pct(v, digits) {
+    if (v == null) return "—";
     var n = Number(v);
     if (!isFinite(n)) return "—";
     return (n * 100).toFixed(digits == null ? 2 : digits) + "%";
   }
 
   function fixed(v, digits) {
+    if (v == null) return "—";
     var n = Number(v);
     return isFinite(n) ? n.toFixed(digits == null ? 3 : digits) : "—";
   }
@@ -63,7 +83,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
      page has not been taught yet. */
   var PHASES = ["expansion", "peak", "contraction", "trough"];
   var EVENT_TYPES = ["natural", "economic", "political", "technology"];
-  var HEALTH_STATES = ["ok", "down", "error", "disabled"];
+  var HEALTH_STATES = ["ok", "down", "error", "disabled", "invalid"];
 
   function enumLabel(known, prefix, key) {
     return known.indexOf(key) >= 0 ? __(prefix + key) : (key || "");
@@ -91,6 +111,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
      elections, `llm.routing.tasks.schedule` a model task), and names a
      government's subtree by the government's own name rather than its key. */
   function label(key, path) {
+    if (key === "promises" && path?.startsWith("public_sector.")) return __("ext.pub_promises_label");
     if (LABEL_OVERRIDES.indexOf(key) >= 0) return __("ext.label." + key);
     var government = /^public_sector\.governments\.([^.]+)$/.exec(path || "");
     if (government) {
@@ -187,9 +208,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   /** 任何失败都要看得见，并且一定把 busy 清掉：卡住的 busy 看起来就是"按钮没反应"。 */
   function api(method, path, body) {
+    var headers = { "Content-Type": "application/json" };
+    if (method === "POST" && state.data?.context) {
+      headers["X-GAWorld-World"] = state.data.context.world_id;
+    }
     return fetch(path, {
       method: method,
-      headers: { "Content-Type": "application/json" },
+      headers: headers,
       body: body ? JSON.stringify(body) : undefined,
     })
       .then(function (res) {
@@ -199,6 +224,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
             return { error: __f("ext.not_json", { status: res.status }) };
           })
           .then(function (payload) {
+            if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+              return { error: __f("ext.not_json", { status: res.status }) };
+            }
             if (!res.ok && !payload.error) payload.error = "HTTP " + res.status;
             return payload;
           });
@@ -231,7 +259,11 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     series.forEach(function (s) { all = all.concat(s.points.filter(isFinite)); });
     var lo = Math.min.apply(null, all);
     var hi = Math.max.apply(null, all);
-    if (lo === hi) { lo -= 1; hi += 1; }
+    var flat = lo === hi;
+    var format = opts.format || function (v) { return v.toLocaleString("en-US", { maximumFractionDigits: 2 }); };
+    var high = format(hi);
+    var limits = high + (flat ? "" : " / " + format(lo));
+    if (flat) { lo -= 1; hi += 1; }
 
     function x(i) { return pad + (i * (width - pad * 2)) / (count - 1); }
     function y(v) { return height - pad - ((v - lo) / (hi - lo)) * (height - pad * 2); }
@@ -244,19 +276,22 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     }).join("");
 
     var legend = series.map(function (s) {
-      return '<span><i style="background:' + s.color + '"></i>' + esc(s.label) + "</span>";
+      return '<span><i style="background:' + s.color + '"></i>' + esc(s.label) +
+        " <b>" + esc(format(s.points[count - 1])) + "</b></span>";
     }).join("");
 
     return (
-      '<svg class="ext-chart" viewBox="0 0 ' + width + " " + height + '" preserveAspectRatio="none" role="img">' +
+      '<div class="ext-chart-legend">' + legend + '</div><div class="ext-plot">' +
+      '<span>' + esc(high) + '</span>' +
+      '<svg class="ext-chart" viewBox="0 0 ' + width + " " + height + '" preserveAspectRatio="none" role="img" aria-label="' +
+      esc(series.map(function (s) { return s.label; }).join(" · ") + " " + limits) + '">' +
       '<line x1="' + pad + '" y1="' + (height - pad) + '" x2="' + (width - pad) + '" y2="' + (height - pad) +
-      '" stroke="#dde6de" />' +
+      '" stroke="var(--line-strong)" />' +
       paths +
-      '<text x="' + pad + '" y="14" font-size="10" fill="#66746c">' + esc(opts.hiLabel || String(Math.round(hi))) + "</text>" +
-      '<text x="' + pad + '" y="' + (height - 6) + '" font-size="10" fill="#66746c">' +
-      esc(opts.loLabel || String(Math.round(lo))) + "</text>" +
-      "</svg>" +
-      '<div class="ext-chart-legend">' + legend + "</div>"
+      "</svg><span>" + (flat ? "" : esc(format(lo))) + "</span></div>" +
+      (opts.rows ? '<div class="ext-days">' + [opts.rows[0], opts.rows[count - 1]].map(function (row) {
+        return "<span>" + (row?.day == null ? "" : esc(__f("ext.env_day", { day: row.day }))) + "</span>";
+      }).join("") + "</div>" : "")
     );
   }
 
@@ -277,6 +312,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return Object.prototype.hasOwnProperty.call(state.dirty, path) ? state.dirty[path] : fallback;
   }
 
+  function savedValue(path) {
+    return path.split(".").reduce(function (obj, key) { return obj?.[key]; }, state.data[state.tab].config);
+  }
+
   function fieldClass(path) {
     return "ext-field" +
       (Object.prototype.hasOwnProperty.call(state.dirty, path) ? " is-dirty" : "") +
@@ -292,7 +331,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       var body = Object.keys(value).map(function (childKey) {
         return renderNode(childKey, value[childKey], pathKey(path, childKey), depth + 1);
       }).join("");
-      return '<details class="ext-group"' + (depth === 0 ? " open" : "") + ">" +
+      var open = draft().groups[path] ?? (depth === 0);
+      return '<details class="ext-group" data-group="' + esc(path) + '"' + (open ? " open" : "") + ">" +
         "<summary>" + esc(label(key, path)) + hint + "</summary>" +
         '<div class="ext-group-body">' + body + "</div></details>";
     }
@@ -320,7 +360,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var raw = currentValue(path, value);
     var text = typeof raw === "string" && state.invalid[path] ? raw : JSON.stringify(raw);
     return '<label class="' + fieldClass(path) + '"><span>' + esc(label(key, path)) + hint +
-      (state.invalid[path] ? ' <b class="ext-warn">' + esc(__("ext.json_invalid")) + "</b>" : "") + "</span>" +
+      "</span>" +
       '<textarea data-path="' + esc(path) + '" data-kind="json">' + esc(text) + "</textarea></label>";
   }
 
@@ -338,12 +378,12 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   /** 把扁平的 dirty 路径还原成嵌套补丁。 */
   function buildPatch() {
-    var patch = {};
+    var patch = Object.create(null);
     Object.keys(state.dirty).forEach(function (path) {
       var parts = path.split(".");
       var node = patch;
       for (var i = 0; i < parts.length - 1; i++) {
-        if (typeof node[parts[i]] !== "object" || node[parts[i]] === null) node[parts[i]] = {};
+        if (!node[parts[i]]) node[parts[i]] = Object.create(null);
         node = node[parts[i]];
       }
       node[parts[parts.length - 1]] = state.dirty[path];
@@ -352,6 +392,19 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   /* -------------------------------------------------------- observe: money */
+
+  function interventionSummary(macro, deltas) {
+    var parts = Object.entries(macro || {}).map(function ([key, value]) {
+      if (key === "phase") return phaseShort(value);
+      if (key === "inflation_rate") return __("ext.tile_inflation") + " " + pct(value);
+      if (key === "unemployment_rate") return __("ext.tile_unemployment") + " " + pct(value);
+      return label(key) + " " + JSON.stringify(value);
+    });
+    Object.entries(deltas || {}).forEach(function ([key, amount]) {
+      parts.push(__("ext.pool_" + key) + " " + Number(amount).toLocaleString("en-US", { signDisplay: "always" }));
+    });
+    return '<div class="ext-iv-summary">' + esc(parts.join(" · ") || "—") + "</div>";
+  }
 
   function renderCurrencyObserve(data) {
     var rt = data.runtime;
@@ -373,14 +426,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       },
       {
         label: __("ext.tile_drift"),
-        value: cons.max_abs_drift == null ? "—" : money(cons.max_abs_drift),
+        value: cons.ok == null ? "—" : fixed(cons.max_abs_drift, 2),
         warn: cons.ok === false,
         help: "tile.drift",
       },
       { label: __("ext.tile_gini"), value: wealth.gini == null ? "—" : fixed(wealth.gini, 4), help: "tile.gini" },
       {
         label: __("ext.tile_indebted"),
-        value: (wealth.indebted_agents || 0) + " / " + (wealth.agents || 0),
+        value: wealth.agents ? (wealth.indebted_agents || 0) + " / " + wealth.agents : "—",
         help: "tile.indebted",
       },
     ]);
@@ -401,24 +454,25 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var ledger = rt.ledger || [];
     var ledgerChart = lineChart(
       [
-        { label: __("ext.series_income"), color: "#0e7a58", points: ledger.map(function (d) { return d.income; }) },
-        { label: __("ext.series_expense"), color: "#c04545", points: ledger.map(function (d) { return d.expense; }) },
+        { label: __("ext.series_income"), color: "var(--green)", points: ledger.map(function (d) { return d.income; }) },
+        { label: __("ext.series_expense"), color: "var(--red)", points: ledger.map(function (d) { return d.expense; }) },
       ],
-      { hiLabel: __("ext.axis_high"), loLabel: __("ext.axis_low") }
+      { rows: ledger }
     );
 
     var totalChart = lineChart(
-      [{ label: __("ext.tile_money_total"), color: "#3c5a68", points: (cons.rows || []).map(function (r) { return r.system_total; }) }],
-      { hiLabel: __("ext.axis_high"), loLabel: __("ext.axis_low") }
+      [{ label: __("ext.tile_money_total"), color: "var(--ink-soft)", points: (cons.rows || []).map(function (r) { return r.system_total; }) }],
+      { rows: cons.rows }
     );
 
     var iv = rt.interventions || { pending: [], applied: [] };
     var pendingList = iv.pending.length
       ? '<ul class="ext-queue">' + iv.pending.map(function (item) {
-        return "<li><b>" + esc(item.id) + "</b> · " +
+        return "<li>" + (canEdit() ? '<button class="button small del" data-cancel="' + esc(item.id) + '">' +
+          esc(__("ext.iv_cancel")) + "</button>" : "") + "<b>" + esc(item.id) + "</b> · " +
           (item.day == null ? esc(__("ext.iv_next_day")) : esc(__f("ext.iv_on_day", { day: item.day }))) +
           (item.note ? " · " + esc(item.note) : "") +
-          "<br/><code>" + esc(JSON.stringify({ macro: item.macro, sector_delta: item.sector_delta })) + "</code></li>";
+          interventionSummary(item.macro, item.sector_delta) + "</li>";
       }).join("") + "</ul>"
       : '<p class="ext-hint">' + esc(__("ext.iv_none_pending")) + "</p>";
 
@@ -426,9 +480,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       ? '<ul class="ext-queue">' + iv.applied.slice().reverse().map(function (item) {
         return "<li><b>" + esc(__f("ext.iv_applied_day", { day: item.applied_day })) + "</b> · " + esc(item.id) +
           (item.note ? " · " + esc(item.note) : "") +
-          "<br/><code>" + esc(JSON.stringify({
-            macro: item.applied_macro, sector_delta: item.applied_sector_delta,
-          })) + "</code></li>";
+          interventionSummary(item.applied_macro, item.applied_sector_delta) + "</li>";
       }).join("") + "</ul>"
       : '<p class="ext-hint">' + esc(__("ext.iv_none_applied")) + "</p>";
 
@@ -464,9 +516,11 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         }).join("") +
       "</tbody></table></div>" +
 
-      '<div class="ext-card"><h2>' + esc(__("ext.queue_title")) + tip("block.queue") + "</h2>" +
+      '<div class="ext-card" id="extQueue" tabindex="-1"><h2>' + esc(__("ext.queue_title")) + tip("block.queue") + "</h2>" +
       '<p class="ext-lede">' + __f("ext.queue_lede", { path: esc(iv.path) }) + "</p>" +
       "<h3>" + esc(__("ext.queue_pending")) + "</h3>" + pendingList +
+      (canEdit() && iv.pending.length ? '<button class="button small subtle" id="ivClear">' +
+        esc(__("ext.iv_clear")) + "</button>" : "") +
       "<h3>" + esc(__("ext.queue_applied")) + "</h3>" + appliedList +
       "</div>"
     );
@@ -506,13 +560,15 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       "</div>" +
       '<div class="ext-row">' +
       '<label class="ext-field"><span>' + esc(__("ext.iv_day")) + tip("iv.day") +
-        '</span><input type="number" step="1" id="ivDay" /></label>' +
+        '</span><input type="number" min="1" step="1" id="ivDay" /></label>' +
       '<label class="ext-field"><span>' + esc(__("ext.iv_note")) + tip("iv.note") +
         '</span><input type="text" id="ivNote" placeholder="' + esc(__("ext.iv_note_ph")) + '" /></label>' +
       "</div>" +
       '<div class="ext-edit-actions">' +
-      '<button class="button" id="ivSubmit">' + esc(__("ext.iv_submit")) + "</button>" +
-      '<button class="button subtle" id="ivClear">' + esc(__("ext.iv_clear")) + "</button>" +
+      '<button class="button primary" id="ivSubmit">' + esc(__("ext.iv_submit")) + "</button>" +
+      '<button class="button subtle" data-jump="extQueue">' + esc(__f("ext.iv_pending", {
+        count: data.runtime.interventions?.pending?.length || 0,
+      })) + "</button>" +
       "</div></div>" +
       renderConfigCard("currency", data.config, __("ext.cfg_currency_hint"))
     );
@@ -572,8 +628,21 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       return { label: __f("ext.evt_count_label", { type: typeLabel(key) }), value: counts[key], help: "env.type" };
     });
 
-    var days = (rt.days || []).slice().reverse().map(function (day) {
-      var events = (day.events || []).map(function (ev) {
+    var recent = (rt.days || []).slice().reverse();
+    var types = Array.from(new Set(recent.flatMap(function (day) {
+      return (day.events || []).map(function (ev) { return ev?.type; }).filter(Boolean);
+    })));
+    if (!types.includes(state.eventType)) state.eventType = "";
+    var filters = '<div class="ext-filters"><select id="eventType" aria-label="' + esc(__("ext.event_type")) + '">' +
+      '<option value="">' + esc(__("ext.all_events")) + "</option>" + types.map(function (type) {
+        return '<option value="' + esc(type) + '"' + (state.eventType === type ? " selected" : "") + ">" +
+          esc(typeLabel(type)) + "</option>";
+      }).join("") + '</select><label><input type="checkbox" id="highOnly"' + (state.highOnly ? " checked" : "") +
+      " />" + esc(__("ext.high_only")) + "</label></div>";
+    var days = recent.map(function (day) {
+      var events = (day.events || []).filter(function (ev) {
+        return ev && (!state.eventType || ev.type === state.eventType) && (!state.highOnly || ev.severity >= 0.6);
+      }).map(function (ev) {
         var sev = Number(ev.severity) || 0;
         return '<div class="ext-event"><div class="ext-event-head">' +
           '<span class="ext-badge t-' + esc(ev.type) + '" data-help="' + esc(helpText("env.type")) + '">' +
@@ -582,11 +651,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
           '<span class="ext-sev' + (sev >= 0.6 ? " high" : "") +
           '" data-help="' + esc(__f("ext.severity_prefix", { value: sev }) + helpText("env.sev_bar")) +
           '"><i style="width:' + Math.round(Math.min(1, sev) * 100) + '%"></i></span>' +
-          (ev.impact_tags || []).map(function (tag) {
+          '<span class="ext-strength">' + esc(fixed(sev, 2)) + "</span>" +
+          (Array.isArray(ev.impact_tags) ? ev.impact_tags : []).map(function (tag) {
             return '<span class="ext-badge" data-help="' + esc(helpText("env.tags")) + '">' + esc(tag) + "</span>";
           }).join("") +
           "</div><p>" + esc(ev.description) + "</p></div>";
       }).join("");
+      if (!events && (state.eventType || state.highOnly)) return "";
       return '<div class="ext-day"><div class="ext-day-head"><b>' +
         esc(__f("ext.env_day", { day: day.day })) + "</b>" +
         "<span>" + esc(day.date || "") + "</span></div>" +
@@ -613,7 +684,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       "</div>" +
       '<div class="ext-card"><h2>' +
       esc(__f("ext.env_recent_title", { days: (rt.days || []).length })) + "</h2>" +
-      (days || '<p class="ext-hint">' + esc(__("ext.env_no_events")) + "</p>") + "</div>" +
+      filters + '<div id="eventDays" aria-live="polite">' +
+      (days || '<p class="ext-hint">' + esc(__("ext.env_no_events")) + "</p>") + "</div></div>" +
       renderTrafficCard(data.traffic)
     );
   }
@@ -623,6 +695,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   /* ------------------------------------------------------ observe: services */
+
+  function sameTargets(health, targets) {
+    return health?.targets?.length === targets.length && targets.every(function (t) {
+      return health.targets.some(function (p) {
+        return p.id === t.id && p.url === t.url && p.enabled === t.enabled;
+      });
+    });
+  }
 
   function renderServicesObserve(data) {
     var rt = data.runtime;
@@ -638,11 +718,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       } else {
         // `latency_ms` is absent for a target that was never dialled, so it is
         // appended only when a probe actually happened.
-        text = healthLabel(result.status) +
-          "（" + (result.detail || "") +
-          (result.latency_ms == null ? "" : "，" + result.latency_ms + "ms") + "）";
+        text = healthLabel(result.status);
+        if (result.latency_ms != null) {
+          text += (result.detail ? " · " + result.detail : "") + " · " + result.latency_ms + " ms";
+        }
       }
-      return "<tr><td>" + esc(target.label) + "</td>" +
+      var name = target.id === "external_environment_service" ? label(target.id) :
+        target.id === "distributed_relay" ? __("ext.relay_name") : target.label;
+      return "<tr><td>" + esc(name === target.id ? target.label : name) + "</td>" +
         "<td><code>" + esc(target.url || "—") + "</code></td>" +
         '<td data-help="' + esc(helpText("svc.status")) + '"><span class="ext-dot ' + esc(cls) + '"></span>' +
         esc(text) + "</td></tr>";
@@ -656,7 +739,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return (
       '<div class="ext-card"><h2>' + esc(__("ext.svc_title")) + tip("svc.probe") + "</h2>" +
       '<p class="ext-lede">' + esc(__("ext.svc_lede")) + "</p>" +
-      '<table class="ext-table"><thead><tr><th>' + esc(__("ext.svc_col_service")) +
+      '<table class="ext-table ext-targets"><thead><tr><th>' + esc(__("ext.svc_col_service")) +
         "</th><th>" + esc(__("ext.svc_col_url")) + "</th><th>" + esc(__("ext.svc_col_status")) +
         tip("svc.status") + "</th></tr></thead><tbody>" +
       (rows || '<tr><td colspan="3">' + esc(__("ext.svc_none")) + "</td></tr>") + "</tbody></table>" +
@@ -706,7 +789,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return publicRuntime().levers || [];
   }
 
-  var CHANGE_SOURCES = ["config", "schedule", "intervention"];
+  var CHANGE_SOURCES = ["config", "schedule", "intervention", "election"];
+  var publicPlan = window.GAWorldPublicPlan({ state, esc, label, tip, leverValue, renderNode, markField, syncSaveButton, status });
 
   function publicRuntime() {
     return (state.data && state.data.public && state.data.public.runtime) || {};
@@ -723,12 +807,16 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return gov ? gov.name : String(id || "—");
   }
 
+  function policyPercent(value) {
+    return Number.isFinite(value) ? Number((value * 100).toFixed(2)) + "%" : "—";
+  }
+
   /** A policy value as a resident would read it; null means "the economy decides". */
   function leverValue(key, value) {
     if (value == null) return __("ext.pub_inherit");
-    if (/_scale$/.test(key)) return pct(value, 0);
+    if (/_scale$/.test(key)) return policyPercent(value);
     if (key === "medical_reimbursement") {
-      return Array.isArray(value) && value.length === 2 ? pct(value[0], 0) + "–" + pct(value[1], 0) : String(value);
+      return Array.isArray(value) && value.length === 2 ? policyPercent(value[0]) + "–" + policyPercent(value[1]) : String(value);
     }
     if (/_daily$/.test(key) && !(Number(value) > 0)) return __("ext.pub_not_paid");
     var n = Number(value);
@@ -753,16 +841,17 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   function leverOptions() {
     return leverList().map(function (lever) {
+      var title = typeof getLocale === "function" && getLocale() === "en" ? label(lever.key)
+        : lever.label + (lever.unit ? "（" + lever.unit + "）" : "");
       return '<option value="' + esc(lever.key) + '" data-kind="' + esc(lever.kind) + '">' +
-        esc(lever.label) + (lever.unit ? "（" + esc(lever.unit) + "）" : "") + "</option>";
+        esc(title) + "</option>";
     }).join("");
   }
 
   /** What the government in office runs for this lever right now. */
   function leverCurrent(key) {
     var gov = findGovernment(publicRuntime().government);
-    if (!gov) return null;
-    var policies = gov.policies || {};
+    var policies = publicRuntime().announced_policies || gov?.policies || {};
     return Object.prototype.hasOwnProperty.call(policies, key) ? policies[key] : null;
   }
 
@@ -777,37 +866,48 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       return '<p class="ext-hint">' + __f("ext.pub_no_records", { path: esc(rt.records_path) }) + "</p>";
     }
     var totals = rt.transfer_totals || {};
-    var grand = Object.keys(totals).reduce(function (sum, key) { return sum + Number(totals[key] || 0); }, 0);
+    var last = daily.at(-1);
+    var grand = Object.keys(totals).length
+      ? Object.values(totals).reduce(function (sum, value) { return sum + value; }, 0) : null;
     var balance = rt.latest_balance;
-    var transferKeys = leverList().filter(function (lever) { return lever.transfer; })
-      .map(function (lever) { return lever.key; });
-    return tiles([
+    var payments = leverList().filter(function (lever) { return lever.transfer; }).map(function (lever) {
+      var key = lever.key;
+      var name = label(key).split(/[（(]/)[0].trim();
+      return '<tr><th scope="row">' + esc(name) + '</th><td class="num">' + money(last.recipients?.[key]) +
+        '</td><td class="num">' + money(last.transfers?.[key]) +
+        '</td><td class="num">' + money(totals[key]) + "</td></tr>";
+    }).join("");
+    function series(key, title, color) {
+      if (daily.length < 2 || daily.some(function (row) { return !Number.isFinite(row[key]); })) return "";
+      return lineChart([{
+        label: __(title), color: color, points: daily.map(function (row) { return row[key]; }),
+      }], { rows: daily });
+    }
+    var period = __f("ext.pub_period", { from: daily[0].day, to: last.day });
+    return '<p class="ext-hint">' + esc(period) + '</p>' + tiles([
       { label: __("ext.pub_days"), value: daily.length },
       { label: __("ext.pub_transfers_total"), value: money(grand) },
       { label: __("ext.pub_balance"), value: money(balance), warn: Number(balance) < 0, help: "pub.balance" },
-    ].concat(transferKeys.map(function (key) {
-      return { label: label(key), value: money(totals[key] || 0) };
-    }))) +
-      lineChart([{
-        label: __("ext.pub_balance_series"), color: "#3c5a68",
-        points: daily.map(function (d) { return Number(d.government_balance); }),
-      }], { hiLabel: __("ext.axis_high"), loLabel: __("ext.axis_low") }) +
-      lineChart([{
-        label: __("ext.pub_transfers_series"), color: "#0e7a58",
-        points: daily.map(function (d) { return Number(d.transfers_total); }),
-      }], { hiLabel: __("ext.axis_high"), loLabel: __("ext.axis_low") });
+    ]) + '<div class="ext-scroll"><table class="ext-table" id="pubPayouts"><thead><tr>' +
+      ["ext.pub_col_policy", "ext.pub_recipients", "ext.pub_paid", "ext.pub_cumulative"].map(function (key) {
+        return '<th scope="col">' + esc(__(key)) + "</th>";
+      }).join("") + "</tr></thead><tbody>" + payments + "</tbody></table></div>" +
+      series("government_balance", "ext.pub_balance_series", "var(--ink-soft)") +
+      series("transfers_total", "ext.pub_transfers_series", "var(--green)");
   }
 
   /* What the government announced against what the residents actually bear:
      the gap is the ministries' execution, and it is the point of the panel. */
   function renderEffective(rt) {
     var effective = rt.effective_policies || {};
-    var gov = findGovernment(rt.government) || { policies: {} };
+    var day = (rt.daily || []).at(-1);
+    // Later decrees and edits must never become a past settlement's targets.
+    var targets = day?.target_policies || {};
     var rows = leverList().filter(function (lever) {
       var value = effective[lever.key];
       return value !== undefined && value !== null;
     }).map(function (lever) {
-      var announced = (gov.policies || {})[lever.key];
+      var announced = targets[lever.key];
       var actual = effective[lever.key];
       var gap = 0;
       if (typeof announced === "number" && typeof actual === "number") {
@@ -817,9 +917,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
           gap = Math.max(gap, Math.abs(Number(announced[i] || 0) - Number(actual[i] || 0)));
         }
       }
-      var pending = gap > 0.05;
+      var pending = gap > 0.00005;
       return "<tr><td>" + esc(label(lever.key)) + "</td>" +
-        '<td class="num">' + esc(leverValue(lever.key, announced)) + "</td>" +
+        '<td class="num">' + esc(Object.hasOwn(targets, lever.key) ? leverValue(lever.key, announced) : "—") + "</td>" +
         '<td class="num">' + esc(leverValue(lever.key, actual)) +
         (pending ? ' <span class="ext-badge t-economic">' + esc(__("ext.pub_pending")) + "</span>" : "") +
         "</td></tr>";
@@ -841,7 +941,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var metrics = rt.metrics || [];
     var last = fiscal[fiscal.length - 1] || {};
     var lastMetric = metrics[metrics.length - 1] || {};
-    var books = tiles([
+    var books = !fiscal.length ? "" : tiles([
       { label: __("ext.pub_revenue"), value: money(last.revenue) },
       { label: __("ext.pub_outlay"), value: money(last.outlay) },
       { label: __("ext.pub_debt"), value: money(last.debt), warn: Number(last.debt) > 0 },
@@ -850,14 +950,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     if (fiscal.length > 1) {
       chart = lineChart([
         {
-          label: __("ext.pub_revenue_series"), color: "#0e7a58",
+          label: __("ext.pub_revenue_series"), color: "var(--green)",
           points: fiscal.map(function (row) { return Number(row.revenue); }),
         },
         {
-          label: __("ext.pub_outlay_series"), color: "#c04545",
+          label: __("ext.pub_outlay_series"), color: "var(--red)",
           points: fiscal.map(function (row) { return Number(row.outlay); }),
         },
-      ], { hiLabel: __("ext.axis_high"), loLabel: __("ext.axis_low") });
+      ], { rows: fiscal });
     }
     var perf = "";
     if (Object.keys(lastMetric).length) {
@@ -880,14 +980,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var last = opinion[opinion.length - 1] || {};
     var chart = lineChart([
       {
-        label: __("ext.pub_support_series"), color: "#0e7a58",
+        label: __("ext.pub_support_series"), color: "var(--green)",
         points: opinion.map(function (row) { return Number(row.mean_support); }),
       },
       {
-        label: __("ext.pub_trust_series"), color: "#3c5a68",
+        label: __("ext.pub_trust_series"), color: "var(--ink-soft)",
         points: opinion.map(function (row) { return Number(row.mean_trust); }),
       },
-    ], { hiLabel: __("ext.axis_high"), loLabel: __("ext.axis_low") });
+    ], { rows: opinion, format: pct });
     var bandLabels = {
       young: "ext.pub_band_young",
       working: "ext.pub_band_working",
@@ -929,17 +1029,34 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var rows = elections.slice().reverse().map(function (row) {
       var names = row.names || {};
       var candidates = (row.candidates || []).map(function (gid) {
-        return names[gid] || gid;
-      }).join("、");
+        var count = row.counts?.[gid];
+        var weighted = row.weighted?.[gid];
+        return '<div class="pub-line' + (gid === row.winner ? ' pub-winner' : '') + '"><span>' +
+          esc(names[gid] || gid) + '</span><span>' +
+          (count == null ? "—" : esc(__f("ext.pub_votes", {count}))) +
+          (weighted == null ? "" : " · " + esc(__f("ext.pub_weighted", {value: fixed(weighted, 2)}))) +
+          '</span></div>';
+      }).join("");
       var winner = row.winner ? (names[row.winner] || row.winner) : "";
-      return "<li><b>" + esc(__f("ext.env_day", { day: row.day })) + "</b> · " +
-        esc(candidates) +
+      return "<li><b>" + esc(__f("ext.env_day", { day: row.day })) + "</b>" +
         (winner ? " · " + esc(__("ext.pub_election_winner")) + esc(winner) : "") +
         (row.note ? " · " + esc(row.note) : "") +
         " · " + esc(__f("ext.pub_election_turnout", { count: row.cast || 0 })) +
-        "</li>";
+        candidates + "</li>";
     }).join("");
     return '<ul class="ext-queue">' + rows + "</ul>";
+  }
+
+  function renderCommitments(rt) {
+    var items = (rt.commitments || []).slice().reverse().map(function (row) {
+      var event = enumLabel(["made", "inherited", "breached"], "ext.pub_promise_", row.event);
+      var audience = row.eligible === "all" ? __("ext.pub_all") : row.eligible;
+      return "<li><b>" + esc(__f("ext.env_day", {day: row.day})) + "</b> · " + esc(event) +
+        (row.government ? " · " + esc(row.government) : "") +
+        "<div>" + esc(label(row.lever)) + " ≥ " + esc(row.floor) +
+        (audience ? " · " + esc(audience) : "") + "</div>" + esc(row.reason || row.note) + "</li>";
+    }).join("");
+    return items ? '<ul class="ext-queue">' + items + '</ul>' : '<p class="ext-hint">' + esc(__("ext.pub_no_promises")) + '</p>';
   }
 
   /* What the government did while the city was running: the policies it
@@ -956,7 +1073,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         return esc(item.path) + " " + esc(String(item.from)) + " → " + esc(String(item.to));
       }).join("；");
       return "<li><b>" + esc(__f("ext.env_day", { day: row.day })) + "</b> · " +
-        esc(row.label || row.lever || "") + " " + esc(String(row.from)) + " → " + esc(String(row.to)) +
+        esc(row.label || row.lever || "") + " " + esc(leverValue(row.lever, row.from)) + " → " +
+        esc(leverValue(row.lever, row.to)) +
         (row.note ? " · " + esc(row.note) : "") +
         (effect ? '<div class="ext-hint">' + effect + "</div>" : "") + "</li>";
     }).join("");
@@ -976,28 +1094,22 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   function renderPublicObserve(data) {
     var rt = data.runtime;
-    var current = findGovernment(rt.government) ||
-      { id: rt.government, name: rt.government, summary: [], brief: "", description: "" };
-
-    var summary = (current.summary || []).length
-      ? "<ul>" + current.summary.map(function (line) { return "<li>" + esc(line) + "</li>"; }).join("") + "</ul>"
+    var current = findGovernment(rt.government) || {};
+    var last = (rt.daily || []).at(-1);
+    var hasRun = rt.run || last || ["changes", "decrees", "broadcasts", "fiscal", "metrics", "opinion",
+      "elections", "commitments"].some(function (key) { return rt[key]?.length; });
+    var lines = rt.announced_summary || current.summary || [];
+    var summary = lines.length
+      ? "<ul>" + lines.map(function (line) { return "<li>" + esc(line) + "</li>"; }).join("") + "</ul>"
       : '<p class="ext-hint">' + esc(__("ext.pub_no_policy")) + "</p>";
-
-    var govs = rt.governments || [];
-    var head = "<tr><th>" + esc(__("ext.pub_col_policy")) + "</th>" + govs.map(function (gov) {
-      var on = gov.id === rt.government;
-      return "<th" + (on ? ' class="is-current"' : "") + ">" + esc(gov.name) + (on ? " ★" : "") +
-        (gov.decreed ? ' <span class="ext-badge t-political">' + esc(__("ext.pub_decreed")) + "</span>" : "") +
-        "</th>";
-    }).join("") + "</tr>";
-    var rows = leverList().map(function (lever) {
-      var key = lever.key;
-      return "<tr><td>" + esc(label(key)) + tip(key) + "</td>" + govs.map(function (gov) {
-        return '<td class="num' + (gov.id === rt.government ? " is-current" : "") + '">' +
-          esc(leverValue(key, (gov.policies || {})[key])) + "</td>";
-      }).join("") + "</tr>";
-    }).join("");
-
+    var preview = '<section class="pub-preview" id="pubPreview">' + publicPlan.preview() + '</section>';
+    var compare = '<section class="ext-card pub-section"><h2>' + esc(__("ext.pub_compare_title")) +
+      tip("pub.compare") + '</h2><p class="ext-hint">' + esc(__("ext.pub_compare_note")) +
+      '</p><div class="ext-scroll" tabindex="0" id="pubComparison">' + publicPlan.comparison() + '</div></section>';
+    if (!hasRun) {
+      return preview + compare + '<section class="ext-card pub-section"><h2>' +
+        esc(__("ext.pub_records")) + '</h2><p class="ext-hint">' + esc(__("ext.pub_empty")) + '</p></section>';
+    }
     var changes = (rt.changes || []).slice().reverse().map(function (row) {
       var source = CHANGE_SOURCES.indexOf(row.source) >= 0
         ? __("ext.pub_src_" + row.source) : String(row.source || "");
@@ -1005,66 +1117,51 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         " · " + esc(source) + (row.note ? " · " + esc(row.note) : "") + "</li>";
     }).join("");
 
-    return (
-      '<div class="ext-card"><h2>' + esc(__("ext.pub_current_title")) + tip("tab.public") + "</h2>" +
-      '<p class="ext-lede">' + esc(__("ext.pub_lede")) + "</p>" +
-      '<div class="ext-gov"><b>' + esc(current.name) + "</b> <code>" + esc(current.id) + "</code>" +
-        (current.description ? "<p>" + esc(current.description) + "</p>" : "") + summary + "</div>" +
-      '<p class="ext-hint ' + (rt.enabled ? "ext-ok" : "ext-warn") + '">' +
-        esc(__(rt.enabled ? "ext.pub_on" : "ext.pub_off")) + "</p>" +
-      '<p class="ext-hint">' + esc(__(liveNoteKey(rt.live || {}))) + "</p>" +
-      "<h3>" + esc(__("ext.pub_brief_title")) + tip("pub.brief") + "</h3>" +
-      '<blockquote class="ext-brief">' + esc(current.brief || "") + "</blockquote>" +
-      "<h3>" + esc(__("ext.pub_effective_title")) + tip("pub.effective") + "</h3>" +
-      renderEffective(rt) +
-      "</div>" +
+    var settledName = last && (rt.changes || []).slice().reverse().find(function (entry) {
+      return entry.government === last.government && entry.day <= last.day;
+    })?.name;
+    var run = '<section class="ext-card pub-section" id="pubRun">' +
+      '<div class="pub-line"><h2>' + esc(__(rt.live?.can_switch ? "ext.pub_running" : "ext.pub_records")) +
+      '</h2><code>' + esc(rt.run || last?.run) + '</code></div>' +
+      (!rt.run ? '<p class="ext-warn">' + esc(__("ext.pub_untagged")) + '</p>' : '') +
+      '<div class="ext-gov"><b>' + esc(rt.announced_name || current.name || rt.government) + '</b>' +
+      (current.decreed ? ' <span class="ext-badge t-political">' + esc(__("ext.pub_decreed")) + '</span>' : '') +
+      (rt.has_policy_snapshot === false ? '<p class="ext-hint">' + esc(__("ext.pub_legacy")) + '</p>' : '') +
+      '<details><summary>' + esc(__("ext.pub_brief_title")) + '</summary>' + summary +
+      '<blockquote class="ext-brief">' + esc(rt.announced_brief || current.brief) + '</blockquote></details></div>' +
+      (last ? '<p class="ext-hint">' + esc(__f("ext.pub_settled", {day: last.day, id: settledName || last.government || "—"})) + '</p>' : '') +
+      '<h3>' + esc(__("ext.pub_effective_title")) + tip("pub.effective") + '</h3>' + renderEffective(rt) +
+      '<h3>' + esc(__("ext.pub_changes_title")) + '</h3>' +
+      (changes ? '<ul class="ext-queue">' + changes + '</ul>' : '<p class="ext-hint">' + esc(__("ext.pub_no_changes")) + '</p>') +
+      '</section>';
 
-      '<div class="ext-card"><h2>' + esc(__("ext.pub_compare_title")) + tip("pub.compare") + "</h2>" +
-      '<div class="ext-scroll"><table class="ext-table ext-compare"><thead>' + head + "</thead><tbody>" +
-        rows + "</tbody></table></div></div>" +
-
-      '<div class="ext-card"><h2>' + esc(__("ext.pub_fiscal_title")) + tip("pub.fiscal") + "</h2>" +
-      renderFiscal(rt) +
-      "<h3>" + esc(__("ext.pub_books_title")) + tip("pub.books") + "</h3>" +
-      renderBooks(rt) +
-      "<h3>" + esc(__("ext.pub_changes_title")) + "</h3>" +
-      (changes ? '<ul class="ext-queue">' + changes + "</ul>"
-        : '<p class="ext-hint">' + esc(__("ext.pub_no_changes")) + "</p>") +
-      "</div>" +
-
-      '<div class="ext-card"><h2>' + esc(__("ext.pub_opinion_title")) + tip("pub.opinion") + "</h2>" +
-      renderOpinion(rt) +
-      "</div>" +
-
-      '<div class="ext-card"><h2>' + esc(__("ext.pub_elections_title")) + tip("pub.elections") + "</h2>" +
-      renderElections(rt) +
-      "</div>" +
-
-      '<div class="ext-card"><h2>' + esc(__("ext.pub_actions_title")) + tip("pub.decree") + "</h2>" +
-      renderPublicActions(rt) +
-      "</div>"
-    );
+    return preview + (rt.live?.can_switch ? run + compare : compare + run) +
+      '<details class="ext-card pub-section" id="pubFiscal" open><summary>' + esc(__("ext.pub_fiscal_title")) +
+      tip("pub.fiscal") + '</summary>' + renderFiscal(rt) +
+      ((rt.fiscal?.length || rt.metrics?.length) ? '<h3>' + esc(__("ext.pub_books_title")) +
+        tip("pub.books") + '</h3>' + renderBooks(rt) : '') + '</details>' +
+      '<details class="ext-card pub-section" id="pubOpinion"' + (rt.opinion?.length ? ' open' : '') +
+      '><summary>' + esc(__("ext.pub_opinion_title")) + tip("pub.opinion") + '</summary>' + renderOpinion(rt) + '</details>' +
+      '<details class="ext-card pub-section" id="pubElections"' + (rt.elections?.length || rt.commitments?.length ? ' open' : '') +
+      '><summary>' + esc(__("ext.pub_elections_title")) + tip("pub.elections") + '</summary>' +
+      renderElections(rt) + '<h3>' + esc(__("ext.pub_promises")) + '</h3>' + renderCommitments(rt) + '</details>' +
+      '<details class="ext-card pub-section" id="pubActions"' + (rt.decrees?.length || rt.broadcasts?.length ? ' open' : '') +
+      '><summary>' + esc(__("ext.pub_actions_title")) + '</summary>' + renderPublicActions(rt) + '</details>';
   }
 
   function renderPublicEdit(data) {
     var rt = data.runtime;
     var live = rt.live || {};
-    var custom = (rt.governments || []).filter(function (gov) { return !gov.builtin; });
+    var custom = (rt.governments || []).filter(function (gov) { return !gov.builtin && !gov.inherited; });
     var customList = custom.map(function (gov) {
       return "<li><b>" + esc(gov.name) + "</b> <code>" + esc(gov.id) + "</code> " +
         '<button class="button subtle" data-del="' + esc(gov.id) + '">' + esc(__("ext.pub_delete")) + "</button></li>";
     }).join("");
 
     return (
-      '<div class="ext-edit-card"><h3>' + esc(__("ext.pub_pick_title")) + tip("pub.pick") + "</h3>" +
-      '<p class="ext-note">' + esc(__("ext.pub_pick_note")) + "</p>" +
-      '<label class="ext-field inline"><input type="checkbox" id="pubEnabled"' + (rt.enabled ? " checked" : "") +
-        " /><span>" + esc(__("ext.pub_enable")) + tip("public_sector.enabled") + "</span></label>" +
-      '<label class="ext-field"><span>' + esc(__("ext.pub_government")) + tip("public_sector.government") +
-        '</span><select id="pubGovernment">' + governmentOptions(rt.next_government || rt.government) + "</select></label>" +
-      '<div class="ext-edit-actions"><button class="button" id="pubApply">' + esc(__("ext.pub_apply")) +
-        "</button></div></div>" +
-
+      publicPlan.editor() +
+      '<details class="ext-card pub-section" id="pubLive"' + (live.can_switch ? ' open' : '') + '>' +
+      '<summary>' + esc(__("ext.pub_live")) + '</summary>' +
       '<div class="ext-edit-card"><h3>' + esc(__("ext.pub_switch_title")) + tip("pub.switch") + "</h3>" +
       '<p class="ext-note">' + esc(__(live.can_switch ? "ext.pub_switch_note" : liveNoteKey(live))) + "</p>" +
       '<label class="ext-field"><span>' + esc(__("ext.pub_government")) +
@@ -1105,7 +1202,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       '<div class="ext-edit-actions"><button class="button" id="pubBroadcast"' +
         (live.can_broadcast ? "" : " disabled") + ">" + esc(__("ext.pub_broadcast_btn")) + "</button></div></div>" +
 
-      '<div class="ext-edit-card"><h3>' + esc(__("ext.pub_new_title")) + tip("pub.new") + "</h3>" +
+      '</details><details class="ext-card pub-section" id="pubNew"><summary>' +
+      esc(__("ext.pub_new_title")) + tip("pub.new") + "</summary>" +
       '<p class="ext-note">' + esc(__("ext.pub_new_note")) + "</p>" +
       '<div class="ext-row">' +
       '<label class="ext-field"><span>' + esc(__("ext.pub_new_id")) +
@@ -1113,11 +1211,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       '<label class="ext-field"><span>' + esc(__("ext.pub_new_name")) + '</span><input type="text" id="pubNewName" /></label>' +
       "</div>" +
       '<label class="ext-field"><span>' + esc(__("ext.pub_new_base")) + '</span><select id="pubNewBase">' +
-        governmentOptions(rt.government) + "</select></label>" +
+        governmentOptions(rt.next_government) + "</select></label>" +
       '<div class="ext-edit-actions"><button class="button" id="pubCreate">' + esc(__("ext.pub_create")) + "</button></div>" +
       (customList ? "<h3>" + esc(__("ext.pub_custom")) + '</h3><ul class="ext-queue">' + customList + "</ul>" : "") +
-      "</div>" +
-      renderConfigCard("public", data.config, __("ext.cfg_public_hint"))
+      "</details>"
     );
   }
 
@@ -1126,16 +1223,79 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function renderConfigCard(tab, config, note) {
     var count = dirtyCount();
     return (
-      '<div class="ext-edit-card"><h3>' + esc(__("ext.cfg_title")) + tip("cfg.card") + "</h3>" +
+      '<div class="ext-edit-card ext-config" id="extConfig" tabindex="-1"><h3>' + esc(__("ext.cfg_title")) + tip("cfg.card") + "</h3>" +
       '<p class="ext-note">' + esc(note) + "</p>" +
+      '<div class="ext-filters"><input type="search" id="cfgQuery" value="' + esc(draft().query) +
+      '" placeholder="' + esc(__("ext.search_config")) + '" aria-label="' + esc(__("ext.search_config")) + '" />' +
+      '<label><input type="checkbox" id="cfgChanged"' + (draft().changedOnly ? " checked" : "") +
+      " />" + esc(__("ext.changed_only")) + "</label></div>" +
+      '<p class="ext-hint" id="cfgMatches" role="status" hidden></p>' +
       '<div id="extConfigTree">' + renderConfigEditor(config) + "</div>" +
       '<div class="ext-edit-actions">' +
-      '<button class="button" id="cfgSave"' + (count ? "" : " disabled") + ">" +
+      '<button class="button primary" id="cfgSave"' + (count ? "" : " disabled") + ">" +
         esc(count ? __f("ext.save_n", { count: count }) : __("ext.save")) + "</button>" +
       '<button class="button subtle" id="cfgReset"' + (count ? "" : " disabled") + ">" +
         esc(__("ext.discard")) + "</button>" +
       "</div></div>"
     );
+  }
+
+  // Filter the existing controls in place so typing never loses focus.
+  function filterConfig() {
+    if (state.tab === "public") return;
+    var tree = $("extConfigTree");
+    if (!tree) return;
+    var d = draft();
+    var query = d.query.trim().toLowerCase();
+    var active = !!query || d.changedOnly;
+    var count = 0;
+    tree.querySelectorAll("[data-path]").forEach(function (input) {
+      var path = input.dataset.path;
+      var field = input.closest(".ext-field");
+      if (!field.dataset.search) {
+        var keys = path.split(".");
+        var names = keys.map(function (key, i) { return label(key, keys.slice(0, i + 1).join(".")); });
+        field.dataset.search = (path + " " + names.join(" ")).toLowerCase();
+      }
+      field.hidden = (d.changedOnly && !Object.hasOwn(d.dirty, path)) || !field.dataset.search.includes(query);
+      if (!field.hidden) count++;
+    });
+    tree.querySelectorAll("[data-group]").forEach(function (group) {
+      group.hidden = active && !group.querySelector(".ext-field:not([hidden])");
+      var key = group.dataset.group;
+      group.open = active ? !group.hidden : (d.groups[key] ?? !key.includes("."));
+    });
+    $("cfgMatches").hidden = !active;
+    $("cfgMatches").textContent = count ? __f("ext.matches", { count: count }) : __("ext.no_matches");
+  }
+
+  function markField(input) {
+    var path = input.dataset.path;
+    var field = input.closest(".ext-field");
+    var changed = Object.hasOwn(state.dirty, path);
+    var error = state.invalid[path];
+    field.classList.toggle("is-dirty", changed);
+    field.classList.toggle("is-bad", !!error);
+    input.setAttribute("aria-invalid", String(!!error));
+    var detail = field.querySelector(".ext-detail");
+    if (!changed) { detail?.remove(); return; }
+    if (!detail) {
+      detail = document.createElement("small");
+      detail.className = "ext-detail";
+      field.appendChild(detail);
+    }
+    var original = JSON.stringify(savedValue(path)) ?? "—";
+    if (state.tab === "public") {
+      var saved = savedValue(path);
+      if (input.type === "checkbox") original = __(saved ? "ext.pub_enabled" : "ext.pub_disabled");
+      else if (input.tagName === "SELECT") original = Array.from(input.options).find(o => o.value === saved)?.textContent || original;
+      else if (input.dataset.kind === "pair" || input.dataset.kind === "policy") {
+        original = leverValue(path.split(".").pop(), saved);
+      }
+    }
+    detail.textContent = error ? __(error) : __f("ext.saved_value", {
+      value: original.length > 90 ? original.slice(0, 90) + "…" : original,
+    });
   }
 
   var RENDERERS = {
@@ -1145,204 +1305,325 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     public: { observe: renderPublicObserve, edit: renderPublicEdit },
   };
 
+  function syncNavigation() {
+    document.querySelectorAll("[data-pane-set]").forEach(function (heading) {
+      heading.hidden = heading.dataset.paneSet !== state.tab;
+    });
+    document.querySelectorAll("#extTabs .step").forEach(function (btn) {
+      var active = btn.dataset.tab === state.tab;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+      btn.tabIndex = active ? 0 : -1;
+    });
+    $("extPanel").setAttribute("aria-labelledby", "extTab-" + state.tab);
+  }
+
+  function renderJumps() {
+    var items = [["extObserve", __("ext.observe")]];
+    if (state.tab === "currency") {
+      var pending = state.data.currency.runtime.interventions?.pending || [];
+      items.push(["extQueue", __f("ext.iv_pending", { count: pending.length })], ["extEdit", __("ext.iv_form_title")]);
+    }
+    if (state.tab === "public") {
+      items = [["pubPreview", __("ext.pub_preview")], ["pubPlan", __("ext.pub_pick_title")]];
+      if ($("pubRun")) items.push(["pubRun", __(publicRuntime().live?.can_switch ? "ext.pub_running" : "ext.pub_records")]);
+      items.push(["pubLive", __("ext.pub_live")]);
+    } else {
+      items.push(["extConfig", __("ext.cfg_title")]);
+    }
+    var mode = state.stale ? "ext.stale" : !canEdit() ? "ext.read_only" : "ext.next_run";
+    $("extJumps").innerHTML = gwHTML('<span class="ext-note">' + esc(__(mode)) + "</span>" +
+      items.map(function ([id, text]) {
+        return '<button data-jump="' + id + '">' + esc(text) + " ↓</button>";
+      }).join(""));
+  }
+
+  function jump(id) {
+    var section = $(id);
+    if (!section) return;
+    if (section.tagName === "DETAILS") section.open = true;
+    section.tabIndex = -1;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: "start" });
+  }
+
+  function restoreForm() {
+    var d = draft();
+    if (state.tab === "public") {
+      if (d.form.pubLever) $("pubLever").value = d.form.pubLever;
+      syncLeverForm();
+    }
+    Object.entries(d.form).forEach(function ([id, value]) {
+      var field = $(id);
+      if (!field) return;
+      if (field.type === "checkbox") field.checked = value;
+      else field.value = value;
+    });
+    $("extEdit").querySelectorAll("details").forEach(function (group) {
+      var key = group.dataset.group || group.dataset.profile || group.id;
+      if (!key) return;
+      if (Object.hasOwn(d.groups, key)) group.open = d.groups[key];
+      group.addEventListener("toggle", function () {
+        if (!d.query.trim() && !d.changedOnly) d.groups[key] = group.open;
+      });
+    });
+    $("extEdit").querySelectorAll("#extConfigTree [data-path], #pubPlan [data-path]").forEach(function (input) {
+      if (Object.hasOwn(d.dirty, input.dataset.path)) markField(input);
+    });
+    filterConfig();
+  }
+
   function render() {
-    var data = state.data && state.data[state.tab];
+    syncNavigation();
+    var data = state.data?.[state.tab];
     if (!data) {
-      // Loaded, yet no payload for this tab: the dashboard process predates
-      // the tab. Saying "loading" here would spin forever.
-      $("extObserve").innerHTML = gwHTML('<div class="ext-card"><p class="ext-hint' +
-        (state.data ? ' ext-warn">' + esc(__("ext.tab_missing")) : '">' + esc(__("ext.loading"))) +
-        "</p></div>");
-      $("extEdit").innerHTML = gwHTML("");
+      $("extObserve").innerHTML = gwHTML('<div class="ext-card"><p class="ext-hint">' +
+        esc(__(state.data ? "ext.tab_missing" : "ext.loading")) + "</p></div>");
+      $("extEdit").innerHTML = "";
+      $("extJumps").innerHTML = "";
       return;
     }
     var renderer = RENDERERS[state.tab];
     $("extObserve").innerHTML = gwHTML(renderer.observe(data));
     $("extEdit").innerHTML = gwHTML(renderer.edit(data));
-    // The decree form shows the fields the chosen lever needs, and what that
-    // lever runs right now — only meaningful once the pane exists.
-    if (state.tab === "public") syncLeverForm();
-
-    Array.prototype.forEach.call(document.querySelectorAll("#extTabs .step"), function (btn) {
-      btn.classList.toggle("is-active", btn.dataset.tab === state.tab);
-    });
-
-    var meta = $("extTopMeta");
-    if (meta) {
-      meta.innerHTML = gwHTML(esc(__f("ext.observed_at", { at: state.data.generated_at })) +
-        (dirtyCount() ? "<br/>" + __f("ext.unsaved_n", { count: dirtyCount() }) : ""));
+    restoreForm();
+    syncSaveButton();
+    renderJumps();
+    if (!canEdit()) {
+      document.querySelectorAll("#extEdit :is(input, textarea, select, button), #extObserve [data-pick]").forEach(function (el) {
+        if (!el.dataset.jump && el.id !== "cfgQuery" && el.id !== "cfgChanged") el.disabled = true;
+      });
+      if (state.stale && $("svcProbe")) $("svcProbe").disabled = true;
     }
-
-    // 每次渲染都重建了 innerHTML，之前绑好的「?」全没了，要重新扫一遍。
     if (window.HelpTips) window.HelpTips.scan();
   }
 
-  /** Wrap an async handler with the standard button-busy treatment. */
-  function withBusy(btn, fn, busyKey, busyFallback) {
-    return function () {
-      if (!btn || btn.disabled) return;
-      var release = (typeof setButtonBusy === "function")
-        ? setButtonBusy(btn, busyKey || "", busyFallback || "")
-        : (function () { btn.disabled = true; return function () { btn.disabled = false; }; })();
-      var p;
-      try { p = fn(); } catch (err) { release(); throw err; }
-      Promise.resolve(p).then(release, function (err) { release(); throw err; });
-    };
-  }
-
-  function load() {
-    return api("GET", "/api/external-systems/overview").then(function (payload) {
-      if (payload.error) {
-        $("extObserve").innerHTML = gwHTML('<div class="ext-card"><h2>' + esc(__("ext.load_failed")) +
-          '</h2><p class="ext-warn">' + esc(payload.error) + "</p></div>");
-        status(payload.error, "err");
-        return;
+  // Serialize a mutation and its readback. The same draft cannot be sent twice
+  // or changed while a slow response determines which fields were accepted.
+  async function runAction(button, fn, key) {
+    if (state.busy || button.disabled) return;
+    state.busy = true;
+    var release = typeof setButtonBusy === "function" ? setButtonBusy(button, key, __(key)) : null;
+    try {
+      var work = fn();
+      if (work) {
+        $("extPanel").inert = true;
+        $("extTabs").inert = true;
+        await work;
       }
-      state.data = payload;
-      render();
-    });
+    } catch (err) {
+      status(err.message || String(err), "err");
+    } finally {
+      if (release) release();
+      $("extPanel").inert = $("extTabs").inert = false;
+      state.busy = false;
+      if (state.pendingTab) {
+        switchTab(state.pendingTab);
+        state.pendingTab = null;
+      }
+    }
   }
 
-  /* ---------------------------------------------------------------- actions */
+  async function load(receipt) {
+    var payload = await api("GET", "/api/external-systems/overview");
+    var error = payload.error;
+    if (!error && !TABS.some(function (tab) { return payload[tab]?.runtime; })) error = __("ext.load_failed");
+    if (state.data && !error && payload.context?.world_id !== state.data.context?.world_id) {
+      error = __("ext.world_changed");
+    }
+    if (error) {
+      state.stale = true;
+      if (state.data) render();
+      else $("extObserve").innerHTML = gwHTML('<div class="ext-card"><h2>' + esc(__("ext.load_failed")) +
+        '</h2><p class="ext-warn">' + esc(error) + "</p></div>");
+      status([receipt, error].filter(Boolean).join(" · "), "err");
+      return false;
+    }
+    state.data = payload;
+    state.stale = false;
+    if (!sameTargets(state.health, payload.services?.runtime?.targets || [])) state.health = null;
+    render();
+    return true;
+  }
 
   function onConfigInput(event) {
     var el = event.target;
-    var path = el.dataset && el.dataset.path;
-    if (!path) return;
-    var kind = el.dataset.kind;
-
-    if (kind === "bool") {
-      state.dirty[path] = el.checked;
-    } else if (kind === "number") {
-      if (el.value === "") { delete state.dirty[path]; } else { state.dirty[path] = Number(el.value); }
-    } else if (kind === "json") {
-      try {
-        state.dirty[path] = JSON.parse(el.value);
-        delete state.invalid[path];
-      } catch (err) {
-        state.dirty[path] = el.value;
-        state.invalid[path] = true;
-      }
-    } else {
-      state.dirty[path] = el.value;
+    var path = el.dataset.path;
+    var d = draft();
+    if (el.id === "cfgQuery" || el.id === "cfgChanged") {
+      d.query = $("cfgQuery").value;
+      d.changedOnly = $("cfgChanged").checked;
+      filterConfig();
+      return;
     }
-    el.parentNode.classList.add("is-dirty");
-    el.parentNode.classList.toggle("is-bad", !!state.invalid[path]);
-    syncSaveButton();
+    if (!canEdit()) return;
+    if (state.tab === "public" && (el.dataset.entry || ["policy", "pair"].includes(el.dataset.kind))) {
+      publicPlan.input(el);
+      return;
+    }
+    if (!path) {
+      if (!el.id) return;
+      if (el.id === "pubLever") {
+        ["pubValue", "pubValueLow", "pubValueHigh"].forEach(function (key) { delete d.form[key]; });
+        syncLeverForm();
+      }
+      d.form[el.id] = el.type === "checkbox" ? el.checked : el.value;
+      return;
+    }
+    var original = savedValue(path);
+    var value = el.value;
+    delete d.invalid[path];
+    if (el.dataset.kind === "bool") {
+      value = el.checked;
+    } else if (el.dataset.kind === "number") {
+      if (value === "" || !Number.isFinite(Number(value))) d.invalid[path] = "ext.invalid_number";
+      else value = Number(value);
+    } else if (el.dataset.kind === "json") {
+      try {
+        var parsed = JSON.parse(value, function (_key, v) {
+          if (typeof v === "number" && !Number.isFinite(v)) throw new Error();
+          return v;
+        });
+        if (Array.isArray(original) && !Array.isArray(parsed)) d.invalid[path] = "ext.array_required";
+        else value = parsed;
+      } catch (_) { d.invalid[path] = "ext.json_invalid"; }
+    }
+    if (!d.invalid[path] && JSON.stringify(value) === JSON.stringify(original)) delete d.dirty[path];
+    else d.dirty[path] = value;
+    markField(el);
+    if (d.changedOnly) filterConfig();
+    status("");
+    if (state.tab === "public") publicPlan.sync();
+    else syncSaveButton();
   }
 
   function syncSaveButton() {
     var count = dirtyCount();
-    var save = $("cfgSave");
+    var save = $(state.tab === "public" ? "pubApply" : "cfgSave");
     var reset = $("cfgReset");
     if (save) {
-      save.disabled = !count;
-      save.textContent = count ? __f("ext.save_n", { count: count }) : __("ext.save");
+      save.disabled = !canEdit() || !count;
+      if (state.tab !== "public") save.textContent = count ? __f("ext.save_n", { count: count }) : __("ext.save");
     }
-    if (reset) reset.disabled = !count;
-    var meta = $("extTopMeta");
-    if (meta && state.data) {
-      meta.innerHTML = gwHTML(esc(__f("ext.observed_at", { at: state.data.generated_at })) +
-        (count ? "<br/>" + __f("ext.unsaved_n", { count: count }) : ""));
-    }
+    if (reset) reset.disabled = !canEdit() || !count;
+    document.querySelectorAll("#extTabs .step").forEach(function (btn) {
+      var n = Object.keys(draft(btn.dataset.tab).dirty).length;
+      if (n) btn.dataset.changes = String(n);
+      else delete btn.dataset.changes;
+    });
+    var ctx = state.data.context || {};
+    var world = ctx.world_id || __("ext.default_world");
+    var live = publicRuntime().live || {};
+    $("extTopMeta").innerHTML = gwHTML("<strong>" + esc(world) + " · " +
+      esc(__(live.running ? "ext.running" : "ext.idle")) + "</strong>" +
+      esc(__f("ext.observed_at", { at: state.data.generated_at })) +
+      (count ? "<br/>" + __f("ext.unsaved_n", { count: count }) : ""));
   }
 
-  function saveConfig() {
+  function resetConfig() {
+    draft().dirty = {};
+    draft().invalid = {};
+    draft().changedOnly = false;
+    status("");
+    render();
+  }
+
+  async function saveConfig() {
+    if (!dirtyCount()) return;
+    if (state.tab === "public" && !publicPlan.validate()) return;
     var bad = Object.keys(state.invalid);
     if (bad.length) {
-      status(__f("ext.json_errors", { count: bad.length, paths: bad.join("、") }), "err");
+      if (state.tab !== "public") {
+        draft().query = $("cfgQuery").value = "";
+        draft().changedOnly = $("cfgChanged").checked = true;
+        filterConfig();
+        $("extEdit").querySelector(".is-bad :is(input,textarea)")?.focus();
+      }
+      status(__f("ext.invalid_fields", { paths: bad.join(", ") }), "err");
       return;
     }
-    if (!dirtyCount()) return;
     status(__("ext.saving"));
-    api("POST", "/api/external-systems/config", { config: buildPatch() }).then(function (res) {
-      if (res.error) { status(res.error, "err"); return; }
-      state.dirty = {};
-      state.invalid = {};
-      var dropped = res.dropped || [];
-      status(
-        __f("ext.saved_n", { count: (res.applied || []).join("、") }) +
-        (dropped.length ? __f("ext.dropped_keys", { keys: dropped.join("、") }) : ""),
-        dropped.length ? "err" : "ok"
-      );
-      load();
+    var res = await api("POST", "/api/external-systems/config", { config: buildPatch() });
+    if (res.error) { status(res.error, "err"); return; }
+    var dropped = res.dropped || [];
+    var submitted = { ...state.dirty };
+    var count = dirtyCount();
+    if (res.saved) {
+      Object.keys(state.dirty).forEach(function (path) {
+        if (!dropped.some(function (key) { return path === key || path.startsWith(key + "."); })) {
+          delete state.dirty[path];
+        }
+      });
+    }
+    if (!dirtyCount()) draft().changedOnly = false;
+    var msg = __f("ext.saved_count", { count: count - dirtyCount() });
+    if (dropped.length) msg += __f("ext.dropped_keys", { keys: dropped.join(", ") });
+    if (!await load(msg)) return;
+    // Other config layers can take precedence over a saved override.
+    var overridden = Object.keys(submitted).filter(function (path) {
+      if (Object.hasOwn(state.dirty, path)) return false;
+      var value = submitted[path];
+      if (path === "public_sector.schedule") value = value.slice().sort(function (a, b) { return a.day - b.day; });
+      return JSON.stringify(savedValue(path)) !== JSON.stringify(value);
     });
+    if (overridden.length) msg += " " + __f("ext.readback", { paths: overridden.join(", ") });
+    if (state.tab === "public" && !dirtyCount() && !overridden.length) {
+      var rt = publicRuntime();
+      msg = rt.enabled ? __f("ext.pub_applied", { name: governmentName(rt.next_government) }) : __("ext.pub_applied_off");
+    }
+    status(msg, dirtyCount() || overridden.length ? "err" : "ok");
+  }
+
+  async function postAction(path, body, receipt, clearFields) {
+    status(__("ext.submitting_iv"));
+    var result = await api("POST", "/api/external-systems/" + path, body);
+    if (result.error) { status(result.error, "err"); return; }
+    var message = receipt(result);
+    (clearFields || []).forEach(function (id) { delete draft().form[id]; });
+    if (await load(message)) status(message, result.removed === 0 ? "err" : "ok");
   }
 
   function submitIntervention() {
+    var fields = ["ivInflation", "ivUnemployment", "ivFirms", "ivGovernment", "ivBank", "ivDay"];
+    if (fields.some(function (id) { return !$(id).reportValidity(); })) return;
     var macro = {};
-    var phase = $("ivPhase").value;
-    if (phase) macro.phase = phase;
+    if ($("ivPhase").value) macro.phase = $("ivPhase").value;
     if ($("ivInflation").value !== "") macro.inflation_rate = Number($("ivInflation").value);
     if ($("ivUnemployment").value !== "") macro.unemployment_rate = Number($("ivUnemployment").value);
-
     var sector = {};
-    ["Firms:firms", "Government:government", "Bank:bank"].forEach(function (pair) {
-      var parts = pair.split(":");
-      var value = $("iv" + parts[0]).value;
-      if (value !== "") sector[parts[1]] = Number(value);
+    ["Firms", "Government", "Bank"].forEach(function (key) {
+      var value = $("iv" + key).value;
+      if (value !== "") sector[key.toLowerCase()] = Number(value);
     });
-
-    status(__("ext.submitting_iv"));
-    api("POST", "/api/external-systems/interventions", {
-      macro: macro,
-      sector_delta: sector,
-      day: $("ivDay").value,
-      note: $("ivNote").value,
-    }).then(function (res) {
-      if (res.error) { status(res.error, "err"); return; }
-      status(__f("ext.iv_queued", { id: res.queued.id }), "ok");
-      load();
-    });
+    if (!Object.keys(macro).length && !Object.values(sector).some(Boolean)) {
+      status(__("ext.iv_empty"), "err");
+      return;
+    }
+    return postAction("interventions", {
+      macro: macro, sector_delta: sector, day: $("ivDay").value, note: $("ivNote").value,
+    }, function (res) { return __f("ext.iv_queued", { id: res.queued.id }); }, fields.concat(["ivNote", "ivPhase"]));
   }
 
-  function clearInterventions() {
-    api("POST", "/api/external-systems/interventions/cancel", { all: true }).then(function (res) {
-      if (res.error) { status(res.error, "err"); return; }
-      status(__f("ext.iv_cleared_n", { count: res.removed }), "ok");
-      load();
-    });
-  }
-
-  /* The government picked here is for the next run, saved through the same
-     config endpoint as the tree below; the running one is only reachable
-     through the kernel queue (`public/switch`). */
-  function applyGovernment() {
-    var enabled = $("pubEnabled").checked;
-    var government = $("pubGovernment").value;
-    status(__("ext.saving"));
-    api("POST", "/api/external-systems/config", {
-      config: { public_sector: { enabled: enabled, government: government } },
-    }).then(function (res) {
-      if (res.error) { status(res.error, "err"); return; }
-      status(enabled ? __f("ext.pub_applied", { name: governmentName(government) }) : __("ext.pub_applied_off"), "ok");
-      load();
+  function cancelIntervention(id) {
+    var count = state.data.currency.runtime.interventions.pending.length;
+    if (!id && !window.confirm(__f("ext.iv_confirm_clear", { count: count }))) return;
+    return postAction("interventions/cancel", id ? { id: id } : { all: true }, function (res) {
+      if (!res.removed) return __("ext.iv_gone");
+      return id ? __f("ext.iv_cancelled", { id: id }) : __f("ext.iv_cleared_n", { count: res.removed });
     });
   }
 
   function switchGovernment() {
     var government = $("pubSwitchGov").value;
-    api("POST", "/api/external-systems/public/switch", {
-      government: government,
-      note: $("pubSwitchNote").value,
-    }).then(function (res) {
-      if (res.error) { status(res.error, "err"); return; }
-      status(__f("ext.pub_switch_queued", { name: governmentName(government) }), "ok");
-      load();
-    });
+    return postAction("public/switch", { government: government, note: $("pubSwitchNote").value },
+      function () { return __f("ext.pub_switch_queued", { name: governmentName(government) }); },
+      ["pubSwitchGov", "pubSwitchNote"]);
   }
 
   function createGovernment() {
     var name = $("pubNewName").value;
-    api("POST", "/api/external-systems/public/governments", {
-      id: $("pubNewId").value,
-      name: name,
-      base: $("pubNewBase").value,
-    }).then(function (res) {
-      if (res.error) { status(res.error, "err"); return; }
-      status(__f("ext.pub_created", { name: name }), "ok");
-      load();
-    });
+    return postAction("public/governments", { id: $("pubNewId").value, name: name, base: $("pubNewBase").value },
+      function () { return __f("ext.pub_created", { name: name }); }, ["pubNewId", "pubNewName", "pubNewBase"]);
   }
 
   /* ------------------------------------------------------------ decrees */
@@ -1370,108 +1651,137 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function promulgatePolicy() {
-    var select = $("pubLever");
-    if (!select) return;
-    var lever = select.value;
+    var lever = $("pubLever").value;
     var spec = leverSpec(lever);
+    if (!spec) return;
+    var pair = spec.kind === "pair";
+    var fields = pair ? [$("pubValueLow"), $("pubValueHigh")] : [$("pubValue")];
+    var parts = fields.map(function (input) { return input.value.trim(); });
     var value = null;
-    if (spec && spec.kind === "pair") {
-      var low = $("pubValueLow").value;
-      var high = $("pubValueHigh").value;
-      if (low !== "" || high !== "") value = [Number(low || 0), Number(high || 0)];
-    } else {
-      var raw = $("pubValue").value;
-      if (raw !== "") value = Number(raw);
+    if (parts.some(Boolean)) {
+      var numbers = parts.map(Number);
+      if (pair && (!parts.every(Boolean) || numbers[0] > numbers[1])) {
+        status(__("ext.pub_bad_pair"), "err");
+        return;
+      }
+      if (numbers.some(function (n) { return !Number.isFinite(n) || n < spec.min || n > spec.max; })) {
+        status(__f("ext.policy_range", { min: spec.min, max: spec.max }), "err");
+        return;
+      }
+      value = pair ? numbers : numbers[0];
     }
-    status(__("ext.submitting_iv"));
-    api("POST", "/api/external-systems/public/decree", {
-      lever: lever,
-      value: value,
-      note: $("pubDecreeNote").value,
-      broadcast: $("pubDecreeBroadcast").checked,
-    }).then(function (res) {
-      if (res.error) { status(res.error, "err"); return; }
-      status(__f("ext.pub_decree_queued", { name: spec ? spec.label : lever }), "ok");
-      load();
-    });
+    return postAction("public/decree", {
+      lever: lever, value: value, note: $("pubDecreeNote").value, broadcast: $("pubDecreeBroadcast").checked,
+    }, function () { return __f("ext.pub_decree_queued", { name: spec.label }); },
+    ["pubLever", "pubValue", "pubValueLow", "pubValueHigh", "pubDecreeNote", "pubDecreeBroadcast"]);
   }
 
   function broadcastToResidents() {
-    status(__("ext.submitting_iv"));
-    api("POST", "/api/external-systems/public/broadcast", {
-      message: $("pubBroadcastMessage").value,
-    }).then(function (res) {
-      if (res.error) { status(res.error, "err"); return; }
-      status(__("ext.pub_broadcast_queued"), "ok");
-      load();
-    });
+    return postAction("public/broadcast", { message: $("pubBroadcastMessage").value },
+      function () { return __("ext.pub_broadcast_queued"); }, ["pubBroadcastMessage"]);
   }
 
   function deleteGovernment(id) {
     if (!window.confirm(__f("ext.pub_delete_confirm", { name: governmentName(id) }))) return;
-    api("POST", "/api/external-systems/public/governments/delete", { id: id }).then(function (res) {
-      if (res.error) { status(res.error, "err"); return; }
-      status(__("ext.pub_deleted"), "ok");
-      load();
-    });
+    return postAction("public/governments/delete", { id: id }, function () { return __("ext.pub_deleted"); });
   }
 
-  function probeServices() {
+  async function probeServices() {
     status(__("ext.probing"));
-    api("GET", "/api/external-systems/health").then(function (res) {
-      if (res.error) { status(res.error, "err"); return; }
-      state.health = res;
-      status(__("ext.probe_done"), "ok");
-      render();
-    });
+    var result = await api("GET", "/api/external-systems/health");
+    var matches = sameTargets(result, state.data.services.runtime.targets);
+    state.health = matches && !result.error ? result : null;
+    $("extObserve").innerHTML = gwHTML(renderServicesObserve(state.data.services));
+    if (window.HelpTips) window.HelpTips.scan();
+    if (!state.health) status(result.error || __("ext.probe_stale"), "err");
+    else status(__("ext.probe_done"), "ok");
   }
 
   /* ------------------------------------------------------------------- boot */
 
   function switchTab(tab) {
-    if (TABS.indexOf(tab) < 0 || tab === state.tab) return;
-    if (dirtyCount() && !window.confirm(__("ext.confirm_switch"))) return;
-    state.dirty = {};
-    state.invalid = {};
+    if (state.busy || !TABS.includes(tab) || tab === state.tab) return;
     state.tab = tab;
-    status("");
+    if (!state.stale) status("");
     render();
+    if (window.location) {
+      var url = new URL(window.location.href);
+      if (tab === "currency") url.searchParams.delete("tab");
+      else url.searchParams.set("tab", tab);
+      window.history.replaceState(window.history.state, "", url);
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: "gaworld-external-view", query: url.searchParams.toString() }, url.origin);
+      }
+    }
+  }
+
+  function handleAction(event) {
+    var btn = event.target.closest("button");
+    if (!btn || btn.disabled || state.busy) return;
+    if (btn.dataset.jump) return jump(btn.dataset.jump);
+    if (btn.id === "svcProbe" && !state.stale) return runAction(btn, probeServices, "ext.probing");
+    if (!canEdit()) return;
+    if (btn.id === "cfgReset") return resetConfig();
+    if (btn.id === "pubAdd") return publicPlan.editSchedule();
+    if (btn.dataset.remove != null) return publicPlan.editSchedule(Number(btn.dataset.remove));
+    if (btn.dataset.pick) {
+      $("pubGovernment").value = btn.dataset.pick;
+      onConfigInput({ target: $("pubGovernment") });
+      $("pubComparison").querySelector('[aria-pressed="true"]')?.focus();
+      return;
+    }
+    if (btn.dataset.del) return runAction(btn, function () { return deleteGovernment(btn.dataset.del); }, "ext.saving");
+    if (btn.dataset.cancel || btn.id === "ivClear") {
+      return runAction(btn, function () { return cancelIntervention(btn.dataset.cancel); }, "ext.working");
+    }
+    var actions = {
+      cfgSave: saveConfig, pubApply: saveConfig, ivSubmit: submitIntervention, pubSwitch: switchGovernment,
+      pubDecree: promulgatePolicy, pubBroadcast: broadcastToResidents, pubCreate: createGovernment,
+    };
+    if (Object.hasOwn(actions, btn.id)) return runAction(btn, actions[btn.id], "ext.working");
   }
 
   function boot() {
+    var tab = new URLSearchParams(window.location?.search).get("tab");
+    if (TABS.includes(tab)) state.tab = tab;
+    window.addEventListener?.("message", function (event) {
+      if (event.origin !== window.location.origin || event.source !== window.parent ||
+          event.data?.type !== "gaworld-external-route") return;
+      var next = new URLSearchParams(event.data.query).get("tab") || "currency";
+      if (state.busy) state.pendingTab = next;
+      else switchTab(next);
+    });
+    syncNavigation();
     $("extTabs").addEventListener("click", function (event) {
       var btn = event.target.closest(".step");
       if (btn) switchTab(btn.dataset.tab);
     });
-
-    $("extEdit").addEventListener("change", onConfigInput);
-    $("extEdit").addEventListener("change", function (event) {
-      if (event.target && event.target.id === "pubLever") syncLeverForm();
+    $("extTabs").addEventListener("keydown", function (event) {
+      var i = TABS.indexOf(state.tab);
+      var n = TABS.length;
+      var next = { ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 }[event.key];
+      if (next == null) return;
+      event.preventDefault();
+      switchTab(TABS[next]);
+      $("extTab-" + state.tab).focus();
     });
-    $("extEdit").addEventListener("click", function (event) {
-      var id = event.target.id;
-      if (id === "cfgSave") saveConfig();
-      else if (id === "cfgReset") { state.dirty = {}; state.invalid = {}; status(""); render(); }
-      else if (id === "ivSubmit") submitIntervention();
-      else if (id === "ivClear") clearInterventions();
-      else if (id === "pubApply") applyGovernment();
-      else if (id === "pubSwitch") switchGovernment();
-      else if (id === "pubDecree") promulgatePolicy();
-      else if (id === "pubBroadcast") broadcastToResidents();
-      else if (id === "pubCreate") createGovernment();
-      else if (event.target.dataset && event.target.dataset.del) deleteGovernment(event.target.dataset.del);
+    $("extEdit").addEventListener("input", onConfigInput);
+    $("extPanel").addEventListener("click", handleAction);
+    $("extObserve").addEventListener("change", function (event) {
+      if (!["eventType", "highOnly"].includes(event.target.id)) return;
+      state.eventType = $("eventType").value;
+      state.highOnly = $("highOnly").checked;
+      $("extObserve").innerHTML = gwHTML(renderEnvironmentObserve(state.data.environment));
+      if (window.HelpTips) window.HelpTips.scan();
+      $(event.target.id).focus({ preventScroll: true });
     });
-
-    $("extObserve").addEventListener("click", function (event) {
-      if (event.target.id === "svcProbe") probeServices();
+    $("extRefresh").addEventListener("click", function () {
+      return runAction($("extRefresh"), async function () {
+        status(__("ext.refreshing"));
+        if (await load()) status(__("ext.refreshed"), "ok");
+      }, "ext.refreshing");
     });
-
-    $("extRefresh").addEventListener("click", withBusy($("extRefresh"), function () {
-      status(__("ext.refreshing"));
-      return load().then(function () { status(__("ext.refreshed"), "ok"); });
-    }, "external.refresh", "刷新中…"));
-
-    load();
+    runAction($("extRefresh"), load, "ext.refreshing");
   }
 
   /* Every label, tile and note here is drawn from JS, and the field labels come

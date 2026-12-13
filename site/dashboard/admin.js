@@ -264,5 +264,5 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   Promise.all([loadLimits(), loadInvites(), refresh(), loadAudit()]).catch(fail);
   setInterval(refresh, REFRESH_MS);
-  document.addEventListener("locale-changed", function () { refresh(); loadInvites(); });
+  document.addEventListener("locale-changed", function () { refresh(); loadInvites().catch(fail); });
 })();

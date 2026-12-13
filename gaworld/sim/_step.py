@@ -29,6 +29,7 @@ from typing import Any
 
 import numpy as np
 
+from gaworld.behavior.activities import redundant_interrupt
 from gaworld.llm import providers as _llm_providers
 from gaworld.moral import moral_extra
 from gaworld.personality import personality_line
@@ -327,6 +328,8 @@ def maybe_generate_transient_thought(
     social_context="",
     inbox_messages=None,
 ):
+    if is_sleep_activity(scheduled_activity):
+        return {}
     sp = _spontaneity_knobs()
     prob = _spontaneity_probability(
         agent,
@@ -444,7 +447,15 @@ def maybe_generate_transient_thought(
             }
         )
 
-    picked = _weighted_thought_pick(candidates)
+    picked = _weighted_thought_pick(
+        [
+            candidate
+            for candidate in candidates
+            if not redundant_interrupt(
+                scheduled_activity, candidate["activity_suggestion"], candidate["kind"]
+            )
+        ]
+    )
     if not picked:
         return {}
     picked["time"] = str(time_str)
@@ -486,6 +497,10 @@ def maybe_adjust_activity(
     transient_thought=None,
     social_context="",
 ):
+    # The interrupt plugin can still wake a sleeper for an emergency;
+    # ordinary routine changes require an awake decision maker.
+    if is_sleep_activity(scheduled_activity):
+        return scheduled_activity, "", False
     rc = _routine_change_knobs()
     sp = _spontaneity_knobs()
     prob = _routine_change_probability(agent, env_events, policy_desc)
@@ -511,7 +526,7 @@ def maybe_adjust_activity(
     # off-script even without a state/event push), and lifts the deviation
     # probability. Sleep slots are exempt so high randomness doesn't keep
     # agents up all night. 0 keeps the tuned defaults unchanged.
-    if rc["randomness"] > 0.0 and not is_sleep_activity(scheduled_activity):
+    if rc["randomness"] > 0.0:
         r = rc["randomness"]
         resistance = max(0.0, resistance * (1.0 - 0.70 * r))
         trigger = float(np.clip(trigger + 0.45 * r, 0.0, 1.0))
@@ -579,10 +594,10 @@ def maybe_adjust_activity(
             return _accept_activity_change(suggestion, time_str, scheduled_activity, reason)
         return scheduled_activity, "", False
     if not parsed.get("change"):
-        return scheduled_activity, parsed.get("reason", ""), False
+        return scheduled_activity, parsed.get("reason") or "决定按原计划继续", False
     activity = parsed.get("activity", "").strip()
     if not activity or activity == scheduled_activity:
-        return scheduled_activity, parsed.get("reason", ""), False
+        return scheduled_activity, parsed.get("reason") or "决定按原计划继续", False
     return _accept_activity_change(activity, time_str, scheduled_activity, parsed.get("reason", ""))
 
 

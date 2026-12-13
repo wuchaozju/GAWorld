@@ -35,8 +35,10 @@ from typing import Any
 
 from gaworld.research.runtime import (
     INTERRUPTED_MESSAGE,
+    JobStorageError,
     StudyBusy,
     StudyNotFound,
+    SubmissionConflict,
     _launch_audit,
     _launch_manuscript,
     _launch_run,
@@ -124,6 +126,10 @@ def _is_policy_path(path: str) -> bool:
     return path == "/api/research/policy" or path.startswith("/api/research/policy/")
 
 
+def _is_governance_path(path: str) -> bool:
+    return path == "/api/research/governance" or path.startswith("/api/research/governance/")
+
+
 def _is_replication_path(path: str) -> bool:
     return path == "/api/research/replication" or path.startswith("/api/research/replication/")
 
@@ -141,6 +147,10 @@ def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str
         from gaworld.apps import policy_sim_api
 
         return policy_sim_api.handle_get(path, query)
+    if _is_governance_path(path):
+        from gaworld.apps import governance_api
+
+        return governance_api.handle_get(path, query)
     if _is_replication_path(path):
         from gaworld.apps import replication_api
 
@@ -209,6 +219,10 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
         from gaworld.apps import policy_sim_api
 
         return policy_sim_api.handle_post(path, payload)
+    if _is_governance_path(path):
+        from gaworld.apps import governance_api
+
+        return governance_api.handle_post(path, payload)
     if _is_replication_path(path):
         from gaworld.apps import replication_api
 
@@ -262,7 +276,9 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
                 return delete_study(study_id), 200
     except StudyNotFound:
         return {"error": "Unknown study"}, 404
-    except StudyBusy as exc:
+    except JobStorageError as exc:
+        return {"error": str(exc)}, 503
+    except (StudyBusy, SubmissionConflict) as exc:
         return {"error": str(exc)}, 409
     except PermissionError as exc:
         return {"error": str(exc)}, 403

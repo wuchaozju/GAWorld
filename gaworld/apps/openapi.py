@@ -28,6 +28,7 @@ from functools import lru_cache
 from typing import Any
 
 from gaworld.accounts import policy
+from gaworld.media.schema import TOPICS
 
 ERROR = {"$ref": "#/components/schemas/Error"}
 JOB = {"$ref": "#/components/schemas/Job"}
@@ -59,9 +60,19 @@ def _obj(required: tuple[str, ...] = (), /, **props: dict[str, Any]) -> dict[str
 
 BACKGROUND_INDICATOR = _obj(
     ("metric", "unit", "baseline", "rules"),
-    metric=STR, unit=STR, baseline=INT,
-    rules=_arr(_obj(("start", "end", "district", "group", "change"),
-                    start=INT, end=INT, district=INT, group=STR, change=INT)),
+    metric=STR,
+    unit=STR,
+    baseline=INT,
+    rules=_arr(
+        _obj(
+            ("start", "end", "district", "group", "change"),
+            start=INT,
+            end=INT,
+            district=INT,
+            group=STR,
+            change=INT,
+        )
+    ),
 )
 
 
@@ -154,6 +165,8 @@ ORGANIZATION_COMMAND = _obj(
 
 
 def _organizations() -> dict[str, Any]:
+    from gaworld.organizations.institutions import COMMANDS, command_fields
+
     def command(command_type: str, required: tuple[str, ...], **properties: dict[str, Any]) -> dict[str, Any]:
         return {
             **_obj(
@@ -223,7 +236,76 @@ def _organizations() -> dict[str, Any]:
                 "apply_job", ("agent_id", "job_id"), agent_id=INT, job_id=STR, reason=STR, request_id=STR
             ),
             command("set_rule", ("rule",), rule=STR, rule_params=OBJ),
+            *[
+                command(verb, ("agent_id", *fields), agent_id=INT, reason=STR, **fields)
+                for verb, fields in (
+                    (
+                        "buy",
+                        {
+                            "price_cents": {**cents, "minimum": 1},
+                            "quantity": {"type": "integer", "minimum": 1},
+                        },
+                    ),
+                    ("set_price", {"price_cents": {**cents, "minimum": 1}}),
+                    ("produce", {"quantity": {"type": "integer", "minimum": 1}}),
+                    ("invest", {"quantity": {"type": "integer", "minimum": 1}}),
+                )
+            ],
+            *[
+                command(verb, tuple(command_fields(verb)), reason=STR, **command_fields(verb))
+                for verb in COMMANDS
+            ],
             command("set_governance", ("governance",), governance=governance),
+            *[
+                command(
+                    "offer",
+                    ("agent_id", "operation", *fields),
+                    agent_id=INT,
+                    operation={"const": operation},
+                    reason=STR,
+                    **fields,
+                )
+                for operation, fields in (
+                    ("share", {"target_id": STR, "amount_cents": {**cents, "minimum": 1}}),
+                    ("recruit", {"invitee_id": INT}),
+                    ("split", {"target_id": STR, "name": STR}),
+                    ("merge", {"target_id": STR}),
+                    ("dissolve", {}),
+                )
+            ],
+            command(
+                "sign",
+                ("agent_id", "agreement_id", "choice"),
+                agent_id=INT,
+                agreement_id=STR,
+                choice={"type": "string", "enum": ["accept", "decline"]},
+                reason=STR,
+            ),
+            command(
+                "found",
+                ("agent_id", "name", "goal", "mode", "rule"),
+                agent_id=INT,
+                name=STR,
+                goal=STR,
+                mode={"type": "string", "enum": ["leader", "member_vote"]},
+                rule={"type": "string", "enum": ["equal_split", "need_first"]},
+                reason=STR,
+            ),
+            command(
+                "charter",
+                ("agent_id", "choice"),
+                agent_id=INT,
+                choice={"type": "string", "enum": ["join", "withdraw", "decline"]},
+                reason=STR,
+            ),
+            command(
+                "respond",
+                ("agent_id", "rule_version", "choice"),
+                agent_id=INT,
+                rule_version={"type": "integer", "minimum": 1},
+                choice={"type": "string", "enum": ["stay", "complain", "petition", "leave"]},
+                reason=STR,
+            ),
             command(
                 "propose_rule",
                 ("agent_id", "rule"),
@@ -302,6 +384,16 @@ def _organizations() -> dict[str, Any]:
                     organizations=_arr(OBJ),
                     enabled=BOOL,
                     governance_enabled=BOOL,
+                    participation_enabled=BOOL,
+                    founding_enabled=BOOL,
+                    agreements_enabled=BOOL,
+                    business_enabled=BOOL,
+                    institution_commands=OBJ,
+                    launch_issue=STR,
+                    cities=_arr(OBJ),
+                    reports=_arr(OBJ),
+                    command_day=INT,
+                    charters=_arr(OBJ),
                     can_write=BOOL,
                     execution=STR,
                     meta=OBJ,
@@ -393,25 +485,68 @@ AGENT_FIELDS = {
 
 
 def _core() -> dict[str, Any]:
+    cluster_run = _q("run_id", "Current distributed run ID from the heartbeat")
+    stale_run = {"409": "This run was replaced or the node is not in its allocation"}
+    node_info = _obj(
+        world=OBJ,
+        node=OBJ,
+        agent_ids=INT_LIST,
+        running=BOOL,
+        run_id=STR,
+        generation=_d(STR, "Stable node storage generation until the next world reset"),
+        finishing_run_id=_d(STR, "A live node on the last tick may finish this run after a clean hub exit"),
+        sync_timeout_seconds=NUM,
+        shared_environment=BOOL,
+        shared_timeline=BOOL,
+    )
+    allocation = {"oneOf": [INT_LIST, _d(STR, "Comma-separated IDs or ranges, e.g. 1-5,8")]}
+    assignment = _d(
+        {"type": "string", "enum": ["manual", "auto"]},
+        "Manual IDs by default. For auto, omit IDs and connect before launch to share the remaining residents.",
+    )
     return {
         "/api/health": {
-            "get": _op("meta", "Public readiness without user data", errors={"503": "Accounts unavailable"},
-                       ok=_obj(ok=BOOL, service=STR, accounts=BOOL, accounts_required=BOOL)),
+            "get": _op(
+                "meta",
+                "Public readiness without user data",
+                errors={"503": "Accounts unavailable"},
+                ok=_obj(ok=BOOL, service=STR, accounts=BOOL, accounts_required=BOOL),
+            ),
             "head": _op("meta", "Readiness headers only", errors={"503": "Accounts unavailable"}),
         },
         "/api/openapi.json": {"get": _op("meta", "This document")},
         # accounts (gaworld/apps/accounts_api.py)
         "/api/auth/tokens": {
-            "get": _op("auth", "List own API token metadata (session only)", ok=_obj(tokens=_arr(OBJ), scopes=STR_LIST)),
-            "post": _op("auth", "Create a world-bound personal token; secret returned only once", status="201",
-                        body=_obj(("name", "world_id", "scopes", "password"), name=STR, world_id=STR,
-                                  scopes={"type": "array", "items": {"type": "string", "enum": ["parallel:read", "parallel:run"]}},
-                                  expires_days={"type": "integer", "minimum": 1, "maximum": 365, "default": 30},
-                                  password={"type": "string", "format": "password", "writeOnly": True}),
-                        ok=_obj(token=STR, record=OBJ)),
+            "get": _op(
+                "auth",
+                "List own API token metadata (session only)",
+                ok=_obj(tokens=_arr(OBJ), scopes=STR_LIST),
+            ),
+            "post": _op(
+                "auth",
+                "Create a world-bound personal token; secret returned only once",
+                status="201",
+                body=_obj(
+                    ("name", "world_id", "scopes", "password"),
+                    name=STR,
+                    world_id=STR,
+                    scopes={
+                        "type": "array",
+                        "items": {"type": "string", "enum": ["parallel:read", "parallel:run"]},
+                    },
+                    expires_days={"type": "integer", "minimum": 1, "maximum": 365, "default": 30},
+                    password={"type": "string", "format": "password", "writeOnly": True},
+                ),
+                ok=_obj(token=STR, record=OBJ),
+            ),
         },
         "/api/auth/tokens/revoke": {
-            "post": _op("auth", "Revoke an own API token (session only)", body=_obj(("id",), id=STR), ok=_obj(revoked=BOOL)),
+            "post": _op(
+                "auth",
+                "Revoke an own API token (session only)",
+                body=_obj(("id",), id=STR),
+                ok=_obj(revoked=BOOL),
+            ),
         },
         "/api/auth/me": {
             "get": _op(
@@ -460,7 +595,14 @@ def _core() -> dict[str, Any]:
             "post": _op(
                 "auth",
                 "Register by invitation or configured open email verification",
-                body=_obj(("nickname", "password"), code=STR, nickname=STR, password=STR, email=STR, display_name=STR),
+                body=_obj(
+                    ("nickname", "password"),
+                    code=STR,
+                    nickname=STR,
+                    password=STR,
+                    email=STR,
+                    display_name=STR,
+                ),
                 ok=_obj(user=OBJ),
             )
         },
@@ -560,12 +702,26 @@ def _core() -> dict[str, Any]:
             "post": _op("worlds", "Delete a stopped world (owner)", ok=_obj(ok=BOOL))
         },
         # distributed worlds (gaworld/apps/cluster_api.py)
-        "/api/cluster": {"get": _op("cluster", "The active world's nodes and their residents (owner)")},
+        "/api/cluster": {
+            "get": _op(
+                "cluster",
+                "The active world's nodes and their residents (owner)",
+                ok=_obj(
+                    world=OBJ,
+                    running=BOOL,
+                    run_id=STR,
+                    hub=OBJ,
+                    nodes=_arr(OBJ),
+                    unserved_agent_ids=INT_LIST,
+                    sync_timeout_seconds=NUM,
+                ),
+            )
+        },
         "/api/cluster/nodes": {
             "post": _op(
                 "cluster",
                 "Add a node; returns its token once",
-                body=_obj(name=STR, agent_ids=INT_LIST),
+                body=_obj(("name",), name=STR, agent_ids=allocation, allocation=assignment),
                 ok=_obj(node=OBJ, token=STR, applies=STR),
             )
         },
@@ -573,40 +729,99 @@ def _core() -> dict[str, Any]:
             "post": _op(
                 "cluster",
                 "Reassign a node's residents (next run)",
-                body=_obj(("agent_ids",), agent_ids=INT_LIST),
+                body=_obj(agent_ids=allocation, allocation=assignment),
             )
         },
         "/api/cluster/nodes/{node_id}/delete": {
             "post": _op("cluster", "Remove a node", ok=_obj(removed=STR))
         },
-        "/api/cluster/node": {"get": _node_op("Who this node is (node token)")},
-        "/api/cluster/node/heartbeat": {"post": _node_op("Node heartbeat", body=_obj(state=STR, run_id=STR))},
+        "/api/cluster/node": {"get": _node_op("Who this node is (node token)", ok=node_info)},
+        "/api/cluster/node/heartbeat": {
+            "post": _node_op(
+                "Node heartbeat",
+                body=_obj(state=STR, run_id=STR, error=STR, log_tail=STR, shared_timeline=BOOL),
+                ok=node_info,
+            )
+        },
         "/api/cluster/node/bundle": {
             "get": _node_op(
                 "The world's files as a zip",
+                query=[cluster_run],
+                errors=stale_run,
                 response={"description": "Zip archive", "content": {"application/zip": {"schema": STR}}},
             )
         },
         "/api/cluster/node/interventions": {
-            "get": _node_op("Take this node's queued interventions", ok=_obj(items=_arr(OBJ)))
+            "get": _node_op(
+                "Take this node's queued interventions",
+                query=[cluster_run, _q("ack", "Last locally queued sequence in this run, initially 0", INT)],
+                ok=_obj(items=_arr(OBJ)),
+                errors=stale_run,
+                description="With ack and run_id, unacknowledged items are redelivered. Omitting ack consumes on read.",
+            )
         },
         "/api/cluster/node/records": {
             "post": _node_op(
-                "Upload Recorder rows", body=_obj(tables=_d(OBJ, "table name → rows")), ok=_obj(written=INT)
+                "Upload Recorder rows",
+                body=_obj(run_id=STR, batch_id=STR, tables=_d(OBJ, "table name → rows")),
+                ok=_obj(written=INT, duplicate=BOOL),
+                errors={**stale_run, "413": "Body exceeds 1 MiB"},
+                description="Retry the same batch_id with its original run_id until acknowledged.",
             )
         },
         "/api/cluster/node/sync": {
             "post": _node_op("Tick barrier", body=_obj(run_id=STR, day=INT, time=STR))
         },
-        "/api/cluster/relay/register": {
-            "post": _node_op("Relay: register this node's residents", body=_obj(agents=_arr(OBJ)))
+        "/api/cluster/node/clock": {
+            "post": _node_op(
+                "Report the local starting day and get the hub's restored day",
+                body=_obj(("run_id", "day"), run_id=STR, day=INT),
+                ok=_obj(go=BOOL, waiting_for=_arr(STR), day=INT),
+                errors=stale_run,
+            )
         },
-        "/api/cluster/relay/directory": {"get": _node_op("Relay: who is where")},
+        "/api/cluster/node/timeline": {
+            "post": _node_op(
+                "Merge the participating nodes' daily schedules",
+                body=_obj(
+                    ("run_id", "day", "times"),
+                    run_id=STR,
+                    day=INT,
+                    times=_arr(STR),
+                    finalize=_d(BOOL, "On timeout, freeze contributions received so far"),
+                ),
+                ok=_obj(go=BOOL, waiting_for=_arr(STR), times=_arr(STR), late=BOOL),
+                errors=stale_run,
+            )
+        },
+        "/api/cluster/node/environment": {
+            "post": _node_op(
+                "Publish (hub only) or fetch the shared environment for a period",
+                body=_obj(("run_id", "day"), run_id=STR, day=INT, span=INT, snapshot=OBJ),
+                ok=_obj(ready=BOOL, snapshot=OBJ),
+                errors=stale_run,
+            )
+        },
+        "/api/cluster/relay/register": {
+            "post": _node_op(
+                "Relay: register this node's residents",
+                body=_obj(agents=_arr(OBJ), run_id=STR),
+                errors=stale_run,
+            )
+        },
+        "/api/cluster/relay/directory": {
+            "get": _node_op("Relay: who is where", query=[cluster_run], errors=stale_run)
+        },
         "/api/cluster/relay/message/send": {
-            "post": _node_op("Relay: send a message", body=_obj(message=OBJ))
+            "post": _node_op("Relay: send a message", body=_obj(message=OBJ, run_id=STR), errors=stale_run)
         },
         "/api/cluster/relay/message/poll": {
-            "post": _node_op("Relay: poll messages", body=_obj(recipient_ids=INT_LIST, since=OBJ, limit=INT))
+            "post": _node_op(
+                "Relay: poll messages",
+                body=_obj(recipient_ids=INT_LIST, since=OBJ, limit=INT, run_id=STR, directory_version=INT),
+                ok=_obj(messages=_arr(OBJ), next_since=OBJ, directory=_arr(OBJ), directory_version=INT),
+                errors=stale_run,
+            )
         },
         # multiplayer (gaworld/apps/play_api.py)
         "/api/play": {"get": _op("play", "Residents of the active world, who plays whom, my lease")},
@@ -681,22 +896,130 @@ def _simulation() -> dict[str, Any]:
                 errors={"400": "Bad values"},
             ),
         },
+        "/api/job-board": {
+            "get": _op(
+                "agents",
+                "List your commissions in the active world",
+                ok=_obj(jobs=_arr(OBJ), can_post=BOOL, scope=STR),
+            ),
+            "post": _started(
+                "agents",
+                "Publish a task for residents to consider and deliver",
+                _obj(
+                    ("title", "brief", "reward"),
+                    title=STR,
+                    source_url=STR,
+                    brief=STR,
+                    scope=STR,
+                    skills=STR_LIST,
+                    criteria=STR,
+                    format={"type": "string", "enum": ["md", "txt", "csv", "json", "py"]},
+                    reward={"type": "integer", "minimum": 1, "maximum": 1000000},
+                ),
+                errors={"409": "Active world changed", "429": "Workers busy"},
+            ),
+        },
+        "/api/job-board/import": {
+            "post": _op(
+                "agents",
+                "Preview tasks on a public page without calling a model or publishing",
+                body=_obj(("url",), url=STR, scope=STR),
+                ok=_obj(source_url=STR, title=STR, tasks=_arr(OBJ), text=STR, truncated=BOOL),
+                errors={
+                    "400": "Unreadable page",
+                    "409": "Active world changed",
+                    "429": "Import busy",
+                    "502": "Import failed",
+                },
+            ),
+        },
+        "/api/job-board/extract": {
+            "post": _op(
+                "agents",
+                "Extract quoted tasks from a reviewed page preview with one model call",
+                body=_obj(("source_url", "text"), source_url=STR, text=STR, scope=STR),
+                ok=_obj(tasks=_arr(OBJ)),
+                errors={
+                    "400": "Invalid input or response",
+                    "409": "Active world changed",
+                    "429": "Import busy",
+                    "502": "Extraction failed",
+                },
+            ),
+        },
+        "/api/job-board/{job_id}": {
+            "get": _op("agents", "Read resident decisions, latest delivery and version history", ok=OBJ),
+        },
+        "/api/job-board/{job_id}/download": {
+            "get": _op(
+                "agents",
+                "Download a delivery as a file",
+                query=[_q("version", "Delivery version, latest by default", INT)],
+                response={
+                    "description": "Delivery",
+                    "content": {
+                        "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+                    },
+                },
+            ),
+        },
+        "/api/job-board/{job_id}/accept": {
+            "post": _op(
+                "agents",
+                "Approve this version and pay the resident once in simulated currency",
+                body=_obj(("version",), version=INT, scope=STR),
+                ok=OBJ,
+                errors={"404": "Unknown job", "409": "State or version changed"},
+            ),
+        },
+        "/api/job-board/{job_id}/revise": {
+            "post": _started(
+                "agents",
+                "Request a revised file from the same resident",
+                _obj(("version", "feedback"), version=INT, feedback=STR, scope=STR),
+                errors={"404": "Unknown job", "409": "State or version changed", "429": "Workers busy"},
+            ),
+        },
+        "/api/job-board/{job_id}/retry": {
+            "post": _started(
+                "agents",
+                "Retry an unclaimed or interrupted job",
+                _obj(scope=STR),
+                errors={"404": "Unknown job", "409": "State changed", "429": "Workers busy"},
+            ),
+        },
         "/api/resident-projects": {
-            "get": _op("agents", "List the resident's recent assigned projects",
-                       query=[_q("agent_id", "Resident id", INT, required=True)], ok=_obj(jobs=_arr(OBJ))),
-            "post": _started("agents", "Assign a project with a frozen Python unittest suite",
-                             _obj(("agent_id", "brief", "tests"), agent_id=INT, brief=STR,
-                                  files={"type": "object", "additionalProperties": STR},
-                                  tests={"type": "object", "additionalProperties": STR}),
-                             errors={"404": "Unknown resident", "429": "Workers busy"}),
+            "get": _op(
+                "agents",
+                "List the resident's recent assigned projects",
+                query=[_q("agent_id", "Resident id", INT, required=True)],
+                ok=_obj(jobs=_arr(OBJ)),
+            ),
+            "post": _started(
+                "agents",
+                "Assign a project with a frozen Python unittest suite",
+                _obj(
+                    ("agent_id", "brief", "tests"),
+                    agent_id=INT,
+                    brief=STR,
+                    files={"type": "object", "additionalProperties": STR},
+                    tests={"type": "object", "additionalProperties": STR},
+                ),
+                errors={"404": "Unknown resident", "429": "Workers busy"},
+            ),
         },
         "/api/resident-projects/{job_id}": {
             "get": _op("agents", "Read project status and per-attempt test output", ok=OBJ),
         },
         "/api/resident-projects/{job_id}/download": {
-            "get": _op("agents", "Download project, frozen tests and report",
-                       response={"description": "ZIP archive", "content": {"application/zip": {
-                           "schema": {"type": "string", "format": "binary"}}}}),
+            "get": _op(
+                "agents",
+                "Download project, frozen tests and report",
+                response={
+                    "description": "ZIP archive",
+                    "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
+                },
+            ),
         },
         "/api/agents/{agent_id}/detail": {
             "get": _op("agents", "Everything about one resident", errors=agent_404)
@@ -762,6 +1085,23 @@ def _simulation() -> dict[str, Any]:
             "post": _op("agents", "Write social ties", body=_obj(relations=_arr(OBJ), removed=INT_LIST))
         },
         "/api/agents/{agent_id}/finance": {"post": _op("agents", "Write accounts", body=_obj(accounts=OBJ))},
+        "/api/skills/residents/{agent_id}": {
+            "get": _op(
+                "agents",
+                "Resident skill contents, revisions and work history",
+                description="Private versions are oldest first. Library availability does not imply use. "
+                "Work rows use submission time and the skill IDs recorded in the final result.",
+                ok=_obj(
+                    agent_id=INT,
+                    scope=OBJ,
+                    private_skills=_arr(OBJ),
+                    skills=_arr(OBJ),
+                    work=_arr(OBJ),
+                    work_unavailable=BOOL,
+                ),
+                errors=agent_404,
+            )
+        },
         "/api/skills": {"get": _op("agents", "Skill library", ok=_obj(skills=_arr(OBJ)))},
         "/api/relationships/friends": {
             "post": _op(
@@ -789,12 +1129,19 @@ def _simulation() -> dict[str, Any]:
         },
         # Isolated synthetic HBE workers share the normal run admission limits.
         "/api/hbe/runs": {
-            "get": _op("run", "List owned HBE attempts in the active world", ok=_obj(runs=_arr(OBJ), can_manage=BOOL))
+            "get": _op(
+                "run", "List owned HBE attempts in the active world", ok=_obj(runs=_arr(OBJ), can_manage=BOOL)
+            )
         },
         "/api/hbe/view": {
             "get": _op(
-                "run", "Read committed activities and decisions for an owned HBE resident",
-                query=[_q("id", "Attempt id", required=True), _q("agent", "Resident id; defaults to first"), _q("page", "Zero-based page, 32 rows per table", INT)],
+                "run",
+                "Read committed activities and decisions for an owned HBE resident",
+                query=[
+                    _q("id", "Attempt id", required=True),
+                    _q("agent", "Resident id; defaults to first"),
+                    _q("page", "Zero-based page, 32 rows per table", INT),
+                ],
                 errors={"400": "Invalid view parameters", "404": "Attempt or resident not found"},
             )
         },
@@ -917,8 +1264,17 @@ def _simulation() -> dict[str, Any]:
         "/api/run/status": {
             "get": _op(
                 "run",
-                "Run state, queue position and the log since an offset",
-                query=[_q("log_offset", "Return log lines after this byte offset", INT)],
+                "Run state, queue position, incremental log and recent simulation recaps",
+                query=[
+                    _q("log_offset", "Return log lines after this byte offset", INT),
+                    _q("recap_after", "Only return recaps newer than this simulation ID"),
+                    _q("recap_only", "Omit the log and return only simulation identity and recaps", BOOL),
+                ],
+                ok=_obj(
+                    simulation_id={"type": ["string", "null"]},
+                    recap_scope=STR,
+                    recaps=_d(_arr(OBJ), "Up to eight recent results in this world, oldest first"),
+                ),
             )
         },
         "/api/run/log/export": {
@@ -964,7 +1320,11 @@ def _simulation() -> dict[str, Any]:
         "/api/replay/runs": {"get": _op("trace", "Archived runs", ok=_obj(runs=_arr(OBJ)))},
         # life events
         "/api/life-events": {
-            "get": _op("life-events", "Queued and consumed life events"),
+            "get": _op(
+                "life-events",
+                "Life event templates and history in the active world",
+                ok=_obj(templates=_arr(OBJ), events=_arr(OBJ), severity_state_amplify=NUM),
+            ),
             "post": _op(
                 "life-events",
                 "Queue a life event",
@@ -973,16 +1333,33 @@ def _simulation() -> dict[str, Any]:
                     description=STR,
                     severity=NUM,
                     agent_id=INT,
-                    agent_ids=INT_LIST,
+                    agent_ids=_d(INT_LIST, "Target resident IDs. An empty list targets all residents."),
+                    resident_scope=OBJ,
                     schedule_mode={"type": "string", "enum": ["immediate", "scheduled"]},
                     day=INT,
                     time=STR,
                     state_effects=OBJ,
                     impact_tags=STR_LIST,
                     template_key=STR,
-                    candidate_key=_d(STR, "Key from /api/life-events/candidates; fills the rest"),
+                    candidate_key=_d(STR, "Key from /api/life-events/candidates. Requires one resident."),
+                    new_job=STR,
                 ),
+                ok=_obj(("event", "events"), event=OBJ, events=_arr(OBJ)),
+                errors={"400": "Invalid target, scope, schedule, severity or candidate"},
             ),
+        },
+        "/api/life-events/cancel": {
+            "post": _op(
+                "life-events",
+                "Cancel one pending life event in the active world and keep its history",
+                body=_obj(("id",), id=STR, resident_scope=OBJ),
+                ok=_obj(("event", "events"), event=OBJ, events=_arr(OBJ)),
+                errors={
+                    "400": "Invalid event ID or resident scope",
+                    "404": "Event not found in the active world",
+                    "409": "Event ID is ambiguous or the event is no longer pending",
+                },
+            )
         },
         "/api/life-events/candidates": {
             "get": _op(
@@ -1093,9 +1470,7 @@ def _simulation() -> dict[str, Any]:
                 ),
             ),
         },
-        "/api/crowdsourcing/sessions/{session_id}": {
-            "get": _op("crowdsourcing", "One crowd session")
-        },
+        "/api/crowdsourcing/sessions/{session_id}": {"get": _op("crowdsourcing", "One crowd session")},
         "/api/crowdsourcing/sessions/{session_id}/events": {
             "get": _op(
                 "crowdsourcing",
@@ -1120,8 +1495,10 @@ def _simulation() -> dict[str, Any]:
             "get": _op(
                 "kernel",
                 "List interventions available to the running simulation",
+                query=[_q("name", "Filter pending and applied requests by intervention name")],
                 ok=_obj(
                     running=BOOL,
+                    can_write=BOOL,
                     registered=STR_LIST,
                     pending=_arr(INTERVENTION_REQUEST),
                     applied=_arr(INTERVENTION_REQUEST),
@@ -1175,7 +1552,48 @@ def _simulation() -> dict[str, Any]:
 
 
 def _panels() -> dict[str, Any]:
+    feed_entry = _obj(
+        id=INT, author_id=INT, day=INT, time_str={"type": ["string", "null"]}, name=STR, body=STR
+    )
+    feed_comment = _obj(**feed_entry["properties"], reply_to={"anyOf": [feed_entry, {"type": "null"}]})
     return {
+        "/api/resident-feed/posts": {
+            "get": _op(
+                "resident-feed",
+                "Active world's resident posts, newest first",
+                errors={"400": "Invalid cursor or limit", "409": "Active world changed"},
+                query=[
+                    _q("before", "Exclusive post cursor", INT),
+                    _q("limit", "Page size, 1–100", INT),
+                    _q("scope", "Expected active feed, from an earlier page"),
+                ],
+                ok=_obj(
+                    scope=STR,
+                    posts=_arr(OBJ),
+                    next_before={"type": ["integer", "null"]},
+                    enabled=BOOL,
+                    can_configure=BOOL,
+                ),
+            )
+        },
+        "/api/resident-feed/thread": {
+            "get": _op(
+                "resident-feed",
+                "One post and its comments, oldest first",
+                query=[
+                    _q("id", "Post ID", INT, required=True),
+                    _q("after", "Exclusive comment cursor", INT),
+                    _q("scope", "Expected active feed"),
+                    _q("limit", "Page size, 1–100", INT),
+                ],
+                ok=_obj(post=OBJ, replies=_arr(feed_comment), next_after={"type": ["integer", "null"]}),
+                errors={
+                    "400": "Invalid ID, cursor or limit",
+                    "404": "Post not found in this world",
+                    "409": "Active world changed",
+                },
+            )
+        },
         "/api/infosources/sources": {"get": _op("infosources", "Source registry with cache counts")},
         "/api/infosources/feed": {
             "get": _op(
@@ -1208,31 +1626,70 @@ def _panels() -> dict[str, Any]:
             )
         },
         "/api/background/draft": {
-            "post": _op("agents", "Generate an editable multi-indicator proposal without running a scenario",
-                        body=_obj(("description","provider"), description=STR,provider=STR,size=INT,seed=INT)),
+            "post": _op(
+                "agents",
+                "Generate an editable multi-indicator proposal without running a scenario",
+                body=_obj(("description", "provider"), description=STR, provider=STR, size=INT, seed=INT),
+            ),
         },
         "/api/background/scenarios": {
             "get": _op("agents", "List visible background scenarios and interview providers"),
-            "post": _op("agents", "Run a bus scenario or an additive daily indicator experiment", status="201",
-                        body=_obj(size=INT, seed=INT, kind={"type":"string","enum":["bus","event"]}, day=INT,
-                                  event=_obj(("title",), title=STR, indicators=_arr(BACKGROUND_INDICATOR),
-                                             **BACKGROUND_INDICATOR["properties"]),
-                                  closure_line=INT, closure_start=INT, closure_end=INT, paired=BOOL)),
+            "post": _op(
+                "agents",
+                "Run a bus scenario or an additive daily indicator experiment",
+                status="201",
+                body=_obj(
+                    size=INT,
+                    seed=INT,
+                    kind={"type": "string", "enum": ["bus", "event"]},
+                    day=INT,
+                    event=_obj(
+                        ("title",),
+                        title=STR,
+                        indicators=_arr(BACKGROUND_INDICATOR),
+                        **BACKGROUND_INDICATOR["properties"],
+                    ),
+                    closure_line=INT,
+                    closure_start=INT,
+                    closure_end=INT,
+                    paired=BOOL,
+                ),
+            ),
         },
         "/api/background/view": {
-            "get": _op("agents", "Read district impacts and individual commute or custom indicator history",
-                       query=[_q("scenario", "Scenario ID or active", required=True), _q("district", "Home district", INT),
-                              _q("indicator", "Zero-based event indicator index", INT),
-                              _q("offset", "Resident page offset", INT), _q("resident", "Selected resident number", INT)]),
+            "get": _op(
+                "agents",
+                "Read district impacts and individual commute or custom indicator history",
+                query=[
+                    _q("scenario", "Scenario ID or active", required=True),
+                    _q("district", "Home district", INT),
+                    _q("indicator", "Zero-based event indicator index", INT),
+                    _q("offset", "Resident page offset", INT),
+                    _q("resident", "Selected resident number", INT),
+                ],
+            ),
         },
         "/api/background/advance": {
-            "post": _op("agents", "Advance a console scenario to the given absolute day",
-                        body=_obj(("scenario", "day"), scenario=STR, day=INT)),
+            "post": _op(
+                "agents",
+                "Advance a console scenario to the given absolute day",
+                body=_obj(("scenario", "day"), scenario=STR, day=INT),
+            ),
         },
         "/api/background/interview": {
-            "post": _op("agents", "Interview a resident and save their commute decision or their matched bus or indicator scenario answers",
-                        body=_obj(("scenario", "day", "resident", "provider", "request_id"), scenario=STR,
-                                  day=INT, resident=INT, provider=STR, request_id=STR, question=STR)),
+            "post": _op(
+                "agents",
+                "Interview a resident and save their commute decision or their matched bus or indicator scenario answers",
+                body=_obj(
+                    ("scenario", "day", "resident", "provider", "request_id"),
+                    scenario=STR,
+                    day=INT,
+                    resident=INT,
+                    provider=STR,
+                    request_id=STR,
+                    question=STR,
+                ),
+            ),
         },
         "/api/resident-lifecycle": {
             "get": _op(
@@ -1242,20 +1699,32 @@ def _panels() -> dict[str, Any]:
             ),
         },
         "/api/education/schools": {
-            "get": _op("education", "School places and graduation cohorts in the active world",
-                       query=[_q("cohort", "Filter the cohort metrics by intake day", {"type":"integer"})])
+            "get": _op(
+                "education",
+                "School places and graduation cohorts in the active world",
+                query=[
+                    _q("cohort", "Filter the cohort metrics by intake day", {"type": "integer"}),
+                    _q(
+                        "view",
+                        "University programs or a configuration preview before the first run",
+                        {**STR, "enum": ["university"]},
+                    ),
+                    _q("program", "University program ID to include its student and applicant roster"),
+                ],
+            )
         },
         "/api/education/resident": {
-            "get": _op("education", "Enrollment, course evidence, graduation and tuition in the active world",
-                       query=[_q("id", "Resident id", {"type":"integer"}, required=True)])
+            "get": _op(
+                "education",
+                "Enrollment, course evidence, graduation and tuition in the active world",
+                query=[_q("id", "Resident id", {"type": "integer"}, required=True)],
+            )
         },
-        "/api/media/outlets": {
-            "get": _op("media", "The city's media, with what each has carried")
-        },
+        "/api/media/outlets": {"get": _op("media", "The city's media, with what each has carried")},
         "/api/media/messages": {
             "get": _op(
                 "media",
-                "Published messages, newest first",
+                "Published messages and settled reach (null until reported), newest first",
                 query=[
                     _q("outlet_id", "Only this outlet"),
                     _q("day", "Only this sim day"),
@@ -1270,6 +1739,11 @@ def _panels() -> dict[str, Any]:
                 query=[
                     _q("message_id", "One message"),
                     _q("outlet_id", "One outlet"),
+                    _q(
+                        "published_day",
+                        "Identify an airing with outlet_id and message_id. Ambiguous legacy reads are omitted.",
+                        {"type": "integer", "minimum": 0},
+                    ),
                     _q("agent_id", "One resident"),
                     _q("limit", "Max rows", {"type": "integer", "default": 100}),
                 ],
@@ -1291,17 +1765,17 @@ def _panels() -> dict[str, Any]:
                 body=_obj(
                     ("title",),
                     outlet=STR,
-                    title=STR,
-                    body=STR,
-                    topic=STR,
-                    tone=NUM,
-                    importance=NUM,
+                    title={**STR, "minLength": 1, "maxLength": 160},
+                    body={**STR, "maxLength": 4000},
+                    topic={**STR, "enum": list(TOPICS)},
+                    tone={**NUM, "minimum": -1, "maximum": 1},
+                    importance={**NUM, "minimum": 0, "maximum": 1},
                     broadcast=BOOL,
                 ),
                 errors={
-                    "400": "Missing title",
+                    "400": "Invalid message fields",
                     "404": "Unknown outlet",
-                    "409": "No simulation is running",
+                    "409": "No simulation is running or publishing is disabled",
                 },
                 description="Queued as the `media.publish` intervention and applied at the "
                 "simulation's next tick. `broadcast: true` makes it a city-wide notice "
@@ -1445,9 +1919,9 @@ def _panels() -> dict[str, Any]:
                 query=[_q("tail", "Observations to return", INT)],
                 errors={"404": "No home design yet"},
                 description=(
-                    "The design the run wrote (``source=\"run\"``), or the flat the "
+                    'The design the run wrote (``source="run"``), or the flat the '
                     "resident would have, rebuilt from the roster when the run never "
-                    "touched them (``source=\"preview\"``)."
+                    'touched them (``source="preview"``).'
                 ),
             )
         },
@@ -1482,20 +1956,43 @@ def _panels() -> dict[str, Any]:
             )
         },
         "/api/settings/reset-all": {"post": _op("settings", "Drop every override")},
-        "/api/settings/llm/provider": {"post": _op("settings", "Add or replace a model provider", body=_obj(
-            ("name", "type"), name=STR, type=STR, config=OBJ))},
-        "/api/settings/llm/test": {"post": _op(
-            "settings", "One real generation against a saved provider or a draft",
-            body=_obj(name=STR, config=_d(OBJ, "Draft provider, tested before saving")))},
-        "/api/settings/llm/credential": {"post": _op(
-            "settings", "Write-only personal credential scoped to the signed-in account; never returned",
-            body=_obj(("name",), name=STR, action=_d(STR, "save or delete"),
-                      api_key={"type": "string", "format": "password", "writeOnly": True}))},
-        "/api/settings/llm/routing": {"post": _op(
-            "settings", "Select registered model backends in the active owned world",
-            body=_obj(("routing",), routing=OBJ),
-            errors={"400": "Invalid routing or unknown model", "403": "Select an owned world"})},
-        "/api/external-systems/overview": {"get": _op("external-systems", "Economy, environment and services")},
+        "/api/settings/llm/provider": {
+            "post": _op(
+                "settings",
+                "Add or replace a model provider",
+                body=_obj(("name", "type"), name=STR, type=STR, config=OBJ),
+            )
+        },
+        "/api/settings/llm/test": {
+            "post": _op(
+                "settings",
+                "One real generation against a saved provider or a draft",
+                body=_obj(name=STR, config=_d(OBJ, "Draft provider, tested before saving")),
+            )
+        },
+        "/api/settings/llm/credential": {
+            "post": _op(
+                "settings",
+                "Write-only personal credential scoped to the signed-in account; never returned",
+                body=_obj(
+                    ("name",),
+                    name=STR,
+                    action=_d(STR, "save or delete"),
+                    api_key={"type": "string", "format": "password", "writeOnly": True},
+                ),
+            )
+        },
+        "/api/settings/llm/routing": {
+            "post": _op(
+                "settings",
+                "Select registered model backends in the active owned world",
+                body=_obj(("routing",), routing=OBJ),
+                errors={"400": "Invalid routing or unknown model", "403": "Select an owned world"},
+            )
+        },
+        "/api/external-systems/overview": {
+            "get": _op("external-systems", "Economy, environment and services")
+        },
         "/api/external-systems/health": {"get": _op("external-systems", "Reachability of external services")},
         "/api/external-systems/interventions": {
             "get": _op("external-systems", "Scheduled economy interventions"),
@@ -1554,7 +2051,10 @@ def _panels() -> dict[str, Any]:
                     broadcast=BOOL,
                 ),
                 status="202",
-                errors={"400": "Unknown lever or unusable value", "409": "No run, or the run has the public sector off"},
+                errors={
+                    "400": "Unknown lever or unusable value",
+                    "409": "No run, or the run has the public sector off",
+                },
             )
         },
         "/api/external-systems/public/broadcast": {
@@ -1604,33 +2104,85 @@ def _panels() -> dict[str, Any]:
 
 
 def _cities() -> dict[str, Any]:
-    scope = [_q("kind", "city or country", required=True), _q("key", "City slug (empty for default) or country ID")]
+    scope = [
+        _q("kind", "city or country", required=True),
+        _q("key", "City slug (empty for default) or country ID"),
+    ]
     doc_query = [*scope, _q("id", "Document ID in its owning scope", required=True)]
     city_required = _q("city", "City slug or name", required=True)
     return {
-        "/api/place-library": {"get": _op("city", "Browse place references or search their passages",
-                                          query=[*scope, _q("q", "Search terms")])},
+        "/api/place-library": {
+            "get": _op(
+                "city",
+                "Browse place references or search their passages",
+                query=[*scope, _q("q", "Search terms")],
+            )
+        },
         "/api/place-library/document": {"get": _op("city", "Read a place reference", query=doc_query)},
-        "/api/place-library/download": {"get": _op("city", "Download the uploaded original", query=doc_query)},
-        "/api/place-library/add": {"post": _op("city", "Add a note or base64 encoded document",
-            body=_obj(("kind", "key"), kind=STR, key=STR, title=STR, source=STR, text=STR, filename=STR, data=STR))},
-        "/api/place-library/remove": {"post": _op("city", "Remove a reference from its owning library",
-            body=_obj(("kind", "key", "id"), kind=STR, key=STR, id=STR))},
+        "/api/place-library/download": {
+            "get": _op("city", "Download the uploaded original", query=doc_query)
+        },
+        "/api/place-library/add": {
+            "post": _op(
+                "city",
+                "Add a note or base64 encoded document",
+                body=_obj(
+                    ("kind", "key"),
+                    kind=STR,
+                    key=STR,
+                    title=STR,
+                    source=STR,
+                    text=STR,
+                    filename=STR,
+                    data=STR,
+                ),
+            )
+        },
+        "/api/place-library/remove": {
+            "post": _op(
+                "city",
+                "Remove a reference from its owning library",
+                body=_obj(("kind", "key", "id"), kind=STR, key=STR, id=STR),
+            )
+        },
         "/api/countries": {
             "get": _op("city", "Countries, seed populations and latest city settlements in scope"),
             "post": _op("city", "Create a country", body=_obj(("name",), name=STR, code=STR)),
         },
         "/api/countries/assign": {
-            "post": _op("city", "Set city affiliation; null restores geographic affiliation",
-                        body=_obj(("city", "country"), city=STR, country={"type": ["string", "null"]})),
+            "post": _op(
+                "city",
+                "Set city affiliation; null restores geographic affiliation",
+                body=_obj(("city", "country"), city=STR, country={"type": ["string", "null"]}),
+            ),
         },
         "/api/countries/policy": {
-            "post": _op("city", "Publish a daily national transfer minimum; null withdraws it",
-                        body=_obj(("country", "lever", "daily"), country=STR, lever=STR,
-                                  daily={"type": ["number", "null"], "minimum": 0, "maximum": 10000})),
+            "post": _op(
+                "city",
+                "Publish a daily national transfer minimum; null withdraws it",
+                body=_obj(
+                    ("country", "lever", "daily"),
+                    country=STR,
+                    lever=STR,
+                    daily={"type": ["number", "null"], "minimum": 0, "maximum": 10000},
+                ),
+            ),
         },
         "/api/city": {"get": _op("city", "Cities and the selected one (alias of /api/city/overview)")},
-        "/api/city/overview": {"get": _op("city", "Cities and the selected one")},
+        "/api/city/overview": {
+            "get": _op(
+                "city",
+                "Cities and the selected one",
+                ok=_obj(
+                    selected=STR,
+                    cities=_arr(_obj(slug=STR, name=STR, population=INT, can_populate=BOOL)),
+                    population_import=BOOL,
+                    max_population_per_request=INT,
+                    scales=STR_LIST,
+                    presets=STR_LIST,
+                ),
+            )
+        },
         "/api/city/catalogue": {"get": _op("city", "Presets and scales for creating a city")},
         "/api/city/detail": {
             "get": _op("city", "One city bundle", query=[CITY_Q], errors={"404": "Unknown city"})
@@ -1711,8 +2263,32 @@ def _cities() -> dict[str, Any]:
         "/api/city/population": {
             "post": _op(
                 "city",
-                "Generate residents for a city",
-                body=_obj(("city",), city=STR, size=INT, seed=INT, replace=BOOL, preset=STR),
+                "Generate residents or append a completed population job once to a city",
+                body=_obj(
+                    ("city",),
+                    city=STR,
+                    size=INT,
+                    seed=INT,
+                    replace=BOOL,
+                    preset=STR,
+                    population_job_id=_d(
+                        STR,
+                        "Append only. Use the destination slug and omit generation settings. "
+                        "IDs and household addresses are reassigned. The same sample can only be "
+                        "appended once per city until the roster is explicitly replaced.",
+                    ),
+                ),
+                ok=_obj(
+                    city=OBJ,
+                    population=_obj(
+                        added=INT,
+                        total=INT,
+                        population_job_id=STR,
+                        duplicate=BOOL,
+                        rehomed=INT,
+                    ),
+                ),
+                errors={"400": "Invalid request or sample", "403": "Access denied", "404": "Unknown city"},
             )
         },
         "/api/city/migrate": {
@@ -1728,30 +2304,52 @@ def _cities() -> dict[str, Any]:
         "/api/city/delete": {"post": _op("city", "Delete a city bundle", body=_obj(("city",), city=STR))},
         "/api/population/schema": {"get": _op("population", "Population spec schema")},
         "/api/population/jobs/{job_id}": _job("population"),
-        "/api/population/recover": {"get": _op("population", "Recover the same scoped submission",
-            query=[_q("request_id", "Original submission identifier", STR)])},
+        "/api/population/recover": {
+            "get": _op(
+                "population",
+                "Recover the same scoped submission",
+                query=[_q("request_id", "Original submission identifier", STR)],
+            )
+        },
         "/api/population/export": {
             "get": _op(
                 "population",
-                "Export the current user's last generated population in this world",
-                query=[_q("format", "csv | json", {"type": "string", "default": "csv"})],
+                "Export a completed population in this world, defaulting to the last generated sample",
+                query=[
+                    _q("format", "csv | md | json", {"type": "string", "default": "csv"}),
+                    _q("population_job_id", "Exact completed population job ID in this scope"),
+                ],
             )
         },
-        "/api/population/last": {"get": _op("population", "Size of the current user's last population in this world")},
+        "/api/population/last": {
+            "get": _op("population", "Size of the current user's last population in this world")
+        },
         "/api/population/preview": {
             "post": _op("population", "Marginals a spec would produce", body=_obj(spec=OBJ))
         },
         "/api/population/students/preview": {
-            "post": _op("population", "Preview fictional students for the active world without writes", body=_obj(count=INT, seed=INT, student_status=STR)),
+            "post": _op(
+                "population",
+                "Preview fictional students for the active world without writes",
+                body=_obj(count=INT, seed=INT, student_status=STR),
+            ),
         },
         "/api/population/students/append": {
-            "post": _op("population", "Append the reviewed student sample; reject stale previews", body=_obj(("preview_token",), count=INT, seed=INT, student_status=STR, preview_token=STR)),
+            "post": _op(
+                "population",
+                "Append the reviewed student sample; reject stale previews",
+                body=_obj(("preview_token",), count=INT, seed=INT, student_status=STR, preview_token=STR),
+            ),
         },
         "/api/population/generate": {
             "post": _started(
                 "population",
                 "Generate a population in the active owned world",
-                _obj(spec=OBJ, write=_d(BOOL, "Also write files in this world's population directory"), out_dir=STR),
+                _obj(
+                    spec=OBJ,
+                    write=_d(BOOL, "Also write files in this world's population directory"),
+                    out_dir=STR,
+                ),
             )
         },
         "/api/population/group-run": {
@@ -1818,43 +2416,86 @@ def _knowledge_channel() -> dict[str, Any]:
     material = _obj(("title", "source", "text"), title=STR, source=STR, text=STR)
     receipt = _obj(("delivered", "added", "failed"), delivered=INT, added=INT, failed=STR_LIST)
     send = _op(
-        "knowledge", "Deliver reviewed material to a fixed resident roster",
+        "knowledge",
+        "Deliver reviewed material to a fixed resident roster",
         body=_obj(
-            ("materials", "recipients"), mode={"enum": ["selected", "city", "all"]},
-            materials={**_arr(material), "minItems": 1, "maxItems": MAX_ITEMS}, recipients={"type": "object", "additionalProperties": INT_LIST},
+            ("materials", "recipients"),
+            mode={"enum": ["selected", "city", "all"]},
+            materials={**_arr(material), "minItems": 1, "maxItems": MAX_ITEMS},
+            recipients={"type": "object", "additionalProperties": INT_LIST},
         ),
-        ok=receipt, errors={"400": "Invalid or stale roster", "403": "Unmanageable population"},
+        ok=receipt,
+        errors={"400": "Invalid or stale roster", "403": "Unmanageable population"},
     )
     send["responses"]["207"] = _json(receipt, "Some destinations failed; retry the same delivery")
     population = _obj(id=STR, label=STR, agents=_arr(_obj(id=INT, name=STR)))
     return {
-        "/api/knowledge/history": {"get": _op(
-            "knowledge", "Delivery receipts for currently manageable populations, newest first",
-            query=[_q("before", "Return batches older than this receipt ID", INT)],
-            ok=_obj(items=_arr(OBJ), next_before={"type": ["integer", "null"]}),
-        )},
-        "/api/knowledge/legacy": {"get": _op(
-            "knowledge", "Sources and recipients retained from before receipt tracking", ok=_obj(items=_arr(OBJ)),
-        )},
-        "/api/knowledge/targets": {"get": _op(
-            "knowledge", "Manageable populations and their residents", ok=_obj(active=STR, scopes=_arr(population), max_materials=INT)
-        )},
-        "/api/knowledge/preview": {"post": _op(
-            "knowledge", "Preview search excerpts, an uploaded file or a public URL",
-            body=_obj(("kind",), kind={"enum": ["search", "file", "url"]}, query=STR, url=STR, name=STR, data=STR),
-            ok=_obj(("materials",), materials=_arr(material), engine=STR),
-        )},
+        "/api/knowledge/history": {
+            "get": _op(
+                "knowledge",
+                "Delivery receipts for currently manageable populations, newest first",
+                query=[_q("before", "Return batches older than this receipt ID", INT)],
+                ok=_obj(items=_arr(OBJ), next_before={"type": ["integer", "null"]}),
+            )
+        },
+        "/api/knowledge/legacy": {
+            "get": _op(
+                "knowledge",
+                "Sources and recipients retained from before receipt tracking",
+                ok=_obj(items=_arr(OBJ)),
+            )
+        },
+        "/api/knowledge/targets": {
+            "get": _op(
+                "knowledge",
+                "Manageable populations and their residents",
+                ok=_obj(active=STR, scopes=_arr(population), max_materials=INT),
+            )
+        },
+        "/api/knowledge/preview": {
+            "post": _op(
+                "knowledge",
+                "Preview search excerpts, an uploaded file or a public URL",
+                body=_obj(
+                    ("kind",),
+                    kind={"enum": ["search", "file", "url"]},
+                    query=STR,
+                    url=STR,
+                    name=STR,
+                    data=STR,
+                ),
+                ok=_obj(("materials",), materials=_arr(material), engine=STR),
+            )
+        },
         "/api/knowledge/send": {"post": send},
     }
 
 
 def _studies() -> dict[str, Any]:
+    from gaworld.research.game_templates import TEMPLATE_IDS
+
+    planning_errors = {
+        "409": "This request_id was already used with different inputs",
+        "503": "The job could not be saved and no worker started",
+    }
     study_actions = {
         "update": ("Change a study's protocol (before approval)", OBJ, "200"),
-        "revise": ("Copy a study into an editable draft, optionally following up a scored hypothesis",
-                   _obj(request_id=STR, follow_up=_obj(("kind", "hypothesis_id"),
-                        kind={"enum": ["repeat", "design"]}, hypothesis_id=STR, repetitions=INT,
-                        changes=_obj(statement=STR, measure=STR, treatment=STR, control=STR, direction=STR, aggregation=STR))), "200"),
+        "revise": (
+            "Copy a study into an editable draft, optionally following up a scored hypothesis",
+            _obj(
+                request_id=STR,
+                follow_up=_obj(
+                    ("kind", "hypothesis_id"),
+                    kind={"enum": ["repeat", "design"]},
+                    hypothesis_id=STR,
+                    repetitions=INT,
+                    changes=_obj(
+                        statement=STR, measure=STR, treatment=STR, control=STR, direction=STR, aggregation=STR
+                    ),
+                ),
+            ),
+            "200",
+        ),
         "approve": ("Approve the protocol (optionally run)", _obj(run=BOOL, force=BOOL), "200"),
         "run": ("Run an approved study", None, "202"),
         "pause": ("Pause the running study", None, "200"),
@@ -1862,10 +2503,16 @@ def _studies() -> dict[str, Any]:
         "stop": ("Stop the running study", None, "200"),
         "reset": ("Back to the protocol stage (optionally run again)", _obj(run=BOOL), "200"),
         "delete": ("Delete a study", None, "200"),
-        "quick": ("Create a separately reviewed exploratory daily-brief study",
-                  _obj(use_current_sample=BOOL), "200"),
-        "check-provider": ("Inspect providers; optionally perform one bounded generation test",
-                           _obj(provider=STR, probe=BOOL), "200"),
+        "quick": (
+            "Create a separately reviewed exploratory daily-brief study",
+            _obj(use_current_sample=BOOL),
+            "200",
+        ),
+        "check-provider": (
+            "Inspect providers; optionally perform one bounded generation test",
+            _obj(provider=STR, probe=BOOL),
+            "200",
+        ),
     }
     interview_spec = _obj(
         title=STR,
@@ -1923,38 +2570,70 @@ def _studies() -> dict[str, Any]:
         "/api/research/organization-intelligence/comparisons/summary": {
             "get": _op("research", "Every comparison of this world with its verdict and measured cost")
         },
-        **{f"/api/research/organization-intelligence/comparisons/{action}": {
-            "post": _op("research", summary, body=OBJ)
-        } for action, summary in (("analyze", "Extract sourced organization rules"),
-                                  ("benchmark", "Validate or generate benchmark data"),
-                                  ("plan", "Estimate cells, calls and the earliest finish without model calls"))},
+        **{
+            f"/api/research/organization-intelligence/comparisons/{action}": {
+                "post": _op("research", summary, body=OBJ)
+            }
+            for action, summary in (
+                ("analyze", "Extract sourced organization rules"),
+                ("benchmark", "Validate or generate benchmark data"),
+                ("plan", "Estimate cells, calls and the earliest finish without model calls"),
+            )
+        },
         "/api/research/organization-intelligence/comparisons/{study_id}": {
             "get": _op("research", "Comparison status and paired results")
         },
-        **{f"/api/research/organization-intelligence/comparisons/{{study_id}}/{action}": {
-            "get": _op("research", summary)
-        } for action, summary in (("results", "Paired question scores"), ("export", "Markdown report"),
-                                  ("protocol", "Frozen settings"), ("audit", "Owned complete call audit"),
-                                  ("csv", "Per-question scores as CSV"))},
-        **{f"/api/research/organization-intelligence/comparisons/{{study_id}}/{action}": {
-            "post": _op("research", summary, body=OBJ, status="201" if action in {"save-method", "recover", "duplicate"} else "202" if action in {"run", "resume"} else "200")
-        } for action, summary in (("run", "Start comparison"), ("resume", "Resume same comparison"),
-                                  ("pause", "Pause between requests"), ("stop", "Terminate comparison"),
-                                  ("recover", "Verify cached responses and save a linked recovery without model calls"),
-                                  ("duplicate", "Copy the frozen settings into a new comparison"),
-                                  ("delete", "Delete this comparison and its evidence"),
-                                  ("save-method", "Save tested method to cooperation library"))},
+        **{
+            f"/api/research/organization-intelligence/comparisons/{{study_id}}/{action}": {
+                "get": _op("research", summary)
+            }
+            for action, summary in (
+                ("results", "Paired question scores"),
+                ("export", "Markdown report"),
+                ("protocol", "Frozen settings"),
+                ("audit", "Owned complete call audit"),
+                ("csv", "Per-question scores as CSV"),
+            )
+        },
+        **{
+            f"/api/research/organization-intelligence/comparisons/{{study_id}}/{action}": {
+                "post": _op(
+                    "research",
+                    summary,
+                    body=OBJ,
+                    status="201"
+                    if action in {"save-method", "recover", "duplicate"}
+                    else "202"
+                    if action in {"run", "resume"}
+                    else "200",
+                )
+            }
+            for action, summary in (
+                ("run", "Start comparison"),
+                ("resume", "Resume same comparison"),
+                ("pause", "Pause between requests"),
+                ("stop", "Terminate comparison"),
+                ("recover", "Verify cached responses and save a linked recovery without model calls"),
+                ("duplicate", "Copy the frozen settings into a new comparison"),
+                ("delete", "Delete this comparison and its evidence"),
+                ("save-method", "Save tested method to cooperation library"),
+            )
+        },
         "/api/research/team-handover": {
             "get": _op("research", "Handover runtime identity and owned zero-provider studies"),
-            "post": _op("research", "Freeze a zero-provider team handover study", body=_obj(("expected_build",), expected_build=STR, seed=INT, seeds=INT), status="201", errors={"409": "Runtime build handshake mismatch"}),
+            "post": _op(
+                "research",
+                "Freeze a zero-provider team handover study",
+                body=_obj(("expected_build",), expected_build=STR, seed=INT, seeds=INT),
+                status="201",
+                errors={"409": "Runtime build handshake mismatch"},
+            ),
         },
         "/api/research/team-handover/{study_id}": {
             "get": _op("research", "Durable episode counts, frozen protocol and worker identity")
         },
         **{
-            f"/api/research/team-handover/{{study_id}}/{action}": {
-                "get": _op("research", summary)
-            }
+            f"/api/research/team-handover/{{study_id}}/{action}": {"get": _op("research", summary)}
             for action, summary in (
                 ("protocol", "Download the frozen protocol and build identity"),
                 ("results", "Read validated complete cells and raw episode results"),
@@ -1962,7 +2641,13 @@ def _studies() -> dict[str, Any]:
             )
         },
         "/api/research/team-handover/{study_id}/run": {
-            "post": _op("research", "Start or resume the same frozen zero-provider study", body=_obj(("expected_build",), expected_build=STR), status="202", errors={"409": "Frozen build handshake mismatch"})
+            "post": _op(
+                "research",
+                "Start or resume the same frozen zero-provider study",
+                body=_obj(("expected_build",), expected_build=STR),
+                status="202",
+                errors={"409": "Frozen build handshake mismatch"},
+            )
         },
         "/api/research/team-handover/{study_id}/pause": {
             "post": _op("research", "Pause after atomic episode commit and retain the task graph", body=OBJ)
@@ -1980,7 +2665,12 @@ def _studies() -> dict[str, Any]:
             "post": _op("research", "Stop at the next model request boundary", body=OBJ)
         },
         "/api/research/organization-intelligence/{study_id}/recover": {
-            "post": _op("research", "Freeze a linked recovery draft with verified cached responses; no model calls", body=OBJ, status="201")
+            "post": _op(
+                "research",
+                "Freeze a linked recovery draft with verified cached responses; no model calls",
+                body=OBJ,
+                status="201",
+            )
         },
         "/api/research/organization-intelligence/{study_id}/logs": {
             "get": _op("research", "Read owned study audit log", query=[_q("offset", "Byte offset", INT)])
@@ -1990,21 +2680,52 @@ def _studies() -> dict[str, Any]:
         },
         "/api/research/batches": {
             "get": _op("research", "Owned experiment batches"),
-            "post": _op("research", "Freeze a model/city/repetition matrix without running models", status="201",
-                        body=_obj(("study_id", "providers", "cities"), study_id=STR, providers=STR_LIST, cities=STR_LIST,
-                                  repeats=INT, seed=INT, seed_strategy={"type": "string", "enum": ["vary", "fixed"]}, sample_size=INT)),
+            "post": _op(
+                "research",
+                "Freeze a model/city/repetition matrix without running models",
+                status="201",
+                body=_obj(
+                    ("study_id", "providers", "cities"),
+                    study_id=STR,
+                    providers=STR_LIST,
+                    cities=STR_LIST,
+                    repeats=INT,
+                    seed=INT,
+                    seed_strategy={"type": "string", "enum": ["vary", "fixed"]},
+                    sample_size=INT,
+                ),
+            ),
         },
-        "/api/research/batches/context": {"get": _op("research", "Available models, cities and batch limits")},
-        "/api/research/batches/import": {"post": _op("research", "Import a portable experiment without running it", status="201", body=OBJ)},
-        "/api/research/batches/{batch_id}": {"get": _op("research", "Batch progress and run-level comparison", errors={"404": "Unknown batch"})},
+        "/api/research/batches/context": {
+            "get": _op("research", "Available models, cities and batch limits")
+        },
+        "/api/research/batches/import": {
+            "post": _op("research", "Import a portable experiment without running it", status="201", body=OBJ)
+        },
+        "/api/research/batches/{batch_id}": {
+            "get": _op("research", "Batch progress and run-level comparison", errors={"404": "Unknown batch"})
+        },
         "/api/research/batches/{batch_id}/report": {"get": _op("research", "Batch report as Markdown")},
-        "/api/research/batches/{batch_id}/export": {"get": _op("research", "Portable Python experiment ZIP as base64 JSON")},
+        "/api/research/batches/{batch_id}/export": {
+            "get": _op("research", "Portable Python experiment ZIP as base64 JSON")
+        },
         **{
             f"/api/research/batches/{{batch_id}}/{action}": {
-                "post": _op("research", summary, body=body, status=status, errors={"404": "Unknown batch", "400": "Invalid batch", "409": "Batch capacity reached"})
+                "post": _op(
+                    "research",
+                    summary,
+                    body=body,
+                    status=status,
+                    errors={"404": "Unknown batch", "400": "Invalid batch", "409": "Batch capacity reached"},
+                )
             }
             for action, summary, body, status in (
-                ("run", "Approve and run pending cells; retain every previous attempt", _obj(retry_failed=BOOL), "202"),
+                (
+                    "run",
+                    "Approve and run pending cells; retain every previous attempt",
+                    _obj(retry_failed=BOOL),
+                    "202",
+                ),
                 ("pause", "Pause batch and active child", OBJ, "200"),
                 ("resume", "Resume batch and active child", OBJ, "200"),
                 ("stop", "Stop batch and preserve completed results", OBJ, "200"),
@@ -2018,7 +2739,7 @@ def _studies() -> dict[str, Any]:
                 "research",
                 "Run the batch critique (background job)",
                 status="202",
-                errors={"404": "Unknown batch"},
+                errors={"404": "Unknown batch", "400": "No scored results available"},
             ),
         },
         "/api/research/batches/{batch_id}/manuscript": {
@@ -2027,33 +2748,52 @@ def _studies() -> dict[str, Any]:
                 "research",
                 "Write the batch manuscript (background job)",
                 status="202",
-                errors={"404": "Unknown batch"},
+                errors={"404": "Unknown batch", "400": "No scored results available"},
             ),
         },
         "/api/research/batches/{batch_id}/submission": {
             "get": _op(
                 "research",
                 "One batch's submission draft; refused when the critique says do not publish",
-                errors={"404": "Unknown batch", "400": "The critique blocked this submission"},
+                errors={
+                    "404": "Unknown batch",
+                    "400": "Review blocked submission or the document versions differ",
+                },
             )
         },
         "/api/research/context": {
-            "get": _op("research", "What the workbench can build on (features, cities)",
-                       query=[_q("request_id", "Recover this scoped planning submission, including its terminal result")])
+            "get": _op(
+                "research",
+                "What the workbench can build on (features, cities)",
+                query=[
+                    _q("request_id", "Recover this scoped planning submission, including its terminal result")
+                ],
+            )
         },
         "/api/research/plans": {"get": _op("research", "Saved plans")},
         "/api/research/plans/{plan_id}": {"get": _op("research", "One plan", errors={"404": "Unknown plan"})},
         "/api/research/plans/{plan_id}/export": {"get": _op("research", "A plan as Markdown")},
         "/api/research/plans/{plan_id}/update": {
-            "post": _op("research", "Edit an owned plan and retain its previous version", body=_obj(("plan",), plan=OBJ))
+            "post": _op(
+                "research",
+                "Edit an owned plan and retain its previous version",
+                body=_obj(("plan",), plan=OBJ),
+            )
         },
         "/api/research/jobs/{job_id}": _job("research"),
         "/api/research/digest": {
             "post": _started(
                 "research",
                 "Read a paper into an editable digest",
-                _obj(("text",), text=STR, title=STR, language=STR, provider=STR,
-                     request_id=_d(STR, "Optional idempotency key, 8–80 letters/digits/underscores/hyphens")),
+                _obj(
+                    ("text",),
+                    text=STR,
+                    title=STR,
+                    language=STR,
+                    provider=STR,
+                    request_id=_d(STR, "Optional idempotency key, 8–80 letters/digits/underscores/hyphens"),
+                ),
+                errors=planning_errors,
             )
         },
         "/api/research/analyze": {
@@ -2066,10 +2806,13 @@ def _studies() -> dict[str, Any]:
                     title=STR,
                     kind={"type": "string", "enum": ["idea", "paper"]},
                     digest=_d(OBJ, "Edited digest from /digest"),
-                    request_id=_d(STR, "Optional scoped idempotency key for refresh and lost-response recovery"),
+                    request_id=_d(
+                        STR, "Optional scoped idempotency key for refresh and lost-response recovery"
+                    ),
                     language=STR,
                     provider=STR,
                 ),
+                errors=planning_errors,
             )
         },
         "/api/research/extract": {
@@ -2087,8 +2830,17 @@ def _studies() -> dict[str, Any]:
             "post": _started(
                 "research",
                 "Compile a plan's design into a pre-registered study",
-                _obj(("plan_id",), plan_id=STR, design_index=INT, autopilot=BOOL, provider=STR,
-                     request_id=_d(STR, "Optional scoped idempotency key for refresh and lost-response recovery")),
+                _obj(
+                    ("plan_id",),
+                    plan_id=STR,
+                    design_index=INT,
+                    autopilot=BOOL,
+                    provider=STR,
+                    request_id=_d(
+                        STR, "Optional scoped idempotency key for refresh and lost-response recovery"
+                    ),
+                ),
+                errors=planning_errors,
             ),
         },
         "/api/research/studies/{study_id}": {
@@ -2096,11 +2848,19 @@ def _studies() -> dict[str, Any]:
         },
         "/api/research/studies/{study_id}/report": {"get": _op("research", "A study's report as Markdown")},
         "/api/research/studies/{study_id}/logs": {
-            "get": _op("research", "Incremental logs for one owned study attempt",
-                       query=[_q("seed", "Seed; omit for stage events"), _q("world", "Condition id"),
-                              _q("kind", "events, run, reset or survey"), _q("offset", "Byte cursor"),
-                              _q("file_id", "File identity from previous response")],
-                       errors={"404": "Unknown study", "400": "Invalid source or cursor"})},
+            "get": _op(
+                "research",
+                "Incremental logs for one owned study attempt",
+                query=[
+                    _q("seed", "Seed; omit for stage events"),
+                    _q("world", "Condition id"),
+                    _q("kind", "events, run, reset or survey"),
+                    _q("offset", "Byte cursor"),
+                    _q("file_id", "File identity from previous response"),
+                ],
+                errors={"404": "Unknown study", "400": "Invalid source or cursor"},
+            )
+        },
         **{
             f"/api/research/studies/{{study_id}}/{action}": {
                 "post": _op(
@@ -2120,23 +2880,42 @@ def _studies() -> dict[str, Any]:
                 "research",
                 "Run the critique (background job)",
                 status="202",
-                errors={"404": "Unknown study"},
+                errors={"404": "Unknown study", "400": "No scored results available"},
             ),
         },
         "/api/research/studies/{study_id}/manuscript": {
-            "get": _op("research", "One study's manuscript", errors={"404": "Unknown study"}),
+            "get": _op(
+                "research",
+                "Read the saved study draft and its submission status",
+                ok=_obj(
+                    study_id=STR,
+                    markdown=STR,
+                    verdict=STR,
+                    warnings=OBJ,
+                    submission_ready=BOOL,
+                    submission_blocked_reason=STR,
+                ),
+                errors={"404": "Unknown study or no current draft", "400": "Invalid draft"},
+            ),
             "post": _op(
                 "research",
-                "Write the manuscript (background job)",
+                "Review a study and draft its paper, or resume tracking an identical running job",
                 status="202",
-                errors={"404": "Unknown study"},
+                errors={
+                    "404": "Unknown study",
+                    "400": "No scored results available",
+                    "409": "Study still running",
+                },
             ),
         },
         "/api/research/studies/{study_id}/submission": {
             "get": _op(
                 "research",
                 "One study's submission draft; refused when the critique says do not publish",
-                errors={"404": "Unknown study", "400": "The critique blocked this submission"},
+                errors={
+                    "404": "Unknown study",
+                    "400": "Review blocked submission or the document versions differ",
+                },
             )
         },
         "/api/research/audit/context": {
@@ -2147,8 +2926,17 @@ def _studies() -> dict[str, Any]:
         "/api/research/games/design": {
             "post": _started(
                 "serious-games",
-                "Design a game from a description",
-                _obj(("description",), description=STR, roles=INT, rounds=INT, provider=STR),
+                "Design a game from a description or copy a teaching case without a model call",
+                {
+                    **_obj(
+                        description=STR,
+                        roles=INT,
+                        rounds=INT,
+                        provider=STR,
+                        template_id={**STR, "enum": list(TEMPLATE_IDS)},
+                    ),
+                    "anyOf": [{"required": ["description"]}, {"required": ["template_id"]}],
+                },
             )
         },
         "/api/research/games/sessions": {
@@ -2159,7 +2947,11 @@ def _studies() -> dict[str, Any]:
                     ("game_id",),
                     game_id=STR,
                     seats=_arr(OBJ),
-                    seed=INT, casting_mode=STR, assumptions=OBJ, step_mode=BOOL, preview_hash=STR,
+                    seed=INT,
+                    casting_mode=STR,
+                    assumptions=OBJ,
+                    step_mode=BOOL,
+                    preview_hash=STR,
                     city=STR,
                     provider=STR,
                 ),
@@ -2178,11 +2970,15 @@ def _studies() -> dict[str, Any]:
         },
         "/api/research/games/sessions/{session_id}/act": {
             "post": _op(
-                "serious-games", "A human seat's move", body=_obj(("seat",), seat=STR, action=STR, choice=STR, decision=OBJ)
+                "serious-games",
+                "A human seat's move. Classic games require an active seat and an exact choice",
+                body=_obj(("seat",), seat=STR, action=STR, choice=STR, decision=OBJ, round_index=INT),
             )
         },
         "/api/research/games/sessions/{session_id}/resolve": {
-            "post": _op("serious-games", "Resolve the round now (fills missing moves)")
+            "post": _op(
+                "serious-games", "Resolve the round now (fills missing moves)", body=_obj(round_index=INT)
+            )
         },
         "/api/research/games/sessions/{session_id}/delete": {
             "post": _op("serious-games", "Delete a session")
@@ -2191,27 +2987,84 @@ def _studies() -> dict[str, Any]:
             "get": _op("serious-games", "One game design", errors={"404": "Unknown game"})
         },
         "/api/research/games/{game_id}/preview": {
-            "post": _op("serious-games", "Preview eligible unique residents", body=_obj((), seats=_arr(OBJ), city=STR, seed=INT, casting_mode=STR, assumptions=OBJ))
+            "post": _op(
+                "serious-games",
+                "Preview eligible unique residents",
+                body=_obj((), seats=_arr(OBJ), city=STR, seed=INT, casting_mode=STR, assumptions=OBJ),
+            )
         },
-        **{f"/api/research/games/sessions/{{session_id}}/{action}": {
-            "post": _op("serious-games", summary, body=OBJ)
-        } for action, summary in {"pause": "Pause at next round boundary", "resume": "Continue from boundary", "finish": "End observation and debrief", "intervene": "Queue a host intervention or external role"}.items()},
+        "/api/research/games/sessions/{session_id}/intervene": {
+            "post": _op(
+                "serious-games",
+                "Queue a host intervention or external role",
+                body=_obj(
+                    ("id", "text"),
+                    id=STR,
+                    text=STR,
+                    round_index=INT,
+                    visibility={**STR, "description": "public or role:<role_id>"},
+                    indicator_changes=OBJ,
+                    role=OBJ,
+                    seat=OBJ,
+                    required_roles=_arr(STR),
+                    assumptions=OBJ,
+                ),
+            )
+        },
+        **{
+            f"/api/research/games/sessions/{{session_id}}/{action}": {
+                "post": _op(
+                    "serious-games",
+                    summary,
+                    body=_obj(round_index=INT, extra_rounds=INT, retry_stage=STR)
+                    if action == "resume"
+                    else _obj(round_index=INT),
+                )
+            }
+            for action, summary in {
+                "pause": "Pause at next round boundary",
+                "resume": "Continue from boundary or retry the failed model stage",
+                "finish": "End observation and debrief",
+            }.items()
+        },
         "/api/research/games/{game_id}/update": {
-            "post": _op("serious-games", "Edit a game design", body=_obj(("spec",), spec=OBJ))
+            "post": _op("serious-games", "Edit a non-classic game design", body=_obj(("spec",), spec=OBJ))
         },
         "/api/research/games/{game_id}/delete": {"post": _op("serious-games", "Delete a game design")},
         "/api/research/policy": {"get": _op("policy-sim", "Policy simulation runs and sample limits")},
         "/api/research/policy/jobs/{job_id}": _job("policy-sim"),
         "/api/research/policy/housing-renewal": {
-            "post": _op("policy-sim", "Compare paired rental renewals in two synthetic neighborhoods",
-                        body=_obj(seed=INT, vacancies=INT, rent_increase=INT, subsidy=INT),
-                        errors={"400": "Invalid housing scenario parameters"}),
+            "post": _op(
+                "policy-sim",
+                "Compare paired rental renewals in two synthetic neighborhoods",
+                body=_obj(seed=INT, vacancies=INT, rent_increase=INT, subsidy=INT),
+                errors={"400": "Invalid housing scenario parameters"},
+            ),
         },
         "/api/research/policy/economic-test": {
             "post": _op(
-                "policy-sim", "Compare a candidate economic rule against the configured baseline for 30 days",
-                body=_obj(("lever", "value", "budget"), city=STR, lever=STR, value=NUM,
-                          budget=_d(NUM, "Maximum additional net spending for the included residents")),
+                "policy-sim",
+                "Compare up to eight economic policy values over 30 days on the same roster",
+                description=(
+                    "The first option remains at the top level. options lists all candidates. "
+                    "recommended_value is the affordable choice with the greatest increase in "
+                    "disposable income, or null when none improves on the current rule."
+                ),
+                body=_obj(
+                    ("lever", "value", "budget"),
+                    city=STR,
+                    lever=STR,
+                    value={**NUM, "minimum": 0, "multipleOf": 0.01},
+                    alternatives=_d(
+                        {
+                            **_arr({**NUM, "minimum": 0, "multipleOf": 0.01}),
+                            "maxItems": 7,
+                            "uniqueItems": True,
+                        },
+                        "Additional values distinct from the primary value, in tie-break order",
+                    ),
+                    budget=_d(NUM, "Maximum additional net spending for the included residents"),
+                ),
                 errors={"400": "Invalid policy parameters or no usable residents"},
             )
         },
@@ -2221,22 +3074,134 @@ def _studies() -> dict[str, Any]:
                 "Simulate, score and revise a policy",
                 _obj(
                     ("policy",),
-                    policy=STR,
-                    candidate=_d(STR, "Optional second version"),
+                    policy={**STR, "minLength": 1, "maxLength": 4000},
+                    candidate=_d({**STR, "maxLength": 4000}, "Optional second version"),
+                    goal=_d({**STR, "maxLength": 600}, "Advisory goals for the revision only"),
+                    weights=_d(
+                        _obj(
+                            ("support", "wellbeing", "finance", "compliance"),
+                            support={**NUM, "minimum": 0},
+                            wellbeing={**NUM, "minimum": 0},
+                            finance={**NUM, "minimum": 0},
+                            compliance={**NUM, "minimum": 0},
+                        ),
+                        "Relative weights with positive sum. Default shares are 35%, 30%, 15%, 20%.",
+                    ),
+                    max_hurt_rate=_d(
+                        {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+                        "Maximum fraction with negative wellbeing in the matched sample, null for no cap",
+                    ),
                     city=STR,
                     city_name=STR,
-                    sample_size=INT,
-                    seed=INT,
-                    verify=BOOL,
+                    sample_size={**INT, "minimum": 3, "maximum": 30, "default": 12},
+                    seed={**INT, "minimum": 0, "maximum": 2147483647},
+                    verify=_d({**BOOL, "default": True}, "Evaluate the revision on the same residents"),
                     provider=STR,
                 ),
             )
         },
         "/api/research/policy/{run_id}": {
-            "get": _op("policy-sim", "One run", errors={"404": "Unknown policy run"})
+            "get": _op(
+                "policy-sim",
+                "Resident answers, per-version summaries and matched policy comparisons",
+                description=(
+                    "comparison reports complete cases across versions, group summaries, deltas from A "
+                    "and eligibility. best is empty unless at least two versions were tested, three "
+                    "residents gave complete responses and an eligible version remains."
+                ),
+                errors={"404": "Unknown policy run"},
+            )
         },
         "/api/research/policy/{run_id}/export": {"get": _op("policy-sim", "A run as Markdown")},
         "/api/research/policy/{run_id}/delete": {"post": _op("policy-sim", "Delete a run")},
+        "/api/research/governance": {
+            "get": _op(
+                "research",
+                "Governance scenarios, selectable models and this workspace's runs and rules",
+                ok=_obj(
+                    scenarios=_arr(OBJ),
+                    providers=_arr(OBJ),
+                    runs=_arr(OBJ),
+                    max_calls=INT,
+                    library=_arr(OBJ),
+                    max_library_ids=INT,
+                ),
+            )
+        },
+        "/api/research/governance/library": {
+            "get": _op(
+                "research",
+                "List saved governance rules and the evidence available when each was saved",
+                ok=_obj(library=_arr(OBJ), max_library_ids=INT),
+            ),
+            "post": _op(
+                "research",
+                "Save a tested intervention from a completed run",
+                description="The evidence snapshot survives deletion of the source run. Only a saved "
+                "intervention is allowed. The server reads the rule, conditions and outcomes from the run.",
+                body=_obj(("run_id", "arm"), run_id=STR, arm=STR, note={**STR, "maxLength": 200}),
+                status="201",
+                errors={"400": "Invalid intervention or note", "404": "Unknown source run"},
+            ),
+        },
+        "/api/research/governance/library/{rule_id}/delete": {
+            "post": _op(
+                "research",
+                "Remove a saved rule without altering its source run or previously submitted comparisons",
+                ok=_obj(deleted=BOOL, id=STR),
+                errors={"404": "Unknown rule"},
+            )
+        },
+        "/api/research/governance/jobs/{job_id}": _job("research"),
+        "/api/research/governance/jobs/{job_id}/stop": {
+            "post": _op(
+                "research",
+                "Stop an owned comparison after the current decision and discard partial results",
+                description="Poll the same job until its status is failed with stop_requested true.",
+                status="202",
+                ok=_obj(stop_requested=BOOL),
+                errors={"404": "Unknown job", "409": "Job already finished"},
+            )
+        },
+        "/api/research/governance/run": {
+            "post": _started(
+                "research",
+                "Compare governance interventions with the same team's control trials",
+                _obj(
+                    ("scenario", "interventions"),
+                    scenario=_d(STR, "Scenario id from the governance catalogue"),
+                    interventions={**STR_LIST, "minItems": 1, "uniqueItems": True},
+                    mode={**STR, "enum": ["offline", "llm"], "default": "offline"},
+                    team_size={**INT, "minimum": 3, "maximum": 12, "default": 6},
+                    trials=_d(
+                        {**INT, "minimum": 1, "maximum": 100}, "Defaults to 10 offline or 1 in LLM mode"
+                    ),
+                    seed={**INT, "minimum": 0, "maximum": 2147483647, "default": 42},
+                    provider=_d(STR, "Optional configured provider, pinned for all LLM decisions"),
+                    custom_rule=_d(
+                        {**STR, "maxLength": 400},
+                        "Text for the custom intervention when library_ids is omitted",
+                    ),
+                    library_ids=_d(
+                        {**STR_LIST, "maxItems": 4, "uniqueItems": True},
+                        "Ordered rules to test together in the LLM custom arm. Omit custom_rule. Send "
+                        "transfer guidance for built-in mechanisms or original text for custom rules. "
+                        "The target control environment stays unchanged.",
+                    ),
+                ),
+                description="Each run includes the control. Offline runs make no model calls. "
+                "LLM runs admit at most 240 model decisions. A completed job returns result.run_id.",
+                errors={"404": "Unknown saved rule", "429": "Quota reached"},
+            )
+        },
+        "/api/research/governance/{run_id}": {
+            "get": _op(
+                "research", "Paired governance results and action traces", errors={"404": "Unknown run"}
+            )
+        },
+        "/api/research/governance/{run_id}/delete": {
+            "post": _op("research", "Delete an owned governance run", errors={"404": "Unknown run"})
+        },
         "/api/research/forecast": {
             "get": _op("forecast", "The event bank, the horizons, the limits and the runs")
         },
@@ -2283,7 +3248,11 @@ def _studies() -> dict[str, Any]:
             )
         },
         "/api/research/replication/check": {
-            "post": _op("replication", "Validate a spec and count eligible residents when city is supplied", body=_obj(("spec",), spec=OBJ, city=STR))
+            "post": _op(
+                "replication",
+                "Validate a spec and count eligible residents when city is supplied",
+                body=_obj(("spec",), spec=OBJ, city=STR),
+            )
         },
         "/api/research/replication/run": {
             "post": _started(
@@ -2432,7 +3401,9 @@ def _parallel() -> dict[str, Any]:
     experiment = _obj(
         ("worlds",),
         worlds=_d(_arr(OBJ), "2–8 worlds: id, label, role, events, config, dose"),
-        execution_mode=_d(STR, "tick, lean_tick, daily_brief, or civic_window (paired counter-only experiment)"),
+        execution_mode=_d(
+            STR, "tick, lean_tick, daily_brief, or civic_window (paired counter-only experiment)"
+        ),
         baseline_id=STR,
         note=STR,
         seeds=_d(INT_LIST, "One grouped experiment per seed"),
@@ -2441,12 +3412,19 @@ def _parallel() -> dict[str, Any]:
     root_q = _q("root", "Experiment root from /experiments", required=True)
     baseline_q = _q("baseline", "Baseline world (default: the spec's)")
     return {
-        "/api/analysis/compare": {"post": _op(
-            "analysis", "Run the Parallel-Worlds analysis over a supplied manifest (no simulation)",
-            body=_obj(("manifest",), manifest=OBJ),
-            ok=_obj(("report", "artifacts_dir"), report=OBJ,
-                    artifacts_dir=_d(STR, "output/comparisons/<comparison-id>")),
-            errors={"400": "Invalid manifest, path outside the repository, or missing state history"})},
+        "/api/analysis/compare": {
+            "post": _op(
+                "analysis",
+                "Run the Parallel-Worlds analysis over a supplied manifest (no simulation)",
+                body=_obj(("manifest",), manifest=OBJ),
+                ok=_obj(
+                    ("report", "artifacts_dir"),
+                    report=OBJ,
+                    artifacts_dir=_d(STR, "output/comparisons/<comparison-id>"),
+                ),
+                errors={"400": "Invalid manifest, path outside the repository, or missing state history"},
+            )
+        },
         "/api/parallel-worlds/overview": {"get": _op("parallel-worlds", "Current experiment and its worlds")},
         "/api/parallel-worlds/experiments": {"get": _op("parallel-worlds", "Finished experiments")},
         "/api/parallel-worlds/experiment": {
@@ -2642,6 +3620,7 @@ def _games() -> dict[str, Any]:
                     city=STR,
                     agent_ids=INT_LIST,
                     vibe=STR,
+                    start_hour={**INT, "minimum": 0, "maximum": 23, "default": 8},
                     tick_minutes=INT,
                     max_hours=INT,
                 ),
@@ -2766,9 +3745,7 @@ def _games() -> dict[str, Any]:
                 errors={"400": "Missing source_job_id or empty premise"},
             )
         },
-        "/api/games/serial/agents": {
-            "get": _op("games", "Residents to cast in the serial", query=[CITY_Q])
-        },
+        "/api/games/serial/agents": {"get": _op("games", "Residents to cast in the serial", query=[CITY_Q])},
         "/api/games/timeslip/agents": {
             "get": _op("games", "Residents to drop into a dynasty", query=[CITY_Q])
         },
@@ -2865,6 +3842,7 @@ TAGS = (
     "crowdsourcing",
     "kernel",
     "infosources",
+    "resident-feed",
     "media",
     "education",
     "bench",

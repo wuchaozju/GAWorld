@@ -171,16 +171,9 @@ class Education:
                 raise ValueError("change must apply at the current boundary")
             if action == "report" and row["status"] == "active":
                 return row
-            if action == "apply" and row["status"] in ("withdrawn", "unassigned", "graduated"):
+            if action == "apply":
                 p = self.cfg["programs"].get(target)
-                if (
-                    not p
-                    or not admissions.eligible(row, p)
-                    or (
-                        row["history"]
-                        and p["stage"] not in admissions.NEXT.get(row["history"][-1]["stage"], ())
-                    )
-                ):
+                if not p or not admissions.can_apply(row, p):
                     raise ValueError("ineligible application")
                 row.update(requested=target, status="unassigned")
             elif action == "report" and row["status"] == "offered":

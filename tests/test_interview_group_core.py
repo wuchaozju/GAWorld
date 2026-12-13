@@ -258,11 +258,15 @@ def test_runner_feeds_each_answer_into_the_next_prompt():
     assert "回答q1" not in prompts[0]
     assert "回答q1" in prompts[1]
     assert "回答q1" in prompts[2] and "回答q2" in prompts[2]
+    for index, prompt in enumerate(prompts, 1):
+        assert f"一共 3 个问题，现在是第 {index} 个" in prompt
 
 
 def test_runner_replays_history_from_a_previous_round():
     prior = Question(id="q1", text="你住哪儿")
-    questions = normalize_questions([{"text": "通勤远吗"}], start_index=1, round_no=2)
+    questions = normalize_questions(
+        [{"text": "通勤远吗"}, {"text": "一般几点出发"}], start_index=1, round_no=2
+    )
     respondents = normalize_respondents([{"kind": "agent", "city": "", "ref": "1"}])
     prompts = []
 
@@ -278,6 +282,8 @@ def test_runner_replays_history_from_a_previous_round():
     )
     run_round(spec, persona_fn=lambda r: "你是某人。", ask_fn=ask)
     assert "我住城西" in prompts[0]
+    assert "一共 3 个问题，现在是第 2 个" in prompts[0]
+    assert "一共 3 个问题，现在是第 3 个" in prompts[1]
 
 
 def test_one_failing_respondent_does_not_lose_the_others():

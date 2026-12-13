@@ -50,6 +50,7 @@ from gaworld.economy.organization_accounts import (
     restore_organization_economy as restore_organization_economy,
 )
 from gaworld.personality.traits import trait_modifier
+from gaworld.work.job_payouts import payouts_by_agent
 from gaworld.world.away import is_away
 
 # ---------------------------------------------------------------------------
@@ -1604,19 +1605,48 @@ def read_interventions(path):
     }
 
 
-def write_interventions(path, queue):
-    """Persist the queue, keeping only the most recent applied entries."""
-    directory = os.path.dirname(path)
-    if directory:
-        os.makedirs(directory, exist_ok=True)
+def _intervention_lock(path):
+    """Serialize the whole update across dashboard threads and simulator processes."""
+    from gaworld.kernel.filelock import file_lock
+
+    return file_lock(f"{path}.lock")
+
+
+def _write_interventions_locked(path, queue):
+    """Caller holds the sidecar lock. Readers only see complete files."""
     payload = {
         "pending": list(queue.get("pending", [])),
         "applied": list(queue.get("applied", []))[-50:],
     }
-    tmp_path = path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
-    os.replace(tmp_path, path)
+    atomic_json(path, payload)
+
+
+def write_interventions(path, queue):
+    """Replace a complete queue, e.g. when seeding an experiment."""
+    with _intervention_lock(path):
+        _write_interventions_locked(path, queue)
+
+
+def append_intervention(path, entry):
+    with _intervention_lock(path):
+        queue = read_interventions(path)
+        queue["pending"].append(entry)
+        _write_interventions_locked(path, queue)
+        return queue
+
+
+def cancel_pending_interventions(path, *, target):
+    """Cancel one id, or all pending items when target is explicitly None."""
+    if not os.path.exists(path):
+        return 0, {"pending": [], "applied": []}
+    with _intervention_lock(path):
+        queue = read_interventions(path)
+        pending = queue["pending"]
+        queue["pending"] = [] if target is None else [item for item in pending if item.get("id") != target]
+        removed = len(pending) - len(queue["pending"])
+        if removed:
+            _write_interventions_locked(path, queue)
+        return removed, queue
 
 
 def _apply_macro_intervention(macro_state, changes):
@@ -1687,6 +1717,11 @@ def _consume_interventions(context, runtime, cfg, day):
     path = intervention_path(cfg)
     if not os.path.exists(path):
         return []
+    with _intervention_lock(path):
+        return _consume_interventions_locked(path, runtime, day)
+
+
+def _consume_interventions_locked(path, runtime, day):
     queue = read_interventions(path)
     pending = queue.get("pending", [])
     if not pending:
@@ -1714,7 +1749,7 @@ def _consume_interventions(context, runtime, cfg, day):
 
     queue["pending"] = remaining
     queue["applied"] = list(queue.get("applied", [])) + applied_records
-    write_interventions(path, queue)
+    _write_interventions_locked(path, queue)
     return applied_records
 
 
@@ -2250,7 +2285,9 @@ def _save_agent_economy(context, agent, cfg):
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     config = context.get("config", {})
-    if any(config.get(section, {}).get("enabled") for section in ("organizations", "education")):
+    if payload.get("job_board_receipts") or any(
+        config.get(section, {}).get("enabled") for section in ("organizations", "education")
+    ):
         atomic_json(path, payload)
     else:
         with open(path, "w", encoding="utf-8") as f:
@@ -2674,12 +2711,13 @@ def _accrue_coarse_income(econ, cfg, days, sectors, *, agent=None, context=None)
     off the macro-adjusted ``hourly_income`` so recessions and layoffs still
     bite. Paid out of the firms pool via :func:`_pay_agent_income`, so money
     is conserved and the wage lands in the monthly tax base. A no-op when
-    today's wage/leave is already booked. Organization arrears are income on
-    receipt but do not replace the current day's labour obligation.
+    today's wage/leave is already booked. Organization arrears and job-board
+    commissions do not replace the current day's labour obligation.
     """
     if agent and agent.get("born_in_run") and _employment_status(agent) != EMPLOYED_STATUS:
         return 0.0
     current_income = _to_float(econ.get("daily_income", 0.0), 0.0)
+    current_income -= econ.get("daily_job_board_income", 0)
     if context is not None and (context.get("config", {}).get("organizations") or {}).get("enabled", False):
         day = int(context.get("day", 0))
         if econ.get("_organization_current_wage_day") == day:
@@ -2836,6 +2874,7 @@ def on_day_start(context):
     # Is a layoff-type policy event active today? (event -> economy bridge)
     event_layoff = _active_event_layoff(context)
     sectors = runtime.get("sectors")
+    payouts = payouts_by_agent(context.get("config", {}).get("run_output_dir"))
 
     runtime["paid_rent_by_agent"] = {}
     for agent in context.get("agents", []):
@@ -2849,12 +2888,25 @@ def on_day_start(context):
 
         # Reset daily counters
         econ["daily_income"] = 0.0
+        econ.pop("daily_job_board_income", None)
         econ["daily_expense"] = 0.0
         econ["daily_expense_by_category"] = _empty_daily_categories()
         econ.pop("_daily_emergency_expense", None)
         if (context.get("config", {}).get("organizations") or {}).get("enabled", False):
             econ.pop("_organization_arrears_income", None)
             econ.pop("_organization_current_wage_day", None)
+
+        # Job receipts live in the same checkpoint as the credited balance.
+        # Replaying a period or resuming an account cannot pay it twice.
+        if payouts and (jobs := payouts.get(agent.get("id"))):
+            receipts = econ.setdefault("job_board_receipts", {})
+            new_jobs = {key: amount for key, amount in jobs.items() if key not in receipts}
+            if new_jobs:
+                total = sum(new_jobs.values())
+                _pay_agent_income(econ, total, sectors)
+                econ["daily_job_board_income"] = total
+                receipts.update(new_jobs)
+                _add_daily_log(context, agent, f"[JobBoard] jobs={len(new_jobs)} income={total}\n")
 
         # Daily income volatility
         base_hour = max(

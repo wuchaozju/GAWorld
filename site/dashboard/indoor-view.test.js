@@ -128,3 +128,58 @@ test("a home shows the household, not the whole building", () => {
   const alone = indoor.householdAtHome(homeFrame, null, { agent_id: 3, location: "湖滨街道" });
   assert.deepEqual(alone.map((a) => a.agent_id), [3]);
 });
+
+test("the location label follows the resident even while browsing another building", () => {
+  assert.equal(indoor.pickLocation(frame, 3, "湖滨街道"), "湖滨街道");
+  assert.equal(indoor.framePosition(frame.agents[2]), "工联CC");
+  assert.equal(indoor.framePosition(frame.agents[3]), "途中");
+  assert.equal(indoor.framePosition({ location: "北山街道", home_room: { name: "厨房" } }), "北山街道 · 厨房");
+  const destinationOnly = { target_location: "工联CC" };
+  assert.equal(indoor.framePosition(destinationOnly), "本帧无位置记录");
+  assert.deepEqual(indoor.agentsAt({ agents: [destinationOnly] }, "工联CC"), []);
+  assert.equal(indoor.framePosition(null), "本帧无位置记录");
+});
+
+test("building counts, fallback and room rosters use the same map aliases", () => {
+  const nodes = [
+    {id: "a", label: "西楼"}, {id: "b", label: "西楼"}, {id: "c", label: "学校"},
+    {id: "road", kind: "road"},
+  ];
+  const frame = {agents: [
+    {agent_id: 1, location: "西楼", household: "H"},
+    {agent_id: 2, location: "b", household: "H"},
+    {agent_id: 3, location: "a", household: "H"},
+    {agent_id: 4, location: "a", travel: {status: "departed"}, household: "H"},
+  ]};
+  const index = indoor.buildingIndex(nodes);
+  const choices = indoor.buildingChoices(frame, index);
+  assert.deepEqual(choices.map(p => [p.id, p.count]), [["a", 2], ["b", 1], ["c", 0]]);
+  assert.notEqual(choices[0].name, choices[1].name);
+  assert.equal(indoor.pickLocation(frame, null, "", choices), "a");
+  assert.deepEqual(indoor.agentsAt(frame, "b", nodes[1], index.aliases).map(a => a.agent_id), [2]);
+  assert.deepEqual(indoor.householdAtHome(frame, nodes[0], frame.agents[0], index.aliases).map(a => a.agent_id), [1, 3]);
+  assert.equal(indoor.pickLocation({}, null, "", indoor.buildingChoices({}, index)), null);
+});
+
+test("the archive room list is scoped to the address and household, including key-only records", () => {
+  const node = {id: "a", label: "西楼"};
+  const selected = {agent_id: 1, location: "西楼", household: "H", home_room: {key: "bedroom"}};
+  const frame = {agents: [
+    selected,
+    {...selected, agent_id: 2, location: "a", home_room: {name: "厨房"}},
+    {...selected, agent_id: 3, household: "Other", home_room: {key: "study"}},
+    {...selected, agent_id: 4, location: "别处", home_room: {key: "balcony"}},
+    {...selected, agent_id: 5, travel: {status: "in_transit"}, home_room: {key: "bathroom"}},
+  ]};
+  const next = {agents: [{...selected, home_room: {name: "卧室", key: "bedroom"}}]};
+  const trace = {frames: [frame, next]};
+  assert.deepEqual(indoor.observedRooms(trace, node, selected, indoor.buildingIndex([node]).aliases),
+    [{name:"卧室", key:"bedroom"}, {name:"厨房"}]);
+  assert.deepEqual(selected.home_room, {key: "bedroom"});
+});
+
+test("room names keep distinguishing letters and only append a room number once", () => {
+  assert.equal(indoor.roomLabel({type: "ward"}, "Ward A"), "病房 A");
+  assert.equal(indoor.roomLabel({type: "bedroom"}, "Bedroom 2"), "卧室 2");
+  assert.equal(indoor.roomLabel({type: "unknown"}, "Hall 1"), "Hall 1");
+});

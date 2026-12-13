@@ -1,16 +1,19 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+  <script src="/site/theme.js"></script>
   <meta charset="utf-8" />
-  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="city.page_title">GAWorld · 城市</title>
   <meta name="description" data-i18n-content="city.meta_description" content="GAWorld 城市创建与智能体管理" />
-  <link rel="stylesheet" href="/terminal/terminal-styles.css" />
-  <link rel="stylesheet" href="/terminal/terminal-shell.css" />
+  <link rel="stylesheet" href="/site/terminal/terminal-styles.css" />
+  <link rel="stylesheet" href="/site/terminal/terminal-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/city.css" />
-  <link rel="stylesheet" href="/terminal/terminal-override.css" />
+  <link rel="stylesheet" href="/site/dashboard/countries.css" />
   <link rel="stylesheet" href="/site/brand.css" />
+  <link rel="stylesheet" href="/site/city-lab.css" />
+  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
+  <link rel="stylesheet" href="/site/terminal/terminal-override.css" />
 </head>
 <body class="brand-on-dark studio-body">
   <div class="crt crt-scanlines" aria-hidden="true"></div>
@@ -19,28 +22,36 @@
   <div class="bg-grid"           aria-hidden="true"></div>
 
   <main class="studio-shell">
-    <header class="studio-top">
-      <div class="brand">
-        <div class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></div>
-        <div class="brand-copy">
-          <p class="kicker" data-i18n="city.kicker">GAWorld 城市</p>
-          <h1 data-i18n="city.headline">给一个地名，或一段描述，造一座城</h1>
-          <p class="sub" data-i18n="city.sub">
-            真实地名 → 自动获取地理坐标与 OpenStreetMap 路网 → 生成地图与环境 → 往城里添加智能体。
-            地名查不到或没有网络时，会按地名确定性地程序化生成。
-            也可以切到「虚拟城市」，用一段描述或一张拓扑草图造一座本来不存在的城。
-          </p>
+    <header class="studio-top city-masthead">
+      <div class="city-masthead-row">
+        <div class="brand">
+          <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
+          <div class="brand-copy">
+            <p class="kicker" data-i18n="city.kicker">GAWorld 城市</p>
+            <div data-pane-set="cities">
+              <h1 data-i18n="city.headline">给一个地名，或一段描述，造一座城</h1>
+              <p class="sub" data-i18n="city.sub">
+                真实地名 → 自动获取地理坐标与 OpenStreetMap 路网 → 生成地图与环境 → 往城里添加智能体。
+                地名查不到或没有网络时，会按地名确定性地程序化生成。
+                也可以切到「虚拟城市」，用一段描述或一张拓扑草图造一座本来不存在的城。
+              </p>
+            </div>
+            <div data-pane-set="countries" hidden>
+              <h1 data-i18n="country.title">国家与治理</h1>
+              <p class="sub" data-i18n="country.intro">查看各国的成员城市、补贴标准和城市实付记录。</p>
+            </div>
+          </div>
         </div>
+        <div class="city-topmeta" id="cityTopMeta" data-pane-set="cities"></div>
+        <p class="city-topmeta" id="countryTotals" data-pane-set="countries" hidden></p>
       </div>
-      <a class="btn" href="/site/dashboard/countries.html" data-i18n="country.title">国家与治理</a>
-      <div class="city-topmeta" id="cityTopMeta"></div>
-    <span class="topbar-status">
-        <span class="pulse-dot" aria-hidden="true"></span>
-        TERMINAL_VARIANT · <a href="/terminal/console.html" style="color: var(--green); text-decoration: none;">back_to_console</a>
-      </span>
+      <div class="city-tabs" role="tablist" aria-label="城市与国家" data-i18n-aria="city.views">
+        <button type="button" id="tabCities" role="tab" aria-controls="cityPane" aria-selected="true" data-i18n="city.management">城市管理</button>
+        <button type="button" id="tabCountries" role="tab" aria-controls="countryPane" aria-selected="false" tabindex="-1" data-i18n="country.title">国家与治理</button>
+      </div>
     </header>
 
-    <section class="studio-main city-main">
+    <section class="studio-main city-main" id="cityPane" role="tabpanel" aria-labelledby="tabCities">
       <div class="city-col">
         <div class="city-card">
           <h3 data-i18n="city.create_title">新建城市</h3>
@@ -65,7 +76,7 @@
                           placeholder="热带火山岛上的小城，靠渔业和潜水旅游为生，北边是火山，港口在西南角。"></textarea>
               </label>
               <label class="city-field">
-                <span data-i18n="city.field_sketch">拓扑草图（可选）</span>
+                <span data-i18n="city.field_sketch">城区与道路草图（可选）</span>
                 <input type="file" id="citySketch" accept="image/png,image/jpeg,image/gif,image/webp" />
               </label>
               <div class="city-sketch-preview" id="citySketchPreview" hidden>
@@ -94,7 +105,7 @@
                 <select id="cityPreset"></select>
               </label>
               <label class="city-field">
-                <span data-i18n="city.field_seed">随机种子</span>
+                <span data-i18n="city.field_seed">随机种子（控制抽样）</span>
                 <input type="number" id="citySeed" data-i18n-placeholder="city.seed_ph" placeholder="留空 = 按地名" />
               </label>
             </div>
@@ -124,23 +135,60 @@
           <div class="city-map-meta" id="cityMapMeta"></div>
         </div>
 
+        <details class="city-card" id="cityLifecycle" hidden>
+          <summary data-i18n="lc.title">居民生命周期</summary>
+          <p role="status"></p>
+          <label hidden><span data-i18n="lc.choose">查看居民档案</span>
+            <select></select>
+          </label>
+          <div aria-live="polite"></div>
+        </details>
+        <details class="city-card" id="cityEducation" hidden><summary data-i18n="edu.schools">当前世界的学校与大学专业</summary><div role="status"></div></details>
         <div class="city-card" id="cityKnowledgeCard" hidden>
           <h3><span data-i18n="city.knowledge_title">城市知识库</span>
             <span class="city-map-name" id="cityKnowledgeSource"></span></h3>
-          <p class="city-note" data-i18n="city.knowledge_note">
-            城市的产业与就业状况。它会进入认知提示词、影响居民学什么技能、
-            影响本地各行业的收入，并写入每位居民的检索记忆。
-          </p>
+          <p class="city-note" data-i18n="city.knowledge_note">这里记录当地产业和就业情况。居民可以查阅这些资料，模拟也会参考它们来调整行业收入和技能学习。</p>
           <div id="cityKnowledge" class="city-knowledge"></div>
           <div class="city-detail-actions">
             <button type="button" class="btn" id="cityKnowledgeRebuild"
-                    data-i18n="city.knowledge_rebuild">联网重建</button>
+                    data-i18n="city.knowledge_rebuild">联网更新产业与就业资料</button>
             <button type="button" class="btn ghost" id="cityKnowledgeOffline"
-                    data-i18n="city.knowledge_offline">按地图估算</button>
+                    data-i18n="city.knowledge_offline">根据地图估算产业与就业</button>
             <button type="button" class="btn ghost" id="cityNewsRefresh"
                     data-i18n="city.news_refresh">抓取最新新闻</button>
           </div>
           <div id="cityKnowledgeStatus" class="city-status" role="status" aria-live="polite"></div>
+        </div>
+
+        <!-- The place itself: terrain, weather, customs, and how people live
+             here. This is what the weather events and every resident's
+             daily-life line are derived from. -->
+        <div class="city-card" id="cityRegionCard" hidden>
+          <h3><span data-i18n="city.region_title">地区档案</span>
+            <span class="city-map-name" id="cityRegionSource"></span></h3>
+          <p class="city-note" data-i18n="city.region_note">查看地形、气候、方言、饮食和出行习惯。模拟会参考这些资料生成天气事件和居民的日常生活描述。</p>
+          <div id="cityRegion" class="city-knowledge"></div>
+          <div class="city-detail-actions">
+            <button type="button" class="btn" id="cityRegionRebuild"
+                    data-i18n="city.region_rebuild">联网更新地区档案</button>
+          </div>
+          <div id="cityRegionStatus" class="city-status" role="status" aria-live="polite"></div>
+        </div>
+
+        <!-- How the people here live *together*: family structure, manners,
+             work hours, the festivals they keep. Researched in the local
+             language, and it changes the household shape the sampler draws,
+             the daily-life line in every profile and the city's event pool. -->
+        <div class="city-card" id="cityCultureCard" hidden>
+          <h3><span data-i18n="city.culture_title">文化档案</span>
+            <span class="city-map-name" id="cityCultureSource"></span></h3>
+          <p class="city-note" data-i18n="city.culture_note">查看当地的家庭结构、社交礼仪、工作习惯和节日。模拟会参考这些资料安排家庭成员、生成居民档案和节日活动。</p>
+          <div id="cityCulture" class="city-knowledge"></div>
+          <div class="city-detail-actions">
+            <button type="button" class="btn" id="cityCultureRebuild"
+                    data-i18n="city.culture_rebuild">联网更新文化档案</button>
+          </div>
+          <div id="cityCultureStatus" class="city-status" role="status" aria-live="polite"></div>
         </div>
 
         <!-- The residents of whichever city is selected. Read-only here on
@@ -233,7 +281,7 @@
           <form id="cityMigrateForm" class="city-form">
             <div class="city-row">
               <label class="city-field">
-                <span data-i18n="city.field_agent_id">来源 Agent ID</span>
+                <span data-i18n="city.field_agent_id">原城市的居民编号</span>
                 <input type="number" id="migrateId" min="1" required />
               </label>
               <label class="city-field">
@@ -258,13 +306,75 @@
         </div>
       </aside>
     </section>
+    <section id="countryPane" role="tabpanel" aria-labelledby="tabCountries" hidden>
+      <p role="status" id="countryStatus" aria-live="polite"></p>
+      <div class="city-main country-grid">
+        <div class="city-col">
+          <section class="city-card">
+            <div class="country-toolbar">
+              <label class="city-field"><span data-i18n="country.select">查看国家</span><select id="countrySelect"></select></label>
+              <a id="countryLibrary" class="button" hidden data-i18n="library.countryLink">国家资料库</a>
+              <button type="button" class="button" id="refresh" data-i18n="country.refresh">刷新记录</button>
+            </div>
+            <h2 data-i18n="country.members">所属城市</h2>
+            <p id="worldScope" class="scope" hidden data-i18n="country.scope">当前仅显示所选世界的结算记录。</p>
+            <table>
+              <thead><tr><th scope="col" data-i18n="country.city">城市</th><th scope="col" data-i18n="country.population">建档居民</th><th scope="col" data-i18n="country.receipt">最近一次政策结算</th></tr></thead>
+              <tbody id="countryCities"></tbody>
+            </table>
+            <p id="noCities" hidden data-i18n="country.noCities">暂无城市。</p>
+          </section>
+          <section class="city-card" id="standards" hidden>
+            <h2 data-i18n="country.standards">国家补贴标准</h2>
+            <p id="policyVersion"></p><ul id="policyList"></ul>
+            <p class="scope" data-i18n="country.terms">补贴由各城市支付。新模拟采用启动时的国家标准。如果本市标准更高，就按本市标准发放。</p>
+          </section>
+        </div>
+        <aside id="countryTools" class="city-col" hidden>
+          <section class="city-card" id="policyEditor">
+            <h2 data-i18n="country.editPolicy">调整国家标准</h2>
+            <form id="policyForm" class="city-form">
+              <label class="city-field"><span data-i18n="country.program">补贴项目</span><select id="lever">
+                <option value="basic_income_daily" data-i18n="country.basic_income_daily">基本收入</option>
+                <option value="unemployment_benefit_daily" data-i18n="country.unemployment_benefit_daily">失业救济</option>
+                <option value="pension_daily" data-i18n="country.pension_daily">养老金</option>
+              </select></label>
+              <label class="city-field"><span data-i18n="country.daily">每人每日最低金额（元）</span><input id="daily" type="number" min="0" max="10000" step="0.01" required></label>
+              <div class="country-actions"><button class="button primary" data-i18n="country.publish">发布标准</button>
+                <button type="submit" class="button" id="withdraw" formnovalidate data-i18n="country.withdraw">撤回此项标准</button></div>
+            </form>
+          </section>
+          <section class="city-card">
+            <h2 data-i18n="country.affiliation">调整城市归属</h2>
+            <form id="assignForm" class="city-form">
+              <label class="city-field"><span data-i18n="country.city">城市</span><select id="assignCity"></select></label>
+              <label class="city-field"><span data-i18n="country.destination">所属国家</span><select id="assignCountry"></select></label>
+              <button class="button" data-i18n="country.save">保存归属</button>
+            </form>
+          </section>
+          <details class="city-card">
+            <summary data-i18n="country.create">创建国家</summary>
+            <form id="createForm" class="city-form">
+              <label class="city-field"><span data-i18n="country.name">国家名称</span><input id="countryName" maxlength="80" required></label>
+              <label class="city-field"><span data-i18n="country.code">两位国家代码（虚构国家可留空）</span><input id="countryCode" maxlength="2" pattern="[A-Za-z]{2}"></label>
+              <button class="button" data-i18n="country.create">创建国家</button>
+            </form>
+          </details>
+        </aside>
+      </div>
+    </section>
   </main>
   <script src="/site/dashboard/i18n.js"></script>
-  <!-- The same renderer the console map panel and the simviz replay use, so a
+
+  <script src="/site/dashboard/_button-busy.js"></script><!-- The same renderer the console map panel and the simviz replay use, so a
        city previewed here looks exactly like it will when it runs. -->
   <script src="/site/dashboard/street-route.js"></script>
   <script src="/site/dashboard/citymap-view.js"></script>
   <script src="/site/dashboard/city-agents.js"></script>
+  <script src="/site/dashboard/resident-lifecycle.js"></script>
+  <script src="/site/dashboard/education.js"></script>
+  <script src="/site/dashboard/countries.js"></script>
+  <script src="/site/dashboard/city-views.js"></script>
   <script src="/site/dashboard/city.js"></script>
 </body>
 </html>

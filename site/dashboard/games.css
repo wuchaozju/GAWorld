@@ -1,5 +1,5 @@
-/* 游戏场 (Agent Playground) — the hub page and the persuasion game share
- * this sheet. Chrome (.studio-shell / .studio-top / .panel / .button) comes
+/* Shared game styles and the legacy Terminal catalogue. The dashboard hub uses
+ * playground.css. Chrome (.studio-shell / .studio-top / .panel / .button) comes
  * from page-shell.css; only what those classes don't cover lives here.
  *
  * Color rule (same as arena.css): every color comes from site/tokens.css.
@@ -19,7 +19,7 @@
 
 .games-shell { padding: 0; }
 
-/* ---- hub ---- */
+/* ---- Terminal hub ---- */
 .games-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -694,9 +694,24 @@ b.is-b, .duel-pick.is-b.is-on, .duel-score .side.is-b i { color: var(--duel-b); 
 .disaster-card .tag.is-other { color: var(--game-muted); border-color: var(--game-divider); }
 
 /* ---- 猜人局: one file, one dilemma, four buttons ---- */
-.guess-board { display: grid; gap: 16px; padding: 16px 0 0; }
-.guess-controls { display: flex; align-items: center; gap: 8px; }
+.guess-page .games-shell { max-width: 1160px; padding: 16px 0 32px; }
+.guess-page .studio-top, .guess-main .disaster-main-head { flex-wrap: wrap; }
+.guess-page .brand { flex: 1 1 480px; }
+.guess-page .top-actions, .guess-after { display: flex; flex-wrap: wrap; gap: 8px; }
+.guess-page .button { white-space: normal; text-align: center; }
+.guess-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 16px; }
+.guess-board .disaster-overall { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 0; }
+.guess-board .disaster-metric .label { font-size: 12px; }
+.guess-board .disaster-metric .suffix { margin-left: 6px; }
+.guess-main, .guess-history { overflow-wrap: anywhere; }
+.guess-main .disaster-main-head { align-items: center; }
+.guess-main .disaster-status.is-error { color: var(--game-danger); }
+.guess-controls { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; max-width: 100%; }
+.guess-controls .inline-field { display: grid; gap: 4px; min-width: 0; }
+.guess-controls .inline-field span { font-size: 12px; color: var(--game-muted); }
 .guess-controls select {
+  min-width: 0;
+  min-height: 38px;
   padding: 6px 8px;
   border: 1px solid var(--game-divider);
   border-radius: var(--radius-sm, 8px);
@@ -705,8 +720,7 @@ b.is-b, .duel-pick.is-b.is-on, .duel-score .side.is-b i { color: var(--duel-b); 
   font: inherit;
   max-width: 220px;
 }
-.guess-grid { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 16px; align-items: start; }
-@media (max-width: 900px) { .guess-grid { grid-template-columns: 1fr; } }
+.guess-grid { display: grid; grid-template-columns: 36% minmax(0, 1fr); gap: 24px; align-items: start; }
 
 .guess-file {
   border: 1px solid var(--game-divider);
@@ -714,10 +728,10 @@ b.is-b, .duel-pick.is-b.is-on, .duel-score .side.is-b i { color: var(--duel-b); 
   background: var(--game-soft);
   padding: 12px 14px;
 }
-.guess-file h4 { margin: 0; font-size: 15px; }
+.guess-file > h3 { margin: 0; font-size: 16px; color: var(--game-ink); }
 .guess-file .meta { margin: 2px 0 8px; color: var(--game-muted); font-size: 12px; }
 .guess-file .file-body {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.75;
   max-height: 320px;
   overflow: auto;
@@ -730,7 +744,7 @@ b.is-b, .duel-pick.is-b.is-on, .duel-score .side.is-b i { color: var(--duel-b); 
 .guess-file .file-body.md-body h3,
 .guess-file .file-body.md-body h4 { margin: 12px 0 4px; }
 
-.guess-dilemma { margin: 0 0 12px; font-size: 14px; line-height: 1.7; }
+.guess-dilemma { margin: 0 0 16px; color: var(--game-ink); font-size: 16px; font-weight: 600; line-height: 1.7; }
 .guess-options { display: grid; gap: 8px; }
 .guess-option {
   text-align: left;
@@ -740,16 +754,22 @@ b.is-b, .duel-pick.is-b.is-on, .duel-score .side.is-b i { color: var(--duel-b); 
   color: inherit;
   padding: 10px 12px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
+  min-height: 48px;
   cursor: pointer;
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.guess-option:hover:not(:disabled) { border-color: var(--game-accent); }
-.guess-option b { color: var(--game-muted); }
+.guess-option:hover:not(:disabled) { border-color: var(--game-accent); background: var(--game-success-soft); }
+.guess-option b {
+  display: grid; place-items: center; flex: none; width: 24px; height: 24px;
+  background: var(--game-soft); color: var(--game-accent); border-radius: 5px;
+}
+.guess-choice { flex: 1; }
+.guess-option:disabled { opacity: 1; filter: none; cursor: default; }
+.guess-option.is-busy { cursor: progress; border-color: var(--game-accent); }
 .guess-option .pill {
-  margin-left: auto;
   font-size: 11px;
   border-radius: 999px;
   padding: 1px 8px;
@@ -770,16 +790,46 @@ b.is-b, .duel-pick.is-b.is-on, .duel-score .side.is-b i { color: var(--duel-b); 
 }
 .guess-reveal.is-hit { background: var(--game-success-soft); border-color: var(--game-accent); }
 .guess-reveal.is-miss { background: var(--game-danger-soft); border-color: var(--game-danger); }
-.guess-reveal h4 { margin: 0 0 4px; font-size: 15px; }
-.guess-reveal p { margin: 4px 0 0; font-size: 13px; line-height: 1.7; }
+.guess-reveal h3 { margin: 0 0 4px; font-size: 15px; }
+.guess-reveal.is-miss h3 { color: var(--game-danger); }
+.guess-reveal p { margin: 4px 0 0; font-size: 13px; line-height: 1.7; color: var(--game-ink); }
 .guess-reveal .samples { color: var(--game-muted); font-size: 12px; }
-.guess-after { display: flex; gap: 8px; margin-top: 12px; }
+.guess-after { margin-top: 12px; }
 
-.guess-history h4 { margin: 0 0 8px; font-size: 14px; }
+.guess-history h2, .guess-history h4 { margin: 0 0 8px; font-size: 16px; }
 .guess-history ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
 .guess-history li { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
 .guess-history .who { font-weight: 600; }
 .guess-history .meta { color: var(--game-muted); }
+
+@media (max-width: 800px) {
+  .guess-page .kicker { display: none; }
+  .guess-page .studio-top { align-items: flex-start; }
+  .guess-board { grid-template-areas: "round" "score" "history"; }
+  .guess-board .disaster-overall { grid-area: score; }
+  .guess-main { grid-area: round; }
+  .guess-history { grid-area: history; }
+  .guess-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .guess-file .file-body { max-height: 21vh; }
+  .guess-page .studio-top, .guess-page .panel { padding: 14px; }
+  .guess-page .studio-top, .guess-page .brand { gap: 10px; }
+  .guess-page .button, .guess-controls select { min-height: 44px; }
+  .guess-controls { flex: 1 1 100%; }
+  .guess-controls .inline-field { flex: 1 1 110px; }
+  .guess-controls select { width: 100%; max-width: none; font-size: 16px; }
+  .guess-board, .guess-board .disaster-overall { gap: 8px; }
+  .guess-board .disaster-metric { padding: 8px; }
+  .guess-board .disaster-metric .suffix { display: block; margin: 0; }
+}
+@media (max-width: 460px) {
+  .guess-controls .inline-field { flex-basis: 90px; }
+  .guess-after .button { flex-basis: 100%; }
+  .guess-main .disaster-main-head > div:first-child { display: flex; gap: 12px; flex-wrap: wrap; }
+  .guess-main .disaster-main-head h2 { font-size: 16px; }
+  .guess-option { flex-wrap: wrap; }
+  .guess-choice { flex-basis: calc(100% - 34px); }
+  .guess-choice + .pill { margin-left: 32px; }
+}
 
 /* ---- 小说局 (Novel Writer): same frame as the other two-column pages,
  * book cover + cast + TOC + flowing chapter reader on the right. ---- */
@@ -1286,6 +1336,11 @@ button.is-busy::after {
 .whois-mine { font-weight: 600; }
 
 /* ---- 穿越历史 ---- */
+#tAgents .disaster-row { display: flex; gap: 10px; align-items: center; padding: 8px 10px; }
+#tAgents .disaster-name { min-width: 0; overflow-wrap: anywhere; font-size: 13px; flex: 1; }
+#tAgents .muted { display: block; font-size: 12px; color: var(--game-muted); }
+#tAgents .is-picked { background: var(--game-soft); }
+#tAgents .t-pick { flex: none; min-width: 54px; min-height: 36px; }
 .timeslip-scoreboard { padding: 0 0 16px; }
 .timeslip-head { display: flex; gap: 14px; align-items: center; padding: 4px 0 14px; }
 .timeslip-emoji { font-size: 38px; line-height: 1; }
@@ -1305,7 +1360,7 @@ button.is-busy::after {
 .timeslip-stage .muted { margin: 4px 0 0; font-size: 12px; }
 .timeslip-stage-text { margin: 8px 0 12px; padding: 8px 10px; background: var(--game-soft); border-radius: 8px; font-size: 13px; line-height: 1.7; color: var(--game-ink); }
 .timeslip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
-.timeslip-reaction { border: 1px solid var(--game-divider); border-radius: 10px; padding: 8px 10px; background: #fbfdfb; }
+.timeslip-reaction { border: 1px solid var(--game-divider); border-radius: 10px; padding: 8px 10px; background: var(--surface-alt); }
 .timeslip-reaction header { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .timeslip-reaction header b { font-size: 13px; }
 .timeslip-reaction header .muted { font-size: 11px; }
@@ -1316,7 +1371,7 @@ button.is-busy::after {
 .timeslip-scores li span { color: var(--game-muted); }
 .timeslip-scores li b { color: var(--game-accent); font-size: 12px; }
 
-.timeslip-roster { padding: 0 0 16px; }
+.timeslip-roster { padding: 0 0 16px; overflow-x: auto; }
 .timeslip-roster h3 { margin: 0 0 6px; }
 .timeslip-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .timeslip-table th, .timeslip-table td { padding: 8px 10px; border-bottom: 1px solid var(--game-divider); text-align: left; vertical-align: top; }
@@ -1350,10 +1405,26 @@ button.is-busy::after {
 .serial-shot-prompt button.button.small,
 .serial-prompts-list button.button.small { font-size: 11px; padding: 2px 8px; }
 
-.serial-shots-json { width: 100%; min-height: 320px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; padding: 10px; border: 1px solid var(--game-divider); border-radius: 8px; background: #f7faf8; color: var(--game-ink); }
+.serial-shots-json { width: 100%; min-height: 320px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; padding: 10px; border: 1px solid var(--game-divider); border-radius: 8px; background: var(--surface-alt); color: var(--game-ink); }
 
 .serial-prompts { list-style: none; padding: 0; margin: 0; }
 .serial-prompts-ep { font-size: 14px; font-weight: 600; padding: 12px 0 4px; border-bottom: 1px solid var(--game-divider); }
 .serial-prompts-item { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; padding: 10px 0; border-bottom: 1px dashed var(--game-divider); align-items: start; }
 .serial-prompts-item code { font-size: 13px; line-height: 1.55; color: var(--game-ink); white-space: pre-wrap; word-break: break-word; }
 .serial-prompts-no { color: var(--game-accent); font-weight: 700; min-width: 28px; }
+
+/* Once setup and results stack, a sticky form would cover the result board. */
+@media (max-width: 980px) {
+  .games-shell :is(.persuade-side, .disaster-side, .jury-side) {
+    position: static;
+    max-height: none;
+  }
+  .games-shell :is(.persuade-grid, .disaster-grid, .jury-grid) { grid-template-columns: minmax(0, 1fr); }
+  .games-shell :is(.persuade-main-head, .disaster-main-head, .jury-main-head,
+                    .persuade-compose, .disaster-toolbar, .jury-toolbar, .disaster-actions) { flex-wrap: wrap; }
+  .games-shell :is(.disaster-main, .persuade-main, .jury-main) { min-width: 0; overflow-wrap: anywhere; }
+  .games-shell :is(.disaster-side, .persuade-side, .jury-side) :is(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+  }
+}

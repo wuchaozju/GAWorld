@@ -17,8 +17,16 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
 from gaworld.economy import finance
+from gaworld.organizations import institutions
+from gaworld.organizations.agreements import Agreements
+from gaworld.organizations.agreements import action_fields as agreement_fields
+from gaworld.organizations.business import BUSINESS_COMMANDS, Business
+from gaworld.organizations.business import action_fields as business_fields
+from gaworld.organizations.founding import CHARTER_COMMANDS, Founding, action_fields
 from gaworld.organizations.governance import GOVERNANCE_COMMANDS, Governance
 from gaworld.organizations.metrics import application_groups
+from gaworld.organizations.mobility import Mobility
+from gaworld.organizations.participation import Participation
 from gaworld.organizations.rules import community_plan, hiring_plan
 from gaworld.organizations.schemas import (
     MAX_CENTS,
@@ -28,6 +36,7 @@ from gaworld.organizations.schemas import (
     now,
     validate_rule,
 )
+from gaworld.organizations.spillover import Spillover
 from gaworld.organizations.store import OrganizationStore
 
 
@@ -48,6 +57,18 @@ class OrganizationService:
         self._closed = False
         self.day = 0
         self.governance = Governance(self)
+        self.participation = Participation(self)
+        self.founding = Founding(self)
+        self.agreements = Agreements(self)
+        self.business = Business(self)
+        self.mobility = Mobility(self)
+        self.spillover = Spillover(self)
+        modules = {cls.name: cls(self) for cls in institutions.mechanism_types()}
+        self.factions = modules["factions"]
+        self.diffusion = modules["diffusion"]
+        self.migration = modules["migration"]
+        self.institutions = list(modules.values())
+        self.mechanisms = {verb: m for m in self.institutions for verb in m.verbs}
 
     def _event(self, kind, row):
         if self.recorder is not None:
@@ -91,6 +112,8 @@ class OrganizationService:
                 self.store.set_meta("population_source", str(Path(self.config["csv_path"]).resolve()))
             for org in self.store.list_organizations():
                 self.governance.initialize(org)
+                self.business.initialize(org, day)
+                self.participation.observe(org, day)
                 finance.register_organization_account(
                     self.context, org["organization_id"], org["balance_cents"]
                 )
@@ -220,6 +243,8 @@ class OrganizationService:
             self.context["day"] = day
             self._mark_open(day)
             self._sync_pending_employment_exits(day)
+            self.mobility.observe(day)
+            self.migration.initialize(day)
 
     def process_day(self, day, *, priority_wage_obligations=frozenset()):
         with self._lock:
@@ -227,6 +252,7 @@ class OrganizationService:
             day = int(day)
             if day <= self.store.get_meta("last_command_day", 0):
                 return
+            self.spillover.assign(day)
             for command in self.store.commands():
                 if command["status"] != "pending":
                     continue
@@ -256,7 +282,14 @@ class OrganizationService:
                         "day": day,
                     },
                 )
+            self.agreements.resolve(day)
+            for mechanism in self.institutions:
+                if mechanism is not self.diffusion:
+                    mechanism.resolve(day)
             self.governance.resolve(day)
+            self.diffusion.resolve(day)
+            self.founding.resolve(day)
+            self.participation.resolve(day)
             # All decisions observe the same cash/skill snapshot before any aid.
             for org in self.store.list_organizations():
                 self._settle_arrears(org["organization_id"], f"day-{day}", day, priority_wage_obligations)
@@ -288,13 +321,27 @@ class OrganizationService:
     def _apply_command(self, command, day, priority_wage_obligations=frozenset()):
         p = command["payload"]
         oid, kind = p["organization_id"], p["type"]
+        if kind in self.mechanisms:
+            return self.mechanisms[kind].apply(command, day)
+        if kind in BUSINESS_COMMANDS:
+            return self.business.apply(command, day)
+        if kind in {"offer", "sign"}:
+            return self.agreements.apply(command, day)
+        if kind in CHARTER_COMMANDS:
+            return self.founding.apply(command, day)
+        if kind == "respond":
+            return self.participation.apply(command, day)
         if kind in GOVERNANCE_COMMANDS:
             return self.governance.apply(command, day)
         if kind == "set_rule" and (command.get("actor") or {}).get("source") == "organization_governance":
             return self.governance.execute(command, day)
         if kind == "create":
+            if self.store.get("charters", oid):
+                raise OrganizationValidationError("identifier reserved for a resident charter")
             return self._create(command, day)
         org = self._organization(oid, open_only=kind not in {"fund", "handover", "remove_member", "close"})
+        if org.get("retired_by"):
+            raise OrganizationValidationError("organization was dissolved or absorbed")
         if kind == "fund":
             receipt = self._fund(
                 org,
@@ -315,30 +362,7 @@ class OrganizationService:
             self._person(p["agent_id"])
             return self._join(oid, p["agent_id"], "member", day, p.get("reason", "command"))
         if kind == "remove_member":
-            if org["leader_id"] == p["agent_id"]:
-                raise OrganizationValidationError("leader must hand over before leaving")
-            member = self.store.get("members", f"{oid}:{p['agent_id']}")
-            if member is None or member["left_day"] is not None:
-                raise OrganizationValidationError("resident is not a current member")
-            member.update(left_day=day, active=False, left_reason=p.get("reason", "command"))
-            if member.get("job_id"):
-                job = self.store.get("jobs", f"{oid}:{member['job_id']}")
-                job["occupied"] -= 1
-                self.store.put("jobs", f"{oid}:{job['job_id']}", job)
-                person = self.agents.get(p["agent_id"])
-                if person is not None:
-                    finance.apply_employment_event(person, {"template_key": "unemployment"}, self.config, day)
-                member.update(
-                    job_id=None,
-                    ever_employed=True,
-                    employment_ended_day=day,
-                    pending_employment_exit={"day": day, "job": job["occupation"]}
-                    if person is None
-                    else None,
-                )
-            self.store.put("members", member["membership_id"], member)
-            self._event("membership", member)
-            return member
+            return self._remove_member(org, p["agent_id"], day, p.get("reason", "command"))
         if kind == "handover":
             member = self.store.get("members", f"{oid}:{p['leader_id']}")
             if member is None or member["left_day"] is not None:
@@ -402,6 +426,32 @@ class OrganizationService:
             return self._application(org, command, day)
         raise OrganizationValidationError("unknown command type")
 
+    def _remove_member(self, org, number, day, reason, *, terminate=False):
+        oid = org["organization_id"]
+        if org["leader_id"] == number and not terminate:
+            raise OrganizationValidationError("leader must hand over before leaving")
+        member = self.store.get("members", f"{oid}:{number}")
+        if member is None or member["left_day"] is not None:
+            raise OrganizationValidationError("resident is not a current member")
+        if org["leader_id"] != number:
+            member.update(left_day=day, active=False, left_reason=reason)
+        if member.get("job_id"):
+            job = self.store.get("jobs", f"{oid}:{member['job_id']}")
+            job["occupied"] -= 1
+            self.store.put("jobs", f"{oid}:{job['job_id']}", job)
+            person = self.agents.get(number)
+            if person is not None:
+                finance.apply_employment_event(person, {"template_key": "unemployment"}, self.config, day)
+            member.update(
+                job_id=None,
+                ever_employed=True,
+                employment_ended_day=day,
+                pending_employment_exit={"day": day, "job": job["occupation"]} if person is None else None,
+            )
+        self.store.put("members", member["membership_id"], member)
+        self._event("membership", member)
+        return member
+
     def _create(self, command, day):
         p = command["payload"]
         oid = p["organization_id"]
@@ -437,6 +487,8 @@ class OrganizationService:
             "created_by": command["actor"],
         }
         self.governance.initialize(org, p.get("governance"))
+        self.business.initialize(org, day)
+        self.migration.place(org)
         self.store.put("organizations", oid, org)
         for number in members:
             self._join(oid, number, "leader" if number == p["leader_id"] else "member", day, "creation")
@@ -531,6 +583,7 @@ class OrganizationService:
             "modified_by": actor,
         }
         self.store.put("rules", f"{org['organization_id']}:{org['rule_version']}", row)
+        self.participation.observe(org, day)
 
     def _application(self, org, command, day):
         p = command["payload"]
@@ -539,6 +592,8 @@ class OrganizationService:
         aid = p["type"] == "apply_aid"
         self._organization(oid, kind="community" if aid else "company")
         if not aid:
+            if not self.migration.local(number, org):
+                raise OrganizationValidationError("job outside resident city")
             job = self.store.get("jobs", f"{oid}:{p['job_id']}")
             if job is None or job["status"] != "open":
                 raise OrganizationValidationError("job does not exist or is closed")
@@ -664,10 +719,15 @@ class OrganizationService:
                 applications,
                 frozen,
                 members,
-                max(0, org["balance_cents"] - org["arrears_cents"]),
+                max(0, org["balance_cents"] - org["committed_cents"]),
                 batch_id,
             )
         else:
+            if self.migration.enabled:
+                frozen = {
+                    n: snap if self.migration.local(n, org) else {**snap, "active": False}
+                    for n, snap in frozen.items()
+                }
             plan, employers = [], self._employers()
             for job in self.store.rows("jobs", oid):
                 candidates = [a for a in applications if a["job_id"] == job["job_id"]]
@@ -982,6 +1042,7 @@ class OrganizationService:
         """Free the job and close each membership while keeping earned claims in the ledger."""
         number = int(agent["id"])
         with self._lock:
+            self.mobility.death(agent, day)
             self.release_employment(agent, day, "death")
             for member in self.store.rows("members"):
                 if member["agent_id"] == number and member["left_day"] is None:
@@ -1014,6 +1075,12 @@ class OrganizationService:
         if not self._started or self.store.get_meta("recovery_required", False):
             return []
         result = self.governance.candidates(agent)
+        result.extend(self.participation.candidates(agent["id"]))
+        result.extend(self.founding.candidates(agent["id"]))
+        result.extend(self.agreements.candidates(agent["id"]))
+        result.extend(self.business.candidates(agent["id"]))
+        for mechanism in self.institutions:
+            result.extend(mechanism.candidates(agent["id"]))
         for org in self.store.list_organizations():
             if org["status"] != "open":
                 continue
@@ -1038,7 +1105,10 @@ class OrganizationService:
                         "max_award_cents", self.options.get("default_aid_cents", 10000)
                     )
                     result.append(f"org:apply_aid:{org['organization_id']}:{cap}")
-            elif self._employers().get(agent["id"]) != org["organization_id"]:
+            elif (
+                self.migration.local(agent["id"], org)
+                and self._employers().get(agent["id"]) != org["organization_id"]
+            ):
                 for job in self.store.rows("jobs", org["organization_id"]):
                     if job["occupied"] < job["vacancies"] and job["status"] == "open":
                         result.append(f"org:apply_job:{org['organization_id']}:{job['job_id']}")
@@ -1059,20 +1129,34 @@ class OrganizationService:
             "request_id": token,
             "reason": "resident_action",
         }
-        if command_type in GOVERNANCE_COMMANDS:
+        if command_type in self.mechanisms:
+            payload.pop("request_id")
+            payload.pop("reason")
+            payload.update(institutions.action_fields(command_type, value))
+        elif command_type in GOVERNANCE_COMMANDS | CHARTER_COMMANDS | BUSINESS_COMMANDS | {
+            "respond",
+            "offer",
+            "sign",
+        }:
             payload.pop("request_id")
             payload["reason"] = ""
-            if command_type == "propose_rule":
+            if command_type in BUSINESS_COMMANDS:
+                payload.update(business_fields(command_type, value))
+            elif command_type in CHARTER_COMMANDS:
+                payload.update(action_fields(command_type, value, agent["id"]))
+            elif command_type in {"offer", "sign"}:
+                payload.update(agreement_fields(command_type, value, agent["id"]))
+            elif command_type == "respond":
+                version, choice = value.split(":")
+                payload.update(rule_version=int(version), choice=choice)
+            elif command_type == "propose_rule":
                 payload["rule"] = value
             else:
                 payload["proposal_id"], payload["choice"] = value.split(":", 1)
-            self.store.enqueue(
-                payload, actor={"source": "resident", "agent_id": agent["id"], "day": day, "time": time_str}
+        else:
+            payload["amount_cents" if command_type == "apply_aid" else "job_id"] = (
+                int(value) if command_type == "apply_aid" else value
             )
-            return True
-        payload["amount_cents" if command_type == "apply_aid" else "job_id"] = (
-            int(value) if command_type == "apply_aid" else value
-        )
         self.store.enqueue(
             payload, actor={"source": "resident", "agent_id": agent["id"], "day": day, "time": time_str}
         )
@@ -1081,7 +1165,19 @@ class OrganizationService:
     def perception(self, agent):
         from gaworld.organizations.narrative import perception
 
-        return perception(self.store, agent)
+        return "\n".join(
+            filter(
+                None,
+                [
+                    perception(self.store, agent, self.migration),
+                    self.participation.perception(agent["id"]),
+                    self.founding.perception(agent["id"]),
+                    self.agreements.perception(agent["id"]),
+                    self.business.perception(agent["id"]),
+                    *(m.perception(agent["id"]) for m in self.institutions),
+                ],
+            )
+        )
 
     def snapshot(self):
         return {
@@ -1102,6 +1198,8 @@ class OrganizationService:
             if any(t["stage"] != "committed" for t in self.store.rows("transactions")):
                 self._fail_recovery("pending transactions prevent checkpoint")
             try:
+                self.business.finish(day)
+                self.mobility.observe(day)
                 finance.checkpoint_organization_economy(self.context, day)
             except Exception as exc:
                 self._fail_recovery("economic checkpoint failed", exc)
@@ -1113,6 +1211,8 @@ class OrganizationService:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         snapshot = self.snapshot()
         snapshot["day"] = day
+        if self.agreements.enabled:
+            snapshot["agreements_observed"] = True
         metrics = []
         for org in snapshot["organizations"]:
             applications = org["applications"]
@@ -1172,7 +1272,7 @@ class OrganizationService:
             "scope": "cumulative_current_generation",
             "definitions": {
                 "coverage": "community: paid aid / eligible decided aid; company: hires / eligible decided job applications",
-                "budget_utilization": "all actual outflows / explicit funding received",
+                "budget_utilization": "all actual outflows / total inflows, including sales and agreement transfers",
                 "vacancies": "total published positions; occupied counts retained employment relations",
                 "income_skill": "model work-capability proxy; not a validated real-world ability score",
                 "groups": "application-weighted; frozen pre-decision age (<35, 35-64, 65+), gender, employment; missing values kept as unknown; counts are not unique residents",
@@ -1180,8 +1280,24 @@ class OrganizationService:
             "organizations": metrics,
         }
         exports = [("snapshot.json", snapshot), ("metrics.json", payload)]
-        if self.governance.enabled or self.store.rows("proposals"):
+        if self.governance.enabled or self.store.rows("proposals") or self.store.rows("charters"):
             exports.append(("governance.json", self.governance.export(day)))
+        if self.business.enabled:
+            exports.append(
+                (
+                    "business.json",
+                    {
+                        "day": day,
+                        "generation_id": self.generation_id,
+                        "daily": self.store.rows("business_daily"),
+                    },
+                )
+            )
+        exports.extend((m.name + ".json", m.export(day)) for m in self.institutions if m.enabled)
+        if self.spillover.enabled:
+            exports.append(("spillover.json", self.spillover.export(day)))
+        if self.mobility.enabled:
+            exports.append(("mobility.json", self.mobility.export(day)))
         for name, data in exports:
             history_dir = self.output_dir / "generations" / self.generation_id / f"day-{day}"
             history_dir.mkdir(parents=True, exist_ok=True)

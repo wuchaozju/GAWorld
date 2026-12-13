@@ -100,16 +100,16 @@ class SignupPage(unittest.TestCase):
     dialog.setAttribute("aria-labelledby", "residentProjectTitle");
     document.body.append(dialog);
     dialog.innerHTML = `<header><h2 id="residentProjectTitle"></h2>
-      <button type="button" class="button mini" data-close>${esc(__("studio.close"))}</button></header>
-      <form><label class="field"><span>${esc(key("brief"))}</span>
+      <button type="button" class="button small studio-secondary" data-close data-i18n="sd.close">${esc(__("sd.close", "关闭"))}</button></header>
+      <form><label class="field"><span data-i18n="project.brief">${esc(key("brief"))}</span>
       <textarea name="brief" rows="3" maxlength="6000" required></textarea></label>
-      <label class="field"><span>${esc(key("starter"))}</span><input type="file" name="starter" webkitdirectory multiple></label>
-      <label class="field"><span>${esc(key("suite"))}</span><input type="file" name="suite" webkitdirectory multiple></label>
-      <label class="field"><span>${esc(key("inline"))}</span><textarea name="test" rows="6" spellcheck="false"></textarea></label>
-      <p class="section-note">${esc(key("hint"))}</p>
-      <button type="submit" class="button primary">${esc(key("start"))}</button>
+      <label class="field"><span data-i18n="project.starter">${esc(key("starter"))}</span><input type="file" name="starter" webkitdirectory multiple></label>
+      <label class="field"><span data-i18n="project.suite">${esc(key("suite"))}</span><input type="file" name="suite" webkitdirectory multiple></label>
+      <label class="field"><span data-i18n="project.inline">${esc(key("inline"))}</span><textarea name="test" rows="6" spellcheck="false"></textarea></label>
+      <p class="section-note" data-i18n="project.hint">${esc(key("hint"))}</p>
+      <button type="submit" class="button primary" data-i18n="project.start">${esc(key("start"))}</button>
       <span role="status" data-message></span></form>
-      <h3>${esc(key("history"))}</h3><div data-history></div>`;
+      <h3 data-i18n="project.history">${esc(key("history"))}</h3><div data-history></div>`;
     dialog.querySelector("[data-close]").onclick = () => dialog.close();
     dialog.addEventListener("close", () => { clearTimeout(historyTimer); generation++; });
     const form = dialog.querySelector("form");
@@ -143,6 +143,13 @@ class SignupPage(unittest.TestCase):
     };
   }
 
+  document.addEventListener("locale-changed", () => {
+    if (dialog && subject) {
+      dialog.querySelector("h2").textContent = __f("project.assign", {name: subject.name});
+      if (dialog.open) history();
+    }
+  });
+
   window.openResidentProject = (id, name, city) => {
     if (!dialog) build();
     if (!subject || subject.id !== id || subject.city !== city) {
@@ -155,6 +162,7 @@ class SignupPage(unittest.TestCase):
       dialog.querySelector("[data-message]").textContent = "";
       dialog.querySelector("[data-history]").replaceChildren();
     }
+    subject.name = name;
     dialog.querySelector("h2").textContent = __f("project.assign", {name});
     dialog.showModal();
     history();

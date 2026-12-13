@@ -113,6 +113,48 @@ def organization_fund(context, organization_id, amount_cents, source, transactio
         return dict(receipt)
 
 
+def settle_agreement(context, source, target, amount_cents, agreement_id):
+    """Move integer cents once. Only dissolution may return cash to a sector pool."""
+    amount = cents(amount_cents)
+    runtime = _runtime(context)
+    sender = _key(source["organization_id"])
+    receiver = _key(target["organization_id"]) if target else source["funding_source"]
+    key = "agreement:" + agreement_id
+    with _lock(runtime):
+        receipts = runtime.setdefault("organization_funding_receipts", {})
+        previous = receipts.get(key)
+        if previous:
+            if (previous["sender"], previous["receiver"], previous["paid_cents"]) != (
+                sender,
+                receiver,
+                amount,
+            ):
+                raise ValueError("conflicting cash transfer")
+            return dict(previous)
+        sectors = runtime["sectors"]
+        before = round(sectors[sender] * 100)
+        other = round(sectors[receiver] * 100)
+        if (
+            sender == receiver
+            or before != source["balance_cents"]
+            or (target and other != target["balance_cents"])
+        ):
+            raise ValueError("agreement ledger mismatch")
+        if amount > before - source["committed_cents"] or other + amount > MAX_CENTS:
+            raise ValueError("agreement exceeds available funds")
+        sectors[sender], sectors[receiver] = (before - amount) / 100, (other + amount) / 100
+        receipt = {
+            "agreement_id": agreement_id,
+            "sender": sender,
+            "receiver": receiver,
+            "paid_cents": amount,
+            "sender_after_cents": before - amount,
+            "receiver_after_cents": other + amount,
+        }
+        receipts[key] = receipt
+        return dict(receipt)
+
+
 def get_organization_receipt(context, agent, transaction_id):
     receipt = agent.get("economy", {}).get("_organization_receipts", {}).get(transaction_id)
     return dict(receipt) if isinstance(receipt, dict) else None
@@ -313,3 +355,160 @@ def restore_organization_economy(context, expected_day):
         runtime[name] = checkpoint[name]
     runtime["initial_system_total"] = finance._system_total(context.get("agents", []), sectors)
     return True
+
+
+def settle_commerce(context, org, purpose, amount_cents, transaction_id, buyer=None):
+    """Post a filled order or a supplier payment once, preserving the system total."""
+    from gaworld.economy import finance
+
+    amount = cents(amount_cents)
+    if not amount or not transaction_id or purpose not in {"sale", "production", "investment"}:
+        raise ValueError("invalid commerce transaction")
+    if (purpose == "sale") != (buyer is not None):
+        raise ValueError("sale requires exactly one buyer")
+    runtime = _runtime(context)
+    oid = org["organization_id"]
+    key = _key(oid)
+    with _lock(runtime):
+        receipts = runtime.setdefault("organization_funding_receipts", {})
+        identity = {
+            "transaction_id": transaction_id,
+            "organization_id": oid,
+            "purpose": purpose,
+            "requested_cents": amount,
+            "buyer_id": buyer["id"] if buyer else None,
+        }
+        if prior := receipts.get(transaction_id):
+            if any(prior.get(k) != value for k, value in identity.items()):
+                raise ValueError("commerce receipt conflict")
+            return dict(prior)
+        sectors = runtime["sectors"]
+        before = round(sectors[key] * 100)
+        if before != org["balance_cents"]:
+            raise ValueError("commerce ledger mismatch")
+        after = cents(before + amount if buyer else before - amount)
+        receipt = dict(identity, balance_after_cents=after, paid_cents=amount, unpaid_cents=0)
+        if buyer:
+            econ = buyer.get("economy") or {}
+            cash = round(econ.get("accounts", {}).get("checking", 0) * 100)
+            if buyer.get("family_dependant") or cash < amount:
+                raise ValueError("insufficient personal funds")
+            finance._record_expense(econ, "organization_goods", amount / 100)
+            finance._sync_balance(econ)
+            receipt["buyer_after_cents"] = cash - amount
+            econ.setdefault("_organization_receipts", {})[transaction_id] = dict(receipt)
+            econ["_organization_checkpoint_day"] = None
+            finance._save_agent_economy(context, buyer, finance._get_cfg(context))
+        else:
+            if after < org["committed_cents"]:
+                raise ValueError("reserved payroll")
+            sectors["firms"] = round(sectors["firms"] + amount / 100, 2)
+        sectors[key] = after / 100
+        receipts[transaction_id] = receipt
+        return dict(receipt)
+
+
+def pay_public_goods(context, payments, project_id):
+    """Settle a fully subscribed project directly with the supplier."""
+    from gaworld.economy import finance
+
+    runtime = _runtime(context)
+    with _lock(runtime):
+        transactions = runtime.setdefault("organization_funding_receipts", {})
+        receipts = []
+        for agent, amount in payments:
+            econ = agent.get("economy") or {}
+            before = round(econ.get("accounts", {}).get("checking", 0) * 100)
+            key = f"commons:{project_id}:{agent['id']}"
+            if key in transactions or agent.get("family_dependant") or not cents(amount) or before < amount:
+                raise ValueError("contribution unavailable")
+            receipts.append(
+                {
+                    "transaction_id": key,
+                    "project_id": project_id,
+                    "purpose": "public_good",
+                    "agent_id": agent["id"],
+                    "paid_cents": amount,
+                    "buyer_after_cents": before - amount,
+                }
+            )
+        for (agent, amount), receipt in zip(payments, receipts, strict=True):
+            econ = agent["economy"]
+            finance._record_expense(econ, "public_goods", amount / 100, runtime["sectors"])
+            finance._sync_balance(econ)
+            transactions[receipt["transaction_id"]] = receipt
+            econ.setdefault("_organization_receipts", {})[receipt["transaction_id"]] = dict(receipt)
+            econ["_organization_checkpoint_day"] = None
+            finance._save_agent_economy(context, agent, finance._get_cfg(context))
+        return receipts
+
+
+def bequeath_cash(context, parent, children, day):
+    """Split the positive checking balance among independently banked children."""
+    from gaworld.economy import finance
+
+    runtime = _runtime(context)
+    key = f"estate:{parent['id']}"
+    with _lock(runtime):
+        receipts = runtime.setdefault("organization_funding_receipts", {})
+        if key in receipts:
+            return receipts[key]
+        cash = max(0, round((parent.get("economy") or {}).get("accounts", {}).get("checking", 0) * 100))
+        heirs = sorted(
+            (
+                c
+                for c in children
+                if not c.get("family_dependant") and (c.get("economy") or {}).get("accounts")
+            ),
+            key=lambda c: c["id"],
+        )
+        row = {
+            "parent_id": parent["id"],
+            "day": day,
+            "available_cents": cash,
+            "transfers": [],
+            "transaction_id": key,
+        }
+        if heirs and cash:
+            share, extra = divmod(cents(cash), len(heirs))
+            parent["economy"]["accounts"]["checking"] = 0
+            for index, child in enumerate(heirs):
+                amount = share + int(index < extra)
+                accounts = child["economy"]["accounts"]
+                accounts["checking"] = round(accounts["checking"] + amount / 100, 2)
+                row["transfers"].append({"child_id": child["id"], "amount_cents": amount})
+            for person in [parent, *heirs]:
+                econ = person["economy"]
+                finance._sync_balance(econ)
+                econ["_organization_checkpoint_day"] = None
+                econ.setdefault("_organization_receipts", {})[key] = dict(row)
+                finance._save_agent_economy(context, person, finance._get_cfg(context))
+        receipts[key] = row
+        return row
+
+
+def government_allowance(context, agent, amount, transaction_id, *, purpose="relocation"):
+    from gaworld.economy import finance
+
+    runtime = _runtime(context)
+    econ = agent["economy"]
+    with _lock(runtime):
+        receipts = runtime.setdefault("organization_funding_receipts", {})
+        if transaction_id in receipts:
+            raise ValueError("duplicate government allowance")
+        finance.move_government_pool(
+            runtime, -cents(amount) / 100, purpose, day=context["day"], sectors=runtime["sectors"]
+        )
+        econ["accounts"]["checking"] = round(econ["accounts"]["checking"] + amount / 100, 2)
+        receipt = {
+            "transaction_id": transaction_id,
+            "paid_cents": amount,
+            "agent_id": agent["id"],
+            "purpose": purpose,
+        }
+        receipts[transaction_id] = receipt
+        econ.setdefault("_organization_receipts", {})[transaction_id] = receipt
+        econ["_organization_checkpoint_day"] = None
+        finance._sync_balance(econ)
+        finance._save_agent_economy(context, agent, finance._get_cfg(context))
+        return receipt

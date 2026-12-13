@@ -144,7 +144,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       render();
       setStatus(
         session.status === "settled"
-          ? t("persuade.settled", "轮数用完，已复问结算")
+          ? t("persuade.settled", "对话轮数已用完，可查看两次回答和判定结果。")
           : t("persuade.your_move", "该你了")
       );
       loadHistory();
@@ -162,7 +162,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       const session = await post("/api/games/persuasion/settle", { session_id: state.session.id });
       state.session = session;
       render();
-      setStatus(t("persuade.settled_manual", "已复问结算"));
+      setStatus(t("persuade.settled_manual", "对话已结束，可查看两次回答和判定结果。"));
       loadHistory();
     } catch (err) {
       setStatus(String(err.message || err), true);

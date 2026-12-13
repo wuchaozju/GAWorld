@@ -5,7 +5,7 @@
 
 .layout {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 260px minmax(0, 1fr);
   gap: 36px;
   margin-top: 36px;
 }
@@ -45,10 +45,12 @@
 }
 
 .prose {
+  min-width: 0;
   max-width: 78ch;
 }
 
 .prose h2 {
+  scroll-margin-top: 16px;
   margin: 36px 0 14px;
   font-size: 1.4rem;
   letter-spacing: -0.01em;
@@ -133,6 +135,13 @@
 .callout.red b   { color: var(--red); }
 
 @media (max-width: 920px) {
+  .topbar { margin-inline: -3vw; padding-inline: 3vw; }
+  .topnav a { padding-inline: 5px; }
+  .prose h2[id] { scroll-margin-top: 52px; }
   .layout { grid-template-columns: 1fr; }
   .toc { position: relative; top: 0; border-right: none; border-bottom: 1px solid var(--line); padding: 0 0 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
 }

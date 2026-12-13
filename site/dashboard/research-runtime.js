@@ -118,7 +118,7 @@
           current.id = matched.id;
           storage("setItem", JSON.stringify(current));
         }
-        job = await options.api("GET", "/api/research/jobs/" + encodeURIComponent(current.id));
+        job = await options.api("GET", (options.jobsPath || "/api/research/jobs/") + encodeURIComponent(current.id));
       } catch (error) {
         if (token !== generation) return;
         if (error.status && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429) {
@@ -140,7 +140,7 @@
         if (kind !== "digest" || job.status !== "done") storage("removeItem");
         current = null;
         if (job.status === "done") await options.onDone(job, kind);
-        else options.onError(new Error(job.message || "Task failed"));
+        else options.onError(new Error(job.error || job.message || "Task failed"));
       }
     }
     function watch(id, kind) {

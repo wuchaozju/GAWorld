@@ -36,8 +36,10 @@
   function open(host, kind, original, save) {
     host.replaceChildren();
     host.hidden = false;
+    delete host.dataset.dirty;
     var form = document.createElement("form");
     form.className = "rw-content-editor";
+    form.addEventListener("input", function () { host.dataset.dirty = "true"; });
     var heading = document.createElement("h4");
     heading.textContent = kind === "plan" ? "编辑实施方案" : "编辑运行方案";
     form.appendChild(heading);
@@ -103,6 +105,7 @@
       submit.disabled = true;
       cancel.disabled = true;
       Promise.resolve().then(function () { return save(edited); }).then(function () {
+        if (!host.contains(form)) return;
         host.hidden = true;
         host.replaceChildren();
       }).catch(function (err) {

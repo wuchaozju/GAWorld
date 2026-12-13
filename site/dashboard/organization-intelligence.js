@@ -23,7 +23,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   }
   function results(record) {
     var analysis = record.analysis;
-    if (!analysis || !analysis.complete) { $("oiResults").textContent = "待全部条件完成后生成比较。已有部分结果不用于判断组织收益。"; return; }
+    if (!analysis || !analysis.complete) { $("oiResults").textContent = "等各组都完成后再比较成绩。当前的部分结果不用于判断组织收益。"; return; }
     var html = '<p class="oi-note">' + esc(analysis.inference) + '</p><table><thead><tr><th>要比较的情况</th><th>平均成绩差</th></tr></thead><tbody>';
     analysis.contrasts.forEach(function (c) { html += "<tr><td>" + esc(c.label) + "</td><td>" + (c.mean > 0 ? "+" : "") + Number(c.mean).toFixed(3) + "</td></tr>"; });
     $("oiResults").innerHTML = gwHTML(html + "</tbody></table>");
@@ -39,17 +39,17 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     $("oiIdentity").textContent = record.id + " · " + p.model.name + " / " + p.model.model + " · " + p.repeats + " 组 · " + (p.city || "当前世界");
     $("oiProgress").value = record.progress || 0;
     var current = record.current;
-    $("oiMetrics").textContent = "响应记录 " + record.calls_completed + " / " + p.budget.requests + " · 已开始请求 " + (record.calls_started || 0) +
-      "\nHTTP 提交 " + (t.http_attempts || 0) + " · HTTP 失败 " + (t.http_failures || 0) + " · 模型回退 " + (t.requests_fell_back || 0) +
-      "\n活动 " + seconds(record.elapsed_seconds || 0) + " · 日历 " + seconds(record.wall_seconds || 0) + " · 暂停 " + seconds(record.paused_seconds || 0) + " · 预计剩余 " + (live ? seconds(record.remaining_seconds) : "—") +
+    $("oiMetrics").textContent = "已收到的回答 " + record.calls_completed + " / " + p.budget.requests + " · 已开始请求 " + (record.calls_started || 0) +
+      "\n网络请求 " + (t.http_attempts || 0) + " · 请求失败 " + (t.http_failures || 0) + " · 改用备用模型 " + (t.requests_fell_back || 0) +
+      "\n实际运行 " + seconds(record.elapsed_seconds || 0) + " · 总耗时 " + seconds(record.wall_seconds || 0) + " · 暂停 " + seconds(record.paused_seconds || 0) + " · 预计剩余 " + (live ? seconds(record.remaining_seconds) : "—") +
       "\n输入 " + (record.input_chars || 0) + " 字符 · 输出 " + (record.output_chars || 0) + " 字符（非 token 用量）" +
       (current ? "\n当前：第 " + (current.block + 1) + " 组 · " + (p.arms[current.arm] || (current.arm === "organized" ? "组织协作" : current.arm)) + " · " + ({train: "训练", test: "测试", archive: "归纳档案"}[current.phase] || current.phase) : "") +
-      (p.runtime_policy ? "\n有效回答 " + (record.valid_responses || 0) + " · 断点复用 " + (record.replayed_responses || 0) + " · 本地转义恢复 " + (record.format_repairs || 0) : "") +
+      (p.runtime_policy ? "\n有效回答 " + (record.valid_responses || 0) + " · 沿用已有回答 " + (record.replayed_responses || 0) + " · 本地修复回答格式 " + (record.format_repairs || 0) : "") +
       (record.waiting_for_slot ? "\n等待下一请求时段（计入等待时间）" : "");
     var info = record.rate_limit, provenance = p.recovery;
     $("oiNotice").textContent = info ? info.message + " 最早可重试：" + new Date(info.retry_at * 1000).toLocaleString() + "。" + info.hint :
       (proxyLost ? "请求经代理连接模型服务时中断。请检查代理服务和网络连接。恢复稳定后，点击「准备接着运行」保存断点设置，再点击「开始大模型实验」。会继续使用已完成的回答，具体错误保留在下方。" :
-      (record.error ? "回答或运行异常；证据和已完成回答已保存，请查看原始错误诊断。" :
+      (record.error ? "实验未能完成。已保存本次记录和收到的回答，具体错误见下方。" :
       (provenance ? "恢复来源 " + provenance.source_id + "；将复用 " + provenance.responses + " 份已校验回答，启动后只请求后续步骤。这是原研究的延续。" : "")));
     $("oiDiagnosticDetails").hidden = !record.error;
     $("oiDiagnostic").textContent = record.error || "";
@@ -80,7 +80,15 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       var record = await api("/" + identifier);
       if (!state.record || state.record.id !== identifier) { state.offset = 0; state.log = ""; $("oiLogs").textContent = ""; }
       render(record);
-      if (updateUrl) { var url = new URL(location.href); url.searchParams.set("oi", identifier); url.searchParams.set("tab", "organization-intelligence"); history.replaceState(null, "", gwURL(url)); }
+      if (updateUrl) {
+        if (globalThis.GAWorldResearchLinks) globalThis.GAWorldResearchLinks.update({oi: identifier});
+        else {
+          var url = new URL(location.href);
+          url.searchParams.set("oi", identifier);
+          url.searchParams.set("tab", "organization-intelligence");
+          history.replaceState(null, "", gwURL(url));
+        }
+      }
       await logs();
     } finally { state.loading = false; }
   }

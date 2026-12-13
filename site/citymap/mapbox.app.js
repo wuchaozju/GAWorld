@@ -523,11 +523,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       }).join("");
       const tokenNote = this.token
         ? `<span class="engine-badge mapbox">Mapbox</span>`
-        : `<span class="engine-badge maplibre">MapLibre · 无 token</span>`;
+        : `<span class="engine-badge maplibre">MapLibre · 免密钥</span>`;
       this.sideEl.innerHTML = gwHTML(`
         <div class="side-head">
           <h1>${escapeHtml(city)}</h1>
-          <div class="sub">${tokenNote} · 底图 ${meta.mode === "real" ? "OSM 派生" : "程序生成"}</div>
+          <div class="sub">${tokenNote} · 底图 ${meta.mode === "real" ? "基于 OpenStreetMap" : "模拟生成"}</div>
         </div>
         <div class="side-body">
           <div class="group">
@@ -540,7 +540,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           </div>
           <div class="group">
             <div class="label">统计</div>
-            <div class="stat-row"><span>节点</span><b>${nodes.length}</b></div>
+            <div class="stat-row"><span>地点</span><b>${nodes.length}</b></div>
             <div class="stat-row"><span>道路</span><b>${edges.length}</b></div>
             <div class="stat-row"><span>地铁线</span><b>${metro.length}</b></div>
             <div class="stat-row"><span>居民</span><b>${agents.length}</b></div>
@@ -561,8 +561,8 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           <div class="group">
             <div class="label">说明</div>
             <div class="footnote">
-              真实坐标由 ${meta.source || "city spec"} 提供。
-              ${this.token ? "已配置 Mapbox token。" : "未配置 Mapbox token，当前使用开源 MapLibre 底图；填入 <code>?token=pk.xxx</code> 升级。"}
+              地图坐标来自 ${escapeHtml(meta.source || "城市配置")}。
+              ${this.token ? "已配置 Mapbox 访问令牌。" : "当前使用 MapLibre，可以直接查看地图。如需改用 Mapbox，请通过上方链接获取公开访问令牌。"}
             </div>
           </div>
         </div>

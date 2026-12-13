@@ -160,7 +160,7 @@ def save_study(study: Study) -> Path:
     return directory
 
 
-def load_study(study_id: str) -> Study | None:
+def load_study(study_id: str, *, include_report: bool = True) -> Study | None:
     directory = study_dir(study_id)
     path = directory / "study.json"
     if not path.exists():
@@ -174,7 +174,7 @@ def load_study(study_id: str) -> Study | None:
         return None
     study = Study.from_dict(data)
     report = directory / "report.md"
-    if report.exists():
+    if include_report and report.exists():
         try:
             study.report_markdown = report.read_text(encoding="utf-8")
         except OSError:
@@ -222,7 +222,7 @@ def list_studies() -> list[dict[str, Any]]:
     for directory in root.iterdir():
         if not directory.is_dir() or not _SAFE_ID_RE.match(directory.name):
             continue
-        study = load_study(directory.name)
+        study = load_study(directory.name, include_report=False)
         if study is not None:
             out.append(_summary(study))
     out.sort(key=lambda item: item["created_at"], reverse=True)

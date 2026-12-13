@@ -24,6 +24,7 @@ import os
 import re
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,18 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 INTERVIEWS_DIRNAME = "output/interviews"
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
+
+
+def current_world_id() -> str | None:
+    from gaworld.worlds import paths as world_paths
+
+    return (world_paths.current_world() or {}).get("id")
+
+
+def same_world(record: dict[str, Any]) -> bool:
+    # An explicit null identifies the default world. Older sessions omitted
+    # the field entirely, so there is no original world to check against.
+    return "world_id" not in record or record["world_id"] == current_world_id()
 
 
 def interviews_root() -> Path:
@@ -107,8 +120,10 @@ def round_dir(session_id: str, round_no: int) -> Path:
     return path
 
 
-def list_sessions(limit: int = 50) -> list[dict[str, Any]]:
-    """Newest sessions first, as summary rows for the panel's history list."""
+def list_sessions(
+    limit: int = 50, *, visible: Callable[[dict[str, Any]], bool] | None = None
+) -> list[dict[str, Any]]:
+    """Newest sessions first, applying the limit to visible records only."""
     root = interviews_root()
     if not root.exists():
         return []
@@ -120,7 +135,7 @@ def list_sessions(limit: int = 50) -> list[dict[str, Any]]:
             session = load_session(entry.name)
         except ValueError:
             continue
-        if not session:
+        if not session or (visible is not None and not visible(session)):
             continue
         questions = session.get("questions") or []
         rows.append(
@@ -182,6 +197,7 @@ def session_transcripts(session: dict[str, Any]) -> list[Transcript]:
 
 __all__ = [
     "INTERVIEWS_DIRNAME",
+    "current_world_id",
     "delete_session",
     "interviews_root",
     "list_sessions",
@@ -189,6 +205,7 @@ __all__ = [
     "load_session",
     "new_session_id",
     "round_dir",
+    "same_world",
     "save_report",
     "save_session",
     "session_dir",

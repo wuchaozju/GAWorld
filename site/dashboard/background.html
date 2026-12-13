@@ -5,20 +5,24 @@
   <script src="/site/theme.js"></script>
   <title data-i18n="nav.background">背景居民</title>
   <link rel="stylesheet" href="/site/tokens.css"><link rel="stylesheet" href="/site/dashboard/background.css">
+  <link rel="stylesheet" href="/site/city-lab.css">
 </head>
 <body>
 <main>
-  <header><div><h1 data-i18n="nav.background">背景居民</h1><p data-i18n="bg.intro">设定事件规则，对照居民的逐日记录并采访当事人。</p></div></header>
+  <header><div><h1 data-i18n="nav.background">背景居民</h1><p data-i18n="bg.intro">设置一个事件，比较同一批模拟居民在两种情况下每天的变化。选中居民后，还可以询问他们的经历。</p></div></header>
   <p id="status" role="status" aria-live="polite"></p>
   <fieldset id="controls" disabled>
     <section class="setup">
       <h2 data-i18n="bg.setup">场景编辑器</h2>
-      <form id="draft-form">
-        <label class="draft-description"><span data-i18n="bg.describe">用自然语言描述场景</span>
-          <textarea id="draft-description" rows="2" maxlength="4000" required data-i18n-placeholder="bg.describeExample"></textarea></label>
-        <label><span data-i18n="bg.draftModel">草案模型</span><select id="draft-provider" required></select></label>
-        <button type="submit" data-i18n="bg.generateDraft">生成指标与规则</button>
-      </form>
+      <details class="draft-option">
+        <summary data-i18n="bg.draftOptional">用模型起草场景（选填）</summary>
+        <form id="draft-form">
+          <label class="draft-description"><span data-i18n="bg.describe">描述事件和想观察的变化</span>
+            <textarea id="draft-description" rows="2" maxlength="4000" required data-i18n-placeholder="bg.describeExample"></textarea></label>
+          <label><span data-i18n="bg.draftModel">草案模型</span><select id="draft-provider" required></select></label>
+          <button type="submit" data-i18n="bg.generateDraft">生成可编辑的草案</button>
+        </form>
+      </details>
       <p class="hint" id="draft-note" role="status"></p>
       <form id="create">
         <label><span data-i18n="bg.template">场景模板</span><select id="template">
@@ -32,8 +36,8 @@
         </select></label>
         <label><span data-i18n="bg.size">居民人数</span><input id="size" type="number" min="1" max="1000000" required value="50000"></label>
         <label data-bus><span data-i18n="bg.line">停运线路</span><select id="line"></select></label>
-        <label data-bus><span data-i18n="bg.start">开始日</span><input id="start" type="number" min="1" max="365" required value="8"></label>
-        <label data-bus><span data-i18n="bg.end">结束日</span><input id="end" type="number" min="1" max="365" required value="12"></label>
+        <label data-bus><span data-i18n="bg.start">停运开始日（模拟第几天）</span><input id="start" type="number" min="1" max="365" required value="8"></label>
+        <label data-bus><span data-i18n="bg.end">停运结束日（模拟第几天）</span><input id="end" type="number" min="1" max="365" required value="12"></label>
         <label><span data-i18n="bg.seed">随机种子</span><input id="seed" type="number" min="0" max="2147483647" required value="42"></label>
         <fieldset id="event-editor" disabled hidden>
           <div class="event-fields">
@@ -41,13 +45,13 @@
             <label><span data-i18n="bg.horizon">首次运行至第几天</span><input id="event-day" type="number" min="1" max="730" required value="12"></label>
           </div>
           <h3 data-i18n="bg.rules">影响规则</h3>
-          <p class="hint" data-i18n="bg.ruleHint">事件组每天在基线值上加上当天适用的规则。填负数表示减少，多条规则可以叠加。</p>
+          <p class="hint" data-i18n="bg.ruleHint">先填平时的数值，再填事件带来的变化。比如每天学习 10 分钟，规则填 5，符合条件的人就学 15 分钟。符合多条规则时，变化量相加。</p>
           <div id="rules"></div><button type="button" id="add-indicator" data-i18n="bg.addIndicator">添加观测指标</button>
           <template id="indicator-template"><section class="indicator-editor">
             <div class="event-fields">
             <label><span data-i18n="bg.indicator">观测指标</span><input class="metric-name" maxlength="40" required></label>
             <label><span data-i18n="bg.unit">单位</span><input class="unit" maxlength="16" required></label>
-            <label><span data-i18n="bg.dailyBase">每人每日基线值</span><input class="base" type="number" min="-1000000" max="1000000" step="1" required value="0"></label>
+            <label><span data-i18n="bg.dailyBase">平时每人每天的数值</span><input class="base" type="number" min="-1000000" max="1000000" step="1" required value="0"></label>
               <button type="button" class="remove-indicator" data-i18n="bg.removeIndicator">移除指标</button>
             </div>
             <div class="metric-rules"></div><button type="button" class="add-rule" data-i18n="bg.addRule">添加规则</button>
@@ -57,7 +61,7 @@
       </form>
     </section>
     <div class="switch"><label><span data-i18n="bg.saved">已保存场景</span><select id="scenarios"></select></label><button id="refresh" data-i18n="bg.refresh">刷新</button></div>
-    <p id="empty" class="empty" data-i18n="bg.empty">运行场景后，可以查看 128 个合成片区的影响。</p>
+    <p id="empty" class="empty" data-i18n="bg.empty">运行场景后，这里会显示 128 个模拟片区分别有多少人受到影响。</p>
     <div id="results" hidden>
       <div class="overview"><div><h2 id="scenario-title"></h2><p id="scenario-info"></p></div><div class="metrics" id="totals"></div></div>
       <section id="event-summary" hidden><h3 data-i18n="bg.summary">全体居民累计指标</h3><div id="indicator-totals"></div>
@@ -95,7 +99,7 @@
           <form id="interview"><label class="question"><span data-i18n="bg.question">采访问题</span><textarea id="question" rows="2" maxlength="2000" ></textarea></label>
             <div class="actions"><label><span data-i18n="bg.model">采访模型</span><select id="provider" required></select></label>
             <button id="ask" class="primary">开始采访</button></div>
-            <small id="interview-hint">第二题会询问今后的通勤方式，回答将写回这位居民。</small>
+            <small id="interview-hint">第二题会询问今后如何通勤。居民的选择将用于后续模拟。</small>
           </form>
           <label id="pair-history-label" hidden><span data-i18n="bg.pairHistory">已保存的对照采访</span><select id="pair-history"></select></label>
           <div id="transcripts"></div>

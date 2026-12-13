@@ -1,7 +1,7 @@
 # GAWorld Plugin Author Guide
 
 > **Type**: Development | **Status**: ✅ Available | **Updated**: 2026-11-16 | [Document Index](../README.en.md)
-> English | [中文](PLUGIN_AUTHORING.en.md)
+> English | [中文](PLUGIN_AUTHORING.md)
 
 > For kernels after K1/K2-lite (`gaworld/kernel/`).
 > For architectural background, see `docs/proposals/2026-07-11-microkernel-plugin-architecture.md`.

@@ -215,6 +215,7 @@ def handle_get(path, query=None):
                 ),
                 "members": common.population(),
                 "baselines": [{"id": k, "name": v} for k, v in KINDS.items()],
+                "factors": list(protocol.FACTORS),
                 "problems": [
                     {"id": "information", "name": "分散信息整合"},
                     {"id": "allocation", "name": "约束资源分配"},

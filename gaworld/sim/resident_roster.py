@@ -153,11 +153,12 @@ def routine_stage(agent):
     return (str(agent.get("job", "")), str(agent.get("employment", "")))
 
 
-def initialize_schedule(agent, schedules, actions, *, stateful, generate_schedule):
+def initialize_schedule(agent, schedules, actions, *, stateful, generate_schedule, cache=None):
     """Use the seed-resident schedule pipeline for newly independent residents too."""
     from gaworld.memory.store import load_agent_actions, load_agent_schedule, save_agent_schedule
     from gaworld.population.lifecycle import needs_caregiver
     from gaworld.sim._action import (
+        DeferredActions,
         build_action_space_for_agent,
         generate_actions,
         save_action_space,
@@ -182,6 +183,9 @@ def initialize_schedule(agent, schedules, actions, *, stateful, generate_schedul
     else:
         schedules[aid] = generate_schedule(agent)
         save_agent_schedule(aid, schedules[aid])
+    if cache is not None and cache.candidates:
+        actions[aid] = DeferredActions((name, []) for name in sorted({name for _, name in schedules[aid]}))
+        return
     cached_actions = strip_fallback_only_activities(load_agent_actions(aid)) if use_cache else None
     if cached_actions:
         actions[aid] = {

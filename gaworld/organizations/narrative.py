@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 
-def perception(store, agent):
+def perception(store, agent, migration=None):
     lines = []
     number = agent["id"]
     for org in store.list_organizations():
@@ -13,7 +13,11 @@ def perception(store, agent):
             lines.append(
                 f"你是{org['name']}的{role}；组织可用资金{org['balance_cents'] / 100:.2f}元，规则{org['rule']}（第{org['rule_version']}版），状态{org['status']}。"
             )
-        if org["kind"] == "company" and org["status"] == "open":
+        if (
+            org["kind"] == "company"
+            and org["status"] == "open"
+            and (migration is None or migration.local(number, org))
+        ):
             for job in store.rows("jobs", org["organization_id"]):
                 available = job["vacancies"] - job["occupied"]
                 if available:

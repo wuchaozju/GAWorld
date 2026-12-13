@@ -1,0 +1,107 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		AAAAAAAAAAAAAAAAAAAAAAA1 = {isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2650; TargetAttributes = { AAAAAAAAAAAAAAAAAAAAAAA2 = {CreatedOnToolsVersion = 26.5;}; AAAAAAAAAAAAAAAAAAAAAAA3 = {CreatedOnToolsVersion = 26.5; TestTargetID = AAAAAAAAAAAAAAAAAAAAAAA2;}; }; };
+			buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA20; compatibilityVersion = "Xcode 16.0"; developmentRegion = "zh-Hans"; knownRegions = ("zh-Hans", en, Base,); mainGroup = AAAAAAAAAAAAAAAAAAAAAAA4; productRefGroup = AAAAAAAAAAAAAAAAAAAAAAA5; projectDirPath = ""; projectRoot = ""; targets = (AAAAAAAAAAAAAAAAAAAAAAA2, AAAAAAAAAAAAAAAAAAAAAAA3, );};
+		AAAAAAAAAAAAAAAAAAAAAAA4 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAAA6, AAAAAAAAAAAAAAAAAAAAAAA7, AAAAAAAAAAAAAAAAAAAAAAA5, ); sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAAA5 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAAA8, AAAAAAAAAAAAAAAAAAAAAAA9, ); name = Products; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAAA2 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA21; buildPhases = (AAAAAAAAAAAAAAAAAAAAAA10, AAAAAAAAAAAAAAAAAAAAAA12, AAAAAAAAAAAAAAAAAAAAAA14, ); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (AAAAAAAAAAAAAAAAAAAAAAA6, ); name = GAWorld; productName = GAWorld; productReference = AAAAAAAAAAAAAAAAAAAAAAA8; productType = "com.apple.product-type.application";};
+		AAAAAAAAAAAAAAAAAAAAAAA6 = {isa = PBXFileSystemSynchronizedRootGroup; path = GAWorld; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAAA8 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GAWorld.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		AAAAAAAAAAAAAAAAAAAAAA10 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		AAAAAAAAAAAAAAAAAAAAAA12 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		AAAAAAAAAAAAAAAAAAAAAA14 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		AAAAAAAAAAAAAAAAAAAAAAA3 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA22; buildPhases = (AAAAAAAAAAAAAAAAAAAAAA11, AAAAAAAAAAAAAAAAAAAAAA13, AAAAAAAAAAAAAAAAAAAAAA15, ); buildRules = (); dependencies = (AAAAAAAAAAAAAAAAAAAAAA16, ); fileSystemSynchronizedGroups = (AAAAAAAAAAAAAAAAAAAAAAA7, ); name = GAWorldTests; productName = GAWorldTests; productReference = AAAAAAAAAAAAAAAAAAAAAAA9; productType = "com.apple.product-type.bundle.unit-test";};
+		AAAAAAAAAAAAAAAAAAAAAAA7 = {isa = PBXFileSystemSynchronizedRootGroup; path = GAWorldTests; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAAA9 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GAWorldTests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+		AAAAAAAAAAAAAAAAAAAAAA11 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		AAAAAAAAAAAAAAAAAAAAAA13 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		AAAAAAAAAAAAAAAAAAAAAA15 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		AAAAAAAAAAAAAAAAAAAAAA16 = {isa = PBXTargetDependency; target = AAAAAAAAAAAAAAAAAAAAAAA2; targetProxy = AAAAAAAAAAAAAAAAAAAAAA17;};
+		AAAAAAAAAAAAAAAAAAAAAA17 = {isa = PBXContainerItemProxy; containerPortal = AAAAAAAAAAAAAAAAAAAAAAA1; proxyType = 1; remoteGlobalIDString = AAAAAAAAAAAAAAAAAAAAAAA2; remoteInfo = GAWorld;};
+		AAAAAAAAAAAAAAAAAAAAAA20 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA30, AAAAAAAAAAAAAAAAAAAAAA33, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		AAAAAAAAAAAAAAAAAAAAAA30 = {isa = XCBuildConfiguration; buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_TESTABILITY = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				ONLY_ACTIVE_ARCH = YES;
+			}; name = Debug;};
+		AAAAAAAAAAAAAAAAAAAAAA33 = {isa = XCBuildConfiguration; buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				CODE_SIGN_STYLE = Automatic;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				VALIDATE_PRODUCT = YES;
+			}; name = Release;};
+		AAAAAAAAAAAAAAAAAAAAAA21 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA31, AAAAAAAAAAAAAAAAAAAAAA34, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		AAAAAAAAAAAAAAAAAAAAAA31 = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				PRODUCT_BUNDLE_IDENTIFIER = org.gaworld.twin;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = GAWorld;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "读取今天日程的时间和标题。只有你选中并确认的内容才会发送给智能体。";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "读取今天到期的未完成提醒标题，供你选择分享给智能体。";
+				ENABLE_PREVIEWS = YES;
+			}; name = Debug;};
+		AAAAAAAAAAAAAAAAAAAAAA34 = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				PRODUCT_BUNDLE_IDENTIFIER = org.gaworld.twin;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = GAWorld;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "读取今天日程的时间和标题。只有你选中并确认的内容才会发送给智能体。";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "读取今天到期的未完成提醒标题，供你选择分享给智能体。";
+				ENABLE_PREVIEWS = YES;
+			}; name = Release;};
+		AAAAAAAAAAAAAAAAAAAAAA22 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA32, AAAAAAAAAAAAAAAAAAAAAA35, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		AAAAAAAAAAAAAAAAAAAAAA32 = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = org.gaworld.twin.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GAWorld.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GAWorld";
+			}; name = Debug;};
+		AAAAAAAAAAAAAAAAAAAAAA35 = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = org.gaworld.twin.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GAWorld.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GAWorld";
+			}; name = Release;};
+	};
+	rootObject = AAAAAAAAAAAAAAAAAAAAAAA1;
+}

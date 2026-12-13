@@ -9,6 +9,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Iterable, Optional
 
+from gaworld.llm.providers import bind_resident
 from gaworld.logging_setup import get_logger
 
 _LOG = get_logger("gaworld.interests")
@@ -310,7 +311,7 @@ def bootstrap_growth_profiles(
             cache[agent_id] = profile
         else:
             profile = derive_growth_profile(
-                agent, llm=llm, cache=cache, max_items=max_items,
+                agent, llm=bind_resident(llm, agent_id), cache=cache, max_items=max_items,
                 city_hint=city_hint, city_signature=city_signature,
             )
             if stateful:

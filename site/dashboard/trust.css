@@ -1,0 +1,134 @@
+/* A riverside exchange. The only illustration is a fixed-palette pixel scene. */
+.tr-layout {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.42fr) minmax(320px, 1fr);
+  font-variant-numeric: tabular-nums;
+}
+.tr-layout p { margin: 0; }
+.tr-layout .tr-scene {
+  padding: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+.tr-art { display: block; width: 100%; }
+.tr-scores {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  text-align: center;
+  padding: 12px;
+  gap: 6px;
+}
+.tr-score { min-width: 0; }
+.tr-score span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.tr-score b {
+  display: block;
+  font: 800 clamp(24px, 3vw, 34px)/1.15 var(--font-mono);
+  color: var(--green);
+}
+.tr-score:last-child b { color: var(--amber); }
+.tr-middle { font-size: 12px; color: var(--muted); }
+.tr-goals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--surface-alt);
+  border-top: 1px solid var(--line);
+}
+.tr-goal {
+  padding: 12px 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  justify-content: center;
+  align-items: baseline;
+  color: var(--muted);
+  font-size: 13px;
+}
+.tr-goal + .tr-goal { border-left: 1px solid var(--line); }
+.tr-goal small { font: 12px var(--font-mono); white-space: nowrap; }
+.tr-goal strong { color: var(--amber); font: bold 20px var(--font-mono); padding: 2px 8px; background: var(--amber-soft); border-radius: 6px; }
+.tr-goal.met strong { color: var(--green); background: var(--green-soft); }
+.tr-goal.met strong::before { content: "✓ "; font: bold 14px var(--font-sans); }
+.tr-decision {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tr-layout .tr-decision h2 {
+  font-size: clamp(20px, 2vw, 24px);
+  margin-top: 4px;
+}
+.tr-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 13px var(--font-mono);
+  color: var(--green);
+}
+.tr-step span { display: flex; gap: 3px; }
+.tr-step i { width: 14px; height: 7px; background: var(--line); border-radius: 2px; }
+.tr-step .lit { background: var(--green); }
+.tr-picker {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: auto;
+}
+.tr-picker output { font: 600 15px var(--font-mono); color: var(--muted); }
+.tr-picker strong { color: var(--ink); font-size: 34px; }
+.tr-picker .q-btn { width: 44px; min-height: 44px; font-size: 20px; padding: 4px; }
+#trustAmount { padding: 0; margin: 0; cursor: pointer; height: 28px; width: 100%; }
+.tr-layout #trustPreview { color: var(--green-deep); font-size: 13px; }
+.tr-layout .tr-recap {
+  padding: 14px;
+  background: var(--green-pale);
+  border: 1px solid var(--green-soft);
+  border-radius: var(--radius);
+  color: var(--green-deep);
+  font-weight: 600;
+  margin-block: auto;
+}
+.tr-decision .q-btn.primary { width: 100%; margin-top: auto; min-height: 46px; }
+.tr-layout .tr-log { grid-column: 1 / -1; }
+.tr-log h2 { font-size: 16px; margin: 0 0 6px; }
+.tr-log p { font-size: 13px; }
+#trustLedger {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+#trustLedger :is(th, td) { padding: 8px 2px; text-align: center; border-top: 1px solid var(--line); }
+#trustLedger thead { color: var(--muted); background: var(--surface-alt); }
+#trustLedger tbody td:nth-last-child(2) { color: var(--green); font-weight: 700; }
+#trustLedger tbody td:last-child { color: var(--amber); font-weight: 700; }
+@media (max-width: 760px) {
+  .tr-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .tr-scores { padding: 8px; }
+  .tr-goal { gap: 2px 4px; padding: 8px 4px; }
+  .tr-goal strong { font-size: 17px; }
+  .tr-decision { gap: 8px; }
+  .tr-layout .tr-decision h2 { margin: 0; }
+  #trustLedger { font-size: 12px; }
+}
+@media (max-width: 440px) {
+  .tr-goal span { width: 100%; text-align: center; }
+  #trustLedger { table-layout: fixed; overflow-wrap: anywhere; }
+  #trustLedger :is(th, td) { padding-inline: 1px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-transfer { animation: tr-transfer .48s ease-out; }
+  @keyframes tr-transfer {
+    from { transform: translate(-7px, 4px); opacity: .85; }
+    to { transform: translate(0, 0); opacity: 1; }
+  }
+}

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 100" fill="none">
+  <defs>
+    <linearGradient id="ink">
+      <stop stop-color="#93e8be" stop-opacity="0"/>
+      <stop offset=".28" stop-color="#93e8be" stop-opacity=".24"/>
+      <stop offset=".68" stop-color="#b4ffc5" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#b4ffc5" stop-opacity="0"/>
+    </linearGradient>
+    <path id="ridge" d="M0 65C100 95 130 2 240 40S340 65 417 15 575 88 680 22" stroke="url(#ink)" />
+    <g id="level">
+      <use href="#ridge"/>
+      <use href="#ridge" y="8"/>
+      <use href="#ridge" y="16"/>
+      <use href="#ridge" y="24"/>
+    </g>
+  </defs>
+  <g stroke-width=".9">
+    <use href="#level" y="-64" x="32"/>
+    <use href="#level" y="-32" x="16"/>
+    <use href="#level"/>
+    <use href="#level" y="32" x="-16"/>
+    <use href="#level" y="64" x="-32"/>
+  </g>
+  <path stroke="url(#ink)" stroke-width="2" d="M30 80h161l52-52h116l42 42h108l62-62h100"/>
+  <g stroke="#0b443a" fill="#a7efd0" stroke-width="2">
+    <circle cx="191" cy="80" r="4"/><circle cx="243" cy="28" r="4"/>
+    <circle cx="359" cy="28" r="4"/><circle cx="401" cy="70" r="4"/>
+    <circle cx="509" cy="70" r="4"/>
+  </g>
+</svg>

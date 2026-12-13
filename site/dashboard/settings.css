@@ -1,293 +1,234 @@
-/* 配置中心 —— 叠在 studio.css 之上，只写它没有的部分。
-   与 external.css 同一套做法：不引入构建步骤，不引外部样式库。
- *
- * 这一版改的是**摆法**，不是配色：
- *
- * - **左边一条竖导航，右边一列内容**。以前 16 个分区排成一排 tab，宽度不够
- *   就折行；现在分区按「跑起来 / 居民的世界 / 他们是谁 / …」竖着分组。
- * - **一行一项**。标签、说明、控件并排，所以「这一区有多少项」扫一眼就知道，
- *   而不是翻一屏才看到三项。
- * - **三件事写在明面上**：说明（标签下面那句话）、默认值、值的来源。以前全在
- *   悬停提示里，「改了为什么没生效」就成了本页最贵的一种困惑。
- * - **保存条钉在底部**。以前它跟着正文走，正文有 900 多项，于是「保存」和
- *   「我改了什么」都在一万多像素以下 —— 在控制台的窄栏里尤其糟。
- */
-
-/* ---- 顶部计数 ---- */
-
-.set-topmeta { display: flex; gap: 8px; align-items: center; }
-.set-chip {
-  font-size: 12px; color: var(--muted, #66746c);
-  border: 1px solid var(--line, #dde6de); border-radius: 999px;
-  padding: 4px 11px; background: var(--card, #fff); white-space: nowrap;
-}
-.set-chip b { color: var(--ink, #17251f); font-variant-numeric: tabular-nums; }
-
-/* ---- 工具条：搜索 + 筛选 ---- */
-
-.set-toolbar {
-  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
-  margin-top: 14px; padding: 10px 12px;
-  border: 1px solid var(--line, #dde6de); border-radius: 10px;
-  background: var(--card, #fff); box-shadow: var(--shadow-sm);
-}
-.set-search { flex: 1 1 340px; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.set-search-icon { color: var(--muted, #66746c); font-size: 16px; }
-.set-search input {
-  flex: 1 1 auto; min-width: 0; padding: 8px 11px;
-  border: 1px solid var(--line, #dde6de); border-radius: 8px;
-  background: var(--card); color: var(--ink, #17251f); font-size: 13px;
-}
-.set-search input:focus { outline: none; border-color: var(--green, #0e7a58); }
-.set-filter { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted, #66746c); }
-.set-filter input { accent-color: var(--green, #0e7a58); }
-/* 「找到几项」写在搜索框旁边：搜完却不知道有几条命中，是一次白忙。 */
-.set-searchcount {
-  margin: 0; font-size: 12px; color: var(--muted, #66746c);
-  font-variant-numeric: tabular-nums; white-space: nowrap;
-}
-.set-searchcount.is-active { color: var(--ink, #17251f); font-weight: 600; }
-
-/* ---- 主体：左导航 + 右内容 ---- */
-
-/* 这一页是一个**应用外壳**，不是一个滚到底的文档。
- *
- * 以前正文有 900 多项，整页要滚一万多像素；在控制台那个 1056×662 的窄栏
- * 里，导航、说明和「保存」全都得滚很久才够得着 —— 「改了、保存成功、却
- * 什么都没变」的困惑就是这么来的。
- *
- * 现在：页头、工具条、底栏固定，各占各的高度；左边导航和右边内容各自
- * 滚动。导航永远在，保存永远在，900 项只是右边的滚动条长一点。 */
+/* Settings share the console's two scroll areas, leaving search and save in reach. */
+html, body { height: 100%; min-height: 0; overflow: hidden; }
 .set-shell {
+  --band: #0b443a;
+  --band-text: #f4fff9;
+  --band-sub: #c4e6d8;
+  --band-line: #ffffff50;
+  --band-wash: #ffffff10;
+  --band-active: #ffffff26;
+  --knob: #fff;
+  --gutter: clamp(16px, 2vw, 32px);
+  width: min(1600px, calc(100% - 36px));
   height: 100dvh;
-  display: flex; flex-direction: column;
-  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 14px;
 }
-.set-shell > .studio-top,
-.set-shell > .set-toolbar,
-.set-shell > .set-bottom { flex: none; }
+.set-shell, html.is-embedded .set-shell { padding: 16px 0 12px; }
+:root[data-theme="dark"] .set-shell {
+  --band: #123e35;
+  --band-text: #f2fff8;
+  --band-sub: #c1ded3;
+  --band-line: #e5fff863;
+  --band-wash: #effff809;
+  --band-active: #effff82b;
+  --knob: #102e29;
+}
 
+/* Match the run console's masthead. */
+.set-top, .set-identity, .set-toolbar, .set-search, .set-filter,
+.set-section-head, .set-bottom, .set-side, .set-actions {
+  display: flex; align-items: center;
+}
+.set-top {
+  justify-content: space-between;
+  min-width: 0; gap: 20px; padding: 16px var(--gutter);
+  color: var(--band-text); border-radius: 14px;
+  background: var(--band) url("contours.svg") 33% center / auto 105% no-repeat;
+}
+.set-top svg {
+  flex: none; stroke: currentColor; fill: none; stroke-width: 1.9;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.set-identity { gap: 15px; }
+.set-identity svg { width: 34px; color: var(--band-sub); }
+.set-identity h1 { font-size: 24px; font-weight: 700; }
+.set-topmeta {
+  margin: 3px 0 0; font-size: 13px; color: var(--band-sub);
+  white-space: pre; font-variant-numeric: tabular-nums;
+}
+.set-toolbar { gap: 12px; min-width: 0; flex: 0 1 550px; }
+.set-search {
+  position: relative; min-width: 0; flex: 1;
+  background: var(--card); border-radius: 9px;
+}
+.set-search svg, .set-search kbd {
+  position: absolute; pointer-events: none; color: var(--muted);
+}
+.set-search svg { left: 13px; width: 18px; }
+.set-search kbd {
+  right: 11px; border: 1px solid var(--line); background: var(--paper);
+  border-radius: 5px; font: 12px/20px var(--font-mono); width: 21px; text-align: center;
+}
+.set-search:focus-within kbd, .set-search input:not(:placeholder-shown) + kbd { display: none; }
+.set-search input {
+  padding: 0 13px 0 40px; height: 42px; border-radius: inherit; font-size: 14px;
+  border-color: transparent; min-width: 0;
+}
+.set-search input:focus-visible { border-color: var(--green); box-shadow: 0 0 0 3px var(--band-line); }
+.set-filter {
+  height: 42px; flex: none; padding: 0 13px; gap: 8px; cursor: pointer;
+  color: var(--band-text); background: var(--band-wash);
+  border: 1px solid var(--band-line); border-radius: 9px; font-size: 13px; font-weight: 600;
+}
+.set-filter:hover, .set-filter:has(:checked) { background: var(--band-active); }
+.set-filter input[type="checkbox"] { margin: 0; border-color: var(--band-sub); background: transparent; }
+.set-filter input[type="checkbox"]:checked { background: var(--band-text); }
+.set-filter input[type="checkbox"]:checked::after { border-color: var(--band); }
+.set-filter:focus-within { outline: 2px solid var(--band-text); outline-offset: 2px; }
+
+/* Section index */
 .set-layout {
-  flex: 1 1 auto; min-height: 0;
-  display: grid; grid-template-columns: 232px minmax(0, 1fr);
-  gap: 18px; align-items: stretch; margin-top: 14px;
+  min-width: 0; min-height: 0; display: grid; gap: 14px;
+  grid-template-columns: clamp(205px, 19%, 242px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
-/* 控制台的窄栏（iframe 约 1056px）放不下 232 + 内容，先收窄导航。 */
-@media (max-width: 1240px) {
-  .set-layout { grid-template-columns: 196px minmax(0, 1fr); gap: 14px; }
+#setSectionSelect { display: none; }
+.set-rail, .set-main, .set-bottom {
+  border: 1px solid var(--line); border-radius: 13px; background: var(--card);
+  box-shadow: var(--shadow-sm); min-width: 0;
 }
-@media (max-width: 900px) {
-  .set-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  .set-rail {
-    position: static !important;
-    max-height: 168px !important;
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 4px 12px;
-  }
-}
-
-/* ---- 左侧导航 ---- */
-
-.set-rail {
-  height: 100%; overflow-y: auto;
-  padding: 10px 8px 12px;
-  border: 1px solid var(--line, #dde6de); border-radius: 12px;
-  background: var(--card, #fff);
-}
-.set-rail-group + .set-rail-group { margin-top: 12px; }
+.set-rail, .set-main { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.set-rail { padding: 16px 10px; }
+.set-rail-group + .set-rail-group { margin-top: 17px; }
 .set-rail-title {
-  margin: 0 0 4px; padding: 0 8px;
-  font-size: 11px; font-weight: 700; letter-spacing: .06em;
-  text-transform: uppercase; color: var(--faint, #7c8072);
+  display: flex; align-items: center; gap: 10px;
+  margin: 0 10px 5px; color: var(--muted); font-size: 12px; letter-spacing: .04em; font-weight: 600;
 }
+.set-rail-title::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .set-rail-item {
-  display: flex; align-items: center; gap: 6px;
-  padding: 6px 8px; border-radius: 7px;
-  font-size: 13px; color: var(--ink-soft, #41473a);
-  text-decoration: none; cursor: pointer;
-  border-left: 2px solid transparent;
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  min-height: 36px; padding: 6px 10px; border-radius: 7px;
+  font-size: 14px; color: var(--ink-soft); text-decoration: none;
 }
-.set-rail-item:hover { background: var(--sunken, #eeeadf); color: var(--ink, #17251f); }
-.set-rail-item.is-active {
-  background: var(--green-soft, #f7e1d4); color: var(--green-deep, #923315);
-  font-weight: 650; border-left-color: var(--green, #b9431d);
+.set-rail-item:hover { background: var(--sunken); color: var(--ink); }
+.set-rail-item.is-active { background: var(--green-soft); color: var(--green-deep); font-weight: 700; }
+.set-rail-count, .set-group-count, .set-count {
+  flex: none; min-width: 22px; padding: 1px 6px; text-align: center;
+  font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--muted); background: var(--sunken); border-radius: 6px;
 }
-.set-rail-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* 分区上「被覆盖了几项」的数字。0 不显示 —— 满屏的 0 只会变成噪声。 */
-.set-rail-count {
-  flex: none; font-size: 10.5px; font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  background: var(--chip-bg, #eae7dd); color: var(--muted, #66746c);
-  border-radius: 999px; padding: 1px 6px;
-}
-.set-rail-item.is-active .set-rail-count {
-  background: var(--green, #b9431d); color: var(--on-accent, #fff);
+.set-rail-item.is-active .set-rail-count, .has-changes .set-pending-card .set-count {
+  background: var(--green); color: var(--on-accent);
 }
 
-/* ---- 右列 ---- */
-
-/* 右边这一列自己滚。卡片边框留在滚动容器上，于是滚的是内容、边框不动。 */
-.set-main {
-  min-width: 0; height: 100%; overflow-y: auto;
-  background: var(--card, #fff);
-  border: 1px solid var(--line, #dde6de); border-radius: 12px;
+/* Form and disclosure groups */
+.set-body {
+  min-width: 0; padding: 0 var(--gutter) 25px; overflow-wrap: anywhere;
 }
-.set-body { min-width: 0; padding: 16px 18px; }
-
-.set-hint { color: var(--muted, #66746c); font-size: 13px; margin: 8px 0; }
-.set-section-help {
-  margin: 0 0 14px; padding: 10px 12px; font-size: 12.5px; line-height: 1.7;
-  color: var(--muted, #66746c); background: var(--sunken);
-  border: 1px solid var(--line, #dde6de); border-radius: 9px;
+.set-section-head {
+  padding: 18px var(--gutter) 10px; gap: 10px; flex-wrap: wrap;
+  background: var(--card); position: sticky; top: 0; z-index: 1;
 }
-.set-warn { color: var(--red); font-weight: 700; }
-
-/* ---- 分组 ---- */
-
-.set-group { margin: 0 0 4px; }
-.set-group > summary {
-  cursor: pointer; list-style: none; padding: 7px 8px; border-radius: 8px;
-  font-weight: 700; font-size: 13.5px; color: var(--ink, #17251f);
-  display: flex; align-items: center; gap: 8px;
+.set-section-title { margin: 0; font-size: 21px; max-width: 70%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.set-main { scroll-padding-top: 72px; }
+#setSearchCount { color: var(--muted); font-size: 13px; }
+.set-section-head button {
+  margin-left: auto; border: none; color: var(--green); background: none;
+  font-size: 13px; font-weight: 600; padding: 5px 7px; border-radius: 6px; cursor: pointer;
 }
-.set-group > summary::-webkit-details-marker { display: none; }
-.set-group > summary::before {
-  content: "▸"; display: inline-block; width: 14px; flex: none;
-  color: var(--muted, #66746c); font-weight: 400; transition: transform .12s ease;
+.set-section-head button:hover { background: var(--green-pale); }
+#setExpand::before, .set-group > summary::before, .set-card > summary::after {
+  content: ""; display: inline-block; width: 7px; height: 7px; flex: none;
+  border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor;
+  transform: rotate(45deg); margin: 0 3px 3px 0;
 }
-.set-group[open] > summary::before { transform: rotate(90deg); }
-.set-group > summary:hover { background: rgba(19, 121, 91, 0.06); }
-/* Carries role="heading" for the outline only; it must not become a box. */
-.set-group-heading { display: contents; }
-/* 这个分组里有多少项。翻到 900 项时，「这一组有 40 项」比逐个数有用得多。 */
-.set-group-count {
-  flex: none; font-size: 10.5px; font-weight: 700; color: var(--muted, #66746c);
-  background: var(--sunken); border-radius: 999px; padding: 1px 6px;
-  font-variant-numeric: tabular-nums;
+#setExpand::before { margin: 0 9px 3px 0; }
+#setExpand[data-expand="false"]::before { transform: rotate(225deg); margin-bottom: -1px; }
+.set-hint, .set-section-help { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 6px 0; }
+.set-section-help { margin: -4px 0 3px; padding-bottom: 15px; border-bottom: 1px solid var(--line); }
+.set-warn { font-size: 12px; color: var(--red); font-weight: 600; }
+.set-warn:empty { display: none; }
+.set-more, .set-search-group > h3 {
+  margin: 14px 0 8px; padding: 9px 12px; color: var(--green-deep); font-size: 14px;
+  border-radius: 7px; background: var(--surface-alt);
 }
-/* The disclosure had no focus ring of its own — list-style:none removes the
-   marker, and nothing replaced the indicator for keyboard users. */
-.set-group > summary:focus-visible {
-  outline: 2px solid var(--green, #0e7a58);
-  outline-offset: -2px;
+.set-search-group > h3 .set-group-count { margin-left: 4px; background: var(--card); }
+.set-empty { margin: 25px 0; text-align: center; }
+.set-group { margin: 3px 0; }
+.set-group > summary, .set-card > summary {
+  display: flex; align-items: center; gap: 9px; color: var(--ink);
+  list-style: none; cursor: pointer; border-radius: 7px;
 }
+.set-group > summary::-webkit-details-marker, .set-card > summary::-webkit-details-marker { display: none; }
+.set-group > summary { padding: 10px 12px; }
+.set-group > summary::before { transform: rotate(-45deg); color: var(--muted); margin-bottom: 0; }
+.set-group[open] > summary::before { transform: rotate(45deg); margin-bottom: 3px; }
+.set-group > summary:hover, .set-group[open] > summary { background: var(--paper); }
+.set-group-heading { min-width: 0; flex: 1; }
+.set-group-body { margin: 3px 0 9px 13px; padding-left: 12px; border-left: 1px solid var(--line); }
 
-/* ---- 分区标题 ---- */
-
-.set-section-title {
-  margin: 0 0 10px;
-  font-family: var(--font-sans);
-  font-size: 18px;
-  color: var(--ink, #17251f);
-}
-.set-group-body {
-  margin: 2px 0 10px 12px; padding-left: 12px;
-  border-left: 2px solid var(--line, #dde6de);
-}
-.set-group.depth-0 > summary { font-size: 14.5px; }
-
-/* ---- 字段：一行一项 ---- */
-
-/* 一行 = 左边的「标签 + 说明 + 默认值」+ 右边的控件。
-   两列并排是这一版最重要的一处改动：以前标签在上、控件在下，一项占 80~110px，
-   900 项要翻十几屏；并排之后一项约 30px，一屏能看四十项。 */
+/* One control per row, with a live default and source next to the name. */
 .set-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 260px);
-  gap: 4px 18px; align-items: start;
-  padding: 7px 9px; border-radius: 8px;
-  border: 1px solid transparent;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(172px, 30%);
+  gap: 8px 20px; align-items: center; padding: 15px 3px;
+  border-bottom: 1px solid var(--line-soft);
 }
-.set-row:hover { background: var(--sunken); }
-.set-row.is-dirty { border-color: var(--green, #0e7a58); background: rgba(19, 121, 91, 0.06); }
-.set-row.is-bad { border-color: var(--red); background: rgba(192, 69, 69, 0.06); }
-.set-row.is-shadowed .set-path { color: var(--amber, #9a6208); }
-.set-row-main { min-width: 0; }
-.set-row-ctl {
-  min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+.set-row.is-dirty, .llm-pick .is-dirty {
+  background: var(--green-pale); box-shadow: inset 3px 0 var(--green);
+  padding-inline: 12px; border-radius: 6px;
 }
-
-.set-label {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  font-size: 13px; color: var(--ink, #17251f); font-weight: 600;
-}
-/* 说明写在标签下面，不用悬停就能读到「它是干什么的」。 */
-.set-desc {
-  margin: 2px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--muted, #66746c);
-}
-/* 「默认 3」和「来自 dashboard」：改了什么、原本是多少，现在一眼看见。 */
-.set-facts { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; }
-.set-fact { font-size: 11px; color: var(--muted, #66746c); }
-.set-fact code {
-  font-size: 11px; background: var(--sunken); border-radius: 4px; padding: 0 4px;
-  color: var(--ink-soft, #41473a);
-}
-.set-fact.is-dashboard { color: var(--green-deep, #923315); }
-.set-fact.is-env, .set-fact.is-env_file { color: var(--amber, #9a6208); }
-/* 「在这里改不生效」—— 面板最贵的那种困惑，直接写在那一项下面。 */
-.set-note { margin: 3px 0 0; font-size: 11px; color: var(--amber, #9a6208); }
-
-.set-path {
-  font-size: 11px; font-weight: 500; color: var(--muted, #66746c);
-  background: var(--sunken); border-radius: 5px; padding: 1px 6px;
-  word-break: break-all;
-}
-
-.set-row-ctl > input:not([type="checkbox"]),
-.set-row-ctl > textarea,
-.set-row-ctl > select {
-  width: 100%; padding: 6px 9px;
-  border: 1px solid var(--line, #dde6de); border-radius: 7px;
-  background: var(--card); color: var(--ink, #17251f); font-size: 13px;
-}
-.set-row-ctl > textarea { min-height: 62px; font-family: var(--font-mono); font-size: 12px; }
-.set-row-ctl > input:focus,
-.set-row-ctl > textarea:focus,
-.set-row-ctl > select:focus { outline: none; border-color: var(--green, #0e7a58); }
-.set-row-ctl > input:disabled,
-.set-row-ctl > textarea:disabled,
-.set-row-ctl > select:disabled { background: var(--sunken); color: var(--muted, #66746c); cursor: not-allowed; }
-
-/* ---- 开关（布尔） ---- */
-
-/* 一个要猜的方框不算说明。开关旁边写着「开 / 关」，状态自己会说话。 */
-.set-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-.set-toggle input[type="checkbox"] {
-  position: absolute; opacity: 0; width: 0; height: 0;
-}
-.set-toggle-track {
-  position: relative; flex: none; width: 34px; height: 19px;
-  border-radius: 999px; background: var(--chip-bg, #eae7dd);
-  border: 1px solid var(--line-strong, #b6baaa);
-  transition: background .14s ease, border-color .14s ease;
-}
-.set-toggle-knob {
-  position: absolute; top: 1px; left: 1px;
-  width: 15px; height: 15px; border-radius: 50%;
-  background: var(--card, #fff); border: 1px solid var(--line-strong, #b6baaa);
-  transition: transform .14s ease;
-}
-.set-toggle.is-on .set-toggle-track { background: var(--green, #b9431d); border-color: var(--green, #b9431d); }
-.set-toggle.is-on .set-toggle-knob { transform: translateX(15px); border-color: var(--green, #b9431d); }
-.set-toggle-text { font-size: 12px; color: var(--muted, #66746c); min-width: 22px; }
-.set-toggle.is-on .set-toggle-text { color: var(--green-deep, #923315); font-weight: 600; }
-.set-toggle input:focus-visible + .set-toggle-track {
-  outline: 2px solid var(--green, #0e7a58); outline-offset: 2px;
-}
-
+.set-row.is-dirty { margin-inline: -9px; }
+.set-row.is-bad { background: var(--red-soft); box-shadow: inset 3px 0 var(--red); }
+.set-row-main, .set-row-ctl { min-width: 0; }
+.set-row-ctl { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); }
+.set-row-ctl > :is(input, select, textarea) { min-width: 0; font-size: 14px; }
+.set-row-ctl > textarea { min-height: 39px; padding: 8px 11px; display: block; }
+.set-row-ctl > [data-kind="json"] { font: 13px/1.55 var(--font-mono); }
+.set-row-ctl [aria-invalid="true"] { border-color: var(--red); }
+.set-label, .set-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.set-label { color: var(--ink); font-weight: 650; font-size: 15px; }
+.set-label .help-tip { margin: 0 3px 0 0; }
+.set-facts { margin-top: 4px; font-size: 13px; color: var(--muted); gap: 2px 12px; }
+.set-facts:empty { display: none; }
+.set-fact { font-size: 12px; }
+.set-path, .set-fact code { color: var(--muted); font: 12px/1.5 var(--font-mono); }
+.set-fact code { padding: 1px 5px; border-radius: 4px; color: var(--ink-soft); background: var(--sunken); }
 .set-badge {
-  font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 1px 7px;
-  border: 1px solid transparent;
+  padding: 1px 7px; border-radius: 5px; font-size: 11.5px; font-weight: 600;
+  color: var(--green-deep); background: var(--green-soft);
 }
-.set-badge.is-dashboard { background: rgba(19, 121, 91, 0.12); color: var(--green); border-color: rgba(19, 121, 91, 0.3); }
-.set-badge.is-env { background: rgba(60, 90, 104, 0.12); color: #3c5a68; border-color: rgba(60, 90, 104, 0.3); }
-.set-badge.is-env_file { background: rgba(176, 106, 31, 0.14); color: #a4600f; border-color: rgba(176, 106, 31, 0.32); }
+.set-badge.is-env, .set-badge.is-env_file { color: var(--amber); background: var(--amber-soft); }
+.set-note { font-size: 12px; color: var(--amber); }
+.set-provenance { display: inline-flex; align-items: center; gap: 3px; }
+.set-revert, .set-undo {
+  display: grid; place-items: center; padding: 0; border: none; color: var(--muted);
+  background: none; border-radius: 6px; width: 26px; height: 26px; line-height: 1;
+  font-size: 16px; cursor: pointer;
+}
+.set-revert:hover, .set-undo:hover { color: var(--green); background: var(--green-soft); }
 
-.set-revert {
-  border: 1px solid var(--line, #dde6de); background: var(--card); color: var(--muted, #66746c);
-  border-radius: 6px; width: 20px; height: 20px; line-height: 1;
-  cursor: pointer; font-size: 12px; padding: 0;
+.set-stepper {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card);
 }
-.set-revert:hover { color: var(--green, #0e7a58); border-color: var(--green, #0e7a58); }
+.set-stepper input {
+  min-height: 36px; text-align: center; font-weight: 600; appearance: textfield;
+  padding: 0; min-width: 0; border: none; border-radius: 0; box-shadow: none;
+}
+.set-stepper input::-webkit-inner-spin-button { appearance: none; }
+.set-stepper button {
+  border: none; background: transparent; border-radius: 6px; padding: 0;
+  cursor: pointer; color: var(--green); font: 20px/1 var(--font-sans);
+}
+.set-stepper button:hover { background: var(--green-pale); }
+.set-stepper:focus-within { border-color: var(--green); box-shadow: var(--ring); }
+.set-stepper:has([aria-invalid="true"]) { border-color: var(--red); }
+
+.set-toggle { justify-self: end; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; min-height: 36px; }
+.set-toggle input[type="checkbox"] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.set-toggle:has(:disabled) { opacity: .65; cursor: not-allowed; }
+.set-toggle-track { width: 40px; height: 23px; border-radius: 20px; background: var(--line-strong); padding: 3px; }
+.set-toggle-knob {
+  display: block; width: 17px; height: 17px; border-radius: 50%; background: var(--knob);
+  box-shadow: var(--shadow-sm); transition: transform .14s ease;
+}
+.set-toggle-text { order: -1; color: var(--muted); font-size: 13px; }
+.set-toggle.is-on .set-toggle-track { background: var(--green); }
+.set-toggle.is-on .set-toggle-knob { transform: translateX(17px); }
+.set-toggle.is-on .set-toggle-text { color: var(--green); font-weight: 600; }
+.set-toggle input:focus-visible + .set-toggle-track { outline: 2px solid var(--green); outline-offset: 2px; }
 
 /* ---- 语言模型：选后端 / 加后端 / 测连通性 ---- */
 
@@ -318,7 +259,7 @@
   padding: 9px 10px; border: 1px solid var(--line, #dde6de);
   border-radius: 8px; background: var(--card); margin-bottom: 8px;
 }
-.llm-row.is-default { border-color: rgba(19, 121, 91, 0.45); }
+.llm-row.is-default { border-color: var(--green); }
 .llm-row-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 13px; }
 .llm-row-head b { color: var(--ink, #17251f); }
 .llm-row-meta {
@@ -334,7 +275,7 @@
 .llm-credential [data-key-result] { flex-basis: 100%; }
 .llm-key { font-size: 11px; font-weight: 700; }
 .llm-key.is-ok { color: var(--green, #0e7a58); }
-.llm-key.is-bad { color: #b06a1f; }
+.llm-key.is-bad { color: var(--amber); }
 
 .llm-slot { flex: 1 1 200px; min-width: 0; }
 .llm-result { font-size: 11.5px; line-height: 1.6; word-break: break-word; }
@@ -342,7 +283,7 @@
 .llm-result.is-bad { color: var(--red); }
 .llm-result.is-busy { color: var(--muted, #66746c); }
 
-.llm-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.llm-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; }
 .llm-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .llm-field > span {
   display: flex; align-items: center; gap: 5px;
@@ -358,88 +299,55 @@
   grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
 
-/* ---- 搜索结果 ---- */
-
-.set-search-group { margin-bottom: 18px; }
-.set-search-group > h3 {
-  margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--muted, #66746c);
-}
-
-/* ---- 底部：待保存 / 覆盖情况 + 保存条 ---- */
-
-/* 以前这是右边一栏，而正文有 900 多项 —— 在控制台的窄栏里它落到一万多像素
-   以下，「我改了什么」和「保存」都看不见。现在它钉在视口底部，正文多长都
-   在手边。
-
-   底栏只有一行：两张卡片收成一行摘要（展开时从底栏上方浮出来，不把底栏
-   撑高 —— 底栏占掉的是本就不多的视口高度）。 */
-.set-bottom {
-  flex: none;
-  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  margin-top: 14px; padding: 8px 16px;
-  background: var(--card, #fff);
-  border-top: 1px solid var(--line, #dde6de);
-  box-shadow: 0 -8px 20px rgba(36, 40, 32, 0.05);
-}
-.set-side {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  flex: 0 1 auto; min-width: 0;
-}
-
-.set-card { position: relative; }
+/* Both popovers are anchored to the whole footer, including on phones. */
+.set-bottom { padding: 11px 16px; gap: 12px; position: relative; }
+.set-side { gap: 8px; }
 .set-card > summary {
-  list-style: none; cursor: pointer;
-  display: flex; align-items: center; gap: 6px;
-  padding: 5px 9px; border-radius: 8px;
-  border: 1px solid var(--line, #dde6de); background: var(--sunken);
-  font-size: 12.5px; font-weight: 600; color: var(--ink, #17251f);
-  white-space: nowrap;
+  font-size: 13px; font-weight: 600; color: var(--ink-soft); padding: 5px 9px; white-space: nowrap;
+  gap: 7px; min-height: 36px; border: 1px solid var(--line);
 }
-.set-card > summary::-webkit-details-marker { display: none; }
-.set-card > summary:hover { border-color: var(--green, #b9431d); }
-.set-card > summary > h3 {
-  display: flex; align-items: center; gap: 6px;
-  margin: 0; font-size: 12.5px; font-weight: 600; color: var(--ink, #17251f);
+.set-card > summary::after { transform: rotate(225deg); margin: 4px 3px 0; }
+.set-card[open] > summary::after { transform: rotate(45deg); margin-top: -3px; }
+.set-card > summary:hover, .set-card[open] > summary { background: var(--green-pale); border-color: var(--line-strong); }
+.has-errors .set-pending-card > summary { color: var(--red); border-color: var(--red); }
+.has-errors .set-pending-card .set-count { color: var(--red); background: var(--red-soft); }
+.set-card-body {
+  display: grid; gap: 9px; padding: 16px; position: absolute;
+  bottom: calc(100% + 8px); left: 0; z-index: 3;
+  width: min(100%, 400px); max-height: min(60dvh, 450px); overflow: auto;
+  border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--shadow-lg);
+  background: var(--card); color: var(--ink); font-size: 13px; overflow-wrap: anywhere;
 }
-/* 展开的内容浮在底栏上方，不把底栏撑高 —— 底栏占的是本就不多的视口。
-   浮层挂在一个容器上，而不是里面每个子元素上：后者会让统计句、按钮和提示
-   句各自定位到同一个点，互相盖住。 */
-.set-card[open] > .set-card-body {
-  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30;
-  width: 340px; max-width: 78vw;
-  padding: 12px 14px; border-radius: 10px;
-  background: var(--card, #fff); border: 1px solid var(--line, #dde6de);
-  box-shadow: var(--shadow-lg);
-}
-.set-card-body { display: grid; gap: 8px; }
 .set-card-body > * { margin: 0; }
-.set-count {
-  font-size: 11px; font-weight: 700; background: var(--green, #b9431d); color: var(--on-accent);
-  border-radius: 999px; padding: 1px 7px;
-}
-.set-pending { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow: auto; }
+.set-pending { list-style: none; padding: 0; display: grid; gap: 6px; }
 .set-pending li {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px;
-  align-items: center; padding: 6px 8px; border-radius: 7px; background: var(--sunken);
-  font-size: 12px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px;
+  padding: 9px 11px; border-radius: 7px; background: var(--sunken);
 }
-.set-pending li.is-bad { background: rgba(192, 69, 69, 0.08); }
-.set-pending code { grid-column: 1; font-size: 11px; color: var(--ink, #17251f); word-break: break-all; }
-/* 新旧并排：「我把它从 3 改成了 5」比单看新值有用得多。 */
-.set-pending-values { grid-column: 1; color: var(--muted, #66746c); font-size: 11.5px; word-break: break-all; }
-.set-pending-values s { opacity: .75; }
-.set-pending-values b { color: var(--ink, #17251f); }
-.set-pending-warn { color: var(--amber, #9a6208); font-style: normal; }
-.set-undo {
-  grid-column: 2; grid-row: 1 / span 2; align-self: center;
-  border: none; background: transparent; color: var(--muted, #66746c);
-  cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px;
+.set-pending li.is-bad { background: var(--red-soft); }
+.set-jump {
+  border: none; background: none; padding: 0; color: var(--ink); font-weight: 600;
+  cursor: pointer; text-align: left; overflow-wrap: anywhere;
 }
-.set-undo:hover { color: var(--red); }
-.set-stat { margin: 0 0 10px; font-size: 12.5px; color: var(--muted, #66746c); }
-.set-stat b { color: var(--ink, #17251f); font-variant-numeric: tabular-nums; }
-.set-wide { width: 100%; margin-bottom: 8px; }
+.set-jump:hover { color: var(--green); text-decoration: underline; }
+.set-jump code { font-size: 11px; color: var(--muted); font-weight: 500; }
+.set-pending-values { grid-column: 1; color: var(--muted); }
+.set-pending-values b { color: var(--green-deep); }
+.set-pending-warn { font-style: normal; color: var(--amber); }
+.set-undo { grid-column: 2; grid-row: 1 / 3; align-self: center; font-size: 19px; }
+.set-source { display: flex; justify-content: space-between; gap: 8px; color: var(--ink-soft); }
+.set-status {
+  flex: 1; min-width: 0; max-height: 65px; overflow: auto;
+  color: var(--muted); font-size: 13px; overflow-wrap: anywhere;
+}
+.set-status.is-ok { color: var(--green); }
+.set-status.is-warn { color: var(--amber); }
+.set-status.is-bad { color: var(--red); }
+.set-actions { gap: 9px; margin-left: auto; }
+#setReload { border-color: transparent; box-shadow: none; color: var(--muted); }
+#setSave { min-width: 100px; }
+#setResetAll { color: var(--red); background: var(--card); border-color: var(--line); }
+#setResetAll:hover { background: var(--red-soft); }
 
 /* ---- 环境变量 ---- */
 
@@ -455,7 +363,7 @@
 }
 .set-env-row:hover { background: var(--sunken); }
 .set-env-name { font-size: 12px; color: var(--ink, #17251f); word-break: break-all; }
-.set-env-state { font-size: 11.5px; color: #b06a1f; font-weight: 700; }
+.set-env-state { font-size: 11.5px; color: var(--amber); font-weight: 700; }
 .set-env-row.is-set .set-env-state { color: var(--green, #0e7a58); }
 .set-env-value { font-size: 12px; color: var(--muted, #66746c); font-family: var(--font-mono); word-break: break-all; }
 .set-env-help { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted, #66746c); line-height: 1.6; }
@@ -467,21 +375,109 @@
 .set-filepath { margin: 0 0 8px; font-size: 12px; color: var(--muted, #66746c); }
 .set-file .codebox { max-height: 420px; overflow: auto; }
 
-/* ---- 底栏 ---- */
+body .help-pop { white-space: pre-line; overflow-wrap: anywhere; max-width: min(340px, 94vw); }
 
-/* 底栏现在是一行：左边两张摘要卡，右边状态与按钮。
-   状态文字占住中间的空位，按钮自然贴到最右。 */
-.set-foot {
-  display: flex; justify-content: flex-end; align-items: center; gap: 14px;
-  flex-wrap: wrap; flex: 1 1 260px; min-width: 0;
-  margin: 0; padding: 0; border: none; border-radius: 0; background: transparent;
+@media (max-width: 960px) {
+  .set-shell { width: calc(100% - 24px); gap: 10px; }
+  .set-shell, html.is-embedded .set-shell { padding-block: 10px; }
+  .set-top { padding: 12px 16px; }
+  .set-identity { gap: 10px; }
+  .set-identity h1 { font-size: 21px; }
+  .set-identity svg { width: 27px; }
+  .set-toolbar { flex-basis: 55%; }
+  .set-layout { grid-template-columns: 182px minmax(0, 1fr); gap: 10px; }
+  .set-rail { padding: 12px 6px; }
+  .set-rail-item { font-size: 13px; }
+  .set-section-head { padding-top: 12px; }
+  .set-row { gap: 6px 14px; padding-block: 12px; }
+  .set-label { font-size: 14px; }
+  .set-bottom { padding: 9px 10px; gap: 6px 0; flex-wrap: wrap; }
+  .set-status { flex: 1 0 100%; order: -1; }
+  .set-status:empty { display: none; }
+  .set-actions { gap: 6px; }
+  .set-actions .button { padding: 0 10px; }
 }
-.set-status { font-size: 12.5px; color: var(--muted, #66746c); flex: 1 1 200px; text-align: right; }
-.set-status.is-ok { color: var(--green, #0e7a58); }
-.set-status.is-warn { color: #b06a1f; }
-.set-status.is-bad { color: var(--red); }
-.set-actions { display: flex; gap: 8px; flex: none; }
-
-/* help.js 把自己的 <style> 插在 <head> 末尾，同权重下它会赢；这里靠 body 前缀
-   提高一级特异性，好让多行说明里的换行真的换行。 */
-body .help-pop { white-space: pre-line; max-width: 340px; }
+@media (max-width: 760px) {
+  .set-layout { grid-template-columns: minmax(0, 1fr); }
+  .set-rail, .set-search kbd { display: none; }
+  .set-section-title { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
+  #setSectionSelect {
+    display: block; width: auto; min-width: 0; flex: 0 1 auto; max-width: 50%;
+    padding-left: 7px; font-size: 15px; font-weight: 650; background: var(--paper); box-shadow: none;
+  }
+  .set-section-head { flex-wrap: nowrap; padding-block: 11px; }
+  .set-section-head button { flex: none; }
+  #setSearchCount { font-size: 12px; white-space: nowrap; }
+  .set-identity svg { display: none; }
+  .set-toolbar { flex: 1; gap: 8px; }
+  .set-top { gap: 12px; }
+  .set-filter { padding: 0 10px; }
+  .set-card > summary { font-size: 12px; padding: 4px 6px; gap: 4px; }
+  .set-actions .button { padding: 0 8px; }
+}
+@media (max-width: 660px) {
+  .set-shell { width: calc(100% - 16px); gap: 8px; --gutter: 13px; }
+  .set-shell, html.is-embedded .set-shell { padding-block: 8px; }
+  .set-top {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 10px 12px 12px;
+    background-image: linear-gradient(var(--band), transparent), url("contours.svg");
+    background-position: center, right bottom; background-size: cover, 105% auto;
+  }
+  .set-identity > div { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 6px; }
+  .set-identity h1 { font-size: 18px; }
+  .set-topmeta { font-size: 12px; margin: 0; white-space: normal; text-align: right; }
+  .set-filter, .set-search input { height: 38px; font-size: 13px; }
+  .set-search svg { left: 9px; width: 16px; }
+  .set-search input { padding: 0 7px 0 30px; }
+  .set-filter { gap: 6px; padding: 0 8px; font-size: 12px; }
+  .set-top, .set-main, .set-bottom { border-radius: 10px; }
+  .set-layout { gap: 8px; }
+  .set-section-head { gap: 8px; padding-block: 10px 13px; }
+  .set-section-head button { padding: 6px 1px; }
+  .set-section-help { padding-bottom: 10px; font-size: 12px; }
+  .set-group-body { margin-left: 4px; padding-left: 5px; }
+  .set-group > summary { padding: 8px 5px; }
+  .set-row { grid-template-columns: minmax(0, 1fr); padding: 12px 1px; gap: 9px; }
+  .set-row.is-dirty { margin-inline: -7px; padding-inline: 8px; }
+  .set-row:has(.set-toggle) { grid-template-columns: minmax(0, 1fr) auto; }
+  .set-facts { gap: 3px 8px; margin-top: 3px; font-size: 12px; }
+  .set-label { gap: 3px 6px; }
+  .set-path { font-size: 11px; }
+  .set-row .set-path { order: 1; }
+  .set-row-ctl > textarea { min-height: 40px; }
+  .set-env-row { grid-template-columns: minmax(0, 1fr) 20px auto; padding: 9px 2px; }
+  .set-env-value { grid-column: 1 / -1; }
+  .set-file .codebox { max-width: 100%; }
+  .llm-card { padding: 10px; }
+  .llm-form { grid-template-columns: minmax(0, 1fr); }
+  .set-bottom { padding: 6px 9px 9px; gap: 5px; }
+  .set-side, .set-actions { width: 100%; justify-content: space-between; }
+  .set-card > summary { min-height: 32px; border: 0; }
+  .set-actions { display: grid; grid-template-columns: auto auto 1fr; }
+  .set-actions .button { padding: 0 10px; min-height: 39px; }
+  #setSave { min-width: 0; }
+  .set-status { max-height: 42px; font-size: 12px; }
+}
+@media (max-width: 359px) {
+  #setSearchCount { display: none; }
+  #setSectionSelect { max-width: 65%; }
+  .set-actions .button { padding: 0 5px; font-size: 12px; }
+  .set-identity h1 { font-size: 16px; }
+  .set-topmeta { font-size: 11px; }
+}
+:lang(en) .set-search input { text-overflow: ellipsis; }
+@media (max-width: 480px) {
+  :lang(en) #setSearchCount { display: none; }
+  :lang(en) #setSectionSelect { max-width: 62%; }
+  :lang(en) .set-identity h1 { white-space: nowrap; font-size: 16px; }
+  :lang(en) .set-topmeta { line-height: 1.35; }
+}
+@media (max-height: 500px) {
+  .set-shell, html.is-embedded .set-shell { padding-block: 3px; gap: 4px; }
+  .set-top { padding: 5px 9px; }
+  .set-identity { display: none; }
+  .set-toolbar { flex: 1; }
+  .set-layout { gap: 4px; }
+  .set-bottom { padding-block: 3px; }
+  .set-card-body { max-height: 54dvh; }
+}

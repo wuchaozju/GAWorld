@@ -1,0 +1,359 @@
+/* The lobby has its own masthead and tiles. Individual games and Terminal keep games.css. */
+:root {
+  --night: #0b3239;
+  --sky-ink: #f5fff9;
+  --sun: #ffd77d;
+  --sun-ink: #173637;
+  --save: #b56d00;
+  --mint-tile: #d8f5e6;
+  --rose-tile: #ffe6df;
+  --sky-tile: #dff1fa;
+  --lilac-tile: #eeeaff;
+  --honey-tile: #fff1ce;
+}
+:root[data-theme="dark"] {
+  --night: #08262c;
+  --sky-ink: #f5fff9;
+  --sun: #ffd77d;
+  --sun-ink: #173637;
+  --save: #ffcd62;
+  --mint-tile: #306654;
+  --rose-tile: #674643;
+  --sky-tile: #315363;
+  --lilac-tile: #514967;
+  --honey-tile: #695535;
+}
+[data-tone="mint"] { --tile: var(--mint-tile); }
+[data-tone="rose"] { --tile: var(--rose-tile); }
+[data-tone="sky"] { --tile: var(--sky-tile); }
+[data-tone="lilac"] { --tile: var(--lilac-tile); }
+[data-tone="honey"] { --tile: var(--honey-tile); }
+.playground {
+  width: min(1320px, 96%);
+  margin: 0 auto;
+  padding-block: clamp(12px, 1.6vw, 24px) 32px;
+}
+.playground a, #gamePreview a { text-decoration: none; color: inherit; }
+.playground button, #gamePreview button {
+  cursor: pointer;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.playground button:disabled { opacity: .55; cursor: default; }
+.playground :is(a, button), .preview-actions > *, .card-actions .enter {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+}
+.icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+/* The poster fades into a solid band under the title, even on a narrow console frame. */
+.skyline {
+  --gutter: clamp(20px, 3vw, 44px);
+  position: relative;
+  isolation: isolate;
+  background: var(--night);
+  color: var(--sky-ink);
+  border-radius: 18px;
+  padding: 24px var(--gutter) 0;
+  overflow: hidden;
+}
+.skyline::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: min(77%, 800px);
+  background: url("playground-city.svg") right bottom / auto 100% no-repeat;
+  mask-image: linear-gradient(to right, transparent 8%, #0003 25%, black 50%);
+}
+.skyline :focus-visible { outline-color: var(--sun); }
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 700 12px/1.3 var(--font-mono);
+  letter-spacing: .12em;
+  color: #a3ebcf;
+  text-transform: uppercase;
+}
+.identity .gaworld-logo { width: 23px; height: 23px; }
+.playground .back {
+  position: absolute;
+  right: 18px;
+  top: 16px;
+  background: color-mix(in srgb, var(--night) 82%, transparent);
+  color: var(--sky-ink);
+  padding: 7px 13px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.playground .back:hover { background: var(--night); }
+.is-embedded .back { display: none; }
+.skyline h1 {
+  font-size: clamp(34px, 3.6vw, 52px);
+  line-height: 1.15;
+  font-weight: 800;
+  margin-block: 12px 8px;
+}
+.skyline p {
+  max-width: 46%;
+  margin: 0;
+  color: #dbf0eb;
+  font-size: 15px;
+}
+.launch { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 20px 27px; }
+.playground .launch > * {
+  line-height: 1.3;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 9px;
+}
+.playground .launch .start { color: var(--sun-ink); background: var(--sun); }
+.playground .start:hover { filter: brightness(1.08); }
+.launch #randomGame { border: 1px solid #ffffff5e; background: #ffffff0e; }
+.launch #randomGame:hover:not(:disabled) { background: #ffffff21; }
+.collections { display: flex; gap: 3px; }
+.collections button {
+  border-radius: 10px 10px 0 0;
+  min-height: 44px;
+  padding: 9px 17px;
+  line-height: 1.35;
+  color: #d3ede6;
+}
+.collections button:hover { background: #ffffff19; }
+.collections [aria-pressed="true"] { background: var(--paper); color: var(--green-deep); }
+.collections button:focus-visible { outline-offset: -4px; }
+.collections [aria-pressed="true"]:focus-visible { outline-color: var(--green); }
+.collections small { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .85; }
+
+.finder, .matches, .playground-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.finder { margin: 21px 0 17px; justify-content: space-between; }
+.categories { display: flex; gap: 3px; flex-wrap: wrap; }
+.categories button {
+  font-size: 14px;
+  color: var(--muted);
+  min-height: 36px;
+  padding: 5px 14px;
+  border-radius: 9px;
+}
+.categories button:hover { background: var(--paper-deep); }
+.categories button[aria-pressed="true"] { background: var(--green); color: var(--on-accent); }
+.game-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px 0 13px;
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--card);
+  width: clamp(215px, 22vw, 290px);
+}
+.game-search:focus-within { border-color: var(--green); box-shadow: var(--ring); }
+#gameSearch {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  border: 0;
+  outline: 0;
+}
+.game-search kbd {
+  padding: 0 6px;
+  border-radius: 4px;
+  font: 12px/19px var(--font-mono);
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+}
+.game-search:focus-within kbd, .game-search input:not(:placeholder-shown) + kbd { display: none; }
+.matches { color: var(--muted); font-size: 13px; }
+.matches:has(button:not([hidden])) { margin: -5px 0 12px; }
+#gameCount:empty { display: none; }
+#clearRecent { margin-left: auto; }
+.matches button, #gameEmpty button, .playground-foot a { color: var(--green); }
+.matches button:hover, #gameEmpty button:hover, .playground-foot a:hover { text-decoration: underline; }
+#gameEmpty { text-align: center; padding: 40px 15px; color: var(--muted); }
+#gameEmpty .tile { background: var(--mint-tile); }
+.playground-foot { margin-top: 22px; color: var(--muted); font-size: 13px; justify-content: space-between; }
+
+/* Real anchors keep middle-click, new tabs, and a no-script path into each game. */
+.games-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.game-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 20px 0;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+  transition: border-color .16s, box-shadow .16s;
+}
+.game-card:has(.game-open:hover), .game-card:focus-within {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
+}
+.game-card .game-open, .preview-head { display: flex; align-items: center; gap: 14px; justify-content: start; }
+.game-card .game-open { margin-right: 26px; }
+.game-open::after { content: ""; position: absolute; inset: 0; border-radius: 15px; }
+.game-open:focus-visible { outline: none; }
+.game-open:focus-visible::after { outline: 2px solid var(--green); outline-offset: 3px; }
+.tile {
+  width: 54px;
+  height: 54px;
+  padding: 9px;
+  flex: none;
+  border-radius: 13px;
+  background: var(--tile);
+  shape-rendering: crispEdges;
+}
+.game-open h2, .preview-head h2 { font-weight: 750; font-size: 20px; margin: 0 0 4px; }
+.game-open span, .preview-head span { color: var(--muted); font-weight: 500; font-size: 13px; }
+.game-card .save-game, #gamePreview .close-preview {
+  position: absolute;
+  right: 8px;
+  top: 9px;
+  color: var(--muted);
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+}
+.save-game .icon { width: 20px; height: 20px; }
+.save-game:hover, #gamePreview .close-preview:hover { background: var(--surface-alt); }
+.game-card .save-game[aria-pressed="true"] { color: var(--save); }
+.save-game[aria-pressed="true"] .icon { fill: var(--sun); }
+.game-tagline { color: var(--ink-soft); font-size: 14px; line-height: 1.7; margin: 14px 0 18px; }
+.card-actions {
+  border-top: 1px solid var(--line-soft);
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.game-card .game-info {
+  position: relative;
+  gap: 6px;
+  min-height: 46px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.game-info .icon { width: 16px; height: 16px; }
+.game-card .game-info:hover { color: var(--green); text-decoration: underline; }
+.enter { color: var(--green); }
+.enter .icon { transition: transform .16s; }
+.game-open:hover ~ .card-actions .enter .icon { transform: translateX(3px); }
+#gamePreview {
+  width: min(460px, 94vw);
+  max-height: 90dvh;
+  padding: 26px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-lg);
+}
+#gamePreview::backdrop { background: #001a20a8; }
+body:has(#gamePreview[open]) { overflow: hidden; }
+#gamePreview .close-preview { display: grid; place-items: center; }
+.preview-head { padding-right: 24px; }
+#gamePreview h3 { margin: 20px 0 6px; font-size: 15px; color: var(--green-deep); }
+#gamePreview p { margin: 0; line-height: 1.8; }
+#gamePreview small { display: block; margin-top: 6px; color: var(--muted); }
+.preview-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
+#gamePreview .preview-actions > * { border-radius: 8px; min-height: 42px; padding: 8px 16px; }
+#gamePreview #reroll { border: 1px solid var(--line-strong); }
+#gamePreview #reroll:hover { background: var(--sunken); }
+#gamePreview .start { background: var(--green); color: var(--on-accent); }
+#gamePreview .start:hover { background: var(--green-deep); }
+@media (max-width: 1020px) {
+  .games-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .skyline::before { background-position: 62% bottom; mask-image: linear-gradient(to right, transparent 21%, #0003 34%, black 52%); }
+  .categories button { padding-inline: 10px; }
+  .finder { gap: 12px; }
+  .game-search { flex: 1 1 205px; }
+}
+@media (min-width: 641px) and (max-width: 1020px) {
+  .playground .back { top: 19px; left: calc(var(--gutter) + 206px); right: auto; padding: 6px 9px; }
+}
+@media (max-width: 760px) {
+  .skyline::before { background-position: 56% bottom; }
+  .skyline p { max-width: 52%; }
+  .collections button { background: color-mix(in srgb, var(--night) 92%, transparent); }
+  .finder { margin: 14px 0; }
+  .game-search { order: -1; flex-basis: 100%; }
+  #gameSearch { font-size: 16px; }
+  .game-search kbd { display: none; }
+  .categories { width: 100%; justify-content: space-between; }
+  .game-card { padding: 16px 16px 0; }
+}
+@media (max-width: 640px) {
+  .playground { width: calc(100% - 24px); }
+  .skyline { --gutter: 16px; padding-top: 16px; border-radius: 14px; }
+  .skyline::before {
+    width: 100%;
+    bottom: 25px;
+    background-size: auto 148px;
+    background-position: 80% bottom;
+    mask-image: linear-gradient(to bottom, transparent calc(100% - 148px), black calc(100% - 124px));
+  }
+  .identity { font-size: 10px; letter-spacing: .08em; gap: 6px; }
+  .identity .gaworld-logo { width: 19px; height: 19px; }
+  .playground .back { top: 9px; right: 8px; font-size: 11px; padding: 7px; }
+  .skyline h1 { font-size: 32px; margin: 10px 0 5px; }
+  .skyline p { font-size: 13px; max-width: none; }
+  .launch { margin-block: 13px 122px; gap: 8px; }
+  .playground .launch > * { padding: 7px 12px; font-size: 13px; }
+  .collections { margin-inline: -8px; gap: 2px; }
+  .collections button { gap: 5px; font-size: 13px; padding: 6px; flex: auto; }
+  .collections small { font-size: 11px; }
+  .collections .icon { width: 15px; height: 15px; }
+  .categories { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .categories button { font-size: 13px; padding: 5px 2px; background: var(--paper-deep); overflow-wrap: anywhere; }
+  .categories [data-group="all"] { grid-row: span 2; }
+  .games-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .game-open h2 { font-size: 18px; }
+  .game-tagline { margin-block: 11px 13px; }
+  .tile { width: 48px; height: 48px; padding: 7px; }
+  #gamePreview { padding: 20px; }
+}
+@media (min-width: 470px) and (max-width: 640px) {
+  .skyline::before { background-size: 100% 148px; }
+}
+@media (max-width: 400px) {
+  .collections .icon { display: none; }
+  .collections button { font-size: 12px; padding-inline: 3px; gap: 4px; }
+  .playground .launch > * { font-size: 12px; padding-inline: 9px; gap: 4px; }
+  .categories button { font-size: 12px; }
+}
+@media (max-width: 330px) {
+  .identity { letter-spacing: 0; }
+  .playground .launch > * { padding-inline: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-card, .enter .icon { transition: none; }
+}

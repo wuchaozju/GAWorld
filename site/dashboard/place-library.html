@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/site/dashboard/styles.css">
   <link rel="stylesheet" href="/site/dashboard/city.css">
   <link rel="stylesheet" href="/site/dashboard/place-library.css">
+  <link rel="stylesheet" href="/site/city-lab.css">
 </head>
 <body>
 <main class="place-library">
@@ -32,7 +33,7 @@
         <label class="city-field" id="fileField" hidden><span data-i18n="library.choose">选择文档</span>
           <input type="file" id="file" accept=".pdf,.docx,.md,.txt"><small data-i18n="library.limits">TXT、Markdown、DOCX 或文字版 PDF，每份最多 5 MiB、8 万字。</small></label>
         <label class="city-field"><span data-i18n="library.docTitle">标题</span><input id="title" maxlength="500" required></label>
-        <label class="city-field"><span data-i18n="library.source">来源（选填）</span><input id="source" maxlength="2048"></label>
+        <label class="city-field"><span data-i18n="library.source">来源（选填）</span><input id="source" data-i18n-placeholder="library.sourceExample" placeholder="例如：发布机构、文档名或原文网址" maxlength="2048"></label>
         <label class="city-field" id="textField"><span data-i18n="library.body">正文</span><textarea id="body" required maxlength="80000" rows="7"></textarea></label>
         <button class="button primary" id="save" data-i18n="library.save">保存到资料库</button>
       </form>

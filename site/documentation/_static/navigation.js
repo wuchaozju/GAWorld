@@ -89,3 +89,81 @@ function setupFigureViewer() {
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupFigureViewer);
 else setupFigureViewer();
+
+// Chapter suggestions come from the actual navigation, including its nested
+// paths. Submitting the form always uses Sphinx's full-text index.
+function setupGuideFinder() {
+  const field = document.getElementById('guide-query');
+  if (!field) return;
+  const aliases = {
+    installation: '安装 Python pip 环境',
+    quickstart: '入门 试跑 一天 无模型 离线 密钥',
+    cities: '建城 造城 地图',
+    residents: '人物 人口 智能体',
+    results: '压力 指标 数据 图表 回放 CSV stress',
+    interviews: '问卷 采访 提问',
+    'parallel-worlds': '对照 租金 补贴 政策 实验',
+    research: '论文 试验 研究 协议',
+    models: 'LLM 模型 密钥 Ollama',
+    cli: '终端 命令',
+  };
+  const chapters = Array.from(document.querySelectorAll('.sidebar-tree a.reference.internal'), link => {
+    const href = link.getAttribute('href');
+    const name = link.textContent.trim();
+    const words = [name, href, aliases[href.replace(/\.html$/, '')]].join(' ').toLowerCase();
+    return {href, name, words};
+  });
+  const list = document.createElement('nav');
+  list.setAttribute('aria-label', '相关章节');
+  list.hidden = true;
+  field.form.append(list);
+  const update = () => {
+    const query = field.value.trim().toLowerCase();
+    list.hidden = !query;
+    list.replaceChildren();
+    if (!query) return;
+    const terms = query.split(/\s+/);
+    const matches = chapters.filter(item => terms.every(term => item.words.includes(term)));
+    const status = document.createElement('span');
+    status.setAttribute('role', 'status');
+    status.textContent = matches.length ? '相关章节' : '没有匹配的章节。按回车搜索全文。';
+    list.append(status);
+    matches.slice(0, 6).forEach(({href, name}) => {
+      const link = document.createElement('a');
+      link.href = href;
+      link.textContent = name;
+      list.append(link);
+    });
+  };
+  field.addEventListener('input', update);
+  field.addEventListener('focus', update);
+  field.form.addEventListener('focusout', event => {
+    if (event.relatedTarget && !field.form.contains(event.relatedTarget)) list.hidden = true;
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!field.form.contains(event.target)) list.hidden = true;
+  });
+  field.form.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') {
+      field.focus();
+      list.hidden = true;
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (list.hidden) update();
+      const items = [field, ...list.querySelectorAll('a')];
+      if (items.length === 1) return;
+      event.preventDefault();
+      const delta = event.key === 'ArrowDown' ? 1 : -1;
+      items[(items.indexOf(event.target) + items.length + delta) % items.length].focus();
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== '/' || event.altKey || event.metaKey || event.ctrlKey || event.isComposing ||
+        event.target.closest('input, textarea, [contenteditable]')) return;
+    event.preventDefault();
+    field.focus();
+    field.select();
+  });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupGuideFinder);
+else setupGuideFinder();
