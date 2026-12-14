@@ -108,6 +108,12 @@
     const apply = dialog.querySelector(".primary");
     dialog.querySelector("h2").textContent = fields[input.name];
     dialog.querySelector("button").onclick = () => dialog.close();
+    dialog.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        dialog.close();
+      }
+    });
     dialog.addEventListener("close", () => dialog.remove());
     document.body.append(dialog);
     dialog.showModal();
@@ -117,6 +123,7 @@
     if (!current || !residents.size) {
       status.textContent = current ? "当前世界没有居民。" : "名单读取失败，请手填编号或重新打开选择器。";
       search.disabled = true;
+      dialog.querySelector("footer button").focus();
       return;
     }
     chosen.parentElement.hidden = apply.hidden = !multi;

@@ -326,9 +326,10 @@ button {
 .nav-console:hover, .primary:hover { background: var(--action-hover); }
 .menu-toggle { display: none; }
 @media (max-width: 1220px) {
-  .nav-wrap, .navigation-panel { gap: 16px; }
+  .nav-wrap, .navigation-panel { gap: 10px; }
+  .nav-wrap { padding-inline: 18px; }
   .navigation-panel { font-size: 13px; }
-  #main-nav { gap: 18px; }
+  #main-nav { gap: 10px; flex-wrap: wrap; }
 }
 @media (max-width: 1100px) {
   .nav-wrap { position: relative; min-height: 68px; gap: 12px; flex-wrap: wrap; }

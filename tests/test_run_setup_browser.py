@@ -422,7 +422,10 @@ def test_preview_loads_the_entire_roster_and_clears_the_old_trace(dashboard):
 
 def test_failed_city_preview_restores_current_roster_and_trace_can_retry(dashboard):
     page, _, writes = dashboard
-    config = {"agent_ids": [7], "cities": [{"name": "新城", "slug": "new", "display_name": "新城"}]}
+    config = {
+        "agent_ids": [7],
+        "cities": [{"name": "新城", "slug": "new", "display_name": "新城", "population": 1}],
+    }
     page.route("**/api/config", lambda route: route.fulfill(json=config))
     page.route("**/api/city/agents?*", lambda route: route.fulfill(status=503, json={"error": "offline"}))
     page.route("**/api/trace/data", lambda route: route.fulfill(status=503, json={"error": "offline"}))

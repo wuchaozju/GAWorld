@@ -334,7 +334,10 @@ def test_home_opens_printable_teaching_guide(landing_browser, width, language):
         if width < 1101:
             page.locator("#menu-toggle").click()
         page.locator('#main-nav a[href="/site/home/teaching/index.html"]').click()
-        assert page.locator("html").get_attribute("lang") == ("en" if language == "en" else "zh-CN")
+        page.wait_for_url("**/site/home/teaching/index.html")
+        page.wait_for_function(
+            "lang => document.documentElement.lang === lang", arg="en" if language == "en" else "zh-CN"
+        )
         assert page.locator(".schedule li").count() == 5
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.evaluate("window.print = () => { window.printRequested = true; }")
