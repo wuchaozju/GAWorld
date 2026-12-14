@@ -42,14 +42,18 @@ def test_library_in_browser(tmp_path, monkeypatch):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 root = f"http://127.0.0.1:{server.server_port}/site/dashboard/"
                 page.goto(root + "place-library.html")
-                pw.expect(page.locator("#status")).to_have_text("请先选择城市或国家，再从详情页打开对应的资料库。")
+                pw.expect(page.locator("#status")).to_have_text(
+                    "请先选择城市或国家，再从详情页打开对应的资料库。"
+                )
                 pw.expect(page.locator("#search")).to_be_hidden()
                 page.get_by_role("link", name="去选择城市或国家").click()
                 assert page.url.endswith("/city.html")
                 page.goto(root + "countries.html")
                 page.get_by_role("link", name="国家资料库").click()
                 page.get_by_label("资料类型").select_option("file")
-                pw.expect(page.get_by_label("标题", exact=True)).to_have_attribute("placeholder", "默认使用文件名，可自行修改")
+                pw.expect(page.get_by_label("标题", exact=True)).to_have_attribute(
+                    "placeholder", "默认使用文件名，可自行修改"
+                )
                 blob = "南线渡轮每天早晨开航。".encode()
                 page.locator("#file").set_input_files(
                     {"name": "航线.md", "mimeType": "text/markdown", "buffer": blob}

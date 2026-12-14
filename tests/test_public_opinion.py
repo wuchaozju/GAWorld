@@ -180,10 +180,14 @@ class PluginOpinionTests(unittest.TestCase):
         PublicOpinionPlugin().setup(self.ctx)
         self.agents = [
             {
-                "id": 1, "name": "A1", "age": 40, "job": "工人", "personality": "务实",
-                "values": "稳定", "daily_life": "规律",
-                "state": {"emotion": 0.5, "stress": 0.5, "econ_security": 0.5,
-                          "risk_preference": 0.5},
+                "id": 1,
+                "name": "A1",
+                "age": 40,
+                "job": "工人",
+                "personality": "务实",
+                "values": "稳定",
+                "daily_life": "规律",
+                "state": {"emotion": 0.5, "stress": 0.5, "econ_security": 0.5, "risk_preference": 0.5},
                 "employment": "unemployed",
             },
         ]
@@ -191,7 +195,9 @@ class PluginOpinionTests(unittest.TestCase):
         self.ext = {}
         self.ctx.bus.emit(
             "on_simulation_start",
-            config=self.ctx.config, agents=self.agents, extension_state=self.ext,
+            config=self.ctx.config,
+            agents=self.agents,
+            extension_state=self.ext,
         )
         # The first settlement: the roll is drawn and the benefit is paid.
         self._settle(1)
@@ -251,9 +257,7 @@ class PluginOpinionTests(unittest.TestCase):
         agent = self.agents[0]
         # The welfare ministry's roll does not include this resident.
         self.ctx.config["public_sector"]["governments"]["welfare"]["offices"] = {"welfare": 0.0}
-        self.ctx.controller.intervene(
-            "public_sector.set_government", self.ctx, government="welfare"
-        )
+        self.ctx.controller.intervene("public_sector.set_government", self.ctx, government="welfare")
         self._settle(2)
         self._perceive(3)
         record = agent["ext"]["public_opinion"]
@@ -265,9 +269,7 @@ class PluginOpinionTests(unittest.TestCase):
         self._perceive(2)
         self.assertIn("unemployment_benefit_paid", agent["ext"]["public_opinion"]["facts"])
         # The new government does not pay it any more.
-        self.ctx.controller.intervene(
-            "public_sector.set_government", self.ctx, government="minimal"
-        )
+        self.ctx.controller.intervene("public_sector.set_government", self.ctx, government="minimal")
         self._settle(2)
         self._perceive(3)
         record = agent["ext"]["public_opinion"]
@@ -292,9 +294,7 @@ class PluginOpinionTests(unittest.TestCase):
     def test_the_fast_forward_pipeline_reaches_residents(self):
         agent = self.agents[0]
         self.ctx.clock.day = 2
-        self.ctx.bus.collect(
-            "fast_forward.perception.sections", agent=agent, day=2, time_str="fast_forward"
-        )
+        self.ctx.bus.collect("fast_forward.perception.sections", agent=agent, day=2, time_str="fast_forward")
         self.assertIn("support", agent["ext"]["public_opinion"])
         self.assertGreater(agent["ext"]["public_opinion"]["support"], 0.5)
 
@@ -309,9 +309,7 @@ class PluginOpinionTests(unittest.TestCase):
         self.assertNotAlmostEqual(model.NEUTRAL, trust, places=2)
         # A new government: nobody has an opinion about it yet, but the
         # habit of distrusting the institution survives.
-        self.ctx.controller.intervene(
-            "public_sector.set_government", self.ctx, government="minimal"
-        )
+        self.ctx.controller.intervene("public_sector.set_government", self.ctx, government="minimal")
         self._perceive(12)
         after = agent["ext"]["public_opinion"]
         # The support is judged from neutral again ...

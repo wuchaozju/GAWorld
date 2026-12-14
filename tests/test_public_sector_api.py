@@ -183,12 +183,19 @@ class PublicSectorRouteTests(unittest.TestCase):
         self.assertEqual([], body["rows"])
 
     def test_the_opinion_route_serves_the_day_s_opinion(self):
-        self._write("public_sector.opinion", [
-            {
-                "run": "r1", "day": 1, "residents": 12, "mean_support": 0.42,
-                "mean_trust": 0.51, "top_grievances": ["失业没救济"],
-            },
-        ])
+        self._write(
+            "public_sector.opinion",
+            [
+                {
+                    "run": "r1",
+                    "day": 1,
+                    "residents": 12,
+                    "mean_support": 0.42,
+                    "mean_trust": 0.51,
+                    "top_grievances": ["失业没救济"],
+                },
+            ],
+        )
         body, status = api.handle_get("/api/external-systems/public/opinion")
         self.assertEqual(200, status)
         self.assertEqual(1, len(body["rows"]))
@@ -196,13 +203,20 @@ class PublicSectorRouteTests(unittest.TestCase):
         self.assertEqual(["失业没救济"], body["rows"][0]["top_grievances"])
 
     def test_the_elections_route_serves_every_election(self):
-        self._write("public_sector.election", [
-            {
-                "run": "r1", "day": 30, "candidates": ["welfare", "minimal"],
-                "names": {"welfare": "福利型政府", "minimal": "小政府"},
-                "counts": {"welfare": 3, "minimal": 7}, "cast": 10, "winner": "minimal",
-            },
-        ])
+        self._write(
+            "public_sector.election",
+            [
+                {
+                    "run": "r1",
+                    "day": 30,
+                    "candidates": ["welfare", "minimal"],
+                    "names": {"welfare": "福利型政府", "minimal": "小政府"},
+                    "counts": {"welfare": 3, "minimal": 7},
+                    "cast": 10,
+                    "winner": "minimal",
+                },
+            ],
+        )
         body, status = api.handle_get("/api/external-systems/public/elections")
         self.assertEqual(200, status)
         self.assertEqual(1, len(body["rows"]))

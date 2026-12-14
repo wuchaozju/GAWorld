@@ -488,7 +488,6 @@ class PublicSectorPlugin(Plugin):
         state["today"] = {"totals": totals, "recipients": counts}
         # What this government pays, so the next one can be compared with it.
         state["last_transfers"] = dict(amounts)
-        promises = state.get("commitments") or []
         # Nothing to pay is not a reason to skip the residents: a promise may
         # still hold a floor, and a cut has to be noticed even when the new
         # government pays nothing at all.

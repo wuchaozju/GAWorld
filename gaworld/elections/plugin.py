@@ -126,7 +126,10 @@ class ElectionsPlugin(Plugin):
         if won:
             if won != incumbent:
                 ctx.controller.intervene(
-                    "public_sector.set_government", ctx, government=won, note="选举",
+                    "public_sector.set_government",
+                    ctx,
+                    government=won,
+                    note="选举",
                     source="election",
                 )
             # A re-elected incumbent made the same promises again; they are

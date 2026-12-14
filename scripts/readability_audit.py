@@ -417,7 +417,7 @@ def score_text(text: str, path: str, fragment_check: bool = True) -> FileScore:
     # same length in English would be twenty-five words. The threshold
     # follows the language of the sentence.
     long_ratio = sum(
-        1 for text, n in zip(sents, lens) if n > (60 if CJK_RE.search(text) else 45)
+        1 for text, n in zip(sents, lens, strict=False) if n > (60 if CJK_RE.search(text) else 45)
     ) / len(lens)
     para_lens = [_length_of(ln) for ln in body_lines]
     overlong_para = sum(1 for n in para_lens if n > 160) / max(len(para_lens), 1)

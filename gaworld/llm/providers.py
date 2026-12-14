@@ -1154,7 +1154,11 @@ class LLMRouter:
             chain = self._resolve_chain(task=task, agent_id=agent_id, provider=provider)
             # A resident assignment pins the model. Only an explicit
             # ordered_fallback policy can substitute a different backend.
-            if resolved["source"] == "agent" or failure_policy is not None or self.routing.get("failure_policy"):
+            if (
+                resolved["source"] == "agent"
+                or failure_policy is not None
+                or self.routing.get("failure_policy")
+            ):
                 chain = chain[:1]
         # Dev run-state ledger: observability/accounting only — it never
         # decides routing outcomes. Routing stays explicit > agent > task >
@@ -1212,7 +1216,13 @@ class LLMRouter:
                     raise _empty_completion(provider_name)
                 elapsed_ms = int((time.perf_counter() - started) * 1000)
                 attempts.append(
-                    {"provider": provider_name, "model": model, "fallback_index": index, "ok": True, "error": None}
+                    {
+                        "provider": provider_name,
+                        "model": model,
+                        "fallback_index": index,
+                        "ok": True,
+                        "error": None,
+                    }
                 )
                 GLOBAL_STATS.record(
                     task=task or "",
