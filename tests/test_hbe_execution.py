@@ -1,5 +1,7 @@
 """Actions must execute physically and settle only their actual intervals."""
 
+import json
+
 import pytest
 
 
@@ -151,6 +153,8 @@ def test_completion_exactly_at_horizon_settles_reward_and_releases(tmp_path):
         ctx, ex = assemble(store, tmp_path)
         ex.start(ActionIntent("end", "a0000", "sleep", "home0", 60, reward_minor=10))
         drive(store, tmp_path, {})
+        report = json.loads((tmp_path / "time_use.json").read_text(encoding="utf-8"))
+        assert all(row["residents"] == 0 for row in report["rows"])
         assert store.get("action:end")["status"] == "completed"
         assert store.get("action:end")["reward_paid"] == 10
         assert store.get("account:external")["reserved_minor"] == 0

@@ -66,12 +66,13 @@ def observed_days(rows: list[dict]) -> list[dict]:
     return _finish(list(days.values()))
 
 
-def simulated_days(state: dict, episodes: Path | None) -> list[dict]:
+def simulated_days(state: dict, episodes: Path | None, *, complete_days: int | None = None) -> list[dict]:
     agents = [agent for key, agent in state.items() if key.startswith("agent:")]
+    count = state["meta:simulation"]["days"] if complete_days is None else complete_days
     days = {
         (a["agent_id"], i): _day(a["agent_id"], a["household_id"], a["occupation"], i, i % 7, 1.0)
         for a in agents
-        for i in range(state["meta:simulation"]["days"])
+        for i in range(count)
     }
     if episodes is None:
         for (_, i), d in days.items():
@@ -99,6 +100,8 @@ def simulated_days(state: dict, episodes: Path | None) -> list[dict]:
                 if not row["primary"]:
                     continue
                 start, end = row["start_s"], row["end_s"]
+                if complete_days is not None:
+                    end = min(end, count * 86400)
                 while start < end:
                     i, lo = divmod(start, 86400)
                     stop = min((i + 1) * 86400, end)

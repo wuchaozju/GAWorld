@@ -87,10 +87,15 @@ def compare_time_use(days, agents, profiles, paid_work):
 def from_run(store, directory):
     agents = store.snapshot("agent:")
     state = agents | {"meta:simulation": store.get("meta:simulation")}
-    days = simulated_days(state, directory / "episodes.jsonl")
+    sim = state["meta:simulation"]
+    horizon = sim.get("horizon_s", sim["days"] * 86400)
+    days = simulated_days(state, directory / "episodes.jsonl", complete_days=horizon // 86400)
     work = store.get("meta:rules")["activities"].get("work_or_study", {})
     paid = work.get("wage_per_hour_minor", 0) > 0 or work.get("reward_minor", 0) > 0
-    return compare_time_use(days, agents, store.snapshot("profile:"), paid)
+    report = compare_time_use(days, agents, store.snapshot("profile:"), paid)
+    if horizon % 86400:
+        report["scope"] += " 本次运行末尾不足一天的记录未纳入日均比较。"
+    return report
 
 
 def markdown(report):
