@@ -202,6 +202,7 @@ def test_city_and_cluster_keep_same_standard_for_an_entire_run(tmp_path, monkeyp
     (base / "agents.csv").touch()
     (base / "profiles.md").touch()
     live = {
+        "agent_ids": [1, 2],
         "country": {
             "id": "CN",
             "revision": 1,
@@ -211,10 +212,10 @@ def test_city_and_cluster_keep_same_standard_for_an_entire_run(tmp_path, monkeyp
     }
     monkeypatch.setattr(cluster_api, "_repo", lambda: str(tmp_path))
     monkeypatch.setattr(world_paths, "effective_config", lambda: live)
-    monkeypatch.setattr(cluster_api.nodes, "load", lambda *args: ["n1"])
-    monkeypatch.setattr(cluster_api, "placement", lambda *args: {"hub": [1], "n1": [2]})
+    node, _ = cluster_api.nodes.add(str(tmp_path), world_id, "test node", [2], {1, 2})
     try:
         launch = cluster_api.hub_overrides(world_id, "http://hub")
+        assert hub.get(world_id).plan == {"hub": [1], node["id"]: [2]}
         assert launch["country"]["revision"] == 1
         live["country"] = {**live["country"], "revision": 2}
         package = cluster_api.world_bundle({"id": world_id})
