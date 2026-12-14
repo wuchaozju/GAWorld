@@ -4,7 +4,7 @@
   if (window.__gaworldContextGuard) return;
   window.__gaworldContextGuard = true;
   var original = window.fetch.bind(window), world = null;
-  var ready = original('/api/worlds').then(function (r) { if (!r.ok) throw new Error('世界上下文读取失败，请刷新页面'); return r.json(); }).then(function (data) { if (!data || !['single','accounts'].includes(data.mode)) throw new Error('世界上下文无效，请刷新页面'); if (data.mode === 'accounts') world = (data.current || {}).id || ''; });
+  var ready = original('/api/worlds').then(function (r) { if (!r.ok) throw new Error('无法读取当前世界，请刷新页面后重试。'); return r.json(); }).then(function (data) { if (!data || !['single','accounts'].includes(data.mode)) throw new Error('无法确认当前使用的是哪个世界，请刷新页面后重试。'); if (data.mode === 'accounts') world = (data.current || {}).id || ''; });
   ready.catch(function () {});
   window.fetch = async function (input, init) {
     var url = new URL(input instanceof URL || typeof input === 'string' ? input : input.url, location.href), opts = init || {};

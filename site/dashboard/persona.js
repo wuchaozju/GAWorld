@@ -101,27 +101,25 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     if (!box) return;
     var running = !!(state.job && state.job.status === "running");
     box.innerHTML =
-      gwHTML('<div class="pd-box" role="dialog" aria-modal="true" aria-label="' + esc(t("title", "从真人蒸馏")) + '">' +
+      gwHTML('<div class="pd-box" role="dialog" aria-modal="true" aria-label="' + esc(t("title", "根据公开资料创建模拟居民")) + '">' +
         '<div class="pd-head-bar">' +
-          "<h3>" + esc(t("title", "从真人蒸馏")) + "</h3>" +
+          "<h3>" + esc(t("title", "根据公开资料创建模拟居民")) + "</h3>" +
           '<button type="button" class="mini-btn" id="pdClose" aria-label="' + esc(t("close", "关闭")) + '">✕</button>' +
         "</div>" +
-        '<p class="pd-note">' + esc(t("note",
-          "输入一个姓名或一个网址。系统会检索公开资料、读取正文，再蒸馏成一份带证据的画像：" +
-          "身份档案 + 心智模型 / 决策启发式 / 表达方式 / 画像边界。只用检索到的材料，不足之处会明确留空。")) + "</p>" +
+        '<p class="pd-note">' + esc(t("note", "输入姓名或网址，系统会检索公开资料，整理人物背景、思考方式和说话习惯。先核对来源和缺失信息，再选择填入表单修改，或直接创建居民。")) + "</p>" +
         '<div class="pd-form">' +
           '<input id="pdSubject" type="text" placeholder="' +
             esc(t("placeholder", "如：张三，或 https://example.com/about")) + '"' +
             (running ? " disabled" : "") + ' value="' + esc(currentSubject()) + '">' +
           '<button type="button" class="button primary" id="pdStart"' + (running ? " disabled" : "") + ">" +
-            esc(running ? t("running", "蒸馏中…") : t("start", "开始蒸馏")) + "</button>" +
+            esc(running ? t("running", "正在整理公开资料…") : t("start", "检索并生成画像")) + "</button>" +
         "</div>" +
         progressBar() +
         (state.message ? '<p class="pd-msg ' + esc(state.tone) + '">' + esc(state.message) + "</p>" : "") +
         '<div class="pd-body">' +
           '<div class="pd-result">' + (state.persona ? view.personaView(state.persona) : placeholder()) + "</div>" +
           '<aside class="pd-side">' +
-            "<h4>" + esc(t("archive", "已蒸馏")) + "</h4>" +
+            "<h4>" + esc(t("archive", "已生成的画像")) + "</h4>" +
             view.archiveList(state.archive) +
           "</aside>" +
         "</div>" +
@@ -152,9 +150,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     if (!state.persona) return "";
     var deployed = state.persona.agent_id != null;
     return '<div class="pd-actions">' +
-      '<button type="button" class="button primary" id="pdFill">' + esc(t("fill", "填入表单")) + "</button>" +
+      '<button type="button" class="button primary" id="pdFill">' + esc(t("fill", "填入表单再修改")) + "</button>" +
       '<button type="button" class="button steel" id="pdDeploy"' + (state.busy ? " disabled" : "") + ">" +
-        esc(deployed ? t("deploy_again", "再部署一个") : t("deploy", "直接部署为居民")) + "</button>" +
+        esc(deployed ? t("deploy_again", "再创建一位居民") : t("deploy", "直接创建居民")) + "</button>" +
       '<button type="button" class="button" id="pdSkill"' + (state.busy ? " disabled" : "") + ">" +
         esc(t("install", "导出为 Skill")) + "</button>" +
       '<button type="button" class="button" id="pdDelete">' + esc(t("discard", "删除画像")) + "</button>" +
@@ -220,11 +218,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         if (job.status === "running") { render(); return; }
         stopPolling();
         if (job.status === "error") {
-          say(t("failed", "蒸馏失败：") + (job.message || ""), "err");
+          say(t("failed", "画像生成失败，原因是") + (job.message || ""), "err");
           return;
         }
         state.persona = (job.result || {}).persona || null;
-        say(t("done", "蒸馏完成，请复核证据与边界后再落地。"), "ok");
+        say(t("done", "画像已生成。请核对资料来源和缺失信息，再创建模拟居民。"), "ok");
         loadArchive();
       } catch (err) {
         stopPolling();
@@ -258,18 +256,18 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   async function deploy() {
     if (!state.persona || state.busy) return;
     state.busy = true;
-    say(t("deploying", "正在落地为居民…"), "");
+    say(t("deploying", "正在创建模拟居民…"), "");
     try {
       var res = await api("/api/persona/deploy", {
         method: "POST", body: JSON.stringify({ slug: state.persona.slug }),
       });
       state.persona.agent_id = res.agent_id;
-      var note = res.big5_written ? "" : t("no_big5", "（未写入大五人格：种子文件缺失）");
-      say(t("deployed_ok", "已落地为居民 #") + res.agent_id + note, "ok");
+      var note = res.big5_written ? "" : t("no_big5", "（缺少人格数据文件，大五人格分数未保存）");
+      say(t("deployed_ok", "已创建居民 #") + res.agent_id + note, "ok");
       document.dispatchEvent(new CustomEvent("persona:deployed", { detail: res }));
       loadArchive();
     } catch (err) {
-      say(t("deploy_failed", "部署失败：") + err.message, "err");
+      say(t("deploy_failed", "未能创建居民，原因是") + err.message, "err");
     } finally {
       state.busy = false;
     }
@@ -303,7 +301,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   async function discard() {
     if (!state.persona) return;
-    if (!window.confirm(t("discard_ask", "删除这份画像及其调研素材？（已落地的居民不受影响）"))) return;
+    if (!window.confirm(t("discard_ask", "删除这份画像和收集到的资料吗？已经创建的居民会保留。"))) return;
     try {
       await api("/api/persona/delete", { method: "POST", body: JSON.stringify({ slug: state.persona.slug }) });
       state.persona = null;

@@ -7,47 +7,90 @@
   <title data-i18n="docs.page_title">GAWorld · 文档</title>
   <meta name="description" data-i18n-content="docs.meta_description" content="GAWorld 文档中心：用户教程、专题教程、插件开发与设计文档" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
-  <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
-  <link rel="stylesheet" href="/site/dashboard/docs.css" />
+  <link rel="stylesheet" href="/site/dashboard/docs.css?v=20261213" />
   <link rel="stylesheet" href="/site/brand.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
-<body class="studio-body">
-  <main class="studio-shell">
-    <header class="studio-top">
-      <div class="brand">
-        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
-        <div class="brand-copy">
-          <p class="kicker" data-i18n="docs.kicker">GAWorld 文档</p>
-          <h1 data-i18n="docs.headline">从第一次运行，到写自己的插件</h1>
-          <p class="sub">
-            <span data-i18n="docs.sub_before">这里显示的就是仓库</span> <code>docs/</code> <span data-i18n="docs.sub_after">里的文档本身 —— 不是复制过来的副本，改了代码库里的文档，这里立刻同步。</span>
-          </p>
+<body class="doc-page">
+  <header class="doc-bar">
+    <div class="doc-bar-inner">
+      <button id="docMenu" class="doc-icon-btn" type="button" aria-expanded="false" aria-controls="docSide" aria-label="文档列表" data-i18n-aria="docs.side_label">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <a class="doc-brand" href="#home">
+        <img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="34" height="34" />
+        <strong>GAWorld</strong><span data-i18n="docs.kicker">文档中心</span>
+      </a>
+      <div id="docFinder" role="search">
+        <label class="doc-search">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+          <input id="docSearch" type="search" role="combobox" aria-expanded="false" aria-controls="docResults"
+            aria-autocomplete="list" autocomplete="off" spellcheck="false" maxlength="100" aria-keyshortcuts="/"
+            data-i18n-aria="docs.searchLabel" aria-label="搜索文档" data-i18n-placeholder="docs.search_placeholder" placeholder="搜索教程、命令或配置…" />
+          <kbd>/</kbd>
+        </label>
+        <div id="docMatches" hidden>
+          <span id="docPosition" role="status"></span>
+          <button id="docPrev" type="button" aria-label="上一个匹配" data-i18n-aria="docs.prev">↑</button>
+          <button id="docNext" type="button" aria-label="下一个匹配" data-i18n-aria="docs.next">↓</button>
+        </div>
+        <div id="docPopup" hidden>
+          <div id="docSearchHint" role="status"></div>
+          <div id="docResults" role="listbox" data-i18n-aria="docs.results" aria-label="搜索结果"></div>
         </div>
       </div>
-      <div class="doc-topmeta" id="docTopMeta"></div>
-    </header>
-
-    <div class="doc-toolbar">
-      <label class="doc-search">
-        <span class="doc-search-icon">⌕</span>
-        <input id="docSearch" type="search" data-i18n-placeholder="docs.search_placeholder" placeholder="搜索文档：标题或正文，例如 快进 / 插件 / ollama" />
-      </label>
-      <span class="doc-searchhint" id="docSearchHint"></span>
+      <div class="doc-tools">
+        <button id="docLang" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>
+          <span data-i18n="docs.switch">English</span>
+        </button>
+        <a class="doc-console" href="/console" target="_top"><span data-i18n="docs.console">控制台</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg>
+        </a>
+        <button id="docOutline" class="doc-icon-btn" type="button" aria-expanded="false" aria-controls="docToc" aria-label="本页大纲" data-i18n-aria="docs.toc_label" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></svg>
+        </button>
+      </div>
     </div>
+    <div id="docProgress" aria-hidden="true"></div>
+  </header>
 
-    <section class="doc-main">
-      <nav class="doc-side" id="docSide" data-i18n-aria="docs.side_label" aria-label="文档列表"></nav>
-      <article class="doc-article panel" id="docArticle">
+  <div class="doc-layout">
+    <div id="docShade" hidden></div>
+    <nav class="doc-side" id="docSide" data-i18n-aria="docs.side_label" aria-label="文档列表"></nav>
+    <main id="docMain" tabindex="-1">
+      <section id="docHome" hidden>
+        <div class="doc-cover">
+          <div class="doc-intro">
+            <h1 data-i18n="docs.headline">从第一次仿真开始</h1>
+            <p data-i18n="docs.intro">第一次使用可先让 50 位居民过一天，无需设置模型。再按教程创建城市，查看居民做了哪些决定。</p>
+            <a class="doc-start" id="docStart" href="#tutorial"><span data-i18n="docs.start">快速上手</span>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+            </a>
+          </div>
+          <img class="doc-art" alt="" src="/site/dashboard/docs-city.svg" width="540" height="284" />
+        </div>
+        <div class="doc-section-head">
+          <h2 data-i18n="docs.guides">常用教程</h2>
+          <a href="#docs-index" id="docIndex"><span data-i18n="docs.all">全部文档</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
+          </a>
+        </div>
+        <div class="doc-guides" id="docGuides"></div>
+        <div class="doc-section-head"><h2 data-i18n="docs.reference">快速查阅</h2></div>
+        <div class="doc-reference" id="docReference"></div>
+      </section>
+      <article id="docArticle" class="doc-article">
         <p class="doc-loading" data-i18n="docs.loading">正在载入文档…</p>
       </article>
-      <aside class="doc-toc" id="docToc" data-i18n-aria="docs.toc_label" aria-label="本页大纲"></aside>
-    </section>
-  </main>
+      <aside class="doc-toc" id="docToc" data-i18n-aria="docs.toc_label" aria-label="本页大纲" hidden></aside>
+    </main>
+  </div>
+  <div id="docNotice" role="status"></div>
   <script src="/site/dashboard/i18n.js"></script>
-  <script src="/site/dashboard/docs-markdown.js"></script>
-  <script src="/site/dashboard/highlight.js"></script>
-  <script src="/site/dashboard/docs.js"></script>
+  <script src="/site/dashboard/docs-markdown.js?v=20261213"></script>
+  <script src="/site/dashboard/highlight.js?v=20261213"></script>
+  <script src="/site/dashboard/docs.js?v=20261213"></script>
 </body>
 </html>

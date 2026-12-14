@@ -182,6 +182,26 @@ class RealWorkRuntime:
             skill_registry=self.router.skill_registry,
         )
 
+    def retire(self, agent, day, *, restored=False):
+        """Settle previously delivered work, then release unfulfilled commitments."""
+        aid = agent["id"]
+        self.queue.cancel_unfinished_for(aid)
+        if not restored:
+            absorb_completed_for(
+                agent,
+                queue=self.queue,
+                market=self.market,
+                sim_day=day,
+                sim_time="日末",
+                limit=len(list(self.queue.all_briefs())),
+                skill_registry=self.router.skill_registry,
+            )
+        if self.market is not None:
+            for job in self.market.all_jobs():
+                if job.status == "taken" and job.taken_by_agent_id == aid:
+                    self.market.release(job.job_id)
+        self.capabilities.pop(aid, None)
+
     def tick_day(self, sim_day: int) -> None:
         if self.market is not None:
             self.market.tick_day(sim_day)

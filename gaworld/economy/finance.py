@@ -50,6 +50,7 @@ from gaworld.economy.organization_accounts import (
     restore_organization_economy as restore_organization_economy,
 )
 from gaworld.personality.traits import trait_modifier
+from gaworld.work.job_payouts import payouts_by_agent
 from gaworld.world.away import is_away
 
 # ---------------------------------------------------------------------------
@@ -1001,7 +1002,7 @@ def _monthly_to_daily(p_month):
     return 1.0 - (1.0 - p) ** (1.0 / _DAYS_PER_MONTH)
 
 
-def _check_daily_shocks(agent, econ, cfg, macro_state, event_layoff=False, sectors=None):
+def _check_daily_shocks(agent, econ, cfg, macro_state, event_layoff=False, sectors=None, context=None):
     """Check and apply one day's economic shocks.
 
     Layoff and raise probabilities (``shocks.layoff_base_prob`` /
@@ -1101,7 +1102,10 @@ def _check_daily_shocks(agent, econ, cfg, macro_state, event_layoff=False, secto
             _to_float(econ.get("_daily_emergency_expense", 0), 0) + out_of_pocket, 2)
         # Hospital (firms) receives patient out-of-pocket + government reimbursement
         _sector_add(sectors, "firms", out_of_pocket + reimbursed)
-        _sector_add(sectors, "government", -reimbursed)
+        move_government_pool(
+            _runtime_of(context), -reimbursed, "medical_reimbursement",
+            day=(context or {}).get("day"), sectors=sectors,
+        )
         events.append({
             "type": "medical_emergency",
             "total_cost": raw_cost,
@@ -1472,6 +1476,64 @@ def _sector_add(sectors, name, amount):
     sectors[name] = round(_to_float(sectors.get(name, 0.0), 0.0) + _to_float(amount, 0.0), 2)
 
 
+def _runtime_of(context):
+    """The economy module's runtime dict, or an empty one when there is none."""
+    if not isinstance(context, dict):
+        return {}
+    return _economy_state(context)
+
+
+def move_sector_pool(runtime, name, delta, sectors=None):
+    """Move money in or out of a sector pool.
+
+    ``runtime`` is the economy module's runtime dict (the one that holds
+    ``sectors``). ``sectors`` may be passed explicitly when the caller holds
+    a pool the runtime does not know about — the money must move against the
+    dict the caller was given, or it is simply lost.
+    """
+    runtime = runtime if isinstance(runtime, dict) else {}
+    pool = sectors if isinstance(sectors, dict) else runtime.get("sectors")
+    if not isinstance(pool, dict):
+        return 0.0
+    # The same arithmetic as ``_sector_add``, to the cent: the bookkeeping
+    # below must not change what the money does.
+    pool[str(name)] = round(_to_float(pool.get(str(name)), 0.0) + _to_float(delta, 0.0), 2)
+    return pool[str(name)]
+
+
+def move_government_pool(runtime, delta, reason="", day=None, sectors=None):
+    """Move money in or out of the government pool and book the flow.
+
+    Every path that touches the pool goes through here, so the public
+    sector's ledger can split revenue from outlay instead of inferring it
+    from the balance's day-to-day delta. The arithmetic is unchanged — this
+    only adds a record.
+
+    ``day`` is the simulation day the movement belongs to.
+    """
+    runtime = runtime if isinstance(runtime, dict) else {}
+    balance = move_sector_pool(runtime, "government", delta, sectors=sectors)
+    if not runtime:
+        # No runtime to book into — the money still moves.
+        return balance
+    pool = sectors if isinstance(sectors, dict) else runtime.get("sectors")
+    if not isinstance(pool, dict):
+        return balance
+    flows = runtime.setdefault("gov_flow", {})
+    key = str(day)
+    flow = flows.get(key)
+    if not isinstance(flow, dict):
+        flow = {"day": day, "in": 0.0, "out": 0.0, "by_reason": {}}
+        flows[key] = flow
+    amount = round(_to_float(delta, 0.0), 2)
+    side = "in" if amount >= 0 else "out"
+    flow[side] = round(float(flow.get(side, 0.0) or 0.0) + abs(amount), 2)
+    if reason:
+        reasons = flow.setdefault("by_reason", {})
+        reasons[str(reason)] = round(float(reasons.get(reason, 0.0) or 0.0) + amount, 2)
+    return balance
+
+
 def _agents_total(agents):
     """Sum of all agent account balances (incl. housing fund)."""
     total = 0.0
@@ -1481,6 +1543,13 @@ def _agents_total(agents):
         for key in ("checking", "savings", "investment", "housing_fund"):
             total += _to_float(accounts.get(key, 0), 0)
     return round(total, 2)
+
+
+def _audit_accounts(context):
+    registry = getattr(context.get("sim"), "resident_registry", None)
+    if registry is not None:
+        return registry.residents.values()
+    return context.get("agents", [])
 
 
 def _system_total(agents, sectors):
@@ -1536,19 +1605,48 @@ def read_interventions(path):
     }
 
 
-def write_interventions(path, queue):
-    """Persist the queue, keeping only the most recent applied entries."""
-    directory = os.path.dirname(path)
-    if directory:
-        os.makedirs(directory, exist_ok=True)
+def _intervention_lock(path):
+    """Serialize the whole update across dashboard threads and simulator processes."""
+    from gaworld.kernel.filelock import file_lock
+
+    return file_lock(f"{path}.lock")
+
+
+def _write_interventions_locked(path, queue):
+    """Caller holds the sidecar lock. Readers only see complete files."""
     payload = {
         "pending": list(queue.get("pending", [])),
         "applied": list(queue.get("applied", []))[-50:],
     }
-    tmp_path = path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
-    os.replace(tmp_path, path)
+    atomic_json(path, payload)
+
+
+def write_interventions(path, queue):
+    """Replace a complete queue, e.g. when seeding an experiment."""
+    with _intervention_lock(path):
+        _write_interventions_locked(path, queue)
+
+
+def append_intervention(path, entry):
+    with _intervention_lock(path):
+        queue = read_interventions(path)
+        queue["pending"].append(entry)
+        _write_interventions_locked(path, queue)
+        return queue
+
+
+def cancel_pending_interventions(path, *, target):
+    """Cancel one id, or all pending items when target is explicitly None."""
+    if not os.path.exists(path):
+        return 0, {"pending": [], "applied": []}
+    with _intervention_lock(path):
+        queue = read_interventions(path)
+        pending = queue["pending"]
+        queue["pending"] = [] if target is None else [item for item in pending if item.get("id") != target]
+        removed = len(pending) - len(queue["pending"])
+        if removed:
+            _write_interventions_locked(path, queue)
+        return removed, queue
 
 
 def _apply_macro_intervention(macro_state, changes):
@@ -1582,7 +1680,7 @@ def _apply_macro_intervention(macro_state, changes):
     return applied
 
 
-def _apply_sector_intervention(runtime, sectors, deltas):
+def _apply_sector_intervention(runtime, sectors, deltas, day=None):
     """Inject/withdraw money from sector pools.
 
     The money stock changes, so ``initial_system_total`` moves by the same
@@ -1599,7 +1697,11 @@ def _apply_sector_intervention(runtime, sectors, deltas):
         amount = round(_to_float(deltas[name], 0.0), 2)
         if not amount:
             continue
-        _sector_add(sectors, name, amount)
+        if name == "government":
+            move_government_pool(runtime, amount, f"intervention:{name}", day=day,
+                                 sectors=sectors)
+        else:
+            _sector_add(sectors, name, amount)
         applied[name] = amount
         total += amount
     if total:
@@ -1615,6 +1717,11 @@ def _consume_interventions(context, runtime, cfg, day):
     path = intervention_path(cfg)
     if not os.path.exists(path):
         return []
+    with _intervention_lock(path):
+        return _consume_interventions_locked(path, runtime, day)
+
+
+def _consume_interventions_locked(path, runtime, day):
     queue = read_interventions(path)
     pending = queue.get("pending", [])
     if not pending:
@@ -1637,12 +1744,12 @@ def _consume_interventions(context, runtime, cfg, day):
         record["applied_day"] = day
         record["applied_macro"] = _apply_macro_intervention(macro_state, item.get("macro"))
         record["applied_sector_delta"] = _apply_sector_intervention(
-            runtime, sectors, item.get("sector_delta"))
+            runtime, sectors, item.get("sector_delta"), day=day)
         applied_records.append(record)
 
     queue["pending"] = remaining
     queue["applied"] = list(queue.get("applied", [])) + applied_records
-    write_interventions(path, queue)
+    _write_interventions_locked(path, queue)
     return applied_records
 
 
@@ -1754,7 +1861,10 @@ def credit_event_bonus(agent, category, amount, context=None):
     sectors = _economy_state(context).get("sectors") if isinstance(context, dict) else None
     accounts = econ.get("accounts", {})
     accounts["savings"] = round(_to_float(accounts.get("savings", 0), 0) + value, 2)
-    _sector_add(sectors, "government", -value)
+    move_government_pool(
+        _runtime_of(context), -value, "state_share", day=(context or {}).get("day"),
+        sectors=sectors,
+    )
     _sync_balance(econ)
     record = {"type": "event_bonus", "category": str(category or "bonus"), "amount": value}
     econ.setdefault("shock_log", []).append(record)
@@ -2034,11 +2144,12 @@ def _process_friend_loans(agent_map, agents, cfg):
     """
     fl_cfg = cfg.get("friend_loans", {})
     if not fl_cfg.get("enabled", True):
-        return
+        return None
     buffer_m = _to_float(fl_cfg.get("lender_buffer_months", 2.0), 2.0)
     cap_m = _to_float(fl_cfg.get("max_outstanding_months", 1.0), 1.0)
     willingness = _clip(_to_float(fl_cfg.get("willingness_factor", 0.5), 0.5), 0.0, 1.0)
 
+    requests = {}
     for agent in agents:
         if not isinstance(agent, dict):
             continue
@@ -2063,6 +2174,7 @@ def _process_friend_loans(agent_map, agents, cfg):
                     lender = None
             if not isinstance(lender, dict) or lender is agent:
                 continue
+            requests.setdefault(agent.get("id"), "unmet")
             l_econ = lender.get("economy", {})
             if not isinstance(l_econ, dict):
                 continue
@@ -2096,7 +2208,9 @@ def _process_friend_loans(agent_map, agents, cfg):
             credits = l_econ.setdefault("friend_credits", {})
             b_key = str(agent.get("id"))
             credits[b_key] = round(_to_float(credits.get(b_key, 0), 0) + lend, 2)
+            requests[agent.get("id")] = "paid"
             need = round(need - lend, 2)
+    return requests
 
 
 def _repay_friend_loans(agent, econ, agent_map):
@@ -2170,7 +2284,10 @@ def _save_agent_economy(context, agent, cfg):
     if not isinstance(payload, dict):
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    if context.get("config", {}).get("organizations", {}).get("enabled", False):
+    config = context.get("config", {})
+    if payload.get("job_board_receipts") or any(
+        config.get(section, {}).get("enabled") for section in ("organizations", "education")
+    ):
         atomic_json(path, payload)
     else:
         with open(path, "w", encoding="utf-8") as f:
@@ -2195,8 +2312,8 @@ def _load_agent_economy(context, agent_id, cfg):
 # 13. AGENT ECONOMY INITIALIZATION
 # ---------------------------------------------------------------------------
 
-def _init_agent_economy(agent, cfg, context):
-    saved = _load_agent_economy(context, agent["id"], cfg)
+def _init_agent_economy(agent, cfg, context, *, new_adult=False):
+    saved = None if new_adult else _load_agent_economy(context, agent["id"], cfg)
     if saved:
         saved.setdefault("daily_expense_by_category", _empty_daily_categories())
         saved.setdefault("currency", cfg["currency"])
@@ -2250,6 +2367,8 @@ def _init_agent_economy(agent, cfg, context):
         _to_float(cfg.get("initial_savings_months_max", 6.0), 6.0))
     labor_savings = net_monthly * init_months * (0.7 + 0.6 * _to_float(state.get("econ_security", 0.5), 0.5))
     inheritance_assets = _infer_inheritance_amount(agent, cfg, baseline_monthly_income=gross_monthly)
+    if new_adult:
+        labor_savings = inheritance_assets = 0.0
     init_balance = labor_savings + inheritance_assets
 
     # Distribute initial balance across accounts
@@ -2262,6 +2381,9 @@ def _init_agent_economy(agent, cfg, context):
     age = int(_to_float(agent.get("age", 30), 30))
     work_years = max(0, age - 22)
     housing_fund_balance = hf_monthly * 12 * min(work_years, 15) * _rng.uniform(0.3, 0.7)
+
+    if new_adult:
+        housing_fund_balance = 0.0
 
     # Income target
     income_target_daily = max(40.0, base_hourly_income * _to_float(cfg.get("target_work_hours_per_day", 7.0), 7.0))
@@ -2498,6 +2620,11 @@ def on_simulation_start(context):
     os.makedirs(cfg.get("output_dir", "output/economy"), exist_ok=True)
     _step_hours(context, cfg)
 
+    # A lifecycle resume restores this world's ledger and each account together.
+    # Avoid replacing the restored period with a newer flat-file balance.
+    if context.get("resident_roster_restored") and "initial_system_total" in runtime:
+        return
+
     # Initialize macro economic state
     runtime["macro"] = _init_macro_state(cfg)
     runtime["sim_month_counter"] = 0
@@ -2584,10 +2711,13 @@ def _accrue_coarse_income(econ, cfg, days, sectors, *, agent=None, context=None)
     off the macro-adjusted ``hourly_income`` so recessions and layoffs still
     bite. Paid out of the firms pool via :func:`_pay_agent_income`, so money
     is conserved and the wage lands in the monthly tax base. A no-op when
-    today's wage/leave is already booked. Organization arrears are income on
-    receipt but do not replace the current day's labour obligation.
+    today's wage/leave is already booked. Organization arrears and job-board
+    commissions do not replace the current day's labour obligation.
     """
+    if agent and agent.get("born_in_run") and _employment_status(agent) != EMPLOYED_STATUS:
+        return 0.0
     current_income = _to_float(econ.get("daily_income", 0.0), 0.0)
+    current_income -= econ.get("daily_job_board_income", 0)
     if context is not None and (context.get("config", {}).get("organizations") or {}).get("enabled", False):
         day = int(context.get("day", 0))
         if econ.get("_organization_current_wage_day") == day:
@@ -2744,22 +2874,39 @@ def on_day_start(context):
     # Is a layoff-type policy event active today? (event -> economy bridge)
     event_layoff = _active_event_layoff(context)
     sectors = runtime.get("sectors")
+    payouts = payouts_by_agent(context.get("config", {}).get("run_output_dir"))
 
+    runtime["paid_rent_by_agent"] = {}
     for agent in context.get("agents", []):
         if agent.get("family_dependant"):
             continue
+        if agent.get("born_in_run") and "economy" not in agent:
+            _init_agent_economy(agent, cfg, context, new_adult=True)
         econ = agent.get("economy", {})
         if not isinstance(econ, dict):
             continue
 
         # Reset daily counters
         econ["daily_income"] = 0.0
+        econ.pop("daily_job_board_income", None)
         econ["daily_expense"] = 0.0
         econ["daily_expense_by_category"] = _empty_daily_categories()
         econ.pop("_daily_emergency_expense", None)
         if (context.get("config", {}).get("organizations") or {}).get("enabled", False):
             econ.pop("_organization_arrears_income", None)
             econ.pop("_organization_current_wage_day", None)
+
+        # Job receipts live in the same checkpoint as the credited balance.
+        # Replaying a period or resuming an account cannot pay it twice.
+        if payouts and (jobs := payouts.get(agent.get("id"))):
+            receipts = econ.setdefault("job_board_receipts", {})
+            new_jobs = {key: amount for key, amount in jobs.items() if key not in receipts}
+            if new_jobs:
+                total = sum(new_jobs.values())
+                _pay_agent_income(econ, total, sectors)
+                econ["daily_job_board_income"] = total
+                receipts.update(new_jobs)
+                _add_daily_log(context, agent, f"[JobBoard] jobs={len(new_jobs)} income={total}\n")
 
         # Daily income volatility
         base_hour = max(
@@ -2783,6 +2930,7 @@ def on_day_start(context):
         expense_mult = _macro_expense_multiplier(macro_state, cfg)
         if housing > 0:
             paid_rent = _pay_expense(econ, "housing", housing * expense_mult, cfg, sectors)
+            runtime["paid_rent_by_agent"][agent.get("id")] = paid_rent
             # Rent (not utilities) is routable to landlord agents at day end
             runtime["rent_paid_today"] = round(
                 _to_float(runtime.get("rent_paid_today", 0.0), 0.0) + paid_rent, 2)
@@ -2795,7 +2943,8 @@ def on_day_start(context):
         shocks = []
         for _ in range(days):
             shocks.extend(_check_daily_shocks(agent, econ, cfg, macro_state,
-                                              event_layoff=event_layoff, sectors=sectors))
+                                              event_layoff=event_layoff, sectors=sectors,
+                                              context=context))
         if shocks:
             econ.setdefault("shock_log", []).extend(shocks)
 
@@ -2892,6 +3041,8 @@ def on_agent_post_step(context):
         # Occasional bonus
         if _rng.random() < 0.10 + 0.20 * _to_float(econ.get("wealth_drive", 0.5), 0.5):
             income += _to_float(econ.get("hourly_income", 0.0), 0.0) * 0.5
+    if agent.get("born_in_run") and _employment_status(agent) != EMPLOYED_STATUS:
+        income = 0.0
     if income > 0:
         income = round(income, 2)
         income = _record_wage(agent, income, context)
@@ -2980,7 +3131,12 @@ def on_day_end(context):
     # P3: route today's consumption/rent shares to merchant & landlord agents,
     # then let distressed agents borrow from friends over the social network.
     _route_payments(agent_map, runtime, cfg, sectors)
-    _process_friend_loans(agent_map, agents_list, cfg)
+    aid = _process_friend_loans(agent_map, agents_list, cfg)
+    runtime["city_settlement"] = {
+        "day": day,
+        "price": price_level if infl and macro_state.get("enabled") else 1.0,
+        "residents": {},
+    }
 
     for agent in context.get("agents", []):
         if not isinstance(agent, dict) or agent.get("family_dependant"):
@@ -3002,6 +3158,7 @@ def on_day_end(context):
             * (0.90 + 0.35 * drive)
         ), 2)
 
+        withheld = 0.0
         # --- Monthly settlement ---
         if is_month_end:
             # Withhold tax & social insurance on *realized* gross wages.
@@ -3018,7 +3175,9 @@ def on_day_end(context):
                 withheld = round(tax_r + si_r, 2)
                 accounts["checking"] = round(
                     _to_float(accounts.get("checking", 0), 0) - withheld, 2)
-                _sector_add(sectors, "government", round(withheld - hf_indiv, 2))
+                move_government_pool(
+                    runtime, round(withheld - hf_indiv, 2), "tax_and_insurance", day=day
+                )
                 # Housing fund: individual part (from withholding) + employer
                 # match (paid by firms)
                 employer_match = _organization_payroll(context, agent, hf_employer, "housing_fund")
@@ -3109,7 +3268,7 @@ def on_day_end(context):
                     # Firms pay the gross bonus; its tax goes to government.
                     bonus_tax = round(bonus_gross - bonus_net, 2)
                     _sector_add(sectors, "firms", -bonus_tax)
-                    _sector_add(sectors, "government", bonus_tax)
+                    move_government_pool(runtime, bonus_tax, "bonus_tax", day=day)
                 else:
                     bonus_gross = organization_bonus
                     bonus_tax = round(bonus_gross * 0.15, 2)
@@ -3142,6 +3301,11 @@ def on_day_end(context):
         _sync_balance(econ)
         _save_agent_economy(context, agent, cfg)
 
+        runtime["city_settlement"]["residents"][agent.get("id")] = {
+            "withheld": withheld,
+            "rent": runtime.get("paid_rent_by_agent", {}).get(agent.get("id"), 0.0),
+            "aid": aid.get(agent.get("id"), "none") if aid is not None else None,
+        }
         runtime["day_rows"].append({
             "day": day,
             "agent_id": agent.get("id"),
@@ -3170,7 +3334,7 @@ def on_day_end(context):
 
     # --- Daily conservation audit ---
     if isinstance(sectors, dict):
-        agents = context.get("agents", [])
+        agents = _audit_accounts(context)
         system_total = _system_total(agents, sectors)
         initial_total = _to_float(
             runtime.get("initial_system_total", system_total), system_total)
@@ -3317,7 +3481,7 @@ def on_simulation_end(context):
                 # a deliberate injection is indistinguishable from a leak.
                 "initial_system_total": runtime.get("initial_system_total"),
                 "intervention_injected_total": runtime.get("intervention_injected_total", 0.0),
-                "final_system_total": _system_total(context.get("agents", []), sectors),
+                "final_system_total": _system_total(_audit_accounts(context), sectors),
             }, f, ensure_ascii=False, indent=2)
     audit_rows = runtime.get("audit_rows", [])
     if audit_rows:

@@ -31,6 +31,7 @@ from gaworld.research.batches_api import (
     cell_protocol,
     create,
     detail,
+    history,
     preflight,
     read,
 )
@@ -58,7 +59,7 @@ def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str
     try:
         with _LOCK:
             if path == PREFIX:
-                return {"batches": batches.listing()}, 200
+                return {"batches": history()}, 200
             if path == PREFIX + "/context":
                 return {
                     "providers": _research()._providers(),

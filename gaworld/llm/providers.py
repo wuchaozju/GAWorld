@@ -2,9 +2,12 @@ import inspect
 import json
 import os
 import re
+import threading
 import time
 import uuid
 from collections.abc import Callable
+from copy import copy
+from functools import partial
 from typing import Any
 
 import requests
@@ -23,6 +26,7 @@ from gaworld.llm.run_state import (
 from gaworld.llm.stats import GLOBAL_STATS
 from gaworld.logging_setup import get_logger
 from gaworld.settings import CONFIG
+from gaworld.settings.llm import _routing_entry_value, resolve_llm_target
 
 _LOG = get_logger("gaworld.llm")
 
@@ -99,6 +103,15 @@ def _clean_images(images: Any) -> list[dict[str, Any]]:
             continue
         cleaned.append({"media_type": str(item.get("media_type") or "image/png"), "data": data})
     return cleaned
+
+
+def bind_resident(llm: Callable[..., str], agent_id: int) -> Callable[[str], str]:
+    """Adapt a routed model to a prompt-only hook, retaining legacy one-argument callables."""
+    try:
+        inspect.signature(llm).bind_partial(agent_id=agent_id)
+    except (TypeError, ValueError):
+        return llm
+    return partial(llm, agent_id=agent_id)
 
 
 def _accepted_overrides(provider: Any, overrides: dict[str, Any]) -> dict[str, Any]:
@@ -775,6 +788,10 @@ def build_provider(cfg: dict[str, Any], *, attempts: int = 3):
     minute of silence in a UI that promised an answer.
     """
     p_type = cfg.get("type")
+    if p_type == "chatgpt_subscription":
+        from gaworld.llm.chatgpt_subscription import ChatGPTSubscriptionProvider
+
+        return ChatGPTSubscriptionProvider(cfg.get("model", ""), cfg.get("timeout", 120))
     if p_type == "ollama":
         return OllamaProvider(
             cfg.get("url", "http://localhost:11434/api/generate"),
@@ -906,57 +923,6 @@ def probe_provider(cfg: dict[str, Any], *, timeout: int = 30) -> dict[str, Any]:
 FAILURE_POLICIES = ("pause_and_ask", "fail", "ordered_fallback")
 
 
-def _routing_entry_value(entry):
-    """Normalise a routing entry to a ``(provider, model)`` tuple.
-
-    Phase 4 entries are dicts ``{"provider": ..., "model": ...}``; legacy
-    routing values are plain provider-name strings.
-    """
-    if isinstance(entry, dict):
-        return entry.get("provider"), entry.get("model")
-    return entry, None
-
-
-def resolve_llm_target(routing, task=None, agent_id=None, provider=None):
-    """Resolve which provider/model a call should hit — the single
-    resolution point for Phase 4 routing.
-
-    Precedence, deterministic and never dict/registration/env order:
-
-    1. explicit per-call ``provider`` override
-    2. per-agent assignment (``routing["agents"][str(agent_id)]`` —
-       keys are exact GAWorld int IDs, JSON gives them as strings)
-    3. per-task assignment (``routing["tasks"][task]``)
-    4. experiment/default (``routing["default"]``)
-
-    Returns ``{"provider": str|None, "model": str|None,
-    "source": "explicit"|"agent"|"task"|"default"}``. A ``None``
-    provider means "no routing config matched — fall back to the
-    registered default", preserving standalone GAWorld behaviour.
-    """
-    routing = routing or {}
-    if provider:
-        return {"provider": str(provider), "model": None, "source": "explicit"}
-    agents = routing.get("agents") or {}
-    if agent_id is not None:
-        hit = agents.get(str(agent_id))
-        if hit:
-            name, model = _routing_entry_value(hit)
-            if name:
-                return {"provider": str(name), "model": model, "source": "agent"}
-    tasks = routing.get("tasks") or {}
-    if task:
-        hit = tasks.get(task)
-        if hit:
-            name, model = _routing_entry_value(hit)
-            if name:
-                return {"provider": str(name), "model": model, "source": "task"}
-    name, model = _routing_entry_value(routing.get("default"))
-    if name:
-        return {"provider": str(name), "model": model, "source": "default"}
-    return {"provider": None, "model": None, "source": "default"}
-
-
 def validate_llm_routing(cfg, selected_agent_ids=None, known_providers=None):
     """Validate an experiment ``llm`` routing config before launch.
 
@@ -1082,12 +1048,24 @@ class LLMRoutingFailure(Exception):
 class LLMRouter:
     """Lightweight router for selecting providers by task or agent."""
 
+    @property
+    def last_call(self) -> dict | None:
+        """The calling worker's own provenance, including any failed attempts."""
+        return getattr(getattr(self, "_calls", None), "last", None)
+
     def __init__(self, config):
         self.config = config
         self.providers = self._init_providers()
         self.routing = config.get("llm", {}).get("routing", {})
-        # Provenance of the most recent call (resolved target + attempts).
-        self.last_call: dict | None = None
+
+    def _backend(self, name, model=None):
+        backend = self.providers[name]
+        # Structured routes can pin two different models on one endpoint.
+        # A call must never mutate the shared provider, even temporarily.
+        if model and hasattr(backend, "model") and backend.model != model:
+            backend = copy(backend)
+            backend.model = model
+        return backend
 
     def _init_providers(self):
         providers = {}
@@ -1174,7 +1152,13 @@ class LLMRouter:
             # exception is the legacy global ``fallback`` list, which keeps
             # its pre-Phase-4 semantics for standalone runs.
             chain = self._resolve_chain(task=task, agent_id=agent_id, provider=provider)
-            if failure_policy is not None or self.routing.get("failure_policy"):
+            # A resident assignment pins the model. Only an explicit
+            # ordered_fallback policy can substitute a different backend.
+            if (
+                resolved["source"] == "agent"
+                or failure_policy is not None
+                or self.routing.get("failure_policy")
+            ):
                 chain = chain[:1]
         # Dev run-state ledger: observability/accounting only — it never
         # decides routing outcomes. Routing stays explicit > agent > task >
@@ -1185,21 +1169,18 @@ class LLMRouter:
         if not allow_fallback:
             chain = chain[:1]
 
-        self.last_call = {
+        attempts: list[dict[str, Any]] = []
+        if not hasattr(self, "_calls"):
+            self.__dict__.setdefault("_calls", threading.local())
+        self._calls.last = {
             "agent_id": agent_id,
             "task": task,
             "resolved": dict(resolved, provider=primary),
             "policy": policy,
-            "attempts": [],
+            "attempts": attempts,
         }
         if not chain or chain[0] not in self.providers:
             raise ValueError(f"Provider '{chain[0] if chain else ''}' not found in config.")
-            # Falling back to a different model is the right default for a
-            # simulation — a finished run beats a crashed one. It is the
-            # wrong default for an experiment: cells answered by different
-            # models turn a between-arm comparison into a between-model
-            # one, silently, and nothing downstream can detect it.
-            chain = chain[:1]
         # Only forward the overrides the caller actually set. Passing
         # ``system=None`` unconditionally would break any provider-shaped
         # object whose ``call`` still takes the prompt alone.
@@ -1224,17 +1205,24 @@ class LLMRouter:
         for index, provider_name in enumerate(chain):
             call_scope.check()
             started = time.perf_counter()
+            model = resolved["model"] if index == 0 else None
             try:
                 with provider_context(provider_name):
                     before_attempt(provider_name)
-                    result = self.providers[provider_name].call(
-                        prompt, **_accepted_overrides(self.providers[provider_name], overrides)
-                    )
+                    backend = self._backend(provider_name, model)
+                    model = getattr(backend, "model", model)
+                    result = backend.call(prompt, **_accepted_overrides(backend, overrides))
                 if not str(result or "").strip():
                     raise _empty_completion(provider_name)
                 elapsed_ms = int((time.perf_counter() - started) * 1000)
-                self.last_call["attempts"].append(
-                    {"provider": provider_name, "fallback_index": index, "ok": True, "error": None}
+                attempts.append(
+                    {
+                        "provider": provider_name,
+                        "model": model,
+                        "fallback_index": index,
+                        "ok": True,
+                        "error": None,
+                    }
                 )
                 GLOBAL_STATS.record(
                     task=task or "",
@@ -1288,9 +1276,10 @@ class LLMRouter:
                     exc,
                 )
                 last_exc = exc
-                self.last_call["attempts"].append(
+                attempts.append(
                     {
                         "provider": provider_name,
+                        "model": model,
                         "fallback_index": index,
                         "ok": False,
                         "error_type": _classify_llm_failure(exc),
@@ -1359,7 +1348,9 @@ def available_providers():
     """Configured provider names with their type and model, for UI pickers."""
     llm_cfg = CONFIG.get("llm", {}) if isinstance(CONFIG, dict) else {}
     out = []
-    for name, cfg in (llm_cfg.get("providers", {}) or {}).items():
+    from gaworld.llm.chatgpt_subscription import selectable_providers
+
+    for name, cfg in selectable_providers(llm_cfg.get("providers") or {}).items():
         if not isinstance(cfg, dict):
             continue
         out.append(
@@ -1392,8 +1383,11 @@ def provider_supports_images(task=None, agent_id=None, provider=None) -> bool:
     an image part to a text-only model and getting an opaque 400 back, or
     worse, an answer that quietly ignored it.
     """
-    name = resolve_provider(task=task, agent_id=agent_id, provider=provider)
-    backend = LLM_ROUTER.providers.get(name)
+    target = resolve_llm_target(LLM_ROUTER.routing, task=task, agent_id=agent_id, provider=provider)
+    name = target["provider"] or next(iter(LLM_ROUTER.providers))
+    if name not in LLM_ROUTER.providers:
+        return False
+    backend = LLM_ROUTER._backend(name, target["model"])
     return bool(getattr(backend, "supports_images", False))
 
 

@@ -37,15 +37,18 @@ from typing import Any
 
 import numpy as np
 
+from gaworld.behavior.activities import is_sleep_activity
 from gaworld.behavior.dynamic import insert_activity_into_schedule as dynamic_insert_activity
+from gaworld.cognition.attention import interrupted_action, perception_focus, pressing_needs
 from gaworld.cognition.realism import (
+    advance_needs,
     compute_episode_salience,
     infer_episode_tags,
     infer_interaction_signal,
     relationship_update,
     update_habits_from_episode,
-    update_needs,
 )
+from gaworld.core.text import compact_text
 from gaworld.distributed.comm import (
     extract_sender_agent_ids,
     format_inbox_context,
@@ -86,8 +89,10 @@ from gaworld.sim._schedule import (
     replan_affected_interval,
     reshape_day_for_life_event,
     resolve_life_event_activities,
+    schedule_items,
 )
 from gaworld.sim._step import (
+    _accept_activity_change,
     _event_severity,
     _pick_reshape_life_event,
     format_transient_thought,
@@ -101,7 +106,14 @@ from gaworld.sim._utils import (
     _time_str_to_minutes,
 )
 from gaworld.sim.step_record import build_agent_step_payload
-from gaworld.world.location import move_agent
+from gaworld.social.plugin import completed_encounter
+from gaworld.world.location import (
+    COMMUTE_ACTIVITIES,
+    activity_destination,
+    describe_transit,
+    move_agent,
+    still_in_transit,
+)
 
 _LOG = get_logger("gaworld.sim")
 
@@ -181,7 +193,12 @@ def _stage_prepare(agent, step, sim, *, scope):
     )
     scheduled_activity = get_activity_for_time(scope.schedule_map[agent_id], scope.time_str)
     inbox_messages = scope.distributed_inbox.get(agent_id, [])
-    social_context = get_social_context(agent, scope.agents_by_id)
+    step["_en_route"] = still_in_transit(agent, scope.time_str, scope.day)
+    if is_sleep_activity(scheduled_activity):
+        agent["_recent_social_partners"] = []
+        social_context = ""
+    else:
+        social_context = get_social_context(agent, scope.agents_by_id)
     inbox_context = format_inbox_context(
         inbox_messages,
         max_items=int(scope.distributed_config.get("max_inbound_per_step", 3)),
@@ -239,23 +256,6 @@ def _stage_prepare(agent, step, sim, *, scope):
     step["_env_context"] = step_env_context
 
 
-def _activity_at(schedule, time_str):
-    """The activity at ``time_str``, tolerating both schedule shapes.
-
-    ``schedule_map`` holds ``(time, activity)`` tuples, but two places in the
-    simulator write the dict form instead — and ``get_activity_for_time``
-    only reads tuples (a dict iterates as its keys, so every entry is
-    skipped and the resident comes out as "个人时间"). This reads both.
-    """
-    items = []
-    for item in schedule or []:
-        if isinstance(item, (list, tuple)) and len(item) >= 2:
-            items.append((str(item[0]), str(item[1])))
-        elif isinstance(item, dict):
-            items.append((str(item.get("time", "")), str(item.get("activity", ""))))
-    return get_activity_for_time(items, time_str)
-
-
 def _stage_appraise(agent, step, sim, *, scope):
     """Assess this resident's events before they act on them.
 
@@ -290,7 +290,7 @@ def _stage_appraise(agent, step, sim, *, scope):
     events = appraisal.get("events") or []
     if any(ev.get("schedule_changes") for ev in events):
         schedule = scope.schedule_map.get(agent["id"]) or []
-        updated = _activity_at(schedule, scope.time_str)
+        updated = get_activity_for_time(schedule, scope.time_str)
         if updated:
             step["scheduled_activity"] = updated
             step["activity"] = updated
@@ -304,6 +304,12 @@ def _stage_perceive(agent, step, sim, *, scope):
     step_env_context = step.get("_env_context", "")
     # K4: surface Controller denials from the previous step so the
     # agent can perceive why its action didn't happen.
+    bedtime = is_sleep_activity(step.get("activity", scheduled_activity)) and not step.get("_en_route")
+    # Some perception hooks mark messages as read or learn from a bulletin.
+    # Leave those for waking. Emergency evaluation still sees _env_events.
+    if bedtime and not step.get("_single_step_activity"):
+        step["_perception"] = "睡眠时段，暂未留意周围动静。"
+        return
     _denials = agent.pop("_action_denials", None)
     if _denials:
         _denial_text = "；".join(str(d) for d in _denials)
@@ -351,11 +357,27 @@ def _stage_perceive(agent, step, sim, *, scope):
         step_env_context,
         policy_desc if scope.policy else None,
         extra_sections=extra_sections,
+        focus=(
+            perception_focus(
+                agent,
+                step.get("activity", scheduled_activity),
+                scope.day,
+                scope.time_str,
+                en_route=bool(step.get("_en_route")),
+            )
+            if scope.human_realism_enabled
+            else None
+        ),
     )
 
 
 def _stage_interrupts(agent, step, sim, *, scope):
     scheduled_activity = step.get("scheduled_activity", "")
+    if step.get("_en_route"):
+        # Movement will finish the pending trip before a new destination
+        # can be acted on. Do not insert a phantom errand on the way.
+        step["_transient_thought"] = {}
+        return
     # K3i: interrupt/thought computation rides the interrupts.compose
     # filter (DynamicBehaviorPlugin; engines return {} for "no change",
     # never None). None here means no producer ran — fall back to the
@@ -382,8 +404,46 @@ def _stage_interrupts(agent, step, sim, *, scope):
     step["_transient_thought"] = transient_thought
 
 
+def _next_slot(scope, agent_id):
+    now = _time_str_to_minutes(scope.time_str)
+    if now is not None:
+        for clock, activity in schedule_items((scope.schedule_map or {}).get(agent_id)):
+            minute = _time_str_to_minutes(clock)
+            if minute is not None and minute > now:
+                return clock, activity, minute - now
+    return None
+
+
+def _routine_context(agent, activity, scope):
+    """Concrete constraints for planning, including unfinished trips and the next commitment."""
+    facts = [f"这段时间原定{activity}。"]
+    if scope.human_realism_enabled:
+        prior = interrupted_action(agent, activity, scope.day, scope.time_str)
+        if prior:
+            facts.append(f"被打断前做的是「{prior}」。")
+    previous = agent.get("last_action")
+    if previous:
+        facts.append(f"上一步做了{str(previous)[:64]}。")
+    slot = _next_slot(scope, agent["id"])
+    if slot:
+        clock, upcoming, remaining = slot
+        facts.append(f"{remaining} 分钟后（{clock}）计划{upcoming}。")
+    if scope.human_realism_enabled:
+        facts.extend(pressing_needs(agent.get("state", {})))
+    return "".join(facts)
+
+
 def _stage_plan(agent, step, sim, *, scope):
-    scheduled_activity = step.get("scheduled_activity", "")
+    scheduled_activity = step.get("activity", step.get("scheduled_activity", ""))
+    if step.get("_en_route"):
+        destination = agent["locations"].get("destination", "目的地")
+        step["_plan_struct"] = {"plan": f"先到{destination}，再看接下来的安排。"}
+        step["_plan_text"] = step["_plan_struct"]["plan"]
+        return
+    if is_sleep_activity(scheduled_activity) and not step.get("_transient_thought"):
+        step["_plan_struct"] = {}
+        step["_plan_text"] = ""
+        return
     perc = step.get("_perception", "")
     social_context = step.get("social_context", "")
     step_recollections = step.setdefault("_recollections", [])
@@ -426,81 +486,129 @@ def _stage_plan(agent, step, sim, *, scope):
     plan_refs["memory_hint"] = plan_recall.get("hint", "")
     plan_refs["recollection"] = plan_recall.get("recollection", "")
     plan_refs["transient_thought"] = step.get("_transient_thought")
+    plan_refs["location_time_relevant"] = True
+    plan_refs["location_time_text"] += "\n" + _routine_context(agent, scheduled_activity, scope)
     plan = scope.planning(agent, perc, recall_context=plan_recall, decision_refs=plan_refs)
     step["_plan_struct"] = plan
     step["_plan_text"] = format_plan_text(plan)
+
+
+def _reshape_for_life_event(agent, step, scope):
+    """Apply a serious event to the original schedule before considering diversions."""
+    if not scope.life_event_reshape_enabled:
+        return None
+    event = _pick_reshape_life_event(step.get("life_events", []))
+    if event is None:
+        return None
+    agent_id = agent["id"]
+    immediate, follow = resolve_life_event_activities(event)
+    schedule, changes = reshape_day_for_life_event(
+        schedule_items(scope.schedule_map.get(agent_id)),
+        scope.time_str,
+        event,
+        window_minutes=scope.life_event_reshape_window,
+        immediate_activity=immediate,
+        follow_activity=follow,
+    )
+    if not changes:
+        return None
+    scope.schedule_map[agent_id] = schedule
+    for activity in (immediate, follow):
+        if ensure_action_space_for_activity(agent, scope.actions[agent_id], activity) and scope.stateful:
+            save_action_space(agent_id, scope.actions[agent_id])
+    title = event.get("title", "突发事件")
+    log = (
+        f"[LifeReshape {scope.time_str}] 因“{title}”"
+        f"（严重度 {_event_severity(event):.2f}）重排当天，改动 {len(changes)} 项\n"
+    )
+    scope.daily_logs[agent_id] += log
+    append_agent_log(agent, log)
+    return immediate, f"人生事件：{title}"
+
+
+def _insert_diversion(agent_id, step, scope, activity, insertion):
+    duration = max(1, int(insertion.get("duration_minutes", 30)))
+    schedule = dynamic_insert_activity(
+        schedule_items(scope.schedule_map.get(agent_id)),
+        scope.time_str,
+        activity,
+        duration_minutes=duration,
+        original_activity=step["scheduled_activity"],
+    )
+    scope.schedule_map[agent_id] = schedule
+    # The city's next tick can be hours away. Charge this resident only
+    # until the return slot, next commitment or midnight, whichever is first.
+    now = _time_str_to_minutes(scope.time_str)
+    if now is not None:
+        end = next(
+            (minute for t, _ in schedule if (minute := _time_str_to_minutes(t)) is not None and minute > now),
+            24 * 60,
+        )
+        step["_activity_minutes"] = min(end - now, duration, scope.step_minutes or duration)
 
 
 def _stage_adjust_activity(agent, step, sim, *, scope):
     agent_id = agent["id"]
     scheduled_activity = step.get("scheduled_activity", "")
     transient_thought = step.get("_transient_thought")
-    activity, change_reason, changed = maybe_adjust_activity(
-        agent,
-        scope.time_str,
-        scheduled_activity,
-        step.get("_perception", ""),
-        step.get("_plan_text", ""),
-        step.get("_env_context", ""),
-        step.get("_env_events", []),
-        step.get("policy_desc"),
-        transient_thought=transient_thought,
-        social_context=step.get("social_context", ""),
-    )
-    # --- Dynamic behaviour system: apply if LLM didn't change ---
-    _dyn_result = transient_thought.get("dynamic_result") if isinstance(transient_thought, dict) else None
-    if _dyn_result and not changed and _dyn_result.get("changed"):
-        activity = _dyn_result["activity"]
-        change_reason = _dyn_result.get("reason", "动态行为系统触发")
-        changed = True
-    # Apply mood delta from dynamic system
-    if _dyn_result and _dyn_result.get("mood_delta"):
-        _mood_d = float(_dyn_result["mood_delta"])
-        state = agent.get("state", {})
-        state["emotion"] = max(0.0, min(1.0, float(state.get("emotion", 0.5)) + _mood_d))
-    # Apply schedule insertion from dynamic system
-    if _dyn_result and _dyn_result.get("schedule_insert") and changed:
-        _si = _dyn_result["schedule_insert"]
-        _sched_tuples = [
-            (s.get("time", ""), s.get("activity", "")) if isinstance(s, dict) else s
-            for s in scope.schedule_map.get(agent_id, [])
-        ]
-        _new_sched = dynamic_insert_activity(
-            _sched_tuples,
-            _si["insert_time"],
-            _si["activity"],
-            duration_minutes=_si.get("duration_minutes", 30),
-            resumable=True,
-            original_activity=_si.get("original_activity", scheduled_activity),
-        )
-        # Convert back to schedule format used by the simulator
-        scope.schedule_map[agent_id] = [{"time": t, "activity": a} for t, a in _new_sched]
-    # Log social encounters from dynamic system
-    if _dyn_result and _dyn_result.get("social_encounters"):
-        for _enc in _dyn_result["social_encounters"]:
-            _LOG.debug("agent_%s social_encounter: %s", agent_id, _enc.get("activity", ""))
-
-    # A pre-step hook may force an activity (e.g. economy income-seek);
-    # it wins only when it actually changed the seeded value. The pre-K2
-    # code re-read step["activity"] unconditionally, letting the seeded
-    # scheduled_activity clobber the LLM/dynamic adjustment above —
-    # which silently disabled routine changes on the mainline path.
+    proposal = transient_thought.get("dynamic_result") if isinstance(transient_thought, dict) else None
+    for encounter in (proposal or {}).get("social_encounters", []):
+        _LOG.debug("agent_%s social_encounter: %s", agent_id, encounter.get("activity", ""))
     hook_activity = step.get("activity", scheduled_activity)
-    if hook_activity != scheduled_activity:
-        activity = hook_activity
-    if activity != scheduled_activity and not changed:
+    reshaped = _reshape_for_life_event(agent, step, scope)
+    _dyn_result = None
+    if reshaped:
+        activity, change_reason = reshaped
         changed = True
-        hook_reason = str(step.get("change_reason", "")).strip()
-        if hook_reason:
-            change_reason = hook_reason
-    if changed:
-        scope.schedule_map[agent_id] = apply_schedule_override(
-            scope.schedule_map[agent_id],
+    elif hook_activity != scheduled_activity:
+        activity = hook_activity
+        change_reason = str(step.get("change_reason", "")).strip()
+        changed = True
+    elif step.get("_en_route"):
+        activity, change_reason, changed = scheduled_activity, "", False
+    else:
+        activity, change_reason, changed = maybe_adjust_activity(
+            agent,
             scope.time_str,
-            activity,
+            scheduled_activity,
+            step.get("_perception", ""),
+            step.get("_plan_text", ""),
+            step.get("_env_context", ""),
+            step.get("_env_events", []),
+            step.get("policy_desc"),
+            transient_thought=transient_thought,
+            social_context=step.get("social_context", ""),
         )
-        updated = ensure_action_space_for_activity(agent, scope.actions[agent_id], activity)
-        if updated and scope.stateful:
+        if (
+            proposal
+            and proposal.get("changed")
+            and proposal.get("activity") not in (None, "", scheduled_activity)
+        ):
+            # An explicit refusal (including a clock veto) wins. An unasked
+            # model leaves the decision to the interrupt engine.
+            if not changed and not change_reason:
+                activity, change_reason, changed = _accept_activity_change(
+                    proposal["activity"], scope.time_str, scheduled_activity, proposal.get("reason", "")
+                )
+            if changed and activity == proposal["activity"]:
+                _dyn_result = proposal
+
+    # Only an accepted interrupt can change mood, schedule a return, or
+    # teach the resident to avoid a place.
+    if _dyn_result and _dyn_result.get("mood_delta"):
+        delta = float(_dyn_result["mood_delta"])
+        state = agent.setdefault("state", {})
+        state["emotion"] = max(0.0, min(1.0, float(state.get("emotion", 0.5)) + delta))
+    # A one-step override (e.g. a player waking briefly) already supplies
+    # its action. Neither cache it nor carry it into the rest of the day.
+    if changed and not reshaped and activity != step.get("_single_step_activity"):
+        if _dyn_result and _dyn_result.get("schedule_insert"):
+            _insert_diversion(agent_id, step, scope, activity, _dyn_result["schedule_insert"])
+        else:
+            scope.schedule_map[agent_id] = apply_schedule_override(
+                scope.schedule_map[agent_id], scope.time_str, activity
+            )
+        if ensure_action_space_for_activity(agent, scope.actions[agent_id], activity) and scope.stateful:
             save_action_space(agent_id, scope.actions[agent_id])
 
     # P3: a *persistent* anomaly (non-resumable physical / emergency
@@ -516,12 +624,8 @@ def _stage_adjust_activity(agent, step, sim, *, scope):
         )
         _cur_min = _time_str_to_minutes(scope.time_str)
         if _persistent_anomaly and scheduled_activity and _cur_min is not None:
-            _sched_tuples = [
-                (s.get("time", ""), s.get("activity", "")) if isinstance(s, dict) else tuple(s)
-                for s in scope.schedule_map.get(agent_id, [])
-            ]
             _new_sched, _replan_changes = replan_affected_interval(
-                _sched_tuples,
+                schedule_items(scope.schedule_map.get(agent_id)),
                 scope.time_str,
                 _minutes_to_time_str(min(24 * 60 - 1, _cur_min + scope.replan_window_minutes)),
                 is_affected=lambda t, a, _d=scheduled_activity: a == _d,
@@ -536,43 +640,6 @@ def _stage_adjust_activity(agent, step, sim, *, scope):
                 )
                 scope.daily_logs[agent_id] += _replan_log
                 append_agent_log(agent, _replan_log)
-    # Part B: a serious, routine-impacting life event (illness, family
-    # emergency, being framed) deterministically bends the rest of the day
-    # around it — bypassing the probabilistic routine-change gate above,
-    # which a high-commitment activity's resistance would usually win.
-    if scope.life_event_reshape_enabled:
-        _reshape_ev = _pick_reshape_life_event(step.get("life_events", []))
-        if _reshape_ev is not None:
-            _sched_tuples = [
-                (s.get("time", ""), s.get("activity", "")) if isinstance(s, dict) else tuple(s)
-                for s in scope.schedule_map.get(agent_id, [])
-            ]
-            _imm, _fol = resolve_life_event_activities(_reshape_ev)
-            _new_sched, _reshape_changes = reshape_day_for_life_event(
-                _sched_tuples,
-                scope.time_str,
-                _reshape_ev,
-                window_minutes=scope.life_event_reshape_window,
-                immediate_activity=_imm,
-                follow_activity=_fol,
-            )
-            if _reshape_changes:
-                scope.schedule_map[agent_id] = [{"time": t, "activity": a} for t, a in _new_sched]
-                activity = _imm
-                changed = True
-                change_reason = f"人生事件：{_reshape_ev.get('title', '突发事件')}"
-                for _evt_activity in (_imm, _fol):
-                    _upd = ensure_action_space_for_activity(agent, scope.actions[agent_id], _evt_activity)
-                    if _upd and scope.stateful:
-                        save_action_space(agent_id, scope.actions[agent_id])
-                _reshape_log = (
-                    f"[LifeReshape {scope.time_str}] 因“{_reshape_ev.get('title', '突发事件')}”"
-                    f"（严重度 {_event_severity(_reshape_ev):.2f}）重排当天，"
-                    f"改动 {len(_reshape_changes)} 项\n"
-                )
-                scope.daily_logs[agent_id] += _reshape_log
-                append_agent_log(agent, _reshape_log)
-
     # K3i: observers react to the applied interrupt result (e.g. the
     # spatial-preferences plugin records location-bound anomalies).
     scope.hook_bus.emit(
@@ -585,14 +652,29 @@ def _stage_adjust_activity(agent, step, sim, *, scope):
         day=scope.day,
         time_str=scope.time_str,
     )
+    slot = _next_slot(scope, agent_id)
+    if slot and slot[2] < (scope.step_minutes or 0):
+        step["_activity_minutes"] = min(slot[2], step.get("_activity_minutes", slot[2]))
     step["_activity"] = activity
     step["_changed"] = changed
     step["_change_reason"] = change_reason
 
 
+def _activity_window(step, scope, activity):
+    # A diversion can end before the next city tick. A final bedtime
+    # can cover the whole night, including the journey home.
+    if "_activity_minutes" in step:
+        return step["_activity_minutes"]
+    if is_sleep_activity(activity) and "_overnight_minutes" in step:
+        return step["_overnight_minutes"]
+    return scope.step_minutes or 30
+
+
 def _stage_move(agent, step, sim, *, scope):
     activity = step.get("_activity", step.get("scheduled_activity", ""))
-    desired_location = scope.resolve_location(agent, activity, scope.time_str, scope.city_map)
+    desired_location = activity_destination(agent, activity, scope.time_str, scope.day)
+    if desired_location is None:
+        desired_location = scope.resolve_location(agent, activity, scope.time_str, scope.city_map)
     # K3i: plugins may rewrite the resolved location (aversion-aware
     # redirection rides this filter).
     desired_location = scope.hook_bus.filter(
@@ -606,6 +688,7 @@ def _stage_move(agent, step, sim, *, scope):
     # K4: structured moves pass the Controller's validation gate. A
     # denial keeps the agent where it is (move_agent falls back to the
     # origin) and surfaces the reason in its next perception.
+    blocked = ""
     if desired_location:
         _verdict = sim.controller.validate(
             ActionRequest(
@@ -616,24 +699,29 @@ def _stage_move(agent, step, sim, *, scope):
             sim,
         )
         if not _verdict.allowed:
-            agent.setdefault("_action_denials", []).append(
-                f"你想前往【{desired_location}】，但没能成行：{_verdict.reason}"
-            )
+            blocked = f"你想前往【{desired_location}】，但没能成行：{_verdict.reason}"
             desired_location = None
         elif _verdict.rewritten is not None:
             desired_location = _verdict.rewritten.params.get("to", desired_location)
+    travel_window = _activity_window(step, scope, activity)
     movement = move_agent(
         agent,
         desired_location=desired_location,
         activity=activity,
         time_str=scope.time_str,
-        step_minutes=scope.step_minutes,
+        step_minutes=travel_window,
         city_map=scope.city_map,
+        day=scope.day,
     )
+    if movement["travel"].get("status") == "unreachable":
+        blocked = f"找不到去【{movement['target_location']}】的可行路线"
+    if blocked:
+        agent.setdefault("_action_denials", []).append(blocked)
+        step["_move_blocked"] = blocked
     scope.hook_bus.emit(
         "agent.moved",
         agent=agent,
-        activity=activity,
+        activity="调整行程" if blocked else activity,
         movement=movement,
         city_map=scope.city_map,
         day=scope.day,
@@ -657,30 +745,67 @@ def _stage_select_action(agent, step, sim, *, scope):
     plan_text = step.get("_plan_text", "")
     step_recollections = step.setdefault("_recollections", [])
     effective_activity = activity
-    if travel.get("status") in {"departed", "in_transit"}:
-        act = f"乘坐{travel.get('mode', '交通工具')}移动"
+    on_the_way = travel.get("status") in {"departed", "in_transit"}
+    available = _activity_window(step, scope, activity)
+    # Only an 'arrived' trip departed and finished *this* tick. A stationary
+    # arrival frame may retain the prior leg for replay, already paid for.
+    if travel.get("status") == "arrived":
+        available = max(0, available - travel["minutes"])
+    step["_available_minutes"] = available
+    commute = activity in COMMUTE_ACTIVITIES and bool(resolved_location and movement)
+    if on_the_way or step.get("_move_blocked") or not available or commute:
+        if not available:
+            effective_activity = "抵达目的地"
+            act = f"抵达{resolved_location}"
+            outcome = act if commute else f"刚到【{resolved_location}】，还没来得及{activity}"
+        elif on_the_way:
+            act, outcome = describe_transit(movement)
+            effective_activity = f"前往{movement['target_location']}"
+        elif step.get("_move_blocked"):
+            # Destination actions (including work dispatch) never ran.
+            effective_activity = "调整行程"
+            act = "留在原地，重新安排路线"
+            outcome = f"{step['_move_blocked']}，暂时留在【{resolved_location}】"
+        else:
+            # This leg is already complete. Don't draw another departure,
+            # route change or delay for the remainder of the commute slot.
+            act = (
+                describe_transit(movement)[0]
+                if movement.get("just_arrived")
+                else f"已在{resolved_location}，整理随身物品"
+            )
+            effective_activity = "抵达目的地"
         action_meta = {
             "decision_driver": "时空约束",
             "commitment_level": _activity_commitment_level(activity),
             "scores": {act: {"weight": 1.0, "components": {}, "styles": ["quick"]}},
         }
-        outcome = (
-            f"从【{resolved_location}】前往【{movement['target_location']}】，"
-            f"使用【{travel.get('mode', '未知方式')}】，路程约 {travel.get('distance_km', 0.0):.1f} km，"
-            f"预计 {travel.get('minutes', 0)} 分钟"
-        )
-        location_bias = {}
-        effective_activity = f"前往{movement['target_location']}"
+    elif is_sleep_activity(activity):
+        act, action_meta = choose_action(agent, activity, {}, return_debug=True)
     else:
-        location_bias = get_location_action_bias(
-            agent,
-            resolved_location,
-            scope.city_map_text,
-            scope.actions[agent_id],
-        )
+        space = scope.actions[agent_id]
+        cache = getattr(sim, "extras", {}).get("action_cache")
+        if cache is not None and cache.candidates:
+            # Covers unscheduled interruptions and mid-day profile changes.
+            cache.ensure(agent, space, [activity])
         location_time_relevant = _is_location_time_relevant(
             activity, time_str=scope.time_str, location=resolved_location
         )
+        if cache is not None and cache.locations:
+            location_bias = (
+                cache.bias(
+                    agent,
+                    resolved_location,
+                    scope.city_map_text,
+                    space,
+                    activity,
+                    (scope.schedule_map or {}).get(agent_id, []),
+                )
+                if location_time_relevant
+                else {}
+            )
+        else:
+            location_bias = get_location_action_bias(agent, resolved_location, scope.city_map_text, space)
         action_prefetch_refs = _build_decision_reference_bundle(
             agent,
             activity,
@@ -720,6 +845,14 @@ def _stage_select_action(agent, step, sim, *, scope):
         action_refs["memory_hint"] = action_recall.get("hint", "")
         action_refs["recollection"] = action_recall.get("recollection", "")
         action_refs["transient_thought"] = step.get("_transient_thought")
+        action_refs["score_components"] = scope.hook_bus.filter(
+            "action.score_components",
+            {},
+            agent=agent,
+            activity=activity,
+            day=scope.day,
+            time_str=scope.time_str,
+        )
         act, action_meta = choose_action(
             agent,
             activity,
@@ -739,6 +872,7 @@ def _stage_select_action(agent, step, sim, *, scope):
                 time_str=scope.time_str,
             ),
         )
+    if not on_the_way and not step.get("_move_blocked") and available:
         # K2: plugins may rewrite the selected action (filter
         # semantics — with no subscribers the value passes through).
         act = scope.hook_bus.filter(
@@ -759,10 +893,13 @@ def _stage_select_action(agent, step, sim, *, scope):
             agent=agent,
             activity=activity,
             action=act,
+            action_scores=action_meta.get("scores", {}),
             day=scope.day,
             time_str=scope.time_str,
+            step_minutes=available,
             location=resolved_location,
         )
+    step["_sleeping"] = is_sleep_activity(effective_activity) and is_sleep_activity(act)
     step["_effective_activity"] = effective_activity
     step["_act"] = act
     step["_action_meta"] = action_meta
@@ -770,6 +907,9 @@ def _stage_select_action(agent, step, sim, *, scope):
 
 
 def _stage_reflect(agent, step, sim, *, scope):
+    if step.get("_sleeping"):
+        step.update(_refl_struct={}, _refl_text="")
+        return
     effective_activity = step.get("_effective_activity", step.get("_activity", ""))
     act = step.get("_act", "")
     outcome = step.get("_outcome", "")
@@ -805,47 +945,101 @@ def _stage_reflect(agent, step, sim, *, scope):
     )
     if reflection_recall.get("recollection"):
         step_recollections.append(reflection_recall["recollection"])
+    expected = compact_text((step.get("_plan_struct") or {}).get("expected_outcome"), max_chars=80)
+    if expected:
+        reflection_recall = {**reflection_recall, "expectation_hint": f"事前的预期（尚待核实）：{expected}"}
     refl = scope.reflection(agent, outcome, recall_context=reflection_recall)
     step["_refl_struct"] = refl
     step["_refl_text"] = format_reflection_text(refl)
-    if scope.human_realism_enabled:
-        update_needs(
+
+
+def _advance_step_needs(agent, step, scope):
+    """Account for minutes in transit, at the destination and after a short break."""
+    activity = step.get("_effective_activity", step.get("_activity", ""))
+    intended = step.get("_activity", activity)
+    duration = _activity_window(step, scope, intended)
+    travel = step.get("_travel", {})
+    status = travel.get("status")
+    start = _time_str_to_minutes(scope.time_str) or 0
+    elapsed = 0
+
+    def spend(minutes, label, action=""):
+        nonlocal elapsed
+        if minutes <= 0:
+            return
+        advance_needs(
             agent,
-            scope.time_str,
-            effective_activity,
+            _minutes_to_time_str(start + elapsed),
+            label,
             cfg=scope.human_realism_config,
-            changed=step.get("_changed", False),
-            travel=step.get("_travel", {}),
+            changed=not elapsed and step.get("_changed", False),
+            action=action,
+            step_minutes=minutes,
         )
+        elapsed += minutes
+
+    if status == "arrived":
+        spend(min(duration, travel["minutes"]), "在路上")
+    if status in {"departed", "in_transit"}:
+        # Street replay deliberately retains the departure frame even if
+        # this trip fits inside a tick. Never charge a whole night of walking.
+        remaining = round(travel.get("minutes", duration) * (1 - travel.get("progress", 0)))
+        spend(min(duration, max(1, remaining)), "在路上")
+        target = step.get("_movement", {}).get("target_location")
+        home = agent.get("locations", {}).get("home")
+        asleep = is_sleep_activity(intended) and home and target == home
+        spend(duration - elapsed, "睡觉" if asleep else "抵达目的地")
+    else:
+        spend(duration - elapsed, activity, step.get("_act", ""))
+
+    # A city's next tick may fall well after a resident has resumed work.
+    # Do not infer a second action, a meal or a meeting in that gap.
+    if "_activity_minutes" in step and scope.step_minutes:
+        end = min(scope.step_minutes, 1440 - start)
+        if elapsed < end:
+            slot = _next_slot(scope, agent["id"])
+            resumed = slot[1] if slot and slot[2] == elapsed and status == "stationary" else ""
+            spend(end - elapsed, resumed if _activity_commitment_level(resumed) == "high" else "")
+
+
+def _apply_effect(agent, scope, cache, source, description, event_type, *, policy=False):
+    if cache is None:
+        effect = scope.infer_event_effect(agent, description, event_type)
+    else:
+        effect = scope.infer_event_effect(
+            agent, description, event_type, cache=cache, day=scope.day, source=source, policy=policy
+        )
+    for key, delta in effect.items():
+        agent["state"][key] += delta
 
 
 def _stage_update_state(agent, step, sim, *, scope):
+    # Bodily changes follow the executed action even when reflection is
+    # omitted from the configurable cognition pipeline.
+    if scope.human_realism_enabled:
+        _advance_step_needs(agent, step, scope)
     agent_env_events = step.get("_env_events", [])
     policy_desc = step.get("policy_desc")
-    if agent_env_events:
-        for ev in agent_env_events:
-            inferred = scope.infer_event_effect(
-                agent, ev.get("description", ev.get("name", "")), ev.get("type", "event")
-            )
-            for k, v in inferred.items():
-                agent["state"][k] += v
+    cache = getattr(sim, "extras", {}).get("cognition_cache")
+    for ev in agent_env_events or ():
+        description = ev.get("description", ev.get("name", ""))
+        _apply_effect(agent, scope, cache, ev, description, ev.get("type", "event"))
     # K3e: plugins apply their own state deltas here (life-event
     # state_effects, ...), before social influence and the state update.
     scope.hook_bus.emit("state.effects", agent=agent, step=step, day=scope.day, time_str=scope.time_str)
 
     if scope.policy:
-        inferred = scope.infer_event_effect(agent, policy_desc, "policy")
-        for k, v in inferred.items():
-            agent["state"][k] += v
+        _apply_effect(agent, scope, cache, scope.policy, policy_desc, "policy", policy=True)
 
-    social_influence(agent, scope.agents_by_id)
+    if not step.get("_sleeping"):
+        social_influence(agent, scope.agents_by_id)
     scope.update_state(agent)
 
 
 def _stage_broadcast(agent, step, sim, *, scope):
     agent_id = agent["id"]
     sent_remote_messages = []
-    if scope.distributed_client.enabled:
+    if scope.distributed_client.enabled and not step.get("_sleeping"):
         sent_remote_messages = scope.distributed_client.send_agent_messages(
             agent,
             day=scope.day,
@@ -896,13 +1090,23 @@ def _stage_memorize(agent, step, sim, *, scope):
     change_reason = step.get("_change_reason")
     step_recollections = step.setdefault("_recollections", [])
     if scope.human_realism_enabled:
-        partners = list(agent.get("_recent_social_partners", []))
-        for sender_id in extract_sender_agent_ids(step.get("_inbox_messages", [])):
-            if sender_id not in partners:
+        # Sampled friends are recall cues. Only actual contacts belong in this episode.
+        realism = scope.human_realism_config
+        partners = []
+        peer = completed_encounter(agent, step, scope.agents_by_id)
+        if peer is not None:
+            pid = peer["id"]
+            partners.append(pid)
+            # The dynamic plugin credits both sides once in on_agent_post_step.
+            if not realism.get("dynamic_friendships", True) and str(pid) in agent.get("relationships", {}):
+                relationship_update(agent, pid, infer_interaction_signal(refl_text), realism)
+        if not step.get("_sleeping"):
+            for sender_id in extract_sender_agent_ids(step.get("_inbox_messages", [])):
+                if sender_id == agent_id or sender_id in partners:
+                    continue
                 partners.append(sender_id)
-        signal = infer_interaction_signal(refl_text)
-        for pid in partners:
-            relationship_update(agent, pid, signal, scope.human_realism_config)
+                # A reflection about the current activity says nothing about the sender.
+                relationship_update(agent, sender_id, "neutral", realism)
         state_after = dict(agent.get("state", {}))
         delta = {}
         for key, before_v in state_before.items():
@@ -1002,7 +1206,7 @@ def _stage_memorize(agent, step, sim, *, scope):
             "episode.compose",
             agent=agent,
             episode=episode,
-            step_minutes=scope.step_minutes,
+            step_minutes=step.get("_available_minutes", scope.step_minutes),
             day=scope.day,
             time_str=scope.time_str,
         )
@@ -1019,12 +1223,16 @@ def _stage_memorize(agent, step, sim, *, scope):
         vector_db_add_entry(agent_id, "episode", episode_text, sim_day=scope.day, sim_time=scope.time_str)
         agent["last_activity"] = effective_activity
         agent["last_action"] = act
-        memory_review = maybe_review_memories(
-            agent,
-            scope.day,
-            scope.time_str,
-            recent_episode=episode,
-            llm_budget_ctx=scope.llm_budget_by_agent.get(agent_id),
+        memory_review = (
+            ""
+            if step.get("_sleeping")
+            else maybe_review_memories(
+                agent,
+                scope.day,
+                scope.time_str,
+                recent_episode=episode,
+                llm_budget_ctx=scope.llm_budget_by_agent.get(agent_id),
+            )
         )
     else:
         memory_review = ""

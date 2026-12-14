@@ -32,8 +32,8 @@
 
 截图和日志仍存放在开始执行时建立的 `output/playwright/workspace-integration-2026-11-13/`：
 
-- [融合前](../../output/playwright/workspace-integration-2026-11-13/before.png)
-- [融合后桌面](../../output/playwright/workspace-integration-2026-11-13/after-desktop.png)
-- [融合后手机](../../output/playwright/workspace-integration-2026-11-13/after-mobile.png)
+- 融合前：`before.png`
+- 融合后桌面：`after-desktop.png`
+- 融合后手机：`after-mobile.png`
 
 变更保留在当前工作区，未提交、未部署；浏览器验证使用 Chromium，未声称完成其他浏览器或真实手机硬件测试。

@@ -16,7 +16,8 @@ Two things take a model call long enough that no request should wait:
 Sessions are kept in memory while the process lives and written to disk
 after every change, so a restart loses nothing but an in-flight model call:
 a session found ``resolving``/``debriefing`` with no live driver is driven
-again on the next read.
+again on the next read. A failed model call is different: only the host
+can explicitly retry it, without replaying completed actions or rounds.
 
 Model calls never run under the lock. The driver copies what it needs, makes
 the call, then takes the lock to write the result — and re-checks that the
@@ -26,6 +27,7 @@ round has not moved underneath it in the meantime.
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -85,6 +87,18 @@ def reset() -> None:
 
 
 def start_design(payload: dict[str, Any]) -> dict[str, Any]:
+    if "template_id" in payload:
+        from gaworld.research.game_templates import make_game
+
+        template = make_game(str(payload["template_id"]))
+
+        def copy_template(progress: Callable[[float, str], None]) -> dict[str, Any]:
+            template.update(ownership.stamp())
+            sg.save_game(template)
+            return {"game_id": template["id"], "game": template}
+
+        return {"job_id": _JOBS.run(copy_template)}
+
     description = str(payload.get("description") or "").strip()
     if not description:
         raise ValueError("先写一段游戏描述")
@@ -119,7 +133,10 @@ def _game(game_id: str) -> dict[str, Any]:
 
 def update_game(game_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     game = _game(game_id)
-    game["spec"] = sg.normalize_spec(payload.get("spec") or {})
+    spec = payload.get("spec") or {}
+    if game["spec"].get("classic_id") or (isinstance(spec, dict) and "classic_id" in spec):
+        raise ValueError("经典博弈的规则固定，请从案例列表开局")
+    game["spec"] = sg.normalize_spec(spec)
     sg.save_game(game)
     return game
 
@@ -145,6 +162,9 @@ def _get(session_id: str) -> dict[str, Any]:
 
 def _save(session: dict[str, Any]) -> None:
     with _LOCK:
+        # Polling also needs to notice host interventions and pause requests
+        # that leave the status and round number unchanged.
+        session["updated_at"] = time.time()
         sg.save_session(session)
 
 
@@ -154,6 +174,13 @@ def _hosted(session_id: str) -> dict[str, Any]:
     if not ownership.visible(session):
         raise KeyError(session_id)
     return session
+
+
+def _check_round(session: dict[str, Any], payload: dict[str, Any]) -> None:
+    """Check under the mutation lock. Older clients omit the round number."""
+    expected = payload.get("round_index", session["round_index"])
+    if type(expected) is not int or expected != session["round_index"]:
+        raise ValueError("回合已变化，请刷新后确认当前轮次再操作")
 
 
 def create_session(payload: dict[str, Any]) -> dict[str, Any]:
@@ -179,40 +206,54 @@ def create_session(payload: dict[str, Any]) -> dict[str, Any]:
     with _LOCK:
         _SESSIONS[session["id"]] = session
         _save(session)
+        data = sg.public_view(session, host=True)
     _kick(session["id"])
-    return sg.public_view(session, host=True)
+    return data
 
 
 def view(session_id: str, *, seat: str = "", host: bool = False) -> dict[str, Any]:
-    session = _get(session_id)
     # A seat link is the invitation: it opens that seat's view to whoever holds
     # it. Without a valid one, only the host may look.
     with _LOCK:
-        by_seat = bool(seat) and sg.seat_by_token(session, seat) is not None
-    if not by_seat and not ownership.visible(session):
-        raise KeyError(session_id)
-    host = host and not by_seat
-    with _LOCK:
+        session = _get(session_id)
+        if seat:
+            if sg.seat_by_token(session, seat) is None:
+                raise KeyError(session_id)
+            host = False
+        elif not ownership.visible(session):
+            raise KeyError(session_id)
         resumable = session["status"] in ("resolving", "debriefing") or (
             session["status"] == "acting"
-            and (sg.pending_seats(session, "agent") or not sg.pending_seats(session, "human"))
+            and (
+                sg.pending_seats(session, "agent")
+                or not sg.pending_seats(session, "human")
+                or (session.get("pause_requested") and not session["actions"])
+            )
         )
         stalled = bool(resumable) and session_id not in _DRIVING
         data = sg.public_view(session, seat_token=seat, host=host)
+        if session["status"] == "failed":
+            if not host:
+                # Older sessions may contain raw provider errors or private
+                # information from a role's prompt.
+                data["error"] = "对局推进失败，请联系主持人"
+            elif session.get("retry_stage"):
+                data["retry_stage"] = session["retry_stage"]
     if stalled:
         _kick(session_id)
     return data
 
 
 def act(session_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-    session = _get(session_id)
     token = str(payload.get("seat") or "")
     with _LOCK:
+        session = _get(session_id)
         seat = sg.seat_by_token(session, token)
         if seat is None:
             raise ValueError("这个座位链接无效")
         if seat["kind"] != "human":
             raise ValueError("这个座位由居民智能体扮演")
+        _check_round(session, payload)
         sg.record_action(
             session,
             seat["role_id"],
@@ -225,32 +266,54 @@ def act(session_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     return view(session_id, seat=token)
 
 
-def force_resolve(session_id: str) -> dict[str, Any]:
+def force_resolve(session_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
     """Host gives up waiting: absent humans sit the round out."""
-    session = _hosted(session_id)
     with _LOCK:
+        session = _hosted(session_id)
+        _check_round(session, payload or {})
         if session["status"] != "acting":
             raise ValueError("这一轮不在等人")
         if sg.pending_seats(session, "agent"):
             raise ValueError("居民还在思考，稍等")
         for seat in sg.pending_seats(session, "human"):
-            sg.record_action(session, seat["role_id"], "（这一轮没有行动）")
+            sg.record_action(session, seat["role_id"], "（这一轮没有行动）", skipped=True)
         _save(session)
     _kick(session_id)
     return view(session_id, host=True)
 
 
 def control(session_id: str, action: str, payload: dict[str, Any]) -> dict[str, Any]:
-    session = _hosted(session_id)
     with _LOCK:
+        session = _hosted(session_id)
         if session.get("schema_version") != 2:
             raise ValueError("旧版对局保持原规则；请从新版设计开新局")
+        if session["spec"].get("classic_id") and (
+            action == "intervene" or (action == "resume" and int(payload.get("extra_rounds", 0)))
+        ):
+            raise ValueError("经典博弈的角色、收益和轮次固定，不能干预或追加轮次")
+        if action == "intervene":
+            # A retry may arrive after the boundary. Acknowledge an existing
+            # event without preparing another seat or changing updated_at.
+            iid = str(payload.get("id", "")).strip()[:80]
+            if any(e["id"] == iid for e in session["interventions"] + session["intervention_queue"]):
+                return view(session_id, host=True)
+        _check_round(session, payload)
         if action == "pause":
             if session["status"] not in {"acting", "resolving", "paused"}:
                 raise ValueError("对局已结束")
             session["pause_requested"] = True
-            if session["status"] == "acting" and not session["actions"] and session_id not in _DRIVING:
+            if (
+                session["status"] == "acting"
+                and not session["actions"]
+                and (session_id not in _DRIVING or not sg.pending_seats(session, "agent"))
+            ):
                 session["status"] = "paused"
+        elif action == "resume" and "retry_stage" in payload:
+            stage = session.get("retry_stage")
+            if session["status"] != "failed" or not stage or stage != payload["retry_stage"]:
+                raise ValueError("当前没有这一步可重试，请刷新对局")
+            session["status"] = session.pop("retry_stage")
+            session["error"] = ""
         elif action == "resume":
             game_interventions.resume(session, extra_rounds=int(payload.get("extra_rounds", 0)))
         elif action == "finish":
@@ -260,12 +323,9 @@ def control(session_id: str, action: str, payload: dict[str, Any]) -> dict[str, 
                 session["outcome"]["kind"] = "host_ended"
             session["status"] = "debriefing"
         elif action == "intervene":
-            # A duplicate id is a no-op before preparation (which may allocate a seat).
-            iid = payload.get("id")
-            if not any(e["id"] == iid for e in session["interventions"] + session["intervention_queue"]):
-                prepared = serious_game_controls.prepare_intervention(session, payload)
-                prepared["submitted_by"] = ownership.stamp().get("owner_id")
-                game_interventions.enqueue(session, prepared)
+            prepared = serious_game_controls.prepare_intervention(session, payload)
+            prepared["submitted_by"] = ownership.stamp().get("owner_id")
+            game_interventions.enqueue(session, prepared)
         else:
             raise ValueError("未知主持操作")
         _save(session)
@@ -275,8 +335,8 @@ def control(session_id: str, action: str, payload: dict[str, Any]) -> dict[str, 
 
 
 def delete_session(session_id: str) -> dict[str, Any]:
-    _hosted(session_id)
     with _LOCK:
+        _hosted(session_id)
         if session_id in _DRIVING:
             raise ValueError("这局正在推进，稍后再删")
         _SESSIONS.pop(session_id, None)
@@ -293,6 +353,19 @@ def export(session_id: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Driver
 # ---------------------------------------------------------------------------
+
+
+class _ModelCallError(RuntimeError):
+    """Only errors before a move or ruling is applied are safe to replay."""
+
+
+def _session_call(provider: str, task: str, prompt: str, *, temperature: float, max_tokens: int) -> str:
+    try:
+        return _llm(provider, task, temperature=temperature, max_tokens=max_tokens)(prompt)
+    except Exception as exc:
+        # A provider exception can include request data. Keep the exception
+        # type, never the text, in the session, the response and the log.
+        raise _ModelCallError(f"模型调用失败（{type(exc).__name__}）") from None
 
 
 def _kick(session_id: str, *, background: bool = True) -> None:
@@ -318,13 +391,17 @@ def _drive(session_id: str) -> None:
         try:
             while _step(session_id):
                 pass
-        except Exception as exc:  # pragma: no cover - surfaced through the session
+        except Exception as exc:
             _LOG.exception("serious game %s failed", session_id)
             with _LOCK:
                 session = _SESSIONS.get(session_id)
                 if session is not None:
+                    if isinstance(exc, _ModelCallError) and session.get("schema_version") == 2:
+                        session["retry_stage"] = session["status"]
                     session["status"] = "failed"
-                    session["error"] = f"{type(exc).__name__}: {exc}"
+                    session["error"] = (
+                        str(exc) if isinstance(exc, _ModelCallError) else f"{type(exc).__name__}: {exc}"
+                    )
                     _save(session)
         finally:
             with _LOCK:
@@ -344,6 +421,14 @@ def _step(session_id: str) -> bool:
         status = session["status"]
         provider = session["provider"]
         round_index = session["round_index"]
+        classic = bool(session["spec"].get("classic_id"))
+        if classic and status in {"resolving", "debriefing"}:
+            if status == "resolving":
+                sg.apply_resolution(session, "")
+            else:
+                sg.apply_debrief(session, "")
+            _save(session)
+            return status == "resolving"
         agent_seat = next(iter(sg.pending_seats(session, "agent")), None)
         waiting_humans = bool(sg.pending_seats(session, "human"))
         if status == "acting" and agent_seat is not None:
@@ -361,10 +446,13 @@ def _step(session_id: str) -> bool:
             return False
 
     if status == "acting" and agent_seat is not None:
-        raw = _llm(provider, "act", temperature=0.8, max_tokens=500)(prompt)
-        move = sg.parse_agent_action(raw, options)
+        raw = _session_call(provider, "act", prompt, temperature=0.8, max_tokens=500)
+        move = sg.parse_agent_action(raw, options, exact_choice=True)
         diagnostics = []
-        if session.get("schema_version") == 2:
+        if classic:
+            if not move["choice"]:
+                raise _ModelCallError("居民未返回有效选项。可重试此角色的选择，已提交的行动会保留。")
+        elif session.get("schema_version") == 2:
             for attempt in range(2):
                 try:
                     game_negotiation.decision(move.get("decision"), session, agent_seat["role_id"])
@@ -372,13 +460,17 @@ def _step(session_id: str) -> bool:
                 except ValueError as exc:
                     diagnostics.append({"error": str(exc), "raw": raw})
                     if attempt == 0:
-                        raw = _llm(provider, "act", temperature=0.5, max_tokens=700)(
+                        raw = _session_call(
+                            provider,
+                            "act",
                             prompt
                             + "\n上次结构化决定无效："
                             + str(exc)
-                            + "。保留真实立场，只纠正字段；不能凭空同意。"
+                            + "。保留真实立场，只纠正字段；不能凭空同意。",
+                            temperature=0.5,
+                            max_tokens=700,
                         )
-                        move = sg.parse_agent_action(raw, options)
+                        move = sg.parse_agent_action(raw, options, exact_choice=True)
                     else:
                         move["decision"] = {"intent": "maintain"}
         with _LOCK:
@@ -398,14 +490,14 @@ def _step(session_id: str) -> bool:
         return True
 
     if status == "resolving":
-        raw = _llm(provider, "resolve", temperature=0.4, max_tokens=1500)(prompt)
+        raw = _session_call(provider, "resolve", prompt, temperature=0.4, max_tokens=1500)
         with _LOCK:
             if session["status"] == "resolving" and session["round_index"] == round_index:
                 sg.apply_resolution(session, raw)
                 _save(session)
         return True
 
-    raw = _llm(provider, "debrief", temperature=0.3, max_tokens=3500)(prompt)
+    raw = _session_call(provider, "debrief", prompt, temperature=0.3, max_tokens=3500)
     with _LOCK:
         if session["status"] == "debriefing":
             sg.apply_debrief(session, raw)
@@ -468,7 +560,7 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
             if action == "act":
                 return act(session_id, payload), 200
             if action == "resolve":
-                return force_resolve(session_id), 200
+                return force_resolve(session_id, payload), 200
             if action in {"pause", "resume", "finish", "intervene"}:
                 return control(session_id, action, payload), 200
             if action == "delete":

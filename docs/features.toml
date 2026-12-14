@@ -33,8 +33,9 @@ doc = "docs/guides/GROUP_INTERVIEW_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "RAG 外部知识注入"
-desc = "向某 agent 注入外部信息改变认知"
-entry = "`rag-add --agent-id 31 --text ...`"
+desc = "按居民、城市或所有可管理居民投递搜索摘要、文档与网页，并在仿真与采访中召回"
+entry = "Agent Studio → 知识通道 / `rag-add --agent-id 31 --text ...`"
+doc = "docs/guides/CITY_TUTORIAL.md"
 features = ["RAG 外部知识注入"]
 
 [[axis.group.feature]]
@@ -57,6 +58,20 @@ name = "平行世界实验"
 desc = "最多 8 个世界共用居民/种子"
 entry = "`parallel-worlds --spec worlds.json`"
 features = ["平行世界实验"]
+doc = "docs/guides/PARALLEL_WORLDS_TUTORIAL.md"
+
+[[axis.group.feature]]
+name = "政务窗口延时开放"
+desc = "比较办成率、等候与往返成本，查看同一居民在不同窗口时段的办理记录"
+entry = "研究工作台 → 平行世界 → 政务窗口延时开放"
+features = ["政务窗口延时开放"]
+doc = "docs/guides/PARALLEL_WORLDS_TUTORIAL.md"
+
+[[axis.group.feature]]
+name = "办公工具上线对照"
+desc = "比较不同上线日期下的采用率、任务工时和完成件数"
+entry = "研究工作台 → 平行世界 → AI 办公工具上线"
+features = ["办公工具上线对照"]
 doc = "docs/guides/PARALLEL_WORLDS_TUTORIAL.md"
 
 [[axis.group.feature]]
@@ -138,10 +153,24 @@ entry = "`/site/dashboard/research.html?tab=replication`"
 features = ["社会调查/实验拟合度（研究工作台页签）"]
 
 [[axis.group.feature]]
-name = "组织智能"
-desc = "冻结救援任务与人口，对照组织档案保留、移除和全员更替"
-entry = "`/site/dashboard/research.html?tab=organization-intelligence`"
-features = ["组织智能（研究工作台页签）"]
+name = "政策仿真与优化"
+desc = "比较政策文本与修订版，按共同有效回答、评分权重和生活变差比例上限推荐方案。也可推演家庭续租与搬迁"
+entry = "`/site/dashboard/research.html?tab=policy`"
+features = ["政策仿真与优化"]
+doc = "docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md"
+
+[[axis.group.feature]]
+name = "经济政策检验"
+desc = "同一名册核算 30 天收支，在样本预算内比较最多 8 个税收或补贴参数"
+entry = "`/site/dashboard/research.html?tab=policy&policy_mode=economic`"
+features = ["经济政策检验"]
+doc = "docs/guides/RESEARCH_WORKBENCH_TUTORIAL.md"
+
+[[axis.group.feature]]
+name = "组织智能与治理"
+desc = "用 25 个制度实验或已有材料设计组织，比较居民团队的成绩与代价，保存做法供合作任务使用"
+entry = "制度实验 `/site/dashboard/research.html?tab=governance` · 设计组织 `/site/dashboard/research.html?tab=organization-intelligence`"
+features = ["组织智能与治理 · 制度实验", "组织智能与治理 · 居民组织对照"]
 doc = "docs/guides/ORGANIZATION_INTELLIGENCE_TUTORIAL.md"
 
 [[axis.group.feature]]
@@ -238,6 +267,20 @@ features = ["城市面板"]
 doc = "docs/guides/CITY_TUTORIAL.md"
 
 [[axis.group.feature]]
+name = "城市与国家资料库"
+desc = "管理文字和文档，按居民所在城市及国家检索来源片段"
+entry = "城市资料库 / 国家资料库"
+features = ["城市与国家资料库"]
+doc = "docs/guides/CITY_TUTORIAL.md"
+
+[[axis.group.feature]]
+name = "国家归属与治理"
+desc = "按国家汇总城市与建档居民，发布补贴最低标准并逐城查看结算"
+entry = "城市 → 国家与治理"
+features = ["国家归属与治理"]
+doc = "docs/guides/CITY_TUTORIAL.md"
+
+[[axis.group.feature]]
 name = "切换当前城市"
 desc = "切换 map_path/csv_path/profile/环境事件"
 entry = "`python -m gaworld.city use`"
@@ -245,6 +288,13 @@ features = ["切换当前城市"]
 
 [[axis.group]]
 name = "人口构成"
+
+[[axis.group.feature]]
+name = "学校与大学"
+desc = "学籍、招生、大学课程、实习、研究生评审与毕业"
+entry = "`education.enabled` · 城市 / 智能体工作台"
+features = ["学校与大学"]
+doc = "docs/guides/SCHOOL_SYSTEM.md"
 
 [[axis.group.feature]]
 name = "参数化人口合成"
@@ -269,6 +319,22 @@ name = "跨城市查看居民（只读）"
 desc = "不切换就查看任意城市居民"
 entry = "`GET /api/city/agents?city=`"
 features = ["跨城市查看居民（只读）"]
+
+[[axis.group]]
+name = "城市媒体"
+
+[[axis.group.feature]]
+name = "线上社区"
+desc = "居民可在日常仿真中发帖、接话，并通过持续交谈结识朋友。每个世界有独立的时间线和讨论串"
+entry = "控制台 → 运行 → 线上社区"
+features = ["线上社区"]
+
+[[axis.group.feature]]
+name = "公共媒体（城市新闻业）"
+desc = "电视/报纸/广播每天播报城市要闻，消息可全员可见"
+entry = "`CONFIG[\"media\"]` · `POST /api/media/publish`"
+features = ["公共媒体（城市新闻业）"]
+doc = "docs/design/PUBLIC_MEDIA_DESIGN.md"
 
 [[axis.group]]
 name = "仿真环境与配置"
@@ -346,10 +412,23 @@ entry = "`/site/dashboard/studio.html`"
 features = ["Agent Studio"]
 
 [[axis.group.feature]]
+name = "居民项目任务"
+desc = "让指定居民依据自身技能与经历完成项目，在隔离容器中测试并返工，下载作品和实测日志"
+entry = "Agent Studio → 身份 → 交给 TA 做"
+features = ["居民项目任务"]
+
+[[axis.group.feature]]
 name = "LLM 画像撰写/丰富"
 desc = "快生成＝合成结构+模板叙述（零 LLM）；丰富＝LLM 只写叙述，结构事实锁定，失败逐人可见"
 entry = "`POST /api/persona-generate`"
 features = ["LLM 画像撰写/丰富"]
+
+[[axis.group.feature]]
+name = "按群体生成"
+desc = "描述一个群体 → 检索带依据的分布 → 复核后批量建人；无证据的维度不编"
+entry = "Agent Studio → 「＋ 按群体生成」"
+features = ["按群体生成"]
+doc = "docs/guides/COHORT_TUTORIAL.md"
 
 [[axis.group.feature]]
 name = "九维状态雷达"
@@ -399,7 +478,14 @@ features = ["记忆系统"]
 [[axis.group.feature]]
 name = "社交网络"
 desc = "关系衰减、Dunbar 分层、off-screen ghost 事件"
-features = ["社交网络"]
+features = ["社交网络", "居民结交朋友"]
+
+[[axis.group.feature]]
+name = "居民生命周期"
+desc = "出生当天取得居民编号，按天成长与结算健康，离世后保留档案"
+entry = "城市 → 居民生命周期"
+features = ["居民生命周期"]
+doc = "docs/design/RESIDENT_LIFECYCLE.md"
 
 [[axis.group.feature]]
 name = "家庭与户"
@@ -455,6 +541,12 @@ features = ["可复用 Skill 库"]
 name = "工作与产出"
 
 [[axis.group.feature]]
+name = "工作介绍所"
+desc = "手动填写或从公开网址导入委托，居民按技能和兴趣接单，交付文件，验收后收取模拟报酬"
+entry = "控制台「运行 → 工作介绍所」"
+features = ["工作介绍所"]
+
+[[axis.group.feature]]
 name = "真实工作任务系统"
 desc = "agent 按职业产出 HTML/Python/文章/教案并接单结算"
 entry = "`CONFIG[\"real_work\"][\"enabled\"]`"
@@ -466,14 +558,14 @@ desc = "真改 job/收入，日程跟着换"
 features = ["就业事件（换工作 / 失业）"]
 
 [[axis.group.feature]]
-name = "生命事件"
-desc = "生日、疾病、关系破裂等调度事件"
-features = ["生命事件"]
+name = "人生事件"
+desc = "指定对象与时间，筛选事件记录，撤回待触发事件"
+features = ["人生事件"]
 
 [[axis.group.feature]]
-name = "状态候选事件（一点即触发）"
-desc = "42 条目录按门槛过滤 + 冷却期"
-features = ["状态候选事件（一点即触发）"]
+name = "人生事件推荐与预览"
+desc = "按居民处境推荐事件，预览强度对状态的直接影响"
+features = ["人生事件推荐与预览"]
 
 [[axis.group.feature]]
 name = "政策/环境事件"
@@ -528,7 +620,7 @@ features = ["内生通胀（默认关）"]
 
 [[axis.group.feature]]
 name = "持久组织主体"
-desc = "社区资助与企业招聘：稳定身份、版本化规则、账目与历史（默认关）"
+desc = "结社与治理、企业经营、集体行动、政策执行和社会机制追踪（默认关）"
 entry = "`/site/dashboard/organizations.html`"
 features = ["持久组织主体（默认关闭）"]
 doc = "docs/guides/ORGANIZATIONS_TUTORIAL.md"
@@ -740,6 +832,12 @@ name = "当日反应式重规划（P3）"
 desc = "持续异常时只重排受影响区间"
 entry = "`CONFIG[\"environment\"][\"replan\"][\"enabled\"]`"
 features = ["当日反应式重规划（P3）"]
+
+[[axis.group.feature]]
+name = "例会发言的内隐学习"
+desc = "习得的发言倾向随共享线索迁移，配对实验检验跨场景影响与正向反馈后的恢复"
+entry = "`implicit_learning.enabled`；第二版实验 `python -m gaworld.sim.meeting_experiment --protocol social-v2`"
+features = ["例会发言的内隐学习"]
 
 [[axis.group.feature]]
 name = "结构化空间学习（P4）"

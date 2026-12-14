@@ -50,29 +50,13 @@ def reset() -> None:
 
 
 def start_run(payload: dict[str, Any]) -> dict[str, Any]:
-    policy = str(payload.get("policy") or "").strip()
-    if not policy:
-        raise ValueError("先写一段政策描述")
-    provider = str(payload.get("provider") or "")
-    seed = payload.get("seed")
-    candidate = str(payload.get("candidate") or "")
-    city = str(payload.get("city") or "")
-    city_name = str(payload.get("city_name") or "")
-    sample_size = int(payload.get("sample_size") or ps.DEFAULT_SAMPLE)
-    seed_value = int(seed) if seed not in (None, "") else None
-    verify = bool(payload.get("verify", True))
+    request = ps.parse_request(payload)
+    provider = request["provider"]
 
     def work(progress: Callable[[float, str], None]) -> dict[str, Any]:
         progress(0.01, "正在抽样居民…")
-        run = ps.run_policy_sim(
-            policy=policy,
-            candidate=candidate,
-            city=city,
-            city_name=city_name,
-            sample_size=sample_size,
-            seed=seed_value,
-            verify=verify,
-            provider=provider,
+        run = ps.run_request(
+            request,
             react=_llm(provider, "react", temperature=0.8, max_tokens=500),
             optimise=_llm(provider, "optimise", temperature=0.4, max_tokens=3500),
             progress=progress,
@@ -92,7 +76,14 @@ def _parts(path: str) -> list[str]:
 def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
     parts = _parts(path)
     if not parts:
-        return {"runs": ownership.owned(ps.list_runs()), "max_sample": ps.MAX_SAMPLE, "default_sample": ps.DEFAULT_SAMPLE}, 200
+        return {
+            "runs": ownership.owned(ps.list_runs()),
+            "max_sample": ps.MAX_SAMPLE,
+            "min_sample": ps.MIN_SAMPLE,
+            "default_sample": ps.DEFAULT_SAMPLE,
+            "default_weights": ps.SCORE_WEIGHTS.copy(),
+            "scoring_version": ps.SCORING_VERSION,
+        }, 200
     if parts[0] == "jobs" and len(parts) == 2:
         record = _JOBS.status(parts[1])
         return (record, 200) if record else ({"error": "Unknown job"}, 404)
@@ -110,6 +101,14 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
     payload = payload if isinstance(payload, dict) else {}
     parts = _parts(path)
     try:
+        if parts == ["housing-renewal"]:
+            from gaworld.research.housing import experiment as housing_experiment
+
+            return housing_experiment(payload), 200
+        if parts == ["economic-test"]:
+            from gaworld.research.economic_policy import experiment
+
+            return experiment(payload), 200
         if parts == ["run"]:
             return start_run(payload), 202
         if len(parts) == 2 and parts[1] == "delete":

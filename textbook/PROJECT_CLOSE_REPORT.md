@@ -81,7 +81,7 @@ print(len(text))   # 真实中文字数
      -V mainfont=STSong -V monofont=Menlo \
      -V documentclass=book -V papersize=a4
    ```
-   ⚠️ **不要加 `--listings`**——会使 ASCII art wrap 后的 ```text 代码块触发出错;不加时每行正常。
+   ⚠️ **不要加 `--listings`**，会使 ASCII art wrap 后的 ```text 代码块触发出错;不加时每行正常。
 4. **验收**:`pdfinfo` 看页数 + `pdftoppm -f N -l N -r 100 *.pdf page -png` 抽几页 PNG 验证。
 
 ### 3.4 章节补强的常见方法

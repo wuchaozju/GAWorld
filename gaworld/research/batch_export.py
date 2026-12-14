@@ -26,6 +26,8 @@ SUFFIX = {
     "md_path": ".md",
     "map_path": ".md",
     "real_map_path": ".geojson",
+    "place_library.city_path": ".json",
+    "place_library.country_path": ".json",
     "personality.profile_path": ".csv",
     "family.overrides_path": ".json",
 }

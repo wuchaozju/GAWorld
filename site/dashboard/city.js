@@ -4,8 +4,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 /* City panel.
  *
  * Create a whole simulation world from a place name, then put agents in it.
- * The left column creates and lists; the right column acts on whichever city
- * is selected. One piece of shared state (`state.selected`) links the two.
+ * The right column creates a new city or shows the directory selection.
+ * Only an explicit selection for a run changes the simulator's city.
  *
  * Everything here is a thin shell over /api/city/* — the map, environment and
  * population generation all happen server-side in gaworld.city, so this file
@@ -22,6 +22,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     selected: null,
     detail: null,
     busy: false,
+    admin: false,
+    canCreate: false,
+    detailToken: 0,
+    overviewToken: 0,
     mapView: null,
     mapToken: 0,
     knowledge: null,
@@ -65,31 +69,31 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     node.textContent = message || "";
   }
 
-  /* Long operations disable every submit button rather than only the one that
-     was pressed: creating a city and populating it at the same time would race
-     on the same manifest file. The *most recent* caller also flashes a
-     "generating…" label on the pressed button so the user knows something is
-     happening — disabling silently leaves a gap that looks like a hang. */
+  function rosterBusy(slug) {
+    return slug === state.overview?.selected && window.GAWorldPopulation.enrichmentBusy();
+  }
+
+  function reportEnrichment() {
+    status(el("cityActionStatus"), __("city.enrichment_busy"), "error");
+  }
+
   function setBusy(busy, busyMessage) {
     state.busy = busy;
-    var buttons = document.querySelectorAll(".city-form button");
-    if (busy) {
-      // Mark the pressed button (if any) with the calling message so the user
-      // can see which action is in flight; the rest just go disabled.
-      var target = (busyMessage && state._lastPressedButton) || null;
-      for (var i = 0; i < buttons.length; i += 1) {
-        var btn = buttons[i];
-        if (target && btn === target && typeof setButtonBusy === "function") {
-          state._busyRelease = setButtonBusy(btn, "city.generating", busyMessage || "正在生成…");
-        } else {
-          btn.disabled = true;
-        }
-      }
-    } else {
-      if (state._busyRelease) { state._busyRelease(); state._busyRelease = null; }
-      state._lastPressedButton = null;
-      for (var j = 0; j < buttons.length; j += 1) buttons[j].disabled = false;
+    // Using inert keeps access controls and intentionally disabled fields intact.
+    for (const node of document.querySelectorAll("#cityPane .city-card, #populationPane .city-transfer")) {
+      node.inert = busy;
     }
+    if (busy && state._lastPressedButton && busyMessage) {
+      state._busyRelease = setButtonBusy(state._lastPressedButton, "", busyMessage);
+    } else if (!busy) {
+      state._busyRelease?.();
+      state._busyRelease = null;
+      state._lastPressedButton = null;
+    }
+  }
+
+  function localLabel(kind, key) {
+    return key ? __("city." + kind + "_" + key, key) : "—";
   }
 
   function fillOptions(select, values, placeholderText, preferred) {
@@ -105,7 +109,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     values.forEach(function (value) {
       var option = document.createElement("option");
       option.value = value;
-      option.textContent = value;
+      option.textContent = select.id === "migrateFrom"
+        ? (state.overview.cities.find(c => c.slug === value)?.name || value)
+        : localLabel(select.id === "cityScale" ? "scale" : "preset", value);
       select.appendChild(option);
     });
     // The server sorts presets alphabetically, which would otherwise leave
@@ -131,70 +137,85 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function renderTopMeta() {
     var node = el("cityTopMeta");
     if (!node || !state.overview) return;
-    var total = state.overview.cities.length;
-    var selected = state.overview.selected;
-    node.innerHTML =
-      gwHTML('<div class="city-meta-item"><span>' + esc(__("city.meta_cities")) + "</span><b>" +
-        total + "</b></div>" +
-      '<div class="city-meta-item"><span>' + esc(__("city.meta_in_use")) + "</span><b>" +
-        esc(selected || __("city.default_world")) + "</b></div>");
+    const {cities, selected} = state.overview;
+    const residents = cities.reduce((n, c) => n + c.population, 0);
+    const active = cities.find(c => c.slug === selected);
+    const fields = [
+      [__("city.meta_cities"), cities.length],
+      [__("city.total_residents"), residents.toLocaleString()],
+      [__("city.meta_in_use"), active?.name || selected || __("city.default_world")],
+    ];
+    node.innerHTML = gwHTML(fields.map(([label, value]) =>
+      '<div class="city-meta-item"><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>'
+    ).join(""));
   }
 
   function renderList() {
-    var node = el("cityList");
-    if (!node || !state.overview) return;
-    var cities = state.overview.cities;
+    const node = el("cityList");
+    if (!state.overview) return;
+    const all = state.overview.cities;
+    const needle = el("citySearch").value.trim().toLowerCase();
+    const cities = all.filter(c => [c.name, c.display_name, c.slug].some(value =>
+      String(value || "").toLowerCase().includes(needle)));
+    const sort = el("citySort").value;
+    if (sort !== "default") {
+      const order = sort === "largest" ? -1 : 1;
+      cities.sort((a, b) => order * (a.population - b.population));
+    }
     if (!cities.length) {
-      node.innerHTML = gwHTML('<p class="city-hint">' + esc(__("city.empty")) + "</p>");
+      node.innerHTML = gwHTML('<p class="city-hint">' + esc(__(all.length ? "city.no_matches" : "city.empty")) + "</p>");
       return;
     }
-    node.innerHTML = gwHTML(cities.map(function (city) {
-      var active = city.slug === state.selected ? " is-active" : "";
-      var inUse = city.slug === state.overview.selected
+    const max = all.reduce((n, c) => Math.max(n, c.population), 1);
+    node.innerHTML = gwHTML(cities.map(city => {
+      const active = city.slug === state.selected;
+      const mode = city.map_mode === "real" ? "city.badge_real" :
+        (city.place?.source === "imagined" ? "city.badge_imagined" : "city.badge_procedural");
+      const inUse = city.slug === state.overview.selected
         ? '<span class="city-badge is-use">' + esc(__("city.badge_running")) + "</span>" : "";
-      // An imagined city runs on a virtual map like a name-seeded one, but the
-      // place record is what says which of the two it is.
-      var mode = city.map_mode === "real"
-        ? '<span class="city-badge is-real">' + esc(__("city.badge_real")) + "</span>"
-        : '<span class="city-badge">' + esc(__(
-            (city.place || {}).source === "imagined"
-              ? "city.badge_imagined" : "city.badge_procedural")) + "</span>";
-      return (
-        '<button type="button" class="city-item' + active + '" data-slug="' + esc(city.slug) + '">' +
-          '<div class="city-item-head"><b>' + esc(city.name) + "</b>" + mode + inUse + "</div>" +
-          '<div class="city-item-sub">' + esc(city.display_name) + "</div>" +
-          '<div class="city-item-stats">' +
-            "<span>" + esc(city.scale || "—") + "</span>" +
-            "<span>" + esc(__f("city.agent_count", { count: city.population })) + "</span>" +
-          "</div>" +
-        "</button>"
-      );
+      const place = city.display_name && city.display_name !== city.name ? city.display_name : localLabel("scale", city.scale);
+      const sub = [__(mode), place === "—" ? "" : place].filter(Boolean).join(" · ");
+      return '<button type="button" class="city-item' + (active ? ' is-active' : '') +
+        '" aria-pressed="' + active + '" data-slug="' + esc(city.slug) + '">' +
+        '<span class="city-item-head"><b>' + esc(city.name) + '</b>' + inUse + '</span>' +
+        '<span class="city-item-sub" title="' + esc(sub) + '">' + esc(sub) + '</span>' +
+        '<span class="city-item-stats">' + esc(__f("city.agent_count", {count: city.population})) +
+        '<i aria-hidden="true"><i style="width:' + (100 * city.population / max) + '%"></i></i></span></button>';
     }).join(""));
   }
 
   function renderDetail() {
-    var card = el("cityDetailCard");
-    var hint = el("cityEmptyHint");
-    var node = el("cityDetail");
-    if (!card || !node) return;
-    if (!state.detail) {
-      card.hidden = true;
-      if (hint) hint.hidden = false;
-      return;
-    }
-    card.hidden = false;
-    if (hint) hint.hidden = true;
+    var active = state.overview && (state.selected == null || state.selected === (state.overview.selected || ""));
+    window.showLifecyclePanel?.(Boolean(active));
+    window.showEducationPanel?.("cityEducation", active
+      ? "/api/education/schools" : null);
+    el("cityEnrichment").hidden = !active || !state.admin;
+    el("cityNew").hidden = !state.canCreate;
+    el("cityCreateCard").hidden = !state.canCreate || state.selected !== null;
+    el("cityReadHint").hidden = state.canCreate || state.selected !== null;
+    el("cityDetailCard").hidden = !state.detail;
+    if (!state.detail) return;
 
+    var node = el("cityDetail");
     var detail = state.detail;
+    var writable = Boolean(detail.slug && state.overview?.cities.some(c =>
+      c.slug === detail.slug && (c.can_populate ?? state.admin)));
+    el("cityDetailName").textContent = detail.name;
+    el("cityPlanPopulation").hidden = !writable;
+    ["cityKnowledgeRebuild", "cityKnowledgeOffline", "cityNewsRefresh"].forEach(id => {
+      el(id).hidden = !writable;
+    });
+    ["cityRegionRebuild", "cityCultureRebuild"].forEach(id => { el(id).hidden = !state.admin; });
     var place = detail.place || {};
     var inUse = state.overview && state.overview.selected === detail.slug;
     var rows = [
       [__("city.kv_place"), detail.display_name],
-      [__("city.kv_scale"), detail.scale],
+      [__("country.destination"), detail.country?.name || __("country.unassigned"), detail.country?.id || ""],
+      [__("city.kv_scale"), localLabel("scale", detail.scale)],
       [__("city.kv_map"), __(
         detail.map_mode === "real" ? "city.map_real"
           : (place.source === "imagined" ? "city.map_imagined" : "city.map_procedural"))],
-      [__("city.kv_coords"), place.lat != null ? place.lat.toFixed(4) + ", " + place.lng.toFixed(4) : "—"],
+      [__("city.kv_coords"), Number.isFinite(place.lat) && Number.isFinite(place.lng) ? place.lat.toFixed(4) + ", " + place.lng.toFixed(4) : "—"],
       [__("city.kv_source"), __(
         place.source === "nominatim" ? "city.source_online"
           : (place.source === "imagined" ? "city.source_imagined" : "city.source_offline"))],
@@ -204,22 +225,30 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     node.innerHTML =
       gwHTML('<dl class="city-kv">' +
         rows.map(function (row) {
-          return "<dt>" + esc(row[0]) + "</dt><dd>" + esc(row[1] == null ? "—" : row[1]) + "</dd>";
+          var value = esc(row[1] == null ? "—" : row[1]);
+          if (row.length > 2) {
+            value = '<a class="city-place-link" href="/site/dashboard/city.html?tab=countries&amp;country=' +
+              encodeURIComponent(row[2]) + "&amp;city=" + encodeURIComponent(detail.slug) + '" data-country-id="' + esc(row[2]) + '">' + value + '</a>';
+          }
+          return "<dt>" + esc(row[0]) + "</dt><dd>" + value + "</dd>";
         }).join("") +
       "</dl>" +
       '<div class="city-detail-actions">' +
-        '<button type="button" class="btn' + (inUse ? " ghost" : " primary") + '" id="cityUseBtn">' +
+        '<a class="button" href="/site/dashboard/place-library.html?kind=city&amp;key=' +
+          encodeURIComponent(detail.slug || "") + '">' + esc(__("library.cityLink")) + "</a>" +
+        '<button type="button" class="button' + (inUse ? " ghost" : " primary") + '" id="cityUseBtn">' +
           esc(__(inUse ? "city.stop_using" : "city.use_for_run")) +
         "</button>" +
         // The default world has no bundle directory to delete — deleting it
         // is not a supported action, so the button is left out rather than
         // offered and then rejected by the server.
-        (detail.slug
-          ? '<button type="button" class="btn danger" id="cityDeleteBtn">' +
+        (writable
+          ? '<button type="button" class="button danger" id="cityDeleteBtn">' +
             esc(__("city.delete")) + "</button>"
           : "") +
       "</div>");
 
+    el("cityUseBtn").hidden = !state.admin || (!detail.slug && inUse);
     el("cityUseBtn").addEventListener("click", function () {
       onSelectForRun(inUse ? { clear: true } : { city: detail.slug });
     });
@@ -229,15 +258,15 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     // Adding, generating, or migrating residents all write into a bundle
     // directory; the default world predates the bundle format and has none.
     var writeForms = el("cityWriteForms");
-    if (writeForms) writeForms.hidden = !detail.slug;
+    if (writeForms) writeForms.hidden = !writable;
     var defaultNote = el("cityDefaultWorldNote");
     if (defaultNote) defaultNote.hidden = Boolean(detail.slug);
 
     fillOptions(
       el("migrateFrom"),
-      state.overview.cities
-        .map(function (c) { return c.slug; })
-        .filter(function (slug) { return slug !== detail.slug; }),
+      (state.overview?.cities || [])
+        .filter(c => c.slug && c.slug !== detail.slug && (c.can_populate ?? state.admin))
+        .map(c => c.slug),
       __("city.default_dataset")
     );
   }
@@ -378,8 +407,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       return;
     }
     try {
-      renderKnowledge(await api("/api/city/knowledge?city=" + encodeURIComponent(slug)));
+      var result = await api("/api/city/knowledge?city=" + encodeURIComponent(slug));
+      if (state.selected === slug) renderKnowledge(result);
     } catch (err) {
+      if (state.selected !== slug) return;
       if (card) card.hidden = false;
       el("cityKnowledge").innerHTML = gwHTML('<p class="city-hint">' + esc(err.message) + "</p>");
     }
@@ -388,6 +419,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function knowledgeAction(path, body, busyKey) {
     return async function (event) {
       if (state.busy || !state.detail) return;
+      const slug = state.detail.slug;
       var node = el("cityKnowledgeStatus");
       // Capture the pressed button so setBusy can flip its label too.
       var btn = event && (event.currentTarget || event.target);
@@ -395,9 +427,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       setBusy(true, __(busyKey));
       status(node, __(busyKey), "busy");
       try {
-        var result = await post(path, Object.assign({ city: state.detail.slug }, body || {}));
+        var result = await post(path, Object.assign({ city: slug }, body || {}));
+        if (state.selected !== slug) return;
         if (result.profile) renderKnowledge(result);
-        else await loadKnowledge(state.detail.slug);
+        else await loadKnowledge(slug);
         status(node, __("city.knowledge_done"), "ok");
       } catch (err) {
         status(node, err.message, "error");
@@ -460,8 +493,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       return;
     }
     try {
-      renderRegion(await api("/api/city/region?city=" + encodeURIComponent(slug)));
+      var result = await api("/api/city/region?city=" + encodeURIComponent(slug));
+      if (state.selected === slug) renderRegion(result);
     } catch (err) {
+      if (state.selected !== slug) return;
       if (card) card.hidden = false;
       el("cityRegion").innerHTML = gwHTML('<p class="city-hint">' + esc(err.message) + "</p>");
     }
@@ -470,15 +505,17 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function regionAction(path, body, busyKey) {
     return async function (event) {
       if (state.busy || !state.detail) return;
+      const slug = state.detail.slug;
       var node = el("cityRegionStatus");
       var btn = event && (event.currentTarget || event.target);
       state._lastPressedButton = (btn && btn.tagName === "BUTTON") ? btn : null;
       setBusy(true, __(busyKey));
       status(node, __(busyKey), "busy");
       try {
-        var result = await post(path, Object.assign({ city: state.detail.slug }, body || {}));
+        var result = await post(path, Object.assign({ city: slug }, body || {}));
+        if (state.selected !== slug) return;
         if (result.region) renderRegion(result);
-        else await loadRegion(state.detail.slug);
+        else await loadRegion(slug);
         status(node, __("city.region_done"), "ok");
       } catch (err) {
         status(node, err.message, "error");
@@ -540,8 +577,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       return;
     }
     try {
-      renderCulture(await api("/api/city/culture?city=" + encodeURIComponent(slug)));
+      var result = await api("/api/city/culture?city=" + encodeURIComponent(slug));
+      if (state.selected === slug) renderCulture(result);
     } catch (err) {
+      if (state.selected !== slug) return;
       if (card) card.hidden = false;
       el("cityCulture").innerHTML = gwHTML('<p class="city-hint">' + esc(err.message) + "</p>");
     }
@@ -550,15 +589,17 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function cultureAction(path, body, busyKey) {
     return async function (event) {
       if (state.busy || !state.detail) return;
+      const slug = state.detail.slug;
       var node = el("cityCultureStatus");
       var btn = event && (event.currentTarget || event.target);
       state._lastPressedButton = (btn && btn.tagName === "BUTTON") ? btn : null;
       setBusy(true, __(busyKey));
       status(node, __(busyKey), "busy");
       try {
-        var result = await post(path, Object.assign({ city: state.detail.slug }, body || {}));
+        var result = await post(path, Object.assign({ city: slug }, body || {}));
+        if (state.selected !== slug) return;
         if (result.culture) renderCulture(result);
-        else await loadCulture(state.detail.slug);
+        else await loadCulture(slug);
         status(node, __("city.culture_done"), "ok");
       } catch (err) {
         status(node, err.message, "error");
@@ -579,7 +620,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var node = el("cityAgents");
     var count = el("cityAgentsCount");
     if (!card || !node) return;
-    if (state.selected == null) {
+    el("cityPager").hidden = true;
+    if (!state.detail) {
       card.hidden = true;
       return;
     }
@@ -596,25 +638,35 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       node.innerHTML = gwHTML('<p class="city-status is-error">' + esc(state.agents.error) + "</p>");
       return;
     }
-    if (count) count.textContent = agentsView.countLabel(state.agents);
+    const {offset, matched, limit, agents} = state.agents;
+    if (count) count.textContent = __f("ca.count", {matched});
+    if (!matched && state.agentsQuery) {
+      node.textContent = __("city.no_agents");
+      return;
+    }
+    el("cityPager").hidden = matched <= limit;
+    el("cityAgentsPrev").disabled = offset === 0;
+    el("cityAgentsNext").disabled = offset + agents.length >= matched;
+    el("cityAgentsPage").textContent = (offset + 1) + "–" + (offset + agents.length) + " / " + matched;
     node.innerHTML = gwHTML(agentsView.agentTable(state.agents, function (person) {
       return "/site/dashboard/studio.html?city=" +
         encodeURIComponent(state.agents.city.slug) + "&agent=" + encodeURIComponent(person.id);
     }));
   }
 
-  async function loadAgents(slug) {
+  async function loadAgents(slug, offset = 0) {
     var token = (state.agentsToken += 1);
     state.agents = null;
     renderAgents();
     if (slug == null) return;
     try {
       var payload = await api(
-        "/api/city/agents?city=" + encodeURIComponent(slug) +
+        "/api/city/agents?city=" + encodeURIComponent(slug) + "&limit=50&offset=" + offset +
         (state.agentsQuery ? "&q=" + encodeURIComponent(state.agentsQuery) : "")
       );
       if (token !== state.agentsToken) return; // a newer search already landed
       state.agents = payload;
+      el("cityAgents").scrollTop = 0;
     } catch (error) {
       if (token !== state.agentsToken) return;
       state.agents = { city: { slug: slug }, matched: 0, agents: [], error: error.message };
@@ -624,7 +676,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   function onAgentsSearch(event) {
     state.agentsQuery = String(event.target.value || "").trim();
-    if (state.agentsTimer) clearTimeout(state.agentsTimer);
+    state.agentsToken++;
+    el("cityPager").hidden = true;
+    clearTimeout(state.agentsTimer);
     // Typing a name should not fire one request per keystroke at a CSV read.
     state.agentsTimer = setTimeout(function () { loadAgents(state.selected); }, 250);
   }
@@ -638,33 +692,85 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   // --------------------------------------------------------------- actions
 
-  async function loadOverview() {
-    state.overview = await api("/api/city");
+  function fillPresets() {
     fillOptions(el("cityScale"), state.overview.scales, __("city.scale_auto"));
-    // No preferred value: the blank option is the default, and it means "let
-    // the city's researched locale pick the demographic shape". An explicit
-    // preset still wins over the locale's suggestion server-side.
-    fillOptions(el("cityPreset"), state.overview.presets, __("city.preset_auto"));
-    fillOptions(el("popPreset"), state.overview.presets, __("city.preset_auto"));
+    for (const id of ["cityPreset", "popPreset"]) {
+      fillOptions(el(id), state.overview.presets, __("city.preset_auto"));
+    }
+  }
+
+  async function loadOverview() {
+    const token = ++state.overviewToken;
+    const overview = await api("/api/city");
+    if (token !== state.overviewToken) return;
+    if (!Array.isArray(overview.cities)) throw new Error(__("city.list_error"));
+    if (state.overview) window.GAWorldCountries.cityListChanged();
+    window.GAWorldPopulation.activeCityChanged(overview.selected);
+    state.overview = overview;
+    fillPresets();
     render();
+    window.CityPopulation.overview(overview);
   }
 
   async function loadDetail(slug) {
+    const token = ++state.detailToken;
+    const switched = slug !== state.selected;
     state.selected = slug;
-    // A search typed against one city must not silently filter the next one.
+    state.agentsToken++;
+    clearTimeout(state.agentsTimer);
     state.agentsQuery = "";
-    if (el("cityAgentsSearch")) el("cityAgentsSearch").value = "";
-    // "" is the default world, a real selection — not "nothing selected"
-    // (every caller here passes an actual slug string, never null/undefined).
-    state.detail = await api("/api/city/detail?city=" + encodeURIComponent(slug));
+    state.agents = null;
+    el("cityAgentsSearch").value = "";
+    el("popReplace").checked = false;
+    if (switched) {
+      state.detail = null;
+      state.mapToken++;
+      for (const kind of ["Map", "Knowledge", "Region", "Culture"]) {
+        el("city" + kind + "Card").hidden = true;
+        const note = el("city" + kind + "Status");
+        if (note) status(note, "");
+      }
+      document.querySelectorAll("#cityWriteForms details").forEach(panel => { panel.open = false; });
+      status(el("cityActionStatus"), "");
+      render();
+    }
+    // The empty string selects the default dataset. Null opens the creation form.
+    if (slug === null) return;
+    const detail = await api("/api/city/detail?city=" + encodeURIComponent(slug));
+    if (token !== state.detailToken) return;
+    state.detail = detail;
+    window.GAWorldCityViews.citySelected(slug, detail?.country?.id || "");
     render();
-    // Not awaited: the detail card and its forms are usable immediately, and
-    // building a real map server-side takes a moment.
     loadMap(slug);
     loadKnowledge(slug);
     loadRegion(slug);
     loadCulture(slug);
     loadAgents(slug);
+  }
+
+  async function transferPopulation(payload) {
+    if (state.busy) throw new Error(__("city.working"));
+    if (rosterBusy(payload.city)) throw new Error(__("city.enrichment_busy"));
+    setBusy(true);
+    try {
+      const result = await post("/api/city/population", payload);
+      // Keep the receipt even if refreshing the catalogue fails after a successful write.
+      if (state.selected === payload.city && state.detail) {
+        state.detail.population = result.population.total;
+        loadAgents(payload.city);
+      }
+      const entry = state.overview.cities.find(c => c.slug === payload.city);
+      if (entry) entry.population = result.population.total;
+      try { await loadOverview(); }
+      catch (error) {
+        render();
+        window.CityPopulation.overview(state.overview);
+        status(el("cityCreateStatus"), error.message, "error");
+      }
+      return result;
+    } finally {
+      setBusy(false);
+    }
   }
 
   function numberOrNull(id) {
@@ -776,7 +882,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       // reset() snaps every select back to its first option, so re-apply the
       // preferred defaults rather than leaving "aging_community" selected.
       await loadOverview();
-      await loadDetail(city.slug);
+      el("citySearch").value = "";
+      window.GAWorldCityViews.selectCity(city.slug, true);
     } catch (error) {
       status(node, error.message, "error");
     } finally {
@@ -791,6 +898,12 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return async function (event) {
       event.preventDefault();
       if (state.busy || !state.detail) return;
+      const city = state.detail;
+      if (rosterBusy(city.slug)) return reportEnrichment();
+      const payload = buildPayload();
+      if (payload.replace && !window.confirm(__f("city.confirm_replace", {
+        name: city.name, before: city.population, count: Math.max(payload.size, 20),
+      }))) return;
       var node = el("cityActionStatus");
       var submitter = event.submitter || event.currentTarget.querySelector("button[type=submit]");
       state._lastPressedButton = submitter;
@@ -798,11 +911,17 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       status(node, __("city.working"), "busy");
       try {
         var result = await post(endpoint, Object.assign(
-          { city: state.detail.slug }, buildPayload()
+          { city: city.slug }, payload
         ));
+        if (payload.replace) {
+          window.CityPopulation.reset(city.slug);
+          if (state.overview.selected === city.slug) window.GAWorldPopulation.activeCityChanged(city.slug, true);
+        }
+        if (city.slug !== state.selected) { await loadOverview(); return; }
+        el("popReplace").checked = false;
         status(node, "✓ " + describe(result), "ok");
         await loadOverview();
-        await loadDetail(state.detail.slug);
+        if (city.slug === state.selected) await loadDetail(city.slug);
       } catch (error) {
         status(node, error.message, "error");
       } finally {
@@ -812,6 +931,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   async function onSelectForRun(payload) {
+    if (state.busy) return;
+    if (window.GAWorldPopulation.enrichmentBusy()) return reportEnrichment();
     var node = el("cityActionStatus");
     state._lastPressedButton = null;
     setBusy(true);
@@ -830,7 +951,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   async function onDelete() {
-    if (!state.detail) return;
+    if (state.busy || !state.detail) return;
+    const slug = state.detail.slug;
+    if (rosterBusy(slug)) return reportEnrichment();
     if (!window.confirm(__f("city.confirm_delete", { name: state.detail.name }))) {
       return;
     }
@@ -838,10 +961,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     state._lastPressedButton = el("cityDeleteBtn") || null;
     setBusy(true, __("city.deleting", "删除中…"));
     try {
-      await post("/api/city/delete", { city: state.detail.slug });
-      state.detail = null;
-      state.selected = null;
-      status(node, __("city.deleted"), "ok");
+      await post("/api/city/delete", { city: slug });
+      window.CityPopulation.reset(slug);
+      window.GAWorldCityViews.selectCity(null);
+      status(el("cityCreateStatus"), __("city.deleted"), "ok");
       await loadOverview();
     } catch (error) {
       status(node, error.message, "error");
@@ -872,9 +995,21 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
     el("cityList").addEventListener("click", function (event) {
       var item = event.target.closest(".city-item");
-      if (item) loadDetail(item.dataset.slug);
+      if (item) {
+        status(el("cityCreateStatus"), "");
+        window.GAWorldCityViews.selectCity(item.dataset.slug, true);
+      }
     });
 
+    el("citySearch").addEventListener("input", renderList);
+    el("citySort").addEventListener("change", renderList);
+    el("cityNew").onclick = () => {
+      status(el("cityCreateStatus"), "");
+      window.GAWorldCityViews.selectCity(null);
+      el("cityName").focus();
+    };
+    el("cityAgentsPrev").onclick = () => loadAgents(state.selected, Math.max(0, state.agents.offset - state.agents.limit));
+    el("cityAgentsNext").onclick = () => loadAgents(state.selected, state.agents.offset + state.agents.limit);
     el("cityAgentsSearch").addEventListener("input", onAgentsSearch);
 
     el("cityPopForm").addEventListener("submit", agentAction(
@@ -928,13 +1063,40 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     ));
   }
 
+  async function openCityInView(slug, focusDetail, refreshAffiliation) {
+    try {
+      if (refreshAffiliation) {
+        var detail = await api("/api/city/detail?city=" + encodeURIComponent(slug));
+        if (state.selected === slug) { state.detail = detail; renderDetail(); }
+      } else if ((state.detail?.slug ?? null) !== slug || state.selected !== slug) {
+        await loadDetail(slug);
+      }
+      if (focusDetail && state.selected === slug && !el("cityPane").hidden) {
+        var card = el("cityDetailCard");
+        card.tabIndex = -1;
+        card.focus();
+      }
+    } catch (error) {
+      status(el("cityCreateStatus"), error.message, "error");
+    }
+  }
+
   async function init() {
     bind();
     setCreateMode("real");
+    window.CityPopulation.init(transferPopulation);
+    window.GAWorldCityViews.init(openCityInView, () => state.selected, window.CityPopulation.update);
+    try {
+      const me = await api("/api/auth/me");
+      state.admin = me.mode === "single" || me.user?.role === "admin";
+      state.canCreate = state.admin || Boolean(me.user?.can_create_city);
+    } catch (_) { /* The public catalogue can still be browsed. */ }
     try {
       await loadOverview();
     } catch (error) {
+      el("cityList").textContent = __("city.list_error");
       status(el("cityCreateStatus"), error.message, "error");
+      window.CityPopulation.overview({cities: [], failed: true});
     }
   }
 
@@ -948,7 +1110,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     // alone cannot restore them — they have to be re-applied for the mode.
     setCreateMode(state.createMode);
     if (!state.overview) return;
-    fillOptions(el("cityScale"), state.overview.scales, __("city.scale_auto"));
+    fillPresets();
     render();
   });
 

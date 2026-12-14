@@ -32,6 +32,8 @@ import random
 import re
 from typing import Any
 
+from gaworld.behavior.activities import SLEEP_KEYWORDS, is_sleep_activity
+
 #: JSON repair moved to ``gaworld.llm.parsing`` (cognition and events need it);
 #: aliased back so in-sim call sites and the truncation tests stay untouched.
 from gaworld.core.text import compact_text as _compact_text
@@ -231,18 +233,23 @@ def _schedule_profile_flags(agent: dict[str, Any]) -> tuple[bool, bool, bool, bo
 # Sleep keyword detection and forced sleep insertion.
 # ---------------------------------------------------------------------------
 
-SLEEP_KEYWORDS = ["睡前", "睡觉", "睡眠", "入睡", "就寝"]
-
-
-def is_sleep_activity(activity: str) -> bool:
-    return any(k in activity for k in SLEEP_KEYWORDS)
+def _is_main_sleep(activity: str) -> bool:
+    return "午睡" not in activity and is_sleep_activity(activity)
 
 
 def ensure_sleep_in_schedule(
     agent: dict[str, Any], schedule: list[tuple[str, str]]
 ) -> list[tuple[str, str]]:
-    if any(is_sleep_activity(activity) for _, activity in schedule):
+    schedule = schedule_items(schedule)
+    if any(_is_main_sleep(activity) for _, activity in schedule):
         return schedule
+    # A generic bedtime would end an explicit night shift midway through.
+    if schedule:
+        last_time, last_activity = max(schedule, key=lambda item: _time_str_to_minutes(item[0]) or 0)
+        if (_time_str_to_minutes(last_time) or 0) >= 18 * 60 and re.search(
+            r"(?<!下)夜班(?!结束|后)|通宵(?:工作|值班)", last_activity
+        ):
+            return schedule
     is_student, is_retired, late_schedule, _ = _schedule_profile_flags(agent)
     if is_retired:
         sleep_time = "22:30"
@@ -271,7 +278,7 @@ def ensure_sleep_in_schedule(
             if candidate not in used_times:
                 break
 
-    schedule = list(schedule) + [(candidate, "睡前")]
+    schedule = [*schedule, (candidate, "睡前")]
     schedule.sort(key=lambda x: _time_str_to_minutes(x[0]) or 0)
     return schedule
 
@@ -544,54 +551,39 @@ def _has_workday_signature(schedule: list[tuple[str, str]]) -> bool:
 # ---------------------------------------------------------------------------
 
 def _fallback_plan_struct(raw_text: str = "") -> dict[str, str]:
-    text = _compact_text(raw_text, max_chars=80) or "先按当前情况稳住节奏。"
     return {
-        "goal": "先把当前时段过稳",
-        "constraint": "时间和状态都有限",
-        "urge": "也想顺着当下感觉稍微省点力",
-        "plan": text,
-        "expected_outcome": "希望不把后面的安排弄得更乱",
+        "goal": "",
+        "constraint": "",
+        "urge": "",
+        "plan": _compact_text(raw_text, max_chars=80) or "先按原来的安排做。",
+        "expected_outcome": "",
     }
 
 
 def _fallback_reflection_struct(raw_text: str = "") -> dict[str, str]:
-    text = _compact_text(raw_text, max_chars=80) or "这一步暂时就这样。"
-    return {
-        "result": text,
-        "feeling": "情绪有一点波动",
-        "lesson": "下次还是要更早判断状态和代价",
-        "next_bias": "接下来会更偏向省力或稳妥的做法",
-    }
+    # When the model is unavailable the action is still known. Feelings and
+    # lessons invented here would be recalled as personal experience later.
+    return {"result": _compact_text(raw_text), "feeling": "", "lesson": "", "next_bias": ""}
+
+
+def _format_fields(record: Any, labels: dict[str, str]) -> str:
+    if not isinstance(record, dict):
+        return _compact_text(record, max_chars=120)
+    return "；".join(
+        f"{label}：{value}" for key, label in labels.items() if (value := str(record.get(key) or "").strip())
+    )
 
 
 def format_plan_text(plan: Any) -> str:
-    if not isinstance(plan, dict):
-        return _compact_text(plan, max_chars=120)
-    return "；".join(
-        part
-        for part in [
-            f"目标：{plan.get('goal', '').strip()}".strip("："),
-            f"顾虑：{plan.get('constraint', '').strip()}".strip("："),
-            f"冲动：{plan.get('urge', '').strip()}".strip("："),
-            f"打算：{plan.get('plan', '').strip()}".strip("："),
-            f"预期：{plan.get('expected_outcome', '').strip()}".strip("："),
-        ]
-        if part and not part.endswith("：")
+    return _format_fields(
+        plan,
+        {"goal": "目标", "constraint": "顾虑", "urge": "冲动", "plan": "打算", "expected_outcome": "预期"},
     )
 
 
 def format_reflection_text(reflection: Any) -> str:
-    if not isinstance(reflection, dict):
-        return _compact_text(reflection, max_chars=120)
-    return "；".join(
-        part
-        for part in [
-            f"结果：{reflection.get('result', '').strip()}".strip("："),
-            f"感受：{reflection.get('feeling', '').strip()}".strip("："),
-            f"教训：{reflection.get('lesson', '').strip()}".strip("："),
-            f"后续倾向：{reflection.get('next_bias', '').strip()}".strip("："),
-        ]
-        if part and not part.endswith("：")
+    return _format_fields(
+        reflection, {"result": "结果", "feeling": "感受", "lesson": "教训", "next_bias": "后续倾向"}
     )
 
 
@@ -819,14 +811,28 @@ def normalize_flexible_schedule(
 # Where an agent's day stands at a given time (moved from generative_city_sim).
 
 
+def schedule_items(schedule) -> list[tuple[str, str]]:
+    """Read canonical slots, JSON pairs, and dictionaries from older runs or plugins."""
+    items = []
+    for slot in schedule or ():
+        if isinstance(slot, dict):
+            if "time" not in slot or "activity" not in slot:
+                continue
+            items.append((str(slot["time"]), str(slot["activity"])))
+        elif isinstance(slot, (tuple, list)) and len(slot) >= 2:
+            items.append((str(slot[0]), str(slot[1])))
+    return items
+
+
 def get_activity_for_time(schedule, time_str):
-    if not schedule:
+    items = schedule_items(schedule)
+    if not items:
         return "个人时间"
     current_minutes = _time_str_to_minutes(time_str)
     if current_minutes is None:
-        return schedule[-1][1]
+        return items[-1][1]
     last_activity = None
-    for t, activity in schedule:
+    for t, activity in items:
         t_minutes = _time_str_to_minutes(t)
         if t_minutes is None:
             continue
@@ -834,13 +840,19 @@ def get_activity_for_time(schedule, time_str):
             last_activity = activity
         else:
             break
+    if last_activity is None:
+        # A bedtime near the end of the schedule continues past midnight.
+        # A daytime nap or an explicit overnight shift is no such evidence.
+        bedtime, activity = items[-1]
+        if (_time_str_to_minutes(bedtime) or 0) >= 18 * 60 and _is_main_sleep(activity):
+            return activity
     return last_activity or "个人时间"
 
 
 def apply_schedule_override(schedule, time_str, activity):
     if not schedule:
         return [(time_str, activity)]
-    updated = [(t, a) for t, a in schedule if t != time_str]
+    updated = [(t, a) for t, a in schedule_items(schedule) if t != time_str]
     updated.append((time_str, activity))
     updated.sort(key=lambda x: _time_str_to_minutes(x[0]) or 0)
     return updated
@@ -857,7 +869,7 @@ def build_schedule_map(schedules):
     """
     sorted_map = {}
     for agent_id, sch in (schedules or {}).items():
-        repaired, _changes = repair_schedule(list(sch or []))
+        repaired, _changes = repair_schedule(schedule_items(sch))
         sorted_map[agent_id] = sorted(repaired, key=lambda x: _time_str_to_minutes(x[0]) or 0)
     return sorted_map
 
@@ -901,4 +913,5 @@ __all__ = [
     "repair_inner_quotes",
     "reshape_day_for_life_event",
     "resolve_life_event_activities",
+    "schedule_items",
 ]

@@ -73,7 +73,14 @@ class Store:
         self.run_id = self.db.execute("SELECT run_id FROM run_identity WHERE id=1").fetchone()[0]
 
     @classmethod
-    def create(cls, path: str | Path, initial: dict[str, dict], *, run_id: str | None = None) -> Store:
+    def create(
+        cls,
+        path: str | Path,
+        initial: dict[str, dict],
+        *,
+        run_id: str | None = None,
+        dashboard_indexes: bool = False,
+    ) -> Store:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         # Exclusive creation: never overwrite an existing run.
@@ -98,6 +105,15 @@ class Store:
             CREATE TABLE commits (idx INTEGER PRIMARY KEY, idempotency_key TEXT UNIQUE NOT NULL,
                                   request_hash TEXT NOT NULL, event TEXT NOT NULL);
         """)
+        if dashboard_indexes:
+            db.executescript("""
+            CREATE INDEX hbe_view_episodes ON entities (
+                json_extract(value,'$.agent_id'),json_extract(value,'$.start_s'),id
+            ) WHERE id GLOB 'episode:*' AND json_extract(value,'$.primary')=1;
+            CREATE INDEX hbe_view_decisions ON commits (
+                coalesce(json_extract(event,'$.payload.intent.agent_id'),json_extract(event,'$.payload.agent_id')),idx
+            ) WHERE idempotency_key GLOB 'propose:*' OR idempotency_key GLOB 'start:*' OR idempotency_key GLOB 'reject:*';
+            """)
         db.execute("INSERT INTO run_identity VALUES(1,?)", (run_id or digest(initial),))
         db.commit()
         db.close()

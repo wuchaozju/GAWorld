@@ -109,6 +109,28 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return currentGeneration === requestGeneration;
   }
 
+  function reviewText(content) {
+    // Older histories can hold the raw model reply, sometimes cut off
+    // mid-feedback. Keep the recorded verdict and only clean up its text.
+    const raw = content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    if (!raw.startsWith("{")) return content;
+    try {
+      const reply = JSON.parse(raw);
+      if (typeof reply.feedback === "string") return reply.feedback;
+      if (typeof reply.approved === "boolean" && Object.keys(reply).length === 1) return "";
+    } catch (_) {
+      const partial = raw.match(/"feedback"\s*:\s*"((?:[^"\\]|\\.)+)$/);
+      if (partial) {
+        try {
+          return JSON.parse('"' + partial[1] + '"') + "…";
+        } catch (_) {
+          // Preserve unrecognised text verbatim.
+        }
+      }
+    }
+    return content;
+  }
+
   function activityEntry(event, context) {
     const scope = context || {};
     const names = scope.names || {};
@@ -175,7 +197,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       detail = [stepLabel, String(metadata.artifact || "")]
         .filter(Boolean)
         .join(" · ");
-      speech = content;
+      speech = reviewText(content);
     } else if (type === "plan_created") {
       const steps = Array.isArray(metadata.plan) ? metadata.plan : [];
       detail = steps.length ? tf("cl.plan_steps", { count: steps.length }) : "";
@@ -210,6 +232,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
     const state = {
       agents: [],
+      byId: new Map(),
+      matches: [],
+      loading: true,
+      rosterError: "",
       agentDetails: new Map(),
       detailLoading: new Set(),
       selected: new Set(),
@@ -240,14 +266,18 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         settings.headers || {},
       );
       const response = await fetch(path, settings);
-      let payload = {};
+      let payload;
       try {
         payload = await response.json();
       } catch (_) {
-        payload = {};
+        throw new Error(t("cl.missing_response"));
       }
-      if (!response.ok || payload.error) {
+      if (!payload || typeof payload !== "object") throw new Error(t("cl.missing_response"));
+      if (!response.ok || (payload.error && !(payload.id && payload.status))) {
         throw new Error(String(payload.error || "HTTP " + response.status));
+      }
+      if ((options?.method === "POST" || /\/sessions\/[^/]+$/.test(path)) && (!payload.id || !payload.status)) {
+        throw new Error(t("cl.missing_response"));
       }
       return payload;
     }
@@ -288,9 +318,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     }
 
     function agentFor(agentId) {
-      return state.agents.find(function (agent) {
-        return Number(agent.id) === Number(agentId);
-      });
+      return state.byId.get(Number(agentId));
     }
 
     function agentName(agentId) {
@@ -331,136 +359,209 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       return roles;
     }
 
+    function method() {
+      return window.OrganizationMethodPicker?.selected() || null;
+    }
+
+    function avatar(agent) {
+      const frame = document.createElement("span");
+      frame.className = "avatar";
+      frame.setAttribute("aria-hidden", "true");
+      frame.textContent = Array.from(agent.name || "?")[0];
+      const img = document.createElement("img");
+      img.alt = "";
+      img.loading = "lazy";
+      img.addEventListener("error", () => img.remove());
+      img.src = gwURL("/api/agents/" + Number(agent.id) + "/avatar");
+      frame.appendChild(img);
+      return frame;
+    }
+
     function renderMemberPicker() {
-      els.memberPicker.replaceChildren();
-      if (!state.agents.length) {
-        const empty = document.createElement("p");
-        empty.className = "empty-state";
-        empty.textContent = t("cl.no_agents");
-        els.memberPicker.appendChild(empty);
-        return;
-      }
-      const controlsLocked = state.creating || Boolean(state.actionPending);
-      state.agents.forEach(function (agent) {
-        const agentId = Number(agent.id);
-        const selected = state.selected.has(agentId);
+      const list = els.memberPicker;
+      list.replaceChildren();
+      for (const agent of state.agents) {
+        const id = Number(agent.id);
         const button = document.createElement("button");
         button.type = "button";
+        button.dataset.agent = String(id);
         button.className = "member-card";
-        button.classList.toggle("is-selected", selected);
-        button.setAttribute("aria-pressed", String(selected));
-        button.disabled = controlsLocked;
-
-        const id = document.createElement("span");
-        id.className = "member-id";
-        id.textContent = "AGENT / " + String(agentId);
+        const info = document.createElement("span");
         const name = document.createElement("strong");
-        name.className = "member-name";
-        name.textContent = String(agent.name || "");
-        const capability = document.createElement("span");
-        capability.className = "member-capability";
-        capability.textContent = capabilityHint(agentId);
-        button.append(id, name, capability);
-        button.addEventListener("click", function () {
-          toggleMember(agentId);
+        name.textContent = agentName(id);
+        const number = document.createElement("small");
+        number.textContent = "#" + id;
+        const job = document.createElement("span");
+        job.className = "member-job";
+        job.textContent = String(agent.job || "").split(/[，。；,;\n]/)[0] || agent.residence || t("cl.no_job");
+        button.title = [agent.name, agent.residence, agent.job].filter(Boolean).join(" · ");
+        info.append(name, number, job);
+        const check = document.createElement("span");
+        check.className = "member-check";
+        check.setAttribute("aria-hidden", "true");
+        button.append(avatar(agent), info, check);
+        button.addEventListener("click", () => toggleMember(id));
+        list.appendChild(button);
+      }
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = state.agents.length ? t("cl.none") : t(state.loading ? "collab.loading_roster" : "cl.no_agents");
+      if (state.rosterError) {
+        const retry = document.createElement("button");
+        retry.className = "text-action";
+        retry.type = "button";
+        retry.textContent = t("cl.retry");
+        retry.addEventListener("click", () => {
+          retry.disabled = true;
+          loadAgents();
         });
-        els.memberPicker.appendChild(button);
+        empty.append(" ", retry);
+      }
+      list.appendChild(empty);
+      filterMembers();
+    }
+
+    function filterMembers() {
+      const query = els.memberSearch.value.trim().toLowerCase();
+      state.matches = [];
+      state.agents.forEach((agent, index) => {
+        const match = window.GAWorldCrowdsourcingCore.matchesAgent(agent, query)
+          || String(agent.residence || "").toLowerCase().includes(query);
+        els.memberPicker.children[index].hidden = !match;
+        if (match) state.matches.push(Number(agent.id));
       });
+      els.memberPicker.lastElementChild.hidden = Boolean(state.matches.length);
+      els.memberCount.textContent = tf(query ? "crowd.pool_matches" : "cl.total", { count: state.matches.length });
+      els.memberPicker.scrollTop = 0;
+      updateSampleButton();
+    }
+
+    function targetSize() {
+      const choice = method();
+      return choice && !choice.builtin ? choice.method.roles.length : 3;
+    }
+
+    function updateSampleButton() {
+      const count = targetSize();
+      els.sampleTeamBtn.title = tf("cl.sample_info", { count: count });
+      els.sampleTeamBtn.disabled = state.creating || state.selected.size >= count
+        || !state.matches.some(id => !state.selected.has(id));
+    }
+
+    function sampleTeam() {
+      const pool = state.matches.filter(id => !state.selected.has(id));
+      const ids = window.GAWorldCrowdsourcingCore.randomSample(pool, targetSize() - state.selected.size);
+      for (const id of ids) {
+        state.selected.add(id);
+        loadAgentDetail(id);
+      }
+      renderTeam();
     }
 
     function renderLeaderSelect() {
       const previous = els.leaderSelect.value;
-      els.leaderSelect.replaceChildren();
-      const automatic = document.createElement("option");
-      automatic.value = "";
-      automatic.textContent = t("cl.leader_auto");
-      els.leaderSelect.appendChild(automatic);
-      selectedIds().forEach(function (agentId) {
-        const option = document.createElement("option");
-        option.value = String(agentId);
-        option.textContent = "#" + String(agentId) + " · " + agentName(agentId);
-        els.leaderSelect.appendChild(option);
+      els.leaderSelect.replaceChildren(new Option(t("cl.leader_auto"), ""));
+      selectedIds().forEach(id => {
+        els.leaderSelect.add(new Option(agentName(id) + " · #" + id, String(id)));
       });
-      els.leaderSelect.value = state.selected.has(Number(previous))
-        ? previous
-        : "";
-      els.leaderSelect.disabled = state.creating
-        || Boolean(state.actionPending);
+      els.leaderSelect.value = state.selected.has(Number(previous)) ? previous : "";
     }
 
     function renderRoleOverrides() {
-      els.roleOverrides.replaceChildren();
-      const legend = document.createElement("legend");
-      legend.textContent = t("cl.roles_legend");
-      const note = document.createElement("p");
-      note.className = "field-note";
-      note.textContent = t("cl.roles_note");
-      els.roleOverrides.append(legend, note);
-
-      selectedIds().forEach(function (agentId) {
+      const choice = method();
+      els.teamRows.replaceChildren();
+      els.teamCount.textContent = tf("cl.selected", { count: state.selected.size });
+      els.clearTeamBtn.hidden = !state.selected.size;
+      els.teamEmpty.hidden = Boolean(state.selected.size);
+      els.roleNote.hidden = !state.selected.size || Boolean(choice);
+      els.leaderField.hidden = Boolean(choice);
+      els.leaderSelect.disabled = Boolean(choice);
+      selectedIds().forEach((id, index) => {
         const row = document.createElement("div");
         row.className = "role-row";
         const label = document.createElement("label");
-        const inputId = "role-agent-" + String(agentId);
-        label.setAttribute("for", inputId);
-        label.textContent = agentName(agentId);
+        label.htmlFor = "role-agent-" + id;
+        label.textContent = agentName(id);
+        label.title = agentName(id) + " · #" + id;
         const input = document.createElement("input");
-        input.id = inputId;
+        input.id = label.htmlFor;
         input.className = "role-input";
-        input.type = "text";
         input.placeholder = t("cl.role_auto");
-        input.value = String(state.roles.get(agentId) || "");
-        input.disabled = state.creating || Boolean(state.actionPending);
-        input.addEventListener("input", function () {
-          state.roles.set(agentId, input.value);
+        input.value = choice
+          ? (choice.method.roles[index] || tf("cl.method_role", { n: index + 1 }))
+          : state.roles.get(id) || "";
+        input.disabled = Boolean(choice);
+        input.addEventListener("input", () => state.roles.set(id, input.value));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "remove-member";
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", tf("cl.remove", { name: agentName(id) }));
+        remove.addEventListener("click", () => {
+          toggleMember(id);
+          (els.teamRows.children[index]?.querySelector("button") || els.memberSearch).focus();
         });
-        row.append(label, input);
-        els.roleOverrides.appendChild(row);
+        const skills = document.createElement("span");
+        skills.className = "role-skills";
+        skills.id = "role-skills-" + id;
+        skills.textContent = capabilityHint(id);
+        input.setAttribute("aria-describedby", skills.id);
+        row.append(avatar(agentFor(id)), label, input, remove, skills);
+        els.teamRows.appendChild(row);
       });
     }
 
-    function renderComposerControls() {
-      const invalid = selectedIds().length < 2
-        || !els.taskInput.value.trim();
-      const locked = state.creating || Boolean(state.actionPending);
-      els.taskInput.disabled = locked;
-      els.startTaskBtn.disabled = invalid || locked;
-      els.startTaskBtn.classList.toggle("busy", state.creating);
-      renderMemberPicker();
-      renderLeaderSelect();
-      renderRoleOverrides();
-      // The organization picker sizes its built-in structures by the team.
-      document.dispatchEvent(
-        new CustomEvent("collab:roster-change", { detail: { count: selectedIds().length } }),
-      );
+    function formIssue() {
+      const choice = method();
+      const count = state.selected.size;
+      if (!state.agents.length) return state.rosterError || t(state.loading ? "collab.loading_roster" : "cl.roster_empty");
+      if (choice?.builtin && count > 12) return t("cl.builtin_size");
+      if (choice && !choice.builtin && count !== choice.method.roles.length) {
+        return tf("cl.method_size", { count: choice.method.roles.length });
+      }
+      if (!els.taskInput.value.trim()) return t(count < 2 ? "cl.form_incomplete" : "cl.enter_task");
+      if (count < 2) return tf("cl.need_members", { count: 2 - count });
+      return "";
     }
 
-    function loadAgentDetail(agentId) {
-      if (
-        state.agentDetails.has(agentId)
-        || state.detailLoading.has(agentId)
-      ) {
-        return;
+    function updateDraft() {
+      const issue = formIssue();
+      els.taskLength.textContent = tf("cl.chars", { count: Array.from(els.taskInput.value).length });
+      els.startTaskBtn.disabled = Boolean(issue) || state.creating;
+      els.startTaskBtn.querySelector("span").textContent = t(state.creating ? "cl.creating" : "collab.start");
+      setFormStatus(state.creating ? t("cl.creating") : issue || t("cl.default_ready"), state.rosterError);
+    }
+
+    function renderTeam() {
+      for (const button of els.memberPicker.querySelectorAll(".member-card")) {
+        const selected = state.selected.has(Number(button.dataset.agent));
+        button.classList.toggle("is-selected", selected);
+        button.setAttribute("aria-pressed", String(selected));
       }
-      state.detailLoading.add(agentId);
-      renderMemberPicker();
-      request("/api/agents/" + encodeURIComponent(String(agentId)) + "/detail")
-        .then(function (detail) {
-          state.agentDetails.set(agentId, detail);
-        })
-        .catch(function () {
-          state.agentDetails.set(agentId, {capabilities: {}});
-        })
-        .finally(function () {
-          state.detailLoading.delete(agentId);
-          renderMemberPicker();
+      renderLeaderSelect();
+      renderRoleOverrides();
+      document.dispatchEvent(new CustomEvent("collab:roster-change", { detail: { count: state.selected.size } }));
+      updateSampleButton();
+      updateDraft();
+    }
+
+    function loadAgentDetail(id) {
+      if (state.agentDetails.has(id) || state.detailLoading.has(id)) return;
+      state.detailLoading.add(id);
+      request("/api/agents/" + id + "/detail")
+        .then(detail => state.agentDetails.set(id, { capabilities: detail.capabilities }))
+        .catch(() => state.agentDetails.set(id, {}))
+        .finally(() => {
+          state.detailLoading.delete(id);
+          const skills = document.getElementById("role-skills-" + id);
+          if (skills) skills.textContent = capabilityHint(id);
+          const card = els.memberPicker.querySelector('[data-agent="' + id + '"]');
+          if (card) card.title += " · " + capabilityHint(id);
         });
     }
 
     function toggleMember(agentId) {
-      if (state.creating || state.actionPending) {
-        return;
-      }
+      if (state.creating || state.actionPending) return;
       if (state.selected.has(agentId)) {
         state.selected.delete(agentId);
         state.roles.delete(agentId);
@@ -468,7 +569,38 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         state.selected.add(agentId);
         loadAgentDetail(agentId);
       }
-      renderComposerControls();
+      renderTeam();
+    }
+
+    function statusLabel(status) {
+      return t(window.GAWorldCrowdsourcingCore.formatStatus(status));
+    }
+
+    function bindHistory(dialog) {
+      const trigger = document.getElementById(dialog.id + "Btn");
+      const input = dialog.querySelector("input");
+      const list = dialog.querySelector(".session-list");
+      const refresh = dialog.querySelector(".section-head button");
+      function filter() {
+        const rows = list.querySelectorAll(".session-entry");
+        trigger.querySelector("b").textContent = rows.length || "";
+        const query = input.value.toLowerCase().trim();
+        let found = false;
+        for (const row of rows) {
+          row.hidden = !(row.textContent + " " + row.dataset.sessionId).toLowerCase().includes(query);
+          if (!row.hidden) found = true;
+        }
+        dialog.querySelector(".history-missing").hidden = !rows.length || found;
+      }
+      input.addEventListener("input", filter);
+      new MutationObserver(filter).observe(list, { childList: true });
+      trigger.addEventListener("click", () => {
+        input.value = "";
+        filter();
+        dialog.showModal();
+        input.focus();
+        refresh.click();
+      });
     }
 
     function renderSessionList() {
@@ -485,6 +617,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         const button = document.createElement("button");
         button.type = "button";
         button.className = "session-entry";
+        button.dataset.status = session.status;
+        button.dataset.sessionId = session.id;
         button.classList.toggle(
           "is-active",
           Boolean(state.session && state.session.id === session.id),
@@ -493,9 +627,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         const title = document.createElement("strong");
         title.textContent = String(session.task || session.title || session.id);
         const meta = document.createElement("span");
-        meta.textContent = String(session.status || "unknown")
-          + " · "
-          + String(session.id || "");
+        const date = new Date(session.created_at);
+        meta.textContent = [
+          statusLabel(session.status),
+          tf("cl.members", { n: (session.member_ids || []).length }),
+          Number.isFinite(date.getTime()) ? date.toLocaleString(document.documentElement.lang, {
+            dateStyle: "medium", timeStyle: "short",
+          }) : session.id,
+        ].join(" · ");
         button.append(title, meta);
         button.addEventListener("click", function () {
           openSession(session);
@@ -534,6 +673,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     }
 
     function appendEvents(events) {
+      if (!events?.length) return;
       const context = activityContext();
       const feed = els.activityFeed;
       // Keep the feed pinned to the newest turn only while the observer is
@@ -664,17 +804,16 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         + String(plan.length);
       els.taskProgress.setAttribute("aria-valuenow", String(progress));
       els.taskProgressBar.style.width = String(progress) + "%";
-      els.currentStepText.textContent = currentStep < plan.length
-        ? tf("cl.current_step", {
-            n: currentStep + 1,
-            name: agentName(plan[currentStep].agent_id),
-          })
-        : t("cl.plan_done");
+      const running = session.status === "running";
+      const liveStep = running && !session.organization_method && currentStep < plan.length;
+      els.currentStepText.textContent = liveStep
+        ? tf("cl.current_step", { n: currentStep + 1, name: agentName(plan[currentStep].agent_id) })
+        : running && currentStep >= plan.length ? t("cl.last_step") : statusLabel(session.status);
 
       plan.forEach(function (step, index) {
         const item = document.createElement("li");
         item.className = "plan-step";
-        item.classList.toggle("is-current", index === currentStep);
+        item.classList.toggle("is-current", liveStep && index === currentStep);
         item.classList.toggle(
           "is-completed",
           step.status === "completed" || index < currentStep,
@@ -688,7 +827,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         body.append(title, owner);
         const status = document.createElement("span");
         status.className = "step-status";
-        status.textContent = String(step.status || "pending");
+        status.textContent = item.classList.contains("is-completed") ? statusLabel("completed")
+          : liveStep && index === currentStep ? statusLabel("running") : t("cl.pending");
         item.append(body, status);
         els.taskPlan.appendChild(item);
       });
@@ -705,12 +845,48 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       return "artifact";
     }
 
+    function downloadUrl(artifact) {
+      const id = state.session.id;
+      const name = artifactName(artifact);
+      // Older servers publish repo-relative URLs for plain cooperation.
+      // Only registered files are served by the authenticated download route.
+      const scope = state.session.artifact_base_url;
+      if (artifact.url && !safeArtifactUrl(artifact.url, id, location.href, scope)) return null;
+      if (artifact.path && artifact.path !== "artifacts/" + name) return null;
+      if (!artifact.path && !artifact.url) return null;
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) return null;
+      const base = "/api/collaboration/files/" + id + "/artifacts/";
+      return safeArtifactUrl(base + name, id, location.href, base);
+    }
+
+    async function previewFile(name, url) {
+      const dialog = els.filePreview;
+      els.previewTitle.textContent = name;
+      els.previewDownload.href = gwURL(url);
+      els.previewDownload.download = name;
+      els.previewText.textContent = t("cl.preview_loading");
+      dialog.showModal();
+      const controller = new AbortController();
+      dialog.addEventListener("close", () => controller.abort(), { once: true });
+      try {
+        const response = await fetch(gwURL(url), { signal: controller.signal });
+        if (!response.ok || /text\/html/.test(response.headers.get("content-type"))) {
+          throw new Error("Preview unavailable");
+        }
+        const content = await response.text();
+        if (!controller.signal.aborted) els.previewText.textContent = content;
+      } catch (_) {
+        if (!controller.signal.aborted) els.previewText.textContent = t("cl.preview_error");
+      }
+    }
+
     function renderArtifacts() {
+      const artifacts = state.session?.artifacts || [];
+      const signature = JSON.stringify([state.session?.id, artifacts, document.documentElement.lang]);
+      if (state.artifactSignature === signature) return;
+      state.artifactSignature = signature;
       els.artifactList.replaceChildren();
-      const artifacts = state.session && Array.isArray(state.session.artifacts)
-        ? state.session.artifacts
-        : [];
-      els.artifactCount.textContent = String(artifacts.length) + " files";
+      els.artifactCount.textContent = tf("cl.file_count", { count: artifacts.length });
       if (!artifacts.length) {
         const empty = document.createElement("p");
         empty.className = "empty-state";
@@ -718,40 +894,72 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         els.artifactList.appendChild(empty);
         return;
       }
-      artifacts.forEach(function (artifact) {
+      const isFinal = artifact => artifactName(artifact) === "final.md";
+      artifacts.slice().sort((a, b) => Number(isFinal(b)) - Number(isFinal(a))).forEach(artifact => {
         const item = document.createElement("div");
         item.className = "artifact-item";
-        const safeUrl = safeArtifactUrl(
-          artifact && artifact.url,
-          state.session.id,
-          window.location.href,
-          state.session.artifact_base_url,
-        );
+        const safeUrl = downloadUrl(artifact);
         const name = artifactName(artifact);
-        let label;
-        if (safeUrl) {
-          label = document.createElement("a");
-          label.href = gwURL(safeUrl);
-          label.target = "_blank";
-          label.rel = "noopener";
-        } else {
-          label = document.createElement("span");
-        }
-        label.textContent = name;
+        const label = document.createElement(safeUrl ? "button" : "span");
+        item.classList.toggle("is-final", isFinal(artifact));
+        label.textContent = isFinal(artifact) ? t("cl.final_file") + " · " + name : name;
+        label.title = name;
         item.appendChild(label);
         if (safeUrl) {
-          // The name link previews the file in a tab; markdown deliverables are
-          // usually wanted on disk, so keep a second action that saves them.
+          label.type = "button";
+          label.addEventListener("click", () => previewFile(name, safeUrl));
           const save = document.createElement("a");
           save.className = "artifact-download";
           save.href = gwURL(safeUrl);
           save.download = name;
-          save.rel = "noopener";
           save.textContent = t("cl.artifact_download");
+          save.setAttribute("aria-label", save.textContent + " " + name);
           item.appendChild(save);
         }
         els.artifactList.appendChild(item);
       });
+    }
+
+    function showNotice(message) {
+      els.sessionNotice.hidden = !message;
+      els.sessionNotice.textContent = message || "";
+    }
+
+    function editTask(reuse) {
+      if (state.creating || state.actionPending) return;
+      const session = state.session;
+      if (reuse) {
+        const chosen = session.organization_method;
+        const ids = core.normalizeAgentIds(session.member_ids);
+        const picker = els.organizationMethodSelect;
+        const previous = picker.value;
+        picker.value = chosen?.id || "";
+        if (!ids.every(agentFor) || (chosen && (!chosen.id || method()?.version !== chosen.version))) {
+          picker.value = previous;
+          showNotice(t("cl.reuse_unavailable"));
+          return;
+        }
+        if ((els.taskInput.value.trim() || state.selected.size) && !window.confirm(t("cl.reuse_confirm"))) {
+          picker.value = previous;
+          return;
+        }
+        els.taskInput.value = session.task || "";
+        els.memberSearch.value = "";
+        state.selected = new Set(ids);
+        ids.forEach(loadAgentDetail);
+        state.roles = new Map(ids.map(id => [id, session.role_overrides?.[id] || ""]));
+        picker.dispatchEvent(new Event("change"));
+        filterMembers();
+        renderTeam();
+        els.leaderSelect.value = chosen ? "" : String(session.leader_id || "");
+      }
+      invalidateSession();
+      state.session = null;
+      renderWorkspace();
+      resetActivity();
+      updateDraft();
+      els.taskInput.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
     }
 
     function renderSessionActions() {
@@ -784,9 +992,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
     function renderWorkspace() {
       const session = state.session;
-      els.taskStatus.textContent = state.creating
-        ? t("cl.creating_task")
-        : String(session && session.status || t("cl.awaiting_task"));
+      els.paneSimple.classList.toggle("has-session", Boolean(session));
+      els.paneSimple.querySelector(".composer").inert = state.creating;
+      els.taskHistoryBtn.disabled = state.creating || Boolean(state.actionPending);
+      els.newTaskBtn.disabled = Boolean(state.actionPending);
+      els.reuseTaskBtn.disabled = Boolean(state.actionPending) || !state.agents.length;
+      els.taskStatus.textContent = session ? statusLabel(session.status) : t("cl.awaiting_task");
+      els.taskStatus.dataset.status = session?.status || "";
+      showNotice(session?.error);
       els.sessionCode.textContent = session
         ? String(session.id)
         : "NO ACTIVE SESSION";
@@ -797,8 +1010,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       renderActiveTeam();
       renderPlan();
       renderArtifacts();
-      renderSessionList();
-      renderComposerControls();
+      if (!session) updateDraft();
     }
 
     function schedulePoll() {
@@ -815,13 +1027,6 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       state.pollTimer = window.setTimeout(function () {
         refreshSession();
       }, 1000);
-    }
-
-    function terminal(session) {
-      return Boolean(
-        session
-        && ["completed", "cancelled"].includes(session.status)
-      );
     }
 
     async function refreshSession() {
@@ -842,7 +1047,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       clearPollTimer();
       const sessionId = encodeURIComponent(String(candidate.sessionId));
       try {
-        const results = await Promise.all([
+        const [detail, log] = await Promise.allSettled([
           request("/api/collaboration/sessions/" + sessionId),
           request(
             "/api/collaboration/sessions/"
@@ -854,16 +1059,19 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         if (!isCurrent(candidate)) {
           return;
         }
-        const wasTerminal = terminal(state.session);
-        state.session = results[0];
-        appendEvents(results[1].events);
-        renderWorkspace();
-        if (!wasTerminal && terminal(state.session)) {
-          loadSessions();
+        if (detail.status === "rejected") throw detail.reason;
+        const previous = state.session;
+        state.session = detail.value;
+        const changed = previous.status !== state.session.status;
+        appendEvents(log.value?.events);
+        if (changed || JSON.stringify(previous) !== JSON.stringify(state.session)) {
+          renderWorkspace();
         }
+        showNotice(state.session.error || log.reason?.message);
+        if (changed) loadSessions();
       } catch (error) {
         if (isCurrent(candidate)) {
-          setFormStatus(error.message, true);
+          showNotice(error.message);
         }
       } finally {
         if (!isCurrent(candidate)) {
@@ -883,23 +1091,24 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         state.agents = Array.isArray(payload.agents)
           ? payload.agents.slice()
           : [];
-        setFormStatus(
-          state.agents.length
-            ? t("cl.form_hint")
-            : t("cl.roster_empty"),
-          false,
-        );
+        state.rosterError = "";
       } catch (error) {
         state.agents = [];
-        setFormStatus(error.message, true);
+        state.rosterError = error.message;
       }
-      renderComposerControls();
+      state.byId = new Map(state.agents.map(agent => [Number(agent.id), agent]));
+      state.loading = false;
+      renderMemberPicker();
+      renderTeam();
+      renderWorkspace();
     }
 
     async function loadSessions() {
       state.listGeneration += 1;
       const requestGeneration = state.listGeneration;
       els.refreshSessionsBtn.disabled = true;
+      const errorLabel = els.taskHistory.querySelector(".history-error");
+      errorLabel.textContent = "";
       try {
         const payload = await request(
           "/api/collaboration/sessions?kind=cooperation",
@@ -915,7 +1124,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         if (!isLatestRequest(state.listGeneration, requestGeneration)) {
           return;
         }
-        setFormStatus(error.message, true);
+        errorLabel.textContent = error.message;
       } finally {
         if (!isLatestRequest(state.listGeneration, requestGeneration)) {
           return;
@@ -935,11 +1144,19 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       if (state.creating || state.actionPending) {
         return;
       }
+      els.taskHistory.close();
       invalidateSession();
       state.session = session;
       resetActivity();
       renderWorkspace();
+      focusSession();
       refreshSession();
+    }
+
+    function focusSession() {
+      if (state.pane !== "simple") return;
+      els.activeTaskTitle.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
     }
 
     async function startTask() {
@@ -948,8 +1165,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       }
       const agentIds = selectedIds();
       const task = els.taskInput.value.trim();
-      if (agentIds.length < 2 || !task) {
-        setFormStatus(t("cl.form_incomplete"), true);
+      if (formIssue()) {
+        updateDraft();
         return;
       }
       const previousSession = state.session;
@@ -964,7 +1181,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         task,
         els.leaderSelect.value,
         selectedRoles(),
-        window.OrganizationMethodPicker ? window.OrganizationMethodPicker.selected() : null,
+        method(),
       );
       try {
         const session = await request(
@@ -981,7 +1198,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         state.session = session;
         resetActivity();
         renderWorkspace();
-        setFormStatus(t("cl.created_ok"), false);
+        focusSession();
         loadSessions();
         refreshSession();
       } catch (error) {
@@ -1069,9 +1286,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         );
         if (state._busyRelease) { state._busyRelease(); state._busyRelease = null; }
         renderWorkspace();
-        setFormStatus(t("cl.status_updated"), false);
         loadSessions();
-        schedulePoll();
+        refreshSession();
       } catch (error) {
         if (!isCurrentAction(candidate)) {
           return;
@@ -1082,13 +1298,40 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         );
         if (state._busyRelease) { state._busyRelease(); state._busyRelease = null; }
         renderWorkspace();
-        setFormStatus(error.message, true);
+        showNotice(error.message);
         schedulePoll();
       }
     }
 
     function bindEvents() {
-      els.taskInput.addEventListener("input", renderComposerControls);
+      document.querySelectorAll(".history-dialog").forEach(bindHistory);
+      document.querySelectorAll("[data-close]").forEach(btn => {
+        btn.addEventListener("click", () => btn.closest("dialog").close());
+      });
+      document.querySelectorAll("[data-example]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const text = t(btn.dataset.example);
+          if (els.taskInput.value.trim() && els.taskInput.value !== text && !window.confirm(t("cl.replace"))) return;
+          els.taskInput.value = text;
+          els.taskInput.focus();
+          updateDraft();
+        });
+      });
+      els.memberSearch.addEventListener("input", filterMembers);
+      els.sampleTeamBtn.addEventListener("click", sampleTeam);
+      els.clearTeamBtn.addEventListener("click", () => {
+        state.selected.clear();
+        state.roles.clear();
+        renderTeam();
+      });
+      document.addEventListener("collab:method-change", () => {
+        renderRoleOverrides();
+        updateSampleButton();
+        updateDraft();
+      });
+      els.newTaskBtn.addEventListener("click", () => editTask(false));
+      els.reuseTaskBtn.addEventListener("click", () => editTask(true));
+      els.taskInput.addEventListener("input", updateDraft);
       els.startTaskBtn.addEventListener("click", startTask);
       els.refreshSessionsBtn.addEventListener("click", loadSessions);
       els.pauseTaskBtn.addEventListener("click", function () {
@@ -1098,7 +1341,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         changeSession("resume");
       });
       els.cancelTaskBtn.addEventListener("click", function () {
-        changeSession("cancel");
+        if (window.confirm(t("cl.confirm_cancel"))) changeSession("cancel");
       });
       document.addEventListener("visibilitychange", function () {
         if (document.hidden) {
@@ -1106,7 +1349,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         } else if (
           !state.creating
           && !state.actionPending
-          && core.shouldPoll(state.session)
+          && state.session
         ) {
           refreshSession();
         }
@@ -1131,9 +1374,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         const on = button.dataset.pane === next;
         button.classList.toggle("is-active", on);
         button.setAttribute("aria-selected", on ? "true" : "false");
+        button.tabIndex = on ? 0 : -1;
       });
-      // The masthead is shared by the two panes, so the headline and the
-      // status chip have to follow the active pane as well.
+      // Keep the headline and history button in sync with the active pane.
       document.querySelectorAll("[data-pane-set]").forEach(function (block) {
         block.hidden = block.dataset.paneSet !== next;
       });
@@ -1143,7 +1386,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         new CustomEvent("gaworld:pane-changed", { detail: { pane: next } }),
       );
       if (next === "simple") {
-        schedulePoll();
+        refreshSession();
       } else {
         clearPollTimer();
       }
@@ -1164,36 +1407,22 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         button.addEventListener("click", function () {
           setPane(button.dataset.pane);
         });
+        button.addEventListener("keydown", event => {
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - PANES.indexOf(state.pane);
+          tabButtons[next].focus();
+          setPane(PANES[next]);
+        });
       });
       setPane(requestedPane());
     }
 
     function collectElements() {
-      els.taskInput = document.getElementById("taskInput");
-      els.memberPicker = document.getElementById("memberPicker");
-      els.leaderSelect = document.getElementById("leaderSelect");
-      els.roleOverrides = document.getElementById("roleOverrides");
-      els.startTaskBtn = document.getElementById("startTaskBtn");
-      els.formStatus = document.getElementById("formStatus");
-      els.refreshSessionsBtn = document.getElementById("refreshSessionsBtn");
-      els.sessionList = document.getElementById("sessionList");
-      els.taskStatus = document.getElementById("taskStatus");
-      els.sessionCode = document.getElementById("sessionCode");
-      els.activeTaskTitle = document.getElementById("activeTaskTitle");
-      els.pauseTaskBtn = document.getElementById("pauseTaskBtn");
-      els.resumeTaskBtn = document.getElementById("resumeTaskBtn");
-      els.cancelTaskBtn = document.getElementById("cancelTaskBtn");
-      els.taskProgress = document.getElementById("taskProgress");
-      els.taskProgressBar = document.getElementById("taskProgressBar");
-      els.progressText = document.getElementById("progressText");
-      els.activeTeam = document.getElementById("activeTeam");
-      els.leaderBadge = document.getElementById("leaderBadge");
-      els.currentStepText = document.getElementById("currentStepText");
-      els.taskPlan = document.getElementById("taskPlan");
-      els.activityFeed = document.getElementById("activityFeed");
-      els.eventCursor = document.getElementById("eventCursor");
-      els.artifactList = document.getElementById("artifactList");
-      els.artifactCount = document.getElementById("artifactCount");
+      els.paneSimple = document.getElementById("paneSimple");
+      els.taskHistoryBtn = document.getElementById("taskHistoryBtn");
+      els.paneSimple.querySelectorAll("[id]").forEach(el => { els[el.id] = el; });
+      document.querySelectorAll("#filePreview, #filePreview [id]").forEach(el => { els[el.id] = el; });
       els.pauseTaskBtn.dataset.action = "pause";
       els.resumeTaskBtn.dataset.action = "resume";
       els.cancelTaskBtn.dataset.action = "cancel";
@@ -1203,6 +1432,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       collectElements();
       bindEvents();
       bindPanes();
+      renderMemberPicker();
       renderWorkspace();
       renderEmptyActivity();
       Promise.all([loadAgents(), loadSessions()]);
@@ -1215,8 +1445,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
        the new language; what already happened stays as it was written. */
     document.addEventListener("locale-changed", function () {
       renderMemberPicker();
-      renderLeaderSelect();
-      renderRoleOverrides();
+      renderTeam();
+      state.artifactSignature = null;
       renderSessionList();
       renderWorkspace();
       // The activity placeholder is painted at init, before the locale file

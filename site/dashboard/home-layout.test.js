@@ -53,6 +53,10 @@ test("maps furniture to the kinds the renderer draws", () => {
   assert.equal(home.furnitureKind("马桶").kind, "toilet");
   // The bed head-board is not a bed.
   assert.equal(home.furnitureKind("床头柜").kind, "nightstand");
+  assert.equal(home.furnitureKind("床头灯").kind, "nightstand");
+  assert.equal(home.furnitureKind("床垫"), null);
+  assert.equal(home.furnitureKind("落地灯").kind, "lamp");
+  assert.equal(home.furnitureKind("台灯").kind, "lamp");
   // Things the renderer cannot draw are skipped, not drawn as junk.
   assert.equal(home.furnitureKind("地毯"), null);
 });
@@ -70,6 +74,10 @@ test("every room of the design becomes an arena with a type", () => {
 test("rooms tile the floor without overlapping", () => {
   const plan = home.buildHomePlan(DESIGN);
   const rooms = plan.rooms.map((room) => room.meta);
+  const total = plan.rooms.reduce((sum, room) => sum + room.size_sqm, 0);
+  for (const { size_sqm, meta } of plan.rooms) {
+    assert.ok(Math.abs(meta.w * meta.h - size_sqm / total) < 1e-9, "area follows the design");
+  }
   for (const room of rooms) {
     assert.ok(room.x >= 0 && room.y >= 0, "room starts inside the plan");
     assert.ok(room.x + room.w <= 1.0001, "room ends inside the plan");
@@ -83,6 +91,39 @@ test("rooms tile the floor without overlapping", () => {
         a.y < b.y + b.h - 1e-9 && b.y < a.y + a.h - 1e-9;
       assert.ok(!overlap, `rooms ${i} and ${j} overlap`);
     }
+  }
+});
+
+test("incomplete rows leave no holes or detached rooms, including odd-sized homes", () => {
+  for (let count = 1; count <= 8; count += 1) {
+    const rooms = Object.fromEntries(Array.from({ length: count }, (_, index) => [
+      "room" + index, { size_sqm: index % 2 ? 10 : 7 },
+    ]));
+    const plan = home.buildHomePlan({ rooms });
+    const rects = plan.rooms.map(({ meta }) => meta);
+    assert.ok(Math.abs(rects.reduce((sum, r) => sum + r.w * r.h, 0) - 1) < 1e-9);
+    const touches = (a, b) => (Math.abs(a.x + a.w - b.x) < 1e-9 &&
+      Math.min(a.y + a.h, b.y + b.h) > Math.max(a.y, b.y) + 1e-9) ||
+      (Math.abs(a.y + a.h - b.y) < 1e-9 &&
+      Math.min(a.x + a.w, b.x + b.w) > Math.max(a.x, b.x) + 1e-9);
+    const connected = new Set([rects[0]]);
+    for (const a of connected) {
+      for (const b of rects) if (touches(a, b) || touches(b, a)) connected.add(b);
+    }
+    assert.equal(connected.size, count, "the renderer can join adjacent rooms with partitions");
+  }
+});
+
+test("invalid or missing areas yield usable rooms without inventing reported square metres", () => {
+  const rooms = { study: {}, kitchen: { size_sqm: "abc" }, balcony: { size_sqm: -1 },
+    bathroom: { size_sqm: Infinity }, bedroom: { size_sqm: "12" } };
+  const plan = home.buildHomePlan({ rooms });
+  assert.deepEqual(plan.rooms.map((r) => r.size_sqm), [0, 0, 0, 0, 12]);
+  assert.equal(plan.arena(plan.sector, "balcony").meta.type, "balcony");
+  for (const { key, name, meta } of plan.rooms) {
+    assert.equal(name, key);
+    assert.equal(meta.key, key);
+    assert.ok(Math.abs(meta.w * meta.h - 0.2) < 1e-9);
   }
 });
 
@@ -108,6 +149,49 @@ test("the room that hosts an activity is found by its slot", () => {
   assert.equal(plan.arenaForActivity(plan.sector, "eat"), "餐厅");
 });
 
+test("a work chair sits in front of its desk and tall furniture stays behind them", () => {
+  const furniture = ["椅子", "书桌", "书柜"];
+  const layout = home.placeFurniture({ furniture });
+  const desk = layout.find((item) => item.kind === "desk");
+  const chair = layout.find((item) => item.kind === "chair");
+  const shelf = layout.find((item) => item.kind === "bookshelf");
+  assert.ok(shelf.y + shelf.h < desk.y);
+  assert.ok(chair.y > desk.y + desk.h);
+  assert.ok(chair.x >= desk.x && chair.x + chair.w <= desk.x + desk.w);
+  assert.deepEqual(layout.find((item) => item.kind === "desk"),
+    home.placeFurniture({ furniture: [...furniture].reverse() }).find((item) => item.kind === "desk"));
+});
+
+test("plants never displace the bookshelf into the reading space", () => {
+  const items = ["沙发", "茶几", "电视", "绿植", "书架"];
+  for (const furniture of [items, [...items].reverse()]) {
+    const layout = home.placeFurniture({ furniture });
+    const shelf = layout.find((item) => item.kind === "bookshelf");
+    const sofa = layout.find((item) => item.kind === "sofa");
+    const plant = layout.find((item) => item.kind === "plant");
+    assert.ok(shelf.y + shelf.h < sofa.y - 0.15);
+    assert.ok(plant.x >= shelf.x + shelf.w);
+    const readerX = shelf.x + shelf.w / 2;
+    assert.ok(!layout.some((item) => item.x < readerX && item.x + item.w > readerX &&
+      item.y >= shelf.y + shelf.h && item.y < sofa.y), "the floor in front of the bookcase stays clear");
+  }
+});
+
+test("repeated items remain distinct, bounded and collision-free even in crowded rooms", () => {
+  for (const furniture of [["餐椅", "餐桌", "餐椅", "碗柜", "电饭煲", "餐边柜"], Array(12).fill("餐桌")]) {
+    const plan = home.buildHomePlan({ rooms: { dining_room: { furniture } } });
+    const objects = plan.objects(plan.sector);
+    assert.equal(new Set(objects.map((o) => o.address)).size, furniture.length);
+    for (const { geom: a } of objects) {
+      assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= 1 && a.y + a.h <= 1);
+      for (const { geom: b } of objects) {
+        if (a === b) continue;
+        assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+      }
+    }
+  }
+});
+
 test("an empty design yields an empty plan instead of throwing", () => {
   const plan = home.buildHomePlan({});
   assert.deepEqual(plan.arenaNames(plan.sector), []);
@@ -125,6 +209,40 @@ test("two rooms with the same name still get their own arena", () => {
   assert.equal(new Set(names).size, 2, "arena names must be unique");
   // The room's own name stays on the label.
   assert.deepEqual(plan.rooms.map((room) => room.label), ["卧室", "卧室"]);
+  assert.deepEqual(names.map((name) => plan.arena(plan.sector, name).meta.key), ["bedroom", "bedroom_2"]);
+});
+
+test("replay plans draw only observed rooms, with equal areas and distinct keys", () => {
+  const observed = [
+    { key: "bedroom", name: "卧室" }, { key: "bedroom_2", name: "卧室" },
+    { key: "kitchen" }, { name: "书房" }, { key: "loft", name: "阁楼" },
+  ];
+  const before = JSON.stringify(observed);
+  const plan = home.buildTracePlan(observed, { sector: "南苑" });
+  assert.equal(plan.sector, "南苑");
+  assert.equal(plan.layoutType, "home");
+  assert.deepEqual(plan.arenaNames(plan.sector), ["卧室", "卧室 2", "厨房", "书房", "阁楼"]);
+  assert.deepEqual(plan.rooms.map((room) => room.meta.key), ["bedroom", "bedroom_2", "kitchen", "", "loft"]);
+  for (const room of plan.rooms) {
+    assert.equal(room.size_sqm, 0);
+    assert.ok(Math.abs(room.meta.w * room.meta.h - 1 / observed.length) < 1e-9);
+  }
+  for (const [name, slot] of [["卧室", "sleep"], ["卧室 2", "sleep"], ["厨房", "cook"], ["书房", "work"]]) {
+    assert.ok(plan.objects(plan.sector, name).some((o) => o.slot === slot));
+  }
+  assert.deepEqual(plan.objects(plan.sector, "阁楼"), []);
+  assert.equal(JSON.stringify(observed), before);
+});
+
+test("name-only replay records pick appropriate furniture and blanks add no rooms", () => {
+  const plan = home.buildTracePlan([null, {}, { key: " " }, { name: "次卧" }, { name: "餐厅" },
+    { name: "客厅" }, { name: "卫生间" }, { name: "阳台" }]);
+  assert.equal(plan.rooms.length, 5);
+  for (const [slot, room] of [["sleep", "次卧"], ["eat", "餐厅"], ["watch", "客厅"], ["wash", "卫生间"]]) {
+    assert.equal(plan.arenaForActivity(plan.sector, slot), room);
+  }
+  assert.ok(plan.objects(plan.sector, "阳台").some((o) => o.kind === "plant"));
+  assert.deepEqual(home.buildTracePlan([]).rooms, []);
 });
 
 console.log("home-layout.test.js: " + passed + " passed");

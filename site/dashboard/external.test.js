@@ -137,7 +137,7 @@ var OVERVIEW = {
         schedule: [{ day: 30, government: "baseline", note: "换届" }],
         governments: {
           baseline: { name: "现行体制", description: "沿用经济系统。", policies: { income_tax_exemption: null, income_tax_rate_scale: 1.0, pension_daily: 0.0 } },
-          welfare: { name: "福利型政府", description: "高税收、高福利。", policies: { income_tax_exemption: 6000.0, income_tax_rate_scale: 1.3, pension_daily: 120.0 } },
+          welfare: { name: "福利型政府", description: "高税收、高福利。", policies: { income_tax_exemption: 6000.0, income_tax_rate_scale: 1.3, medical_reimbursement: [0.7, 0.95], pension_daily: 120.0 } },
         },
       },
     },
@@ -206,6 +206,7 @@ function makeEl(id) {
     textContent: "",
     className: "",
     disabled: false,
+    setAttribute: function (key, value) { this[key] = value; },
     value: "",
     dataset: {},
     classList: { toggle: function () {}, add: function () {}, remove: function () {} },
@@ -259,6 +260,7 @@ global.__f = function (key, params) {
   return text;
 };
 
+require(path.join(HERE, "public-plan.js"));
 require(path.join(HERE, "external.js"));
 
 /* ----------------------------------------------------------------- checks */
@@ -277,8 +279,8 @@ setTimeout(function () {
     // --- currency tab (default) ---
     ["currency observation renders", observe.indexOf("货币系统现状") >= 0],
     ["macro phase is shown", observe.indexOf("扩张") >= 0],
-    ["sector pools are listed", observe.indexOf("企业池") >= 0 && observe.indexOf("1,342") >= 0],
-    ["conservation verdict is stated plainly", observe.indexOf("守恒审计通过") >= 0],
+    ["sector pools are listed", observe.indexOf("企业部门账户") >= 0 && observe.indexOf("1,342") >= 0],
+    ["conservation verdict is stated plainly", observe.indexOf("实际总额与预期总额相差都小于 0.01") >= 0],
     ["gini is reported", observe.indexOf("0.3142") >= 0],
     ["charts render as inline svg", observe.indexOf("<svg") >= 0],
     ["pending interventions are visible", observe.indexOf("iv-abc123") >= 0],
@@ -302,13 +304,13 @@ setTimeout(function () {
     // Every metric on this panel is jargon to someone. The explanations must
     // say what the number *means*, not restate its label.
     ["metrics carry hover help", observe.indexOf('class="help-tip" data-help=') >= 0],
-    ["drift help says a non-zero value is a bug", observe.indexOf("程序出问题") >= 0],
-    ["gini help gives a real-world anchor", observe.indexOf("贫富差距") >= 0],
-    ["unemployment help corrects the obvious misreading", observe.indexOf("并不会真的让谁丢工作") >= 0],
-    ["sector pools are explained in plain language", observe.indexOf("企业池发工资") >= 0],
-    ["intervention deltas are explained", edit.indexOf("加减多少钱") >= 0],
+    ["drift measures the largest gap from the adjusted total", observe.includes("相差最多的一次") && observe.includes("同步调整预期总额")],
+    ["gini help explains the scale and handling of negative balances", observe.includes("基尼系数越接近 0") && observe.includes("负值按 0 计算")],
+    ["unemployment help corrects the obvious misreading", observe.indexOf("还要看各阶段的裁员概率") >= 0],
+    ["sector pools are explained in plain language", observe.indexOf("企业发工资、收货款") >= 0],
+    ["intervention deltas are explained", edit.includes("增加 5 万") && edit.includes("-50000 会扣除 5 万")],
     ["config card says when edits take effect", edit.indexOf("下一次运行的规则") >= 0],
-    ["config knobs carry hover help", edit.indexOf("月收入低于这个数不交税") >= 0],
+    ["config knobs carry hover help", edit.indexOf("每月算税前先扣除这个金额") >= 0],
     ["ambiguous keys resolve by full path", edit.indexOf("失业保险的个人缴费比例") >= 0],
     // Tooltips render via textContent, so markdown emphasis would show as
     // literal asterisks.
@@ -335,13 +337,13 @@ setTimeout(function () {
   var svcEdit = els.extEdit.innerHTML;
   checks = checks.concat([
     ["service targets are listed", svcObserve.indexOf("分布式中继") >= 0],
-    ["unprobed targets say so", svcObserve.indexOf("未探测") >= 0],
+    ["unprobed targets say so", svcObserve.indexOf("未测试") >= 0],
     ["probe button exists", svcObserve.indexOf('id="svcProbe"') >= 0],
     ["llm routing is shown", svcObserve.indexOf("minimax") >= 0],
     ["llm routing is editable", svcEdit.indexOf('data-path="llm.routing.default"') >= 0],
     ["provider credentials are not rendered", svcEdit.indexOf("providers") < 0],
-    ["health statuses are decoded on hover", svcObserve.indexOf("连不上") >= 0],
-    ["llm routing help suggests a real use", svcObserve.indexOf("便宜的本地模型") >= 0],
+    ["health statuses are decoded on hover", svcObserve.indexOf("无法连接") >= 0],
+    ["llm routing help suggests a real use", svcObserve.indexOf("再为个别任务指定其他模型") >= 0],
   ]);
 
   switchTo("public");
@@ -366,7 +368,7 @@ setTimeout(function () {
       pubEdit.indexOf('data-path="public_sector.governments.welfare.policies.income_tax_rate_scale"') >= 0],
     ["a government subtree is labelled by its name", pubEdit.indexOf("福利型政府 · welfare") >= 0],
     ["full-path labels win over the bare key", pubEdit.indexOf("换届安排") >= 0],
-    ["levers explain themselves on hover", pubObserve.indexOf("人人多交 30% 的税") >= 0],
+    ["levers explain themselves on hover", pubObserve.indexOf("原来 10% 的税率调到 12%") >= 0],
     // 颁布政策 / 政府公告
     ["the decree form lists the levers", pubEdit.indexOf('id="pubLever"') >= 0 && pubEdit.indexOf("个税起征点（元/月）") >= 0],
     ["the decree form takes a new value", pubEdit.indexOf('id="pubValue"') >= 0 && pubEdit.indexOf('id="pubDecreeNote"') >= 0],

@@ -261,12 +261,26 @@ def _curate_config(cfg: Mapping[str, Any] | None) -> dict[str, Any]:
                     "model": entry.get("model", ""),
                     "base_url": entry.get("base_url") or entry.get("url") or "",
                 }
+        # Record only active assignments. A structured route may originate
+        # outside the console, so whitelist its public fields.
+        assignments = {}
+        pins = routing.get("agents") or {}
+        ids = cfg.get("agent_ids") or []
+        if isinstance(ids, (str, int)):
+            ids = [ids]
+        for aid in ids if pins else ():
+            entry = pins.get(str(aid))
+            if isinstance(entry, Mapping):
+                entry = {k: entry[k] for k in ("provider", "model") if isinstance(entry.get(k), str)}
+            if entry and isinstance(entry, (str, dict)):
+                assignments[str(aid)] = entry
         out["llm"] = {
             "providers": redacted_providers,
             "routing": {
                 "default": routing.get("default", ""),
                 "fallback": routing.get("fallback", []),
                 "tasks": routing.get("tasks", {}),
+                **({"agents": assignments} if assignments else {}),
             },
         }
     return out

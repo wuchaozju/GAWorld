@@ -21,7 +21,7 @@ def visualize_social_network(agents, step=None, output_dir="output/network", nod
         - or list: [agent_dict, ...]
     agent_dict 中建议包含：
         - "id" 或 "name"
-        - "friends" / "social_connections"
+        - "social_neighbors" (legacy: "friends" / "social_connections")
     """
 
     os.makedirs(output_dir, exist_ok=True)
@@ -41,8 +41,8 @@ def visualize_social_network(agents, step=None, output_dir="output/network", nod
 
     # ---------- 加边 ----------
     for agent_id, agent in agent_items:
-        friends = agent.get("friends") or agent.get("social_connections") or []
-        for f in friends:
+        friends = agent.get("social_neighbors", agent.get("friends") or agent.get("social_connections") or [])
+        for f in friends or ():
             if G.has_node(f):
                 G.add_edge(agent_id, f)
 

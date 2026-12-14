@@ -305,6 +305,7 @@ def report(record):
         "review": "审阅与修订",
         "decision": "决策方式",
         "prior_vote": "前置表决",
+        "rules": "治理规则",
     }
     for arm in candidates:
         factors = _scope_factors(spec, arm)

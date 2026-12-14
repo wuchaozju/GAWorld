@@ -23,13 +23,14 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from gaworld.settings import CONFIG
+from gaworld.llm.providers import bind_resident
 from gaworld.logging_setup import get_logger
 from gaworld.memory.store import (
     _init_vector_db,
     _vector_db_connect,
     vector_db_add_entry,
 )
+from gaworld.settings import CONFIG
 
 _LOG = get_logger("gaworld.memory.consolidation")
 
@@ -182,7 +183,7 @@ def consolidate_recent(
     prompt = _PROMPT.format(max_outputs=max_out, episodes="\n".join(bullets))
 
     try:
-        raw = llm(prompt)
+        raw = bind_resident(llm, agent_id)(prompt)
     except Exception as exc:
         _LOG.warning("consolidate_recent LLM call failed for agent %s: %s", agent_id, exc)
         return []

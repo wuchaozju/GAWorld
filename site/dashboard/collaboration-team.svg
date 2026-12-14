@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 164" fill="none">
+  <defs>
+    <pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r=".9" fill="#103e39"/>
+    </pattern>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <path d="M0 0h16v16" stroke="#97edc7" opacity=".22"/>
+    </pattern>
+    <clipPath id="portrait"><circle r="28"/></clipPath>
+    <g id="spark" fill="#ffdc7b"><path d="M0-8Q0 0 8 0 0 0 0 8 0 0-8 0 0 0 0-8Z"/></g>
+  </defs>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path fill="url(#grid)" d="M80 0h336v48h48v64h-80v48H64v-48H16V48h64Z"/>
+    <g stroke="#89dbb3">
+      <path stroke-dasharray="4 6" d="M8 117Q5 29 89 54C216 93 350 1 418 62Q452 93 409 102"/>
+      <ellipse cx="222" cy="83" rx="166" ry="54" transform="rotate(7 222 83)" opacity=".54"/>
+      <path d="M26 71h107Q150 71 164 87L178 103h128l46-47h86M124 129h107l30-30h122" stroke-width="2"/>
+      <g fill="#ffda7c" stroke="#114d42" stroke-width="2">
+        <circle cx="26" cy="71" r="4"/><circle cx="438" cy="56" r="4"/>
+        <circle cx="124" cy="129" r="4"/><circle cx="160" cy="83" r="4"/>
+        <circle cx="320" cy="88" r="4"/><circle cx="383" cy="99" r="4"/>
+      </g>
+    </g>
+    <g stroke="#093d35" stroke-width="2.6">
+      <!-- Two paper sheets and a finished checklist. -->
+      <g transform="rotate(-12 212 80)">
+        <rect x="174" y="29" width="82" height="106" rx="7" fill="#6bcca0"/>
+        <path d="M180 35h71v95h-71z" fill="url(#dots)"/>
+      </g>
+      <g transform="rotate(8 237 83)">
+        <rect x="195" y="24" width="86" height="111" rx="7" fill="#fff7da"/>
+        <rect x="215" y="18" width="46" height="13" rx="4" fill="#ffc852"/>
+        <path d="M211 47h42" stroke-width="5"/>
+        <g stroke="#25866b" stroke-width="3">
+          <path d="m210 67 4 4 7-9m-11 23 4 4 7-9m-11 23 4 4 7-9"/>
+          <path d="M230 67h34m-34 18h26m-26 18h30" opacity=".62"/>
+        </g>
+        <circle cx="274" cy="112" r="21" fill="#fbc55a"/>
+        <path d="m264 112 7 7 13-15" stroke-width="4.4"/>
+      </g>
+      <!-- Three different residents, linked to the same task. -->
+      <g transform="translate(100 61)">
+        <circle r="30" fill="#ffcc7d"/>
+        <g clip-path="url(#portrait)">
+          <path d="M-23 34q1-23 22-23t24 23" fill="#ff976e"/>
+          <path d="M-6 8v7l6 5 6-5V7" fill="#ffdbb4"/>
+          <path d="M-13-7q0-13 13-13t13 13V0Q12 11 2 11T-13 0Z" fill="#ffe0be"/>
+          <path d="M-12 1q-8-8-3-17 3-7 12-7 15-5 18 9-6 5-16 2l-8 5Z" fill="#153e37"/>
+          <path d="M-1 3q3 3 6 0M-4-4v1m11-1v1" stroke-width="2"/>
+          <path d="m-14 23 8 11m15-13 8 11" stroke="#f8ddae"/>
+        </g>
+      </g>
+      <g transform="translate(361 56)">
+        <circle r="30" fill="#a9e0c5"/>
+        <g clip-path="url(#portrait)">
+          <path d="M-19 14q3-9 3-20c0-20 28-22 31-3q2 15 6 20-8 6-40 3Z" fill="#18463e"/>
+          <path d="M-24 34q4-24 23-24t24 24" fill="#fff5d4"/>
+          <path d="M-7 7v7q5 6 11 0V7" fill="#eda477"/>
+          <path d="M-13-6q9-1 15-10 0 5 8 9V0Q8 11-2 11T-13 0Z" fill="#ffc799"/>
+          <path d="M-6 3q3 3 6 0M-8-4v1m11-1v1" stroke-width="2"/>
+          <path d="M-13 22h26m-26 6h26" stroke="#ed8969"/>
+        </g>
+      </g>
+      <g transform="translate(140 126) scale(.88)">
+        <circle r="30" fill="#96d5df"/>
+        <g clip-path="url(#portrait)">
+          <path d="M-22 34q2-24 22-24t23 24" fill="#7ec789"/>
+          <path d="M-6 7v8l6 5 6-5V7" fill="#d38658"/>
+          <path d="M-12-7q0-13 13-13t13 13V0Q12 11 2 11T-12 0Z" fill="#f4ae7f"/>
+          <path d="M-12 1q-6-5-4-13t7-8q7-9 15-2 10-1 9 9l-3 3-5-3q-7 6-14 3Z" fill="#123c36"/>
+          <g stroke-width="2"><circle cx="-4" cy="-3" r="4"/><circle cx="8" cy="-3" r="4"/><path d="M0-4h4M0 5h4"/></g>
+        </g>
+      </g>
+    </g>
+    <use href="#spark" x="149" y="28"/><use href="#spark" x="320" y="136"/>
+    <use href="#spark" x="412" y="83"/><use href="#spark" x="51" y="102"/>
+    <path d="m294 26 6-8m1 16 11-3m-11 12 8 3" stroke="#fac869" stroke-width="2.8"/>
+  </g>
+</svg>

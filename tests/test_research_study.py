@@ -448,6 +448,19 @@ def test_inconclusive_when_seeds_disagree_or_noise_swallows_the_effect():
     ][0]
     assert noisy["verdict"] == "inconclusive"
     assert noisy["noise"] == pytest.approx(0.1)
+    assert any(reason.startswith("差值没有超过") for reason in noisy["reasons"])
+    assert not any("没达到" in reason for reason in noisy["reasons"])
+
+
+def test_below_minimum_without_placebo_only_reports_the_failed_threshold():
+    protocol = make_protocol()
+    protocol.conditions = [cond for cond in protocol.conditions if cond["role"] != "placebo"]
+    protocol.hypotheses[0]["min_effect"] = 0.2
+    result = evaluate(protocol, runs_for((42, series(0.5, 0.45)), (43, series(0.5, 0.46))))
+    item = result["hypotheses"][0]
+    assert item["verdict"] == "inconclusive"
+    assert any(reason.startswith("差值没达到") for reason in item["reasons"])
+    assert not any("没超过" in reason for reason in item["reasons"])
 
 
 def test_single_seed_without_placebo_cannot_be_supported():
@@ -975,9 +988,20 @@ def test_an_interrupted_run_stops_claiming_to_be_running(stubbed_api):
     assert detail["stage"] == "error"
     assert detail["error"] == research_api.INTERRUPTED_MESSAGE
     assert detail["live"] is False and detail["paused"] is False
-    assert [item["stage"] for item in research_api.studies()["studies"]] == ["error"]
+    item = research_api.studies()["studies"][0]
+    assert item["stage"] == "error" and item["history_status"] == "interrupted"
     # Stopping what is not running tidies the record instead of doing nothing.
     assert research_api.handle_post(f"/api/research/studies/{study_id}/stop", {})[0]["stopping"] is False
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [("已停止", "stopped"), (study_mod.INTERRUPTED_MESSAGE, "interrupted"), ("其他错误", "error")],
+)
+def test_history_recognizes_errors_saved_before_structured_diagnostics(isolated_root, message, expected):
+    study = study_mod.Study(id="S-old", plan_id="old-plan", title="", stage="error", error=message)
+    study_mod.save_study(study)
+    assert study_mod.list_studies()[0]["history_status"] == expected
 
 
 def test_reset_clears_the_results_and_re_runs_under_a_new_attempt(stubbed_api):
@@ -1041,6 +1065,7 @@ def test_stop_during_interpretation_preserves_scores_without_finishing_report(st
         assert detail["run_status"]["progress"] >= 0.9
         assert research_api.stop_study(study_id)["stopping"]
         assert research_api.job_status(job_id)["stopping"]
+        assert research_api.studies()["studies"][0]["history_status"] == "stopping"
         assert research_api.handle_post(f"/api/research/studies/{study_id}/resume", {})[1] == 400
     finally:
         release.set()
@@ -1050,6 +1075,7 @@ def test_stop_during_interpretation_preserves_scores_without_finishing_report(st
     assert job["remaining_seconds"] is None
     saved = study_mod.load_study(study_id)
     assert saved.error == "已停止" and saved.evaluation
+    assert research_api.studies()["studies"][0]["history_status"] == "stopped"
     assert not saved.report_markdown
 
 
@@ -1118,6 +1144,7 @@ def test_pause_holds_the_next_seed_until_resume(stubbed_api, monkeypatch):
     assert research_api.handle_post(f"/api/research/studies/{study_id}/pause", {})[1] == 200
     detail, _ = research_api.handle_get(f"/api/research/studies/{study_id}")
     assert detail["live"] is True and detail["paused"] is True
+    assert research_api.context()["studies"][0]["history_status"] == "paused"
 
     gate.set()  # the seed in flight finishes; the loop must hold before the next
     time.sleep(1.5)
@@ -1199,3 +1226,157 @@ def test_statistics_report_is_available_while_model_interpretation_waits(stubbed
     finally:
         release.set()
     assert _await_job(compiled["run_job_id"])["status"] == "done"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"design_index": True},
+        {"design_index": 1.1},
+        {"autopilot": "false"},
+        {"call_budget": -1},
+        {"http_budget": 0},
+        {"execution_mode": "oops"},
+    ],
+)
+def test_compile_rejects_invalid_settings_before_starting_a_model_job(stubbed_api, monkeypatch, bad):
+    plan = workbench.load_plan(PLAN["id"])
+    plan["designs"] = [{**PLAN["design"], "name": name} for name in ("甲", "乙")]
+    workbench.save_plan(workbench.ResearchPlan.from_dict(plan))
+    workers = []
+    monkeypatch.setattr(runtime, "_JOBS", {})
+    monkeypatch.setattr(runtime, "_run_in_background", lambda jid, work: workers.append(jid))
+    body, status = research_api.handle_post("/api/research/studies", {"plan_id": PLAN["id"], **bad})
+    assert status == 400, body
+    assert not workers
+
+
+def test_request_identity_is_bound_to_design_and_run_consent(stubbed_api, monkeypatch):
+    plan = workbench.load_plan(PLAN["id"])
+    plan["designs"] = [{**PLAN["design"], "name": name} for name in ("甲", "乙")]
+    workbench.save_plan(workbench.ResearchPlan.from_dict(plan))
+    workers = []
+    monkeypatch.setattr(runtime, "_JOBS", {})
+    monkeypatch.setattr(runtime, "_run_in_background", lambda jid, work: workers.append(jid))
+    payload = {"plan_id": PLAN["id"], "request_id": "compile-once", "design_index": 0}
+    url = "/api/research/studies"
+    first, code = research_api.handle_post(url, payload)
+    assert code == 202
+    assert research_api.handle_post(url, {**payload, "autopilot": False})[0] == first
+    assert research_api.handle_post(url, {**payload, "design_index": 1})[1] == 409
+    assert research_api.handle_post(url, {**payload, "autopilot": True})[1] == 409
+    assert workers == [first["job_id"]]
+
+
+@pytest.mark.parametrize("action", ["reset", "approve"])
+def test_string_false_never_launches_or_mutates_a_study(stubbed_api, monkeypatch, action):
+    body = research_api.start_study({"plan_id": PLAN["id"]})
+    sid = _await_job(body["job_id"])["result"]["study_id"]
+    before = study_mod.load_study(sid)
+    monkeypatch.setattr(runtime, "_launch_run", lambda *args: "unexpected")
+    response, code = research_api.handle_post(f"/api/research/studies/{sid}/{action}", {"run": "false"})
+    assert code == 400, response
+    assert study_mod.load_study(sid) == before
+
+
+def test_reset_cannot_turn_preflight_into_consent(stubbed_api):
+    body = research_api.start_study({"plan_id": PLAN["id"]})
+    sid = _await_job(body["job_id"])["result"]["study_id"]
+    assert study_mod.load_study(sid).preflight["ok"]
+    result = runtime.reset_study(sid, {"run": True})
+    assert result["stage"] == "protocol" and not result.get("run_job_id")
+    assert not study_mod.load_study(sid).approval
+
+
+def test_stale_running_snapshot_cannot_overwrite_a_completed_run(isolated_root):
+    record = study_mod.new_study(PLAN, {}, {})
+    record.set_stage("running")
+    study_mod.save_study(record)
+    stale = study_mod.load_study(record.id)
+    record.set_stage("reported")
+    record.report_markdown = "completed"
+    study_mod.save_study(record)
+    assert runtime._heal_interrupted(stale).stage == "reported"
+    assert study_mod.load_study(record.id).report_markdown == "completed"
+
+
+def test_history_scans_once_without_loading_reports(isolated_root, monkeypatch):
+    from pathlib import Path
+
+    record = study_mod.new_study(PLAN, {}, {})
+    record.set_stage("reported")
+    record.report_markdown = "long report"
+    study_mod.save_study(record)
+    original = Path.read_text
+    files = []
+
+    def tracked(path, *args, **kwargs):
+        files.append(path.name)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", tracked)
+    assert runtime.studies()["studies"][0]["id"] == record.id
+    assert files.count("study.json") == 1
+    assert "report.md" not in files
+
+
+def _approved_for_admission_test():
+    body = research_api.start_study({"plan_id": PLAN["id"]})
+    sid = _await_job(body["job_id"])["result"]["study_id"]
+    runtime.approve_study(sid, {})
+    return sid
+
+
+def test_full_capacity_does_not_probe_models_or_freeze_inputs(stubbed_api, monkeypatch):
+    from gaworld.research import provider_check
+
+    sid = _approved_for_admission_test()
+    runtime._ACTIVE_STUDIES.update({str(i): {"study_id": str(i)} for i in range(4)})
+    probes = []
+    original = provider_check.inspect_provider
+
+    def probe(*args, **kwargs):
+        probes.append(True)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(provider_check, "inspect_provider", probe)
+    assert research_api.handle_post(f"/api/research/studies/{sid}/run", {})[1] == 409
+    assert not probes
+    assert not (study_mod.study_dir(sid) / "attempt_1" / "providers.sqlite").exists()
+    assert study_mod.load_study(sid).stage == "approved"
+
+
+@pytest.mark.parametrize("where", ["spawn", "worker"])
+def test_early_worker_failure_releases_slot_and_allows_retry(stubbed_api, monkeypatch, where):
+    sid = _approved_for_admission_test()
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("could not start worker")
+
+    with monkeypatch.context() as patch:
+        if where == "spawn":
+            patch.setattr(runtime.ownership, "spawn", fail)
+        else:
+            patch.setattr(runtime, "_run_study", fail)
+        body, code = research_api.handle_post(f"/api/research/studies/{sid}/run", {})
+        assert code == 202, body
+        assert _await_job(body["job_id"])["status"] == "error"
+        assert sid not in runtime._ACTIVE_STUDIES
+        assert study_mod.load_study(sid).stage == "error"
+    next_job = runtime.reset_study(sid, {"run": True})["run_job_id"]
+    assert _await_job(next_job)["status"] == "done"
+
+
+def test_failure_to_save_run_does_not_reserve_a_slot(stubbed_api, monkeypatch):
+    sid = _approved_for_admission_test()
+    monkeypatch.setattr(runtime, "_JOBS", {})
+
+    def fail(*args):
+        raise OSError("failed to write study")
+
+    monkeypatch.setattr(study_mod, "save_study", fail)
+    body, code = research_api.handle_post(f"/api/research/studies/{sid}/run", {})
+    assert code != 202 and body.get("error")
+    assert sid not in runtime._ACTIVE_STUDIES
+    assert not any(job["status"] == "running" for job in runtime._JOBS.values())
+    assert study_mod.load_study(sid).stage == "approved"

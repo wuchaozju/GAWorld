@@ -25,7 +25,8 @@ import re
 import shutil
 import time
 import uuid
-from dataclasses import asdict, dataclass, field
+from copy import deepcopy
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,7 @@ from gaworld.research.workbench import ResearchError
 _LOG = get_logger("gaworld.research.study")
 
 STAGES = ("protocol", "approved", "running", "evaluated", "reported", "error")
+INTERRUPTED_MESSAGE = "运行已中断（服务重启或进程退出）。重置后可以重新运行。"
 STUDIES_DIRNAME = "studies"
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 
@@ -74,9 +76,13 @@ class Study:
     #: Rendered on the way to ``reported``; stored as ``report.md``, not in
     #: the JSON record.
     report_markdown: str = ""
+    revision_baseline: dict[str, Any] = field(default_factory=dict, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # The comparison checks access to the source before presenting its contents.
+        return {
+            f.name: deepcopy(getattr(self, f.name)) for f in fields(self) if f.name != "revision_baseline"
+        }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Study:
@@ -138,6 +144,8 @@ def save_study(study: Study) -> Path:
     directory = study_dir(study.id)
     directory.mkdir(parents=True, exist_ok=True)
     payload = study.to_dict()
+    if study.revision_baseline:
+        payload["revision_baseline"] = study.revision_baseline
     markdown = payload.pop("report_markdown", "")
     temp = directory / "study.json.tmp"
     temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -152,7 +160,7 @@ def save_study(study: Study) -> Path:
     return directory
 
 
-def load_study(study_id: str) -> Study | None:
+def load_study(study_id: str, *, include_report: bool = True) -> Study | None:
     directory = study_dir(study_id)
     path = directory / "study.json"
     if not path.exists():
@@ -166,7 +174,7 @@ def load_study(study_id: str) -> Study | None:
         return None
     study = Study.from_dict(data)
     report = directory / "report.md"
-    if report.exists():
+    if include_report and report.exists():
         try:
             study.report_markdown = report.read_text(encoding="utf-8")
         except OSError:
@@ -176,11 +184,19 @@ def load_study(study_id: str) -> Study | None:
 
 def _summary(study: Study) -> dict[str, Any]:
     evaluation = study.evaluation or {}
+    history_status = study.stage
+    if study.stage == "error":
+        code = (study.diagnostic or {}).get("code")
+        if code == "user_stopped" or (not code and study.error == "已停止"):
+            history_status = "stopped"
+        elif code == "service_restarted" or (not code and study.error == INTERRUPTED_MESSAGE):
+            history_status = "interrupted"
     return {
         "id": study.id,
         "plan_id": study.plan_id,
         "title": study.title,
         "stage": study.stage,
+        "history_status": history_status,
         "autopilot": study.autopilot,
         "attempt": study.attempt,
         "created_at": study.created_at,
@@ -206,7 +222,7 @@ def list_studies() -> list[dict[str, Any]]:
     for directory in root.iterdir():
         if not directory.is_dir() or not _SAFE_ID_RE.match(directory.name):
             continue
-        study = load_study(directory.name)
+        study = load_study(directory.name, include_report=False)
         if study is not None:
             out.append(_summary(study))
     out.sort(key=lambda item: item["created_at"], reverse=True)

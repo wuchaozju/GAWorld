@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 880 340" fill="none">
+  <style>
+    .night { display: none }
+    @media (prefers-color-scheme: dark) {
+      .day { display: none }
+      .night { display: inline }
+      .ridges { fill: #536e77 }
+      .hills { fill: #395761 }
+      .mist { fill: #496975 }
+      #water stop:first-child { stop-color: #488480 }
+      #water stop:last-child { stop-color: #124251 }
+      #house .windows { stroke: #ffd987 }
+      #block { color: #375968 }
+      #block path[stroke] { stroke: #d8b47a }
+      #ripple path { stroke: #77aaa3 }
+      .shore { filter: brightness(.7) }
+    }
+  </style>
+  <defs>
+    <pattern id="lines" width="4" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(34)">
+      <path stroke="#194f48" stroke-width=".85" d="M0 0v6M2 0v6"/>
+    </pattern>
+    <pattern id="brick" width="11" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 0h11M0 3h11M2 0v3m6 0v3" stroke="#143e39" stroke-width=".65" opacity=".44"/>
+    </pattern>
+    <pattern id="tile" width="6" height="4" patternUnits="userSpaceOnUse" patternTransform="skewX(28)">
+      <path d="M0 0v4m3 0V0M0 1h6" stroke="#572d1e" stroke-width=".65" opacity=".44"/>
+    </pattern>
+    <pattern id="ripple" width="170" height="21" patternUnits="userSpaceOnUse">
+      <path d="M0 6h45m14 0h18m15 12h22m-93-3h45m70-4h23M94 1h40" stroke="#346c5c" opacity=".5"/>
+      <path d="M3 19h13m25-8h20m-6-8h22m27 4h29m-18 8h18m29-13h8M0 2h23" stroke="#fffced" stroke-width="2"/>
+    </pattern>
+    <pattern id="dots" width="5" height="4" patternUnits="userSpaceOnUse">
+      <path d="M1 1h.1M3.5 3h.1" stroke="#0c433e" stroke-width="1.2" stroke-linecap="round"/>
+    </pattern>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#dee8cf"/><stop offset="1" stop-color="#83c0ae"/>
+    </linearGradient>
+    <linearGradient id="light">
+      <stop stop-color="#fcf8e7" stop-opacity="0"/><stop offset=".45" stop-color="#f4f0d9"/><stop offset="1" stop-color="#deebdb"/>
+    </linearGradient>
+    <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#123043"/><stop offset=".36" stop-color="#427084"/><stop offset=".54" stop-color="#e5ab7d"/>
+    </linearGradient>
+    <g id="house">
+      <path d="M0 0v-31l13-15 13 15V0" fill="#fff0cb"/>
+      <path d="M26-31h44V0H26" fill="#dfcea1"/>
+      <path d="M13-46h44l16 16H26" fill="currentColor"/>
+      <path d="M13-46h44l16 16H26" fill="url(#tile)"/>
+      <path d="M-2-29l15-18 14 17h46" stroke="#214b3f" stroke-width="2.5"/>
+      <path d="M26-29h44v4H26" fill="#5f6c50" opacity=".5"/>
+      <path d="M10 0v-13h6V0M4-17v-8h5v8m7 0v-8h5v8m-10-12v-6h4v6" fill="#30584d"/>
+      <path class="windows" d="M31-18h37M31-6h37" stroke="#2b544b" stroke-width="7" stroke-dasharray="5 5"/>
+      <path d="M39-18h4m12 12h4" stroke="#f6da95" stroke-width="6"/>
+    </g>
+    <g id="row">
+      <use xlink:href="#house" x="10" y="-5" color="#b55331"/>
+      <use xlink:href="#house" x="108" y="-16" color="#426654"/>
+      <use xlink:href="#house" x="64" color="#db7543"/>
+      <use xlink:href="#house" x="135" color="#195650"/>
+      <use xlink:href="#house" transform="translate(-20 2) scale(.7)" color="#4f745f"/>
+    </g>
+    <g id="block">
+      <path fill="currentColor" d="M0 0v-92h24V0"/>
+      <path d="M17 0v-92h7V0" fill="#234f47" opacity=".32"/>
+      <path d="M3-88H14V0H3" fill="url(#lines)" opacity=".23"/>
+      <path d="M0-83h15m-15 6h15m-15 6h15m-15 6h15m-15 6h15m-15 6h15m-15 6h15m-15 6h15" stroke="#fff3cd" stroke-width="2" opacity=".7"/>
+      <path d="M6-92v-6h10v6" fill="currentColor"/>
+    </g>
+    <g id="city">
+      <use xlink:href="#block" transform="translate(0 0) scale(.74 .6)"/>
+      <use xlink:href="#block" transform="translate(18 0) scale(1 .9)"/>
+      <use xlink:href="#block" transform="translate(33 0) scale(.72 .48)"/>
+      <use xlink:href="#block" transform="translate(57 0) scale(.8 1.15)"/>
+      <use xlink:href="#block" transform="translate(80 0) scale(1 .74)"/>
+      <use xlink:href="#block" transform="translate(97 0) scale(.78 .38)"/>
+    </g>
+    <g id="poplar">
+      <path fill="currentColor" d="M-2-99C-6-94-7-78-10-67q-4 9-1 12c-4 8-6 25-1 32Q-6-12 8-19c7-6 5-21 2-32 3-6-6-40-12-48Z"/>
+      <path d="M-1-96Q1-40-11-23q8 13 19 4c7-6 5-21 2-32 3-6-6-40-11-45Z" fill="url(#lines)" opacity=".72"/>
+      <path d="M0 0-1-63m1 40-6-16m6 8 6-18" stroke="#153e37" stroke-width="2"/>
+    </g>
+    <g id="tree">
+      <path id="crown" fill="currentColor" d="M-19-10q-12-2-11-14-6-13 4-17-2-10 6-12-2-8 12-9 12-12 24 3 10-1 9 12 11 5 6 16 7 10-4 15-3 9-14 5-11 7-22 1-6 3-10 0"/>
+      <path d="M-29-19C-4-26 6-42 7-65q11 2 10 6 10-1 8 12 11 5 6 16 7 10-4 15-3 9-14 5-11 7-22 1-17 4-20-9" fill="url(#dots)" opacity=".78"/>
+      <path d="M0 0v-48m0 22-16-13m16 20 17-17m-17 0 9-12" stroke="#214d40" stroke-width="2.4"/>
+    </g>
+    <g id="grove">
+      <use xlink:href="#tree" transform="translate(0 2) scale(.75)" color="#8ca563"/>
+      <use xlink:href="#tree" x="39" color="#537b4d"/>
+      <use xlink:href="#tree" transform="translate(67 3) scale(.77)" color="#346851"/>
+      <use xlink:href="#poplar" x="88" color="#155547"/>
+      <use xlink:href="#tree" transform="translate(96 6) scale(.62)" color="#b3b759"/>
+      <use xlink:href="#tree" transform="translate(130 5) scale(.81)" color="#5c8656"/>
+    </g>
+    <g id="sail">
+      <path d="M-21-5h45l-6 6h-31Z" fill="#21574e"/>
+      <path d="M0-6v-44" stroke="#2a554b" stroke-width="1.4"/>
+      <path d="M-2-48q-14 23-17 39h17Z" fill="#fffce7"/>
+      <path d="M2-44 16-9H2Z" fill="currentColor"/>
+      <path d="M-18 5h35M-9 9h12" stroke="#497966"/>
+    </g>
+    <g id="bird" stroke="#255148" stroke-width="1.8" stroke-linecap="round">
+      <path d="M0 0q6-2 10 4 2-6 9-7"/>
+    </g>
+  </defs>
+
+  <!-- Morning mist, distant ridges and the far bank. -->
+  <g class="night">
+    <path fill="url(#dusk)" d="M0 0h880v340H0z"/>
+    <path fill="#fff1bf" d="M382 65a43 43 0 1 1-59-36 40 40 0 0 0 59 36Z"/>
+    <path stroke="#f9edc4" stroke-width="2.2" stroke-linecap="round" d="M244 56h.2M182 37h.2M264 96h.2M411 63h.2M428 20h.2M493 48h.2M638 70h.2M685 26h.2M737 59h.2M754 24h.2M849 33h.2"/>
+    <path fill="#ffe2ab" d="m257 20 2 6 6 2-6 1-2 7-1-7-6-1 6-2Zm211 46 1 5 5 1-5 1-1 5-1-5-5-1 5-1Zm246-27 1 6 7 2-7 1-1 6-2-6-6-1 6-2Z"/>
+  </g>
+  <g class="day">
+  <path fill="url(#light)" d="M0 0h880v340H0z"/>
+  <circle cx="348" cy="118" r="64" fill="#f2a456"/>
+  <circle cx="348" cy="118" r="64" fill="url(#dots)" opacity=".12"/>
+  <g fill="#fffdf1" opacity=".86">
+    <path d="M203 103h205q-7-6-34-6-9-6-45-4-11-11-27-7-28-24-56 4-26-1-43 13M108 123h184q-35-6-66-6-48-8-118 6"/>
+    <path d="M591 69h233q-19-7-50-7-19-15-47-12-24-19-54 5-12-4-31 6-20-1-51 8M630 80h121q-73-9-121 0"/>
+  </g>
+  </g>
+  <path d="m0 190 94-44 38 6 50-20 31 7 12-3 45 8 47-19 16 3 22-8 26 3 49-25 25 7 19-5 33 7 34-5 40 13 57-19 12 5 29-10 47 9 18-2 27-13 16 3 37-17 34 8 22-6v158H0Z" class="ridges" fill="#c9d9bf"/>
+  <path d="m0 173 107-17 59 10 64-24 42 2 35 14 25-6 19 3 61-23 42 7 23-6 40 5 48-20 32 5 40-16 58 12 52 4 65-21 37 2 31-11v106H0" class="hills" fill="#9fbfa8"/>
+  <path d="m0 173 107-17 59 10 64-24 42 2 35 14 25-6 19 3 61-23 42 7 23-6 40 5 48-20 32 5 40-16 58 12 52 4 65-21 37 2 31-11v106H0" fill="url(#lines)" opacity=".23"/>
+  <path d="M0 181q90-27 241-7t252-13q93-13 193-5t194-26v85H0" class="mist" fill="#dce1bf"/>
+  <g opacity=".9">
+    <use xlink:href="#city" transform="translate(202 192) scale(.72 .33)" color="#91afa0"/>
+    <use xlink:href="#city" transform="translate(355 192) scale(.94 .55)" color="#95b4a4"/>
+    <use xlink:href="#city" transform="translate(408 188) scale(1 .85)" color="#6f9e8f"/>
+    <use xlink:href="#city" transform="translate(601 190) scale(1.11 .82)" color="#749888"/>
+    <use xlink:href="#city" transform="translate(740 194) scale(1.4 1.21)" color="#94b5a5"/>
+    <use xlink:href="#city" transform="translate(707 185) scale(.86 .74)" color="#558775"/>
+  </g>
+  <g class="shore">
+  <path d="M0 183q70-21 144-14t115 14q80-5 121-11c65 0 93-27 165-23l335 9v66H0Z" fill="#548b70"/>
+  <use xlink:href="#row" transform="translate(175 201) scale(.45)"/>
+  <use xlink:href="#row" transform="translate(273 203) scale(.34)"/>
+  <use xlink:href="#row" transform="translate(349 201) scale(.57)"/>
+  <use xlink:href="#grove" transform="translate(383 204) scale(.45)"/>
+  <path d="M0 197h880v143H0z" fill="url(#water)"/>
+  <path d="M0 197h880v143H0z" fill="url(#ripple)"/>
+  <path d="M235 207h102m-51 8h93m-54 7h-65m-27 12h129m-51 9h66m-95 12h53m-40 12h57m-68 6h96m-101 10h38m10 8h54m-78 7h30m-43 14h90" stroke="#fff2bc" stroke-width="3"/>
+  <use xlink:href="#grove" transform="translate(58 212) scale(1.1 .85)"/>
+  <use xlink:href="#row" transform="translate(85 223) scale(.78)"/>
+  <use xlink:href="#grove" transform="translate(178 224) scale(.63)"/>
+  <path d="M0 214h173l130 12v4H0" fill="#426754"/>
+
+  <!-- Observatory and terraced houses. -->
+  <use xlink:href="#grove" transform="translate(441 205) scale(.9 .65)"/>
+  <use xlink:href="#row" transform="translate(609 195) scale(1.2 1.02)"/>
+  <use xlink:href="#poplar" x="530" y="195" color="#386c54"/>
+  <use xlink:href="#poplar" transform="translate(513 185) scale(.78)" color="#527b53"/>
+  <g transform="translate(545 0)">
+    <path d="M3 190V86h46v104" fill="#ffe4af"/>
+    <path d="M32 190V86h17v104" fill="#bba677"/>
+    <path d="M3 91h46v99H3" fill="url(#brick)" opacity=".55"/>
+    <path d="M-1 85h54v6H-1M0 123h52v4H0" fill="#234d44"/>
+    <circle cx="17.5" cy="106" r="10.4" fill="#fff5d3" stroke="#955433" stroke-width="2"/>
+    <path d="M11 103l7 3 2-7m-11 35v25m9-25v25m9-25v25m11-62v20m6-20v20" stroke="#324e40" stroke-width="3.8"/>
+    <path d="M6 84V66h40v18" fill="#f5bb70"/>
+    <path d="M11 84v-9a4 4 0 0 1 8 0v9m3 0v-9a4 4 0 0 1 8 0v9m4 0V74h7v10" fill="#194438"/>
+    <path d="M26 16v21" stroke="#194438" stroke-width="2"/>
+    <path d="M26 17h16l-6 4 6 4H26" fill="#cd572e"/>
+    <path d="M-2 66q19-7 28-35 9 28 28 35Z" fill="#234e43"/>
+    <path d="M4 64q15-6 22-32l-4 32Z" fill="#69916c"/>
+    <path d="M-3 66h58M2 86h49" stroke="#153d34" stroke-width="3"/>
+  </g>
+  <use xlink:href="#row" transform="translate(474 206) scale(.9 1.04)"/>
+  <use xlink:href="#row" transform="translate(727 203) scale(1.2)"/>
+  <use xlink:href="#grove" transform="translate(580 209) scale(.76)"/>
+  <use xlink:href="#row" transform="translate(654 225) scale(1.08 1.17)"/>
+  <use xlink:href="#grove" transform="translate(746 222) scale(1.3)"/>
+  <path d="m392 210 39-12h108l151 13 190 11v36l-237-22-170-17-81-4Z" fill="#3e6550"/>
+  <path d="M416 206h124l340 24" stroke="#dad19d" stroke-width="6"/>
+  <path d="M417 212h123l340 27" stroke="#213e38" stroke-width="5" stroke-dasharray="3 6"/>
+
+  <!-- A stone viaduct and boats on the river. -->
+  <g transform="translate(410 195) rotate(3)">
+    <path id="bridge" d="M0 37C0-5 80-5 80 37h12c0-49 98-49 98 0h17c0-56 118-56 118 0h21c0-58 134-58 134 0h23v-66C286-25 33-18-20 10v27Z" fill="#d3ae74" stroke="#214b41" stroke-width="2.5"/>
+    <use xlink:href="#bridge" fill="url(#brick)"/>
+    <path d="M0 37C0-5 80-5 80 37h12c0-49 98-49 98 0h17c0-56 118-56 118 0h21c0-58 134-58 134 0" stroke="#1c4942" stroke-width="7"/>
+    <path d="M-18 8Q89-25 503-30" stroke="#f9e9b8" stroke-width="5"/>
+    <path d="M-18 3Q89-30 503-35" stroke="#245545" stroke-width="5" stroke-dasharray="2 5"/>
+    <path d="M-18 0Q89-33 503-38" stroke="#245545" stroke-width="1.5"/>
+    <path d="M73 38h29m79-1h36m100 1h35" stroke="#1d4941" stroke-width="5"/>
+  </g>
+  <path d="M410 238h97m58 9h79m-3 8h84m-205 13h45m31 4h70m-271 50h42m244-31h71" stroke="#fdf7de" stroke-width="3"/>
+  <use xlink:href="#sail" transform="translate(353 250) scale(.72)" color="#db693f"/>
+  <use xlink:href="#sail" transform="translate(469 306) scale(1.5)" color="#db693f"/>
+  <use xlink:href="#sail" transform="translate(581 277) scale(.54)" color="#fff9dd"/>
+
+  <!-- The near shore. -->
+  <path d="M0 252q110-30 217 20t182 68H0M553 340q120-93 327-94v94" fill="#215c4e"/>
+  <use xlink:href="#grove" transform="translate(35 282) scale(1.24)"/>
+  <use xlink:href="#grove" transform="translate(170 315) scale(.93)"/>
+  <use xlink:href="#row" transform="translate(22 344) scale(1.28 1.41)"/>
+  <use xlink:href="#grove" transform="translate(193 357) scale(1.21)"/>
+  <use xlink:href="#grove" transform="translate(628 339) scale(1.53 1)"/>
+  <use xlink:href="#row" transform="translate(704 335) scale(1.63 1.59)"/>
+  <use xlink:href="#poplar" transform="translate(697 350) scale(1.28)" color="#164439"/>
+  <use xlink:href="#poplar" transform="translate(860 319) scale(2.1 1.8)" color="#194539"/>
+  <use xlink:href="#grove" transform="translate(779 379) scale(1.42)"/>
+  <path d="M0 264q105 14 203 49t210 27h-413M546 340q55-34 105-33t130 33" fill="#184b40"/>
+
+  </g>
+  <g class="day">
+  <use xlink:href="#bird" x="297" y="52"/>
+  <use xlink:href="#bird" transform="translate(271 67) scale(.72)"/>
+  <use xlink:href="#bird" transform="translate(267 43) scale(.48)"/>
+  <use xlink:href="#bird" transform="translate(634 88) scale(.7)"/>
+  <use xlink:href="#bird" transform="translate(656 80) scale(.45)"/>
+  </g>
+</svg>

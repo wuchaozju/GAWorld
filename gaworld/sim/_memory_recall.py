@@ -47,6 +47,7 @@ from gaworld.cognition.realism import build_context_key
 from gaworld.llm import providers as _llm_providers
 from gaworld.logging_setup import get_logger
 from gaworld.memory import recall as _recall
+from gaworld.memory.experience import learned_habits
 from gaworld.memory.store import append_memory_record as _append_memory_record
 from gaworld.settings import CONFIG
 from gaworld.sim._schedule import (
@@ -142,6 +143,27 @@ GENERIC_BEHAVIORAL_ACTION_FALLBACKS = {
     "social": "联系一下相关的人确认接下来的安排",
 }
 
+# A brief interruption already has a concrete purpose. Don't pad a nap
+# with unrelated work or social alternatives just to cover every style.
+BRIEF_ACTION_FALLBACKS = {
+    "找点吃的": ("坐下来吃点东西", "先吃几口垫垫肚子"),
+    "处理待办": ("先处理最急的一件待办", "把手头的待办完成一项"),
+    "回复消息": ("先回消息给一直在等的人", "给对方回消息，确认收到"),
+    "小憩片刻": ("闭眼小憩一会儿", "靠着椅背休息几分钟"),
+    "休息片刻": ("坐下来休息几分钟", "活动一下肩颈，放松一会儿"),
+    "做饭": ("把食材洗净切好", "调小火慢慢煮"),
+    "点外卖": ("看看送达时间再下单", "选好菜品，确认配送地址"),
+    "去咖啡店": ("点一杯平时喝的咖啡", "找个安静的位置坐下"),
+    "起床洗漱": ("起床刷牙洗脸", "洗漱完，换好今天的衣服"),
+    "宅家充电": ("靠在沙发上听音乐放松", "找个舒服的地方坐下看书"),
+    "短途出游": ("沿着附近的小路慢慢逛", "停下来看看沿途的景色"),
+    "自学新东西": ("翻回上次没看懂的地方，重新做笔记", "找个例子，自己跟着练一遍"),
+    "关注本地动态": ("看看本地新闻的标题", "点开一条和自己有关的本地消息"),
+    "去室内暖和一下": ("进屋搓搓手，暖和一会儿", "在室内坐一会儿再走"),
+    "找阴凉处休息": ("到树荫下休息一会儿", "找个阴凉的地方坐下喝水"),
+    "就地避险": ("在附近安全的位置暂避", "留在安全处，留意后续通知"),
+}
+
 # Activity family → keyword trigger + category fallbacks. Ordered: the
 # first matching family wins, so put the sharper (event-response) families
 # ahead of the broad routine ones.
@@ -188,7 +210,7 @@ _BEHAVIORAL_FALLBACK_FAMILIES: list[tuple[list[str], dict[str, str]]] = [
             "progress": "认真准备一顿，好好吃完",
             "maintain": "照常吃平时那一口",
             "avoidant": "边刷手机边随便对付两口",
-            "social": "约熟人一起吃，顺便聊天",
+            "social": "边吃饭边回消息",
         },
     ),
     (
@@ -238,6 +260,7 @@ def is_fallback_only_action_list(activity: str, actions: list[str]) -> bool:
         return True
     filler = set(_behavioral_action_fallbacks(activity).values())
     filler.update(GENERIC_BEHAVIORAL_ACTION_FALLBACKS.values())
+    filler.update(BRIEF_ACTION_FALLBACKS.get(activity, ()))
     return all(action in filler for action in cleaned)
 
 
@@ -250,6 +273,8 @@ def _ensure_behavioral_action_balance(activity: str, actions: list[str]) -> list
             continue
         seen.add(text)
         cleaned.append(text)
+    if activity in BRIEF_ACTION_FALLBACKS:
+        return cleaned or list(BRIEF_ACTION_FALLBACKS[activity])
     fallbacks = _behavioral_action_fallbacks(activity)
     for category in ("progress", "maintain", "avoidant", "social"):
         if not any(category in _action_style_tags(action) for action in cleaned):
@@ -274,7 +299,7 @@ def _social_relationship_snapshot(agent: dict[str, Any]) -> dict[str, float]:
             selected.append(item)
     if not selected:
         for item in relationships.values():
-            if isinstance(item, dict):
+            if isinstance(item, dict) and not item.get("dormant"):
                 selected.append(item)
             if len(selected) >= 3:
                 break
@@ -435,31 +460,21 @@ def _build_decision_reference_bundle(
 
 def _same_activity_habit_entry(agent: dict[str, Any], activity: str) -> dict[str, Any]:
     habits = agent.get("habits", {}) if isinstance(agent, dict) else {}
-    if not isinstance(habits, dict):
-        return {}
-    counts: dict[str, int] = defaultdict(int)
-    strength_total = 0.0
-    strength_count = 0
-    for key, item in habits.items():
-        if not str(key).endswith(f"|{activity}"):
+    # Dropping time and location must not resurrect a former favourite
+    # from lifetime counts or give it the strength of a different habit.
+    support: dict[str, float] = defaultdict(float)
+    contexts = 0
+    for key, item in learned_habits(habits):
+        if str(key).split("|", 2)[-1] != activity:
             continue
-        if not isinstance(item, dict):
-            continue
-        for action, count in item.get("action_counts", {}).items():
-            try:
-                counts[str(action)] += int(count)
-            except (TypeError, ValueError):
-                continue
-        strength_total += float(item.get("strength", 0.0))
-        strength_count += 1
-    if not counts:
+        support[str(item["preferred_action"])] += float(item["strength"])
+        contexts += 1
+    if not contexts:
         return {}
-    preferred_action = max(counts.items(), key=lambda x: x[1])[0]
-    avg_strength = strength_total / max(1, strength_count)
-    return {
-        "preferred_action": preferred_action,
-        "strength": avg_strength,
-    }
+    winner, total = max(support.items(), key=lambda pair: pair[1])
+    if any(total - value < 1e-12 for action, value in support.items() if action != winner):
+        return {}
+    return {"preferred_action": winner, "strength": total / contexts}
 
 
 # Recall mechanics moved to ``gaworld.memory.recall``; aliased in the import

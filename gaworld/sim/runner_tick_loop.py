@@ -41,8 +41,11 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from gaworld.behavior.activities import is_sleep_activity
+from gaworld.core.clock import time_str_to_minutes
 from gaworld.kernel import remote as kernel_remote
 from gaworld.memory.store import append_agent_log, vector_db_add_entry
+from gaworld.population.lifecycle import needs_caregiver
 from gaworld.sim._curiosity import (
     assemble_curiosity_context,
     propose_contextual_keywords,
@@ -51,6 +54,7 @@ from gaworld.sim._news import info_seek_and_store
 from gaworld.sim._plots import append_jsonl
 from gaworld.sim._schedule import get_activity_for_time
 from gaworld.sim._utils import _format_external_env_event
+from gaworld.sim.resident_roster import care_tick
 
 
 class TickLoop:
@@ -224,8 +228,28 @@ class TickLoop:
             # unless a plugin reorders it (venue capacity shuffles it per tick
             # so the last free seat is a fair, seeded draw).
             tick_agents = hook_bus.filter("tick.agent_order", agents, day=day, time_str=time_str)
+            # Snapshot sleep for everyone before the first social encounter.
+            # Otherwise a person could be woken by a neighbour acting first.
+            activities = {
+                a["id"]: get_activity_for_time(self.schedule_map.get(a["id"]), time_str) for a in agents
+            }
+            for resident in agents:
+                resident["_sleeping"] = is_sleep_activity(activities[resident["id"]])
             for agent in tick_agents:
                 agent_id = agent["id"]
+                if needs_caregiver(agent):
+                    frame = care_tick(
+                        sim_ctx,
+                        agent,
+                        self.schedule_map[agent_id],
+                        time_str,
+                        day,
+                        daily_logs,
+                        self.state_history[agent_id],
+                    )
+                    if self.visualizer is not None:
+                        frame_steps.append(frame)
+                    continue
                 # Kernel extension point: which of this tick's city events reach
                 # this agent (someone out of town does not feel the city's
                 # weather). Default: all of them.
@@ -249,12 +273,12 @@ class TickLoop:
                     daily_logs[agent_id] += header + routine_text + "\n"
                     append_agent_log(agent, header + routine_text + "\n")
                     self.daily_routine_logged[agent_id] = True
-                if time_str in self.info_schedule.get(agent_id, set()):
+                if not agent["_sleeping"] and time_str in self.info_schedule.get(agent_id, set()):
                     scheduled_keywords = None
                     if self.info_seek_config.get("contextual_keywords", True):
                         _ctx = assemble_curiosity_context(
                             agent,
-                            scheduled_activity=get_activity_for_time(self.schedule_map[agent_id], time_str),
+                            scheduled_activity=activities[agent_id],
                             recent_events=[_format_external_env_event(ev) for ev in agent_tick_events],
                             day=day,
                             time_str=time_str,
@@ -282,21 +306,22 @@ class TickLoop:
                         print(info_log)
                         daily_logs[agent_id] += info_log
                         append_agent_log(agent, info_log)
-                self.maybe_curiosity_seek(
-                    agent,
-                    day=day,
-                    time_str=time_str,
-                    scheduled_activity=get_activity_for_time(self.schedule_map[agent_id], time_str),
-                    recent_events=[_format_external_env_event(ev) for ev in agent_tick_events],
-                    news_cache=self.news_cache,
-                    news_sources=self.news_sources,
-                    preferred_sites=self.preferred_sites_map.get(agent_id, []),
-                    seen_urls=self.daily_info_seen[agent_id],
-                    used_queries=self.daily_query_seen[agent_id],
-                    curiosity_budget=self.curiosity_budget,
-                    config=self.info_seek_config,
-                    daily_logs=daily_logs,
-                )
+                if not agent["_sleeping"]:
+                    self.maybe_curiosity_seek(
+                        agent,
+                        day=day,
+                        time_str=time_str,
+                        scheduled_activity=activities[agent_id],
+                        recent_events=[_format_external_env_event(ev) for ev in agent_tick_events],
+                        news_cache=self.news_cache,
+                        news_sources=self.news_sources,
+                        preferred_sites=self.preferred_sites_map.get(agent_id, []),
+                        seen_urls=self.daily_info_seen[agent_id],
+                        used_queries=self.daily_query_seen[agent_id],
+                        curiosity_budget=self.curiosity_budget,
+                        config=self.info_seek_config,
+                        daily_logs=daily_logs,
+                    )
                 if agent_tick_events:
                     for ev in agent_tick_events:
                         vector_db_add_entry(
@@ -309,6 +334,14 @@ class TickLoop:
                 # K2: the former ~770-line inline step body now runs as the
                 # configurable cognition pipeline (see gaworld/sim/pipeline.py).
                 step_ctx = {"_tick_env_events": agent_tick_events}
+                # The generic clock estimates the last tick from the previous
+                # gap. For a sparse day, an explicit bedtime instead lasts to
+                # the next day's first tick (which may itself still be asleep).
+                if time_index == len(self.timeline) - 1 and agent["_sleeping"]:
+                    now = time_str_to_minutes(time_str)
+                    first = time_str_to_minutes(self.timeline[0])
+                    if now is not None and first is not None and first < now and now >= 18 * 60:
+                        step_ctx["_overnight_minutes"] = 1440 - now + first
                 self.stage_scope.set(
                     agents=agents,
                     agents_by_id=self.agents_by_id,
@@ -354,6 +387,8 @@ class TickLoop:
                     extension_state=self.extension_state,
                 )
 
+            for resident in agents:
+                resident.pop("_sleeping", None)
             if self.visualizer is not None:
                 self.visualizer.record_frame(
                     day=day,

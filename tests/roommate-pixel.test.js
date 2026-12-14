@@ -16,8 +16,8 @@ function load() {
     createElement:()=>({getContext:()=>ctx})},window:{addEventListener(){}},performance:{now:()=>1000},console};
   const file=path.join(__dirname,'../site/dashboard/roommate.js');
   const source=fs.readFileSync(file,'utf8').replace(/\}\)\(\);\s*$/,`window.testApi={CANVAS_W,CANVAS_H,ROOMS,ROOM_DOORS,ROOM_SPOTS,SPRITES,state,
-    pickRoomSpot,computePath,pickPose,drawResident,getCtx,paintApartmentOnce,retargetSprites,paintNightOverlay,renderConversation,eventItemHtml,
-    hitTestFurniture,_refreshGeometry,bubbleAnchor,
+    pickRoomSpot,computePath,pickPose,drawResident,getCtx,paintApartmentOnce,retargetSprites,paintNightOverlay,renderConversation,eventItemHtml,renderMarkdown,renderActivityLine,
+    hitTestFurniture,_refreshGeometry,bubbleAnchor,paintPausedFrame,walk,getBgCache,
     roomWalkPath,SOLID_FURNITURE,paintApartment,SPRITE_DRAW,positionBubble,appearance:typeof residentAppearance==='function'?residentAppearance:null};})();`);
   vm.runInNewContext(source,sandbox);
   return {api:sandbox.window.testApi,canvas,ctx,calls};
@@ -171,6 +171,50 @@ test('daytime cannot acquire a night overlay and night remains readable',()=>{
   assert.ok(shade);assert.ok(Number(shade.color.match(/([\d.]+)\)$/)[1])<=0.3);
 });
 
+test('stepping while paused settles the entire group, without a pending animation',()=>{
+  const {api,calls}=load();
+  const residents=Array.from({length:6},(_,i)=>({agent_id:i+1,name:'室友'+i,mood:0,
+    room:'kitchen',activity:'吃早餐'}));
+  api.state.session={residents};
+  api.paintPausedFrame();
+  const sprites=Object.values(api.state.sprites);
+  assert.equal(new Set(sprites.map(s=>s.x+','+s.y)).size,6);
+  assert.equal(calls.filter(c=>c.key==='fillText' && c.args[0].startsWith('室友')).length,6);
+  api.state.session={residents:residents.map(r=>({...r,room:'living',activity:'聊天'}))};
+  api.paintPausedFrame();
+  assert.ok(sprites.every(s=>!s.isMoving && !s.path && s.x>=188 && s.x<=356 && s.y<=184));
+  assert.equal(api.state.rafId,null);
+});
+
+test('one continuous walking duration covers a whole route with many turns',()=>{
+  const {api}=load();
+  const r={agent_id:1,room:'kitchen',activity:'做午餐',mood:0};
+  api.state.session={residents:[r]};
+  api.paintPausedFrame();
+  api.state.session={residents:[{...r,room:'study',activity:'看书'}]};
+  api.retargetSprites();
+  const sp=api.state.sprites[1];
+  assert.ok(sp.path.length>3 && sp.ms<=2200);
+  api.walk(sp,sp.tStart+sp.ms/2);
+  assert.ok(sp.isMoving && Number.isFinite(sp.x) && Number.isFinite(sp.y));
+  api.walk(sp,sp.tStart+sp.ms+1);
+  assert.ok(!sp.isMoving);
+  assert.equal(sp.x,sp.lastSpot.x);
+  assert.equal(sp.y,sp.lastSpot.y);
+});
+
+test('preview can be drawn without a session and live windows track simulated time',()=>{
+  const {api,ctx,calls}=load();
+  api.paintApartment(ctx,23);
+  assert.ok(calls.some(c=>c.key==='fillRect' && c.color==='#22305a'));
+  api.state.session={virtual_clock_minutes:8*60};
+  const morning=api.getBgCache();
+  api.state.session.virtual_clock_minutes+=15;
+  assert.equal(api.getBgCache(),morning);
+  api.state.session.virtual_clock_minutes=22*60;
+  assert.notEqual(api.getBgCache(),morning);
+});
+
 test('conversation uses event time and keeps turns in spoken order',()=>{
   const {api,canvas}=load();
   api.state.session={virtual_clock:'03:20 第2天',residents:[],rooms:[],events:[
@@ -188,4 +232,27 @@ test('three-dimensional relationship events never render NaN',()=>{
     const html=api.eventItemHtml({kind:'interact',actor_ids:[],relationship_delta:delta});
     assert.ok(!html.includes('NaN'));
   }
+});
+
+test('kitchen milestones are readable in the timeline and exported diary',()=>{
+  const {api}=load();
+  const event={kind:'activity',actor_ids:[1],room:'kitchen',tick:6,virtual_clock:'18:30',note:'小林做好了晚餐'};
+  const people=[1,2].map(agent_id=>({agent_id,name:agent_id===1?'小林':'小陈',mood:0}));
+  api.state.session={residents:people,rooms:api.ROOMS,events:[event],relationships:{1:{2:{affinity:3}}}};
+  for(const text of [api.eventItemHtml(event), api.renderMarkdown(api.state.session)]){
+    assert.ok(text.includes('18:30') && text.includes(event.note));
+    assert.ok(!text.includes('actor_ids'));
+  }
+});
+
+test('a paused dish promise keeps its owner and remaining minutes on screen and in the diary',()=>{
+  const {api,canvas}=load();
+  api.state.session={residents:[{agent_id:2,name:'小陈',activity:'打电话',mood:0}],rooms:api.ROOMS,
+    virtual_clock_minutes:1135, dish_promises:[{owner_id:2,promised_at:1085,evidence:'今晚我来洗碗。',
+      status:'paused',remaining:10}]};
+  api.renderActivityLine();
+  for(const text of [canvas.textContent,api.renderMarkdown(api.state.session)]){
+    assert.match(text,/小陈.*洗碗.*暂停.*10分钟/);
+  }
+  assert.match(api.renderMarkdown(api.state.session),/今晚我来洗碗。/);
 });

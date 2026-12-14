@@ -233,3 +233,37 @@ def test_generation_options_outside_public_excerpt_cannot_drift(env):
     config["llm"]["providers"]["a"]["extra_body"]["reasoning_effort"] = "high"
     with pytest.raises(ValueError):
         api.cell_config(batch, batch["cells"][0])
+
+
+def test_batch_thread_start_failure_preserves_retry_history(env, monkeypatch):
+    from gaworld.research import batch_execution
+
+    _, source, _ = env
+    batch = create(source)
+    batch["status"] = "partial"
+    batch["cells"][0].update(status="failed", study_id="previous", error="previous failure")
+    batches.save(batch)
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("failed to start worker")
+
+    monkeypatch.setattr(batch_execution.ownership, "spawn", fail)
+    body, status = api.handle_post(f"/api/research/batches/{batch['id']}/run", {"retry_failed": True})
+    assert status == 409, body
+    assert batch["id"] not in batches_api._ACTIVE
+    after = batches.load(batch["id"])
+    assert after["status"] == "partial"
+    assert after["cells"] == batch["cells"]
+
+
+def test_pausing_cannot_undo_a_pending_batch_stop(env, monkeypatch):
+    from gaworld.research import batch_execution
+
+    _, source, _ = env
+    batch = create(source)
+    monkeypatch.setattr(batch_execution.ownership, "spawn", lambda *args, **kwargs: None)
+    path = f"/api/research/batches/{batch['id']}"
+    assert api.handle_post(path + "/run", {})[1] == 202
+    assert api.handle_post(path + "/stop", {})[0]["status"] == "stopping"
+    assert api.handle_post(path + "/pause", {})[1] == 400
+    assert batches.load(batch["id"])["status"] == "stopping"

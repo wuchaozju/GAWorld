@@ -34,11 +34,14 @@ boundary.
 from __future__ import annotations
 
 import csv
+import http.client
 import json
+import math
 import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from typing import Any
@@ -52,7 +55,7 @@ _LOG = get_logger("gaworld.dashboard.external")
 #: this map is rejected: the panel edits external systems, not the whole config.
 CONFIG_SECTIONS: dict[str, tuple[str, ...]] = {
     "currency": ("economy",),
-    "environment": ("external_environment", "environment", "policy_events"),
+    "environment": ("external_environment", "environment", "policy_events", "work_technology"),
     "services": (
         "external_environment_service",
         "environment_server",
@@ -368,6 +371,15 @@ def environment_runtime() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def _probe_timeout(value: Any, default: float) -> float:
+    """The panel probes sequentially, independently of simulation timeouts."""
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return min(10.0, max(1.0, seconds)) if math.isfinite(seconds) else default
+
+
 def _health_targets(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     service = cfg.get("external_environment_service", {})
     service = service if isinstance(service, dict) else {}
@@ -381,16 +393,31 @@ def _health_targets(cfg: dict[str, Any]) -> list[dict[str, Any]]:
             "label": "外部环境服务",
             "url": str(service.get("base_url", "")).rstrip("/") + "/health",
             "enabled": bool(service.get("enabled", False)),
-            "timeout": _num(service.get("timeout", 6), 6),
+            "timeout": _probe_timeout(service.get("timeout"), 6),
         },
         {
             "id": "distributed_relay",
             "label": "分布式中继",
             "url": str(relay.get("base_url", "")).rstrip("/") + "/health",
             "enabled": bool(distributed.get("enabled", False)),
-            "timeout": _num(relay.get("timeout", 3), 3),
+            "timeout": _probe_timeout(relay.get("timeout"), 3),
         },
     ]
+
+
+def _valid_probe_url(url: str) -> bool:
+    try:
+        parts = urllib.parse.urlsplit(url)
+        return (
+            parts.scheme in {"http", "https"}
+            and bool(parts.hostname)
+            and parts.port != 0
+            and not parts.query
+            and not parts.fragment
+            and not re.search(r"[\x00-\x20\x7f]", url)
+        )
+    except ValueError:  # Malformed IPv6 literal or invalid port.
+        return False
 
 
 def service_health() -> dict[str, Any]:
@@ -398,26 +425,29 @@ def service_health() -> dict[str, Any]:
     results = []
     for target in _health_targets(_effective_config()):
         record = {key: target[key] for key in ("id", "label", "url", "enabled")}
-        if not target["enabled"] or not target["url"].startswith("http"):
-            record.update({
-                "status": "disabled",
-                "detail": "配置里没启用" if not target["enabled"] else "地址无效",
-            })
-            results.append(record)
+        results.append(record)
+        if not target["enabled"]:
+            record.update({"status": "disabled", "detail": "配置里没启用"})
             continue
-        started = time.time()
+        if not _valid_probe_url(target["url"]):
+            record.update({"status": "invalid", "detail": "地址无效"})
+            continue
+        started = time.monotonic()
         try:
-            with urllib.request.urlopen(target["url"], timeout=max(1.0, target["timeout"])) as response:
+            with urllib.request.urlopen(target["url"], timeout=target["timeout"]) as response:
                 record.update(
                     {
                         "status": "ok" if 200 <= response.status < 300 else "error",
                         "detail": f"HTTP {response.status}",
                     }
                 )
-        except (urllib.error.URLError, OSError, ValueError) as exc:
+        except urllib.error.HTTPError as exc:
+            # HTTPError subclasses URLError but proves the service responded.
+            exc.close()
+            record.update({"status": "error", "detail": f"HTTP {exc.code}"})
+        except (OSError, ValueError, http.client.HTTPException) as exc:
             record.update({"status": "down", "detail": str(exc)[:200]})
-        record["latency_ms"] = int((time.time() - started) * 1000)
-        results.append(record)
+        record["latency_ms"] = int((time.monotonic() - started) * 1000)
     return {"targets": results, "checked_at": time.strftime("%Y-%m-%d %H:%M:%S")}
 
 
@@ -488,12 +518,37 @@ def _live_run() -> dict[str, Any]:
     }
 
 
-def _latest_run_rows(tables: list[list[dict[str, Any]]]) -> str | None:
-    """The run id the panel should show: the newest one any of the tables saw."""
-    for rows in tables:
-        if rows:
-            return rows[-1].get("run")
-    return None
+def _latest_run_rows() -> tuple[str | None, dict[str, list[dict[str, Any]]]]:
+    """Scope the overview to one simulation, then take the display windows.
+
+    Every start writes a change before the first settlement. Fall back to
+    the other logs for partial archives. The standalone history routes keep
+    returning records across runs.
+    """
+    history: dict[str, list[dict[str, Any]]] = {}
+    latest: str | None = None
+    for field, table, limit in (
+        ("changes", "change", None),
+        ("daily", "daily", _PUBLIC_DAYS),
+        ("decrees", "decree", None),
+        ("broadcasts", "broadcast", None),
+        ("fiscal", "fiscal", _PUBLIC_DAYS),
+        ("metrics", "metrics", _PUBLIC_DAYS),
+        ("commitments", "commitment", _PUBLIC_DAYS),
+        ("opinion", "opinion", _PUBLIC_DAYS),
+        ("elections", "election", 50),
+    ):
+        rows = _read_records(f"public_sector.{table}")
+        if latest is None:
+            latest = next((row["run"] for row in reversed(rows) if row.get("run")), None)
+            if latest is not None:
+                # Untagged legacy rows cannot be assigned to this run.
+                for legacy in history.values():
+                    legacy.clear()
+        if latest is not None:
+            rows = [row for row in rows if row.get("run") == latest]
+        history[field] = rows[-limit:] if limit else rows
+    return latest, history
 
 
 def _merged_broadcasts(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -510,25 +565,75 @@ def _merged_broadcasts(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [merged[seq] for seq in sorted(merged)]
 
 
+def _inherited_governments() -> set[str]:
+    """A world may override a shared government, but cannot remove its definition."""
+    from gaworld.public_sector import policy
+
+    if not world_paths.current_world():
+        return set()
+    return set(policy.governments(world_paths.dashboard_config())).difference(_default_governments())
+
+
+def _announced_program(
+    gid: str,
+    profile: dict[str, Any],
+    change: dict[str, Any],
+    settlement: dict[str, Any],
+    decrees: list[dict[str, Any]],
+    minimums: dict[str, float],
+) -> dict[str, Any]:
+    """Reconstruct the incumbent's programme even after edits to the next run."""
+    from gaworld.public_sector import policy
+
+    def stamp(row: dict[str, Any]) -> tuple[float, str]:
+        return _num(row.get("day", row.get("_day"))), str(row.get("_time") or "")
+
+    name = str(change.get("name") or profile.get("name") or gid)
+    snapshot = change.get("policies")
+    since = stamp(change)
+    target = settlement.get("target_policies")
+    if isinstance(target, dict) and settlement.get("government", gid) == gid and stamp(settlement) >= since:
+        snapshot = target
+        since = stamp(settlement)
+    # The daily target already includes earlier decrees and any national
+    # standards in force at settlement. Only newer orders can change it.
+    if isinstance(snapshot, dict):
+        profile = {"policies": snapshot}
+        if not settlement:
+            # Before day one, the change itself includes the original floors.
+            # Reapplying freshly edited standards would rewrite history.
+            minimums = {}
+    overlay = {
+        str(row["lever"]): row.get("to")
+        for row in decrees
+        if row.get("government") == gid and row.get("lever") and stamp(row) >= since
+    }
+    announced = policy.policies_with(profile, overlay, minimums)
+    return {
+        "announced_name": name,
+        "has_policy_snapshot": isinstance(snapshot, dict),
+        "announced_policies": announced,
+        "announced_summary": policy.policy_lines(announced),
+        "announced_brief": policy.brief({**profile, "name": name, "policies": announced}),
+    }
+
+
 def public_runtime(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     """The configured governments side by side, and what the last run recorded."""
     from gaworld.public_sector import policy
 
     cfg = cfg if cfg is not None else _effective_config()
-    section = cfg.get("public_sector") if isinstance(cfg.get("public_sector"), dict) else {}
+    section = cfg.get("public_sector")
+    if not isinstance(section, dict):
+        section = {}
     defaults = _default_governments()
-    # Both tables are appended across runs; keep the latest run's rows.
-    daily = _read_records("public_sector.daily")
-    changes = _read_records("public_sector.change")
-    decrees = _read_records("public_sector.decree")
-    broadcasts = _read_records("public_sector.broadcast")
-    latest = _latest_run_rows([changes, decrees, broadcasts, daily])
-    if latest is not None:
-        daily = [row for row in daily if row.get("run") == latest]
-        changes = [row for row in changes if row.get("run") == latest]
-        decrees = [row for row in decrees if row.get("run") == latest]
-        broadcasts = [row for row in broadcasts if row.get("run") == latest]
-    daily = daily[-_PUBLIC_DAYS:]
+    inherited = _inherited_governments()
+    latest, history = _latest_run_rows()
+    history["broadcasts"] = _merged_broadcasts(history["broadcasts"])
+    daily = history["daily"]
+    change = history["changes"][-1] if history["changes"] else {}
+    settlement = daily[-1] if daily else {}
+    decrees = history["decrees"]
     totals: dict[str, float] = {}
     for row in daily:
         for key, value in (row.get("transfers") or {}).items():
@@ -536,9 +641,13 @@ def public_runtime(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
 
     # The government in office is the one the *running* simulation answers to,
     # which a mid-run change of government can differ from the configured one.
-    running_gid = str((changes[-1] if changes else {}).get("government") or "")
-    if not running_gid:
-        running_gid = str(section.get("government") or "baseline")
+    running_gid = str(
+        change.get("government")
+        or settlement.get("government")
+        or (decrees[-1].get("government") if decrees else None)
+        or section.get("government")
+        or "baseline"
+    )
     # A decree rewrites the running government's policy, not the config file:
     # overlay it so the panel shows what the city is actually living under.
     overlay: dict[str, Any] = {}
@@ -546,12 +655,13 @@ def public_runtime(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         if str(row.get("government") or "") == running_gid:
             overlay[str(row.get("lever") or "")] = row.get("to")
 
+    next_minimums = policy.national_minimums(cfg.get("country") or {})
+    minimums = policy.national_minimums(settlement.get("country") or {}) if daily else next_minimums
+    profiles = policy.governments(cfg)
     governments = []
-    for gid, gov in policy.governments(cfg).items():
-        policies = dict(policy.policies_of(gov))
+    for gid, gov in profiles.items():
         decreed = gid == running_gid and bool(overlay)
-        if decreed:
-            policies.update(overlay)
+        policies = policy.policies_with(gov, overlay if decreed else None, minimums)
         governments.append(
             {
                 "id": gid,
@@ -561,28 +671,70 @@ def public_runtime(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
                 "summary": policy.policy_lines(policies),
                 "brief": policy.brief({**gov, "policies": policies}),
                 "builtin": gid in defaults,
+                "inherited": gid in inherited,
                 "running": gid == running_gid,
                 "decreed": decreed,
             }
         )
     return {
-        "enabled": bool(section.get("enabled", False)),
+        "run": latest,
+        "minimums": next_minimums,
+        "enabled": policy.enabled(cfg),
         "government": running_gid,
         "next_government": str(section.get("government") or "baseline"),
         "schedule": section.get("schedule") or [],
         "governments": governments,
         "levers": policy.levers(),
-        "daily": daily,
-        "changes": changes,
-        "decrees": decrees,
-        "broadcasts": _merged_broadcasts(broadcasts),
         "transfer_totals": totals,
-        "latest_balance": daily[-1].get("government_balance") if daily else None,
+        "latest_balance": settlement.get("government_balance"),
+        # What the government announced against what the residents bear: the
+        # gap is the ministries' execution, and it is the point of the panel.
+        **_announced_program(
+            running_gid, profiles.get(running_gid, {}), change, settlement, decrees, minimums
+        ),
+        "effective_policies": dict(settlement.get("effective_policies") or {}),
+        **history,
         "live": _live_run(),
         "records_path": os.path.relpath(
             os.path.join(str(world_paths.records_dir()), "public_sector.daily.jsonl"), world_paths.REPO_ROOT
         ),
     }
+
+
+def public_fiscal(limit: int = 120) -> dict[str, Any]:
+    """The government's daily books: revenue, outlay, debt."""
+    rows = _read_records("public_sector.fiscal")
+    return {"rows": rows[-max(1, int(limit or 120)):], "records_path": _records_path("public_sector.fiscal")}
+
+
+def public_metrics(limit: int = 120) -> dict[str, Any]:
+    """The day's performance numbers: unemployment, gini, median income."""
+    rows = _read_records("public_sector.metrics")
+    return {"rows": rows[-max(1, int(limit or 120)):], "records_path": _records_path("public_sector.metrics")}
+
+
+def public_commitments(limit: int = 120) -> dict[str, Any]:
+    """The promises in force, and the ones broken."""
+    rows = _read_records("public_sector.commitment")
+    return {"rows": rows[-max(1, int(limit or 120)):], "records_path": _records_path("public_sector.commitment")}
+
+
+def public_opinion(limit: int = 120) -> dict[str, Any]:
+    """The day's opinion: support, trust, and what the residents complain about."""
+    rows = _read_records("public_sector.opinion")
+    return {"rows": rows[-max(1, int(limit or 120)):], "records_path": _records_path("public_sector.opinion")}
+
+
+def public_elections(limit: int = 50) -> dict[str, Any]:
+    """Every election held in this world, and who won."""
+    rows = _read_records("public_sector.election")
+    return {"rows": rows[-max(1, int(limit or 50)):], "records_path": _records_path("public_sector.election")}
+
+
+def _records_path(table: str) -> str:
+    return os.path.relpath(
+        os.path.join(str(world_paths.records_dir()), f"{table}.jsonl"), world_paths.REPO_ROOT
+    )
 
 
 def _default_governments() -> dict[str, Any]:
@@ -637,6 +789,18 @@ def _field_labels(*trees: Any) -> dict[str, dict[str, str]]:
     return labels
 
 
+def _panel_context() -> dict[str, Any]:
+    """Mirror the dashboard's POST guard. The guard still enforces every write."""
+    from gaworld.accounts import policy
+    from gaworld.accounts.context import USER
+
+    world = world_paths.current_world()
+    user = USER.get()
+    level = policy.required("POST", "/api/external-systems/config")
+    can_edit = user is None or (user.get("email_verified", True) and policy.allows(user, level, world))
+    return {"world_id": str((world or {}).get("id") or ""), "can_edit": bool(can_edit)}
+
+
 def overview() -> dict[str, Any]:
     cfg = _effective_config()
     services_config = _section_config(cfg, "services")
@@ -649,6 +813,7 @@ def overview() -> dict[str, Any]:
     public_config = _section_config(cfg, "public")
     return {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "context": _panel_context(),
         "labels": _field_labels(currency_config, environment_config, services_config, public_config),
         "currency": {
             "config": currency_config,
@@ -772,40 +937,161 @@ def sanitize_config_patch(payload: dict[str, Any]) -> tuple[dict[str, Any], list
             else:
                 dropped.append("llm")
             continue
-        coerced = _coerce_like(cfg.get(key), value, str(key), dropped)
+        if key == "public_sector":
+            coerced = _public_patch(cfg, value)
+        else:
+            coerced = _coerce_like(cfg.get(key), value, str(key), dropped)
         if coerced is not None:
             patch[key] = coerced
     return patch, dropped
 
 
+def _config_layer() -> dict[str, Any]:
+    """Read only this world's overrides, without copying shared defaults into it."""
+    from gaworld import worlds
+
+    world = world_paths.current_world()
+    return worlds.read_config(world_paths.REPO_ROOT, world["id"]) if world else world_paths.dashboard_config()
+
+
 def save_config(payload: dict[str, Any]) -> dict[str, Any]:
-    """Merge a sanitized patch into ``dashboard_config.json``."""
+    """Merge a sanitized patch into the active configuration layer."""
     patch, dropped = sanitize_config_patch(payload)
-    _check_public_patch(patch)
     if not patch:
         return {"saved": False, "dropped": dropped, "config": _panel_configs()}
-    current = world_paths.dashboard_config()
+    current = _config_layer()
     world_paths.deep_update(current, patch)
-    world_paths.atomic_write_json(world_paths.DASHBOARD_CONFIG_PATH, current)
+    world_paths.atomic_write_json(world_paths.config_path(), current)
     _LOG.info("external-systems config patch applied: %s", sorted(patch))
     return {"saved": True, "dropped": dropped, "applied": sorted(patch), "config": _panel_configs()}
 
 
-def _check_public_patch(patch: dict[str, Any]) -> None:
-    """A government the config does not define would stop the next run."""
+def _public_schedule(rows: Any, known: dict[str, Any]) -> list[dict[str, Any]]:
+    """A coarse step can apply several overdue changes in their stored order."""
+    if not isinstance(rows, list):
+        raise ValueError("换届安排必须是数组")
+    by_day = {}
+    for index, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or row.keys() - {"day", "government", "note"}:
+            raise ValueError(f"换届安排第 {index} 行请填写日期、政府和可选备注")
+        day = _intervention_integer(row.get("day"), f"换届安排第 {index} 行的天数", 1)
+        if day in by_day:
+            raise ValueError(f"第 {day} 天只能安排一次换届")
+        gid = row.get("government")
+        if not isinstance(gid, str) or gid not in known:
+            raise ValueError(f"换届安排第 {index} 行没有这个政府：{gid}")
+        if not isinstance(row.get("note", ""), str):
+            raise ValueError(f"换届安排第 {index} 行的备注必须是文字")
+        by_day[day] = {**row, "day": day}
+    return [by_day[day] for day in sorted(by_day)]
+
+
+def _public_lever(key: str, value: Any) -> Any:
+    """Validate against the catalogue, even after a nullable lever was set."""
     from gaworld.public_sector import policy
 
-    section = patch.get("public_sector")
-    if not isinstance(section, dict):
-        return
-    merged = _effective_config()
-    world_paths.deep_update(merged, {"public_sector": section})
-    known = policy.governments(merged)
-    wanted = [section["government"]] if "government" in section else []
-    wanted += [e.get("government") for e in section.get("schedule") or [] if isinstance(e, dict)]
-    unknown = sorted({str(gid) for gid in wanted if str(gid) not in known})
-    if unknown:
-        raise ValueError(f"没有这个政府：{'、'.join(unknown)}")
+    spec = policy.LEVERS.get(key)
+    if not spec:
+        raise ValueError(f"没有这项政策：{key}")
+    if value is None and spec["neutral"] is None:
+        return None
+    label = spec["label"]
+    pair = spec["kind"] == "pair"
+    if pair and (not isinstance(value, list) or len(value) != 2):
+        raise ValueError(f"{label}需要下限和上限两个数")
+    numbers = [_intervention_number(item, label) for item in (value if pair else [value])]
+    if any(not spec["min"] <= n <= spec["max"] for n in numbers):
+        raise ValueError(f"{label}须在 {spec['min']:g} 至 {spec['max']:g} 之间")
+    if pair and numbers[0] > numbers[1]:
+        raise ValueError(f"{label}下限不能高于上限")
+    return numbers if pair else numbers[0]
+
+
+def _public_option(key: str, value: Any) -> Any:
+    choices = {
+        "deficit_policy": ("debt", "austerity", "freeze"),
+        "opinion_source": ("llm", "deterministic"),
+        "elections_mode": ("off", "scheduled", "event"),
+    }
+    if key in choices:
+        if value not in choices[key]:
+            raise ValueError(f"{key} 只能选 {'、'.join(choices[key])}")
+        return value
+    if key == "execution_delay_days":
+        return _intervention_integer(value, "政策生效滞后天数", 0)
+    if key not in ("deficit_limit", "admin_cost_rate", "execution_rate"):
+        raise ValueError(f"没有这个政府选项：{key}")
+    number = _intervention_number(value, key)
+    if number < 0:
+        raise ValueError(f"{key} 不能为负")
+    if key != "deficit_limit" and number > 1:
+        raise ValueError(f"{key} 不能超过 1")
+    return number
+
+
+def _public_promises(rows: Any) -> list[dict[str, Any]]:
+    """A winning candidate's promises must each have a scalar floor."""
+    from gaworld.public_sector import commitments, policy
+
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("竞选承诺必须是对象数组")
+    commitments.validate(rows)
+    result = []
+    for row in rows:
+        key = row["lever"]
+        if not isinstance(key, str) or key not in policy.LEVERS or policy.LEVERS[key]["kind"] == "pair":
+            raise ValueError(f"竞选承诺需要一项有单个数值的政策：{key}")
+        if row.keys() - {"lever", "floor", "eligible", "note"} or not isinstance(row.get("note", ""), str):
+            raise ValueError("竞选承诺只能填写政策、下限、适用人群和文字备注")
+        result.append({**row, "floor": _public_lever(key, row["floor"])})
+    return result
+
+
+def _public_patch(cfg: dict[str, Any], incoming: Any) -> dict[str, Any] | None:
+    """Reject a partial government edit before any of the request is saved."""
+    from gaworld.public_sector import policy
+
+    if not isinstance(incoming, dict):
+        raise ValueError("公共部门配置必须是对象")
+    known = policy.governments(cfg)
+    pending = dict(incoming)
+    if "government" in pending:
+        gid = pending["government"]
+        if not isinstance(gid, str) or gid not in known:
+            raise ValueError(f"没有这个政府：{gid}")
+    dropped: list[str] = []
+    result: dict[str, Any] = {}
+    if "schedule" in pending:
+        result["schedule"] = _public_schedule(pending.pop("schedule"), known)
+    options = pending.pop("options", {})
+    if not isinstance(options, dict):
+        raise ValueError("政府选项必须是对象")
+    if options:
+        result["options"] = {key: _public_option(key, value) for key, value in options.items()}
+    governments = pending.pop("governments", {})
+    if not isinstance(governments, dict):
+        raise ValueError("政府清单必须是对象")
+    for gid, changes in governments.items():
+        if gid not in known or not isinstance(changes, dict):
+            raise ValueError(f"政府配置无效：{gid}")
+        fields = dict(changes)
+        if "name" in fields and (not isinstance(fields["name"], str) or not fields["name"].strip()):
+            raise ValueError("政府需要一个名称")
+        policies = fields.pop("policies", {})
+        if not isinstance(policies, dict):
+            raise ValueError(f"{gid} 的政策必须是对象")
+        promises = _public_promises(fields.pop("promises")) if "promises" in fields else None
+        edit = _coerce_like(known[gid], fields, f"public_sector.governments.{gid}", dropped) or {}
+        if promises is not None:
+            edit["promises"] = promises
+        if policies:
+            edit["policies"] = {key: _public_lever(key, value) for key, value in policies.items()}
+        if edit:
+            result.setdefault("governments", {})[gid] = edit
+    result.update(_coerce_like(cfg["public_sector"], pending, "public_sector", dropped) or {})
+    if dropped:
+        raise ValueError(f"政府配置无效：{'、'.join(dropped)}")
+    return result or None
 
 
 # ---------------------------------------------------------------------------
@@ -822,8 +1108,8 @@ def create_government(payload: dict[str, Any]) -> dict[str, Any]:
     """Add a government, starting from a copy of an existing one's policies."""
     from gaworld.public_sector import policy
 
-    gid = str(payload.get("id") or "").strip().lower()
-    name = str(payload.get("name") or "").strip()[:40]
+    gid = payload["id"].strip().lower() if isinstance(payload.get("id"), str) else ""
+    name = payload["name"].strip()[:40] if isinstance(payload.get("name"), str) else ""
     if not _GOVERNMENT_ID.match(gid):
         raise ValueError("政府的键名用小写字母开头，只含小写字母、数字和下划线（2–40 个字符）")
     if not name:
@@ -840,9 +1126,9 @@ def create_government(payload: dict[str, Any]) -> dict[str, Any]:
         "description": str(payload.get("description") or known[base_id].get("description") or "")[:300],
         "policies": dict(policy.policies_of(known[base_id])),
     }
-    current = world_paths.dashboard_config()
+    current = _config_layer()
     world_paths.deep_update(current, {"public_sector": {"governments": {gid: government}}})
-    world_paths.atomic_write_json(world_paths.DASHBOARD_CONFIG_PATH, current)
+    world_paths.atomic_write_json(world_paths.config_path(), current)
     _LOG.info("public sector: government %s created from %s", gid, base_id)
     return {"created": gid, "public": public_runtime()}
 
@@ -852,18 +1138,20 @@ def delete_government(payload: dict[str, Any]) -> dict[str, Any]:
     gid = str(payload.get("id") or "")
     if gid in _default_governments():
         raise ValueError("内置政府不能删除，可以直接改它的政策")
+    if gid in _inherited_governments():
+        raise ValueError(f"{gid} 继承自全局配置，当前世界只能修改其政策")
     cfg = _effective_config()
     section = cfg.get("public_sector") if isinstance(cfg.get("public_sector"), dict) else {}
     in_use = [str(section.get("government") or "baseline")]
     in_use += [str(e.get("government")) for e in section.get("schedule") or [] if isinstance(e, dict)]
     if gid in in_use:
         raise ValueError(f"{gid} 正在被选用或排在换届安排里，先换掉再删")
-    current = world_paths.dashboard_config()
+    current = _config_layer()
     stored = ((current.get("public_sector") or {}).get("governments") or {})
     if gid not in stored:
         raise ValueError(f"没有这个政府：{gid}")
     del stored[gid]
-    world_paths.atomic_write_json(world_paths.DASHBOARD_CONFIG_PATH, current)
+    world_paths.atomic_write_json(world_paths.config_path(), current)
     return {"deleted": gid, "public": public_runtime()}
 
 
@@ -960,15 +1248,41 @@ def _intervention_path() -> str:
     return os.path.join(_economy_dir(), finance.INTERVENTION_FILE)
 
 
-def interventions() -> dict[str, Any]:
-    from gaworld.economy import finance
-
-    queue = finance.read_interventions(_intervention_path())
+def _queue_snapshot(path: str, queue: dict[str, Any]) -> dict[str, Any]:
     return {
         "pending": queue["pending"],
         "applied": queue["applied"][-20:],
-        "path": os.path.relpath(_intervention_path(), world_paths.REPO_ROOT),
+        "path": os.path.relpath(path, world_paths.REPO_ROOT),
     }
+
+
+def interventions() -> dict[str, Any]:
+    from gaworld.economy import finance
+
+    path = _intervention_path()
+    return _queue_snapshot(path, finance.read_interventions(path))
+
+
+def _intervention_number(value: Any, path: str) -> float:
+    """Reject invalid inputs before any part of the intervention is queued."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"{path} 必须是有限数值") from None
+    if isinstance(value, bool) or not math.isfinite(number):
+        raise ValueError(f"{path} 必须是有限数值")
+    return number
+
+
+def _intervention_integer(value: Any, path: str, minimum: int) -> int:
+    try:
+        number = int(value)
+        integral = not isinstance(value, float) or value.is_integer()
+        if integral and not isinstance(value, bool) and number >= minimum and math.isfinite(number):
+            return number
+    except (TypeError, ValueError, OverflowError):
+        pass
+    raise ValueError(f"{path} 必须是大于等于 {minimum} 的整数")
 
 
 def queue_intervention(payload: dict[str, Any]) -> dict[str, Any]:
@@ -979,24 +1293,37 @@ def queue_intervention(payload: dict[str, Any]) -> dict[str, Any]:
     """
     from gaworld.economy import finance
 
-    macro_raw = payload.get("macro") if isinstance(payload.get("macro"), dict) else {}
-    sector_raw = payload.get("sector_delta") if isinstance(payload.get("sector_delta"), dict) else {}
+    macro_raw = payload.get("macro", {})
+    sector_raw = payload.get("sector_delta", {})
+    if not isinstance(macro_raw, dict) or not isinstance(sector_raw, dict):
+        raise ValueError("macro 和 sector_delta 必须是对象")
+    for name in sector_raw:
+        if name not in finance.SECTOR_NAMES:
+            raise ValueError(f"未知的资金池：{name}")
 
     macro: dict[str, Any] = {}
     for field, cast in finance.MACRO_INTERVENTION_FIELDS.items():
         if field not in macro_raw or macro_raw[field] in ("", None):
             continue
-        try:
-            macro[field] = cast(macro_raw[field])
-        except (TypeError, ValueError):
-            raise ValueError(f"macro.{field} 不是合法数值")
+        raw = macro_raw[field]
+        if cast is str:
+            if not isinstance(raw, str) or not raw.strip():
+                raise ValueError(f"macro.{field} 必须是非空字符串")
+            macro[field] = raw.strip()
+        elif cast is int:
+            minimum = 0 if field == "phase_day_counter" else 1
+            macro[field] = _intervention_integer(raw, f"macro.{field}", minimum)
+        else:
+            macro[field] = _intervention_number(raw, f"macro.{field}")
     conditions = macro_raw.get("industry_conditions")
-    if isinstance(conditions, dict):
+    if conditions is not None:
+        if not isinstance(conditions, dict):
+            raise ValueError("macro.industry_conditions 必须是对象")
         cleaned = {}
         for industry, value in conditions.items():
             if value in ("", None):
                 continue
-            cleaned[str(industry)] = _num(value, 1.0)
+            cleaned[str(industry)] = _intervention_number(value, f"macro.industry_conditions.{industry}")
         if cleaned:
             macro["industry_conditions"] = cleaned
 
@@ -1004,21 +1331,17 @@ def queue_intervention(payload: dict[str, Any]) -> dict[str, Any]:
     for name in finance.SECTOR_NAMES:
         if name not in sector_raw or sector_raw[name] in ("", None):
             continue
-        amount = round(_num(sector_raw[name]), 2)
+        amount = round(_intervention_number(sector_raw[name], f"sector_delta.{name}"), 2)
         if amount:
             sector_delta[name] = amount
+    if not math.isfinite(sum(sector_delta.values())):
+        raise ValueError("部门余额增减量合计超出数值范围")
 
     if not macro and not sector_delta:
         raise ValueError("干预内容为空：至少要改一个宏观字段或部门余额")
 
     day = payload.get("day")
-    if day in ("", None):
-        day = None
-    else:
-        try:
-            day = int(day)
-        except (TypeError, ValueError):
-            raise ValueError("day 必须是整数或留空")
+    day = None if day in ("", None) else _intervention_integer(day, "day", 1)
 
     entry = {
         "id": f"iv-{uuid.uuid4().hex[:8]}",
@@ -1029,31 +1352,23 @@ def queue_intervention(payload: dict[str, Any]) -> dict[str, Any]:
         "sector_delta": sector_delta,
     }
     path = _intervention_path()
-    queue = finance.read_interventions(path)
-    queue["pending"].append(entry)
-    finance.write_interventions(path, queue)
+    queue = finance.append_intervention(path, entry)
     _LOG.info("queued economy intervention %s", entry["id"])
-    return {"queued": entry, "interventions": interventions()}
+    return {"queued": entry, "interventions": _queue_snapshot(path, queue)}
 
 
 def cancel_intervention(payload: dict[str, Any]) -> dict[str, Any]:
     """Drop one pending entry by id, or every pending entry when ``all``."""
     from gaworld.economy import finance
 
-    path = _intervention_path()
-    queue = finance.read_interventions(path)
-    if payload.get("all"):
-        removed = len(queue["pending"])
-        queue["pending"] = []
-    else:
-        target = str(payload.get("id", ""))
-        if not target:
+    target = None
+    if payload.get("all") is not True:
+        target = payload.get("id")
+        if not isinstance(target, str) or not target.strip():
             raise ValueError("需要 id，或者 all=true")
-        before = len(queue["pending"])
-        queue["pending"] = [item for item in queue["pending"] if item.get("id") != target]
-        removed = before - len(queue["pending"])
-    finance.write_interventions(path, queue)
-    return {"removed": removed, "interventions": interventions()}
+    path = _intervention_path()
+    removed, queue = finance.cancel_pending_interventions(path, target=target)
+    return {"removed": removed, "interventions": _queue_snapshot(path, queue)}
 
 
 # ---------------------------------------------------------------------------
@@ -1069,6 +1384,16 @@ def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str
         return service_health(), 200
     if path == "/api/external-systems/interventions":
         return _wire_safe(interventions()), 200
+    if path == "/api/external-systems/public/fiscal":
+        return _wire_safe(public_fiscal()), 200
+    if path == "/api/external-systems/public/metrics":
+        return _wire_safe(public_metrics()), 200
+    if path == "/api/external-systems/public/commitments":
+        return _wire_safe(public_commitments()), 200
+    if path == "/api/external-systems/public/opinion":
+        return _wire_safe(public_opinion()), 200
+    if path == "/api/external-systems/public/elections":
+        return _wire_safe(public_elections()), 200
     return {"error": "Unknown endpoint"}, 404
 
 

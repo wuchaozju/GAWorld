@@ -22,11 +22,16 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from gaworld import worlds
+from gaworld.city.config import run_root_overrides
 from gaworld.forecast import simulation as fsim
+from gaworld.settings import CONFIG
+from gaworld.worlds import paths
 
 
 class SimulationTests(unittest.TestCase):
@@ -58,14 +63,52 @@ class SimulationTests(unittest.TestCase):
         spec = fsim.build_spec(scenario, seed_index=1, seed=7, agent_ids=[1])
         self.assertEqual(spec.execution_mode, "")
 
-    def test_overrides_carry_the_chosen_step_unit(self):
+    def test_overrides_carry_the_chosen_city_and_step_unit(self):
         scenario = self._scenario()
         manifest = {"worlds": {"s1-baseline": {"overrides": {}}, "s1-shock": {"overrides": {}}}}
         fsim.patch_overrides(manifest, scenario)
         for entry in manifest["worlds"].values():
+            self.assertEqual(entry["overrides"]["city"], scenario.city)
             self.assertTrue(entry["overrides"]["long_run"]["enabled"])
             self.assertEqual(entry["overrides"]["long_run"]["unit"], scenario.unit)
             self.assertEqual(entry["overrides"]["sim_days"], scenario.total_days)
+
+    def test_empty_slug_keeps_the_default_roster(self):
+        scenario = replace(self._scenario(), city="")
+        for default in ("", "default-city"):
+            with self.subTest(default=default), patch.dict(CONFIG, city=default):
+                manifest = {"worlds": {"s1-baseline": {"overrides": {}}}}
+                fsim.patch_overrides(manifest, scenario)
+                self.assertEqual(manifest["worlds"]["s1-baseline"]["overrides"]["city"], default)
+
+    def test_private_seed_applies_only_to_the_active_city_and_keeps_outputs_isolated(self):
+        scenario = self._scenario()
+        world_id = "w12345678"
+        with (
+            patch.object(paths, "current_world", return_value={"id": world_id}),
+            patch.object(paths, "effective_config", return_value={"city": "wuzhen"}),
+        ):
+            for city in ("", "wuzhen", "other"):
+                with self.subTest(city=city):
+                    entries = {key: {"overrides": run_root_overrides(key)} for key in fsim.world_ids(1)}
+                    manifest = {"worlds": entries}
+                    fsim.patch_overrides(manifest, replace(scenario, city=city))
+                    for key, entry in entries.items():
+                        overrides = entry["overrides"]
+                        self.assertEqual(overrides["city"], city or "wuzhen")
+                        self.assertEqual(overrides["run_output_dir"], key)
+                        self.assertEqual(
+                            overrides["personality"]["output_dir"],
+                            run_root_overrides(key)["personality"]["output_dir"],
+                        )
+                        if city == "other":
+                            self.assertNotIn("csv_path", overrides)
+                            self.assertNotIn("profile_path", overrides["personality"])
+                        else:
+                            self.assertEqual(
+                                (overrides["csv_path"], overrides["md_path"]), worlds.seed_paths(world_id)
+                            )
+                            self.assertIn(world_id, overrides["personality"]["profile_path"])
 
     def test_injection_is_city_wide_and_scheduled(self):
         scenario = self._scenario()

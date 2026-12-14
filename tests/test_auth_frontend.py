@@ -49,6 +49,7 @@ def test_auth_waits_for_configuration_and_never_uses_native_get(scripts):
                 assert len(pending) == 1
                 pending[0].fulfill(json={"registration": "invite"})
                 page.wait_for_function("!document.querySelector('#submit').disabled")
+                assert "首次使用邀请码时，请先注册" in page.locator("#hint").inner_text()
                 page.locator("#submit").click()
                 page.wait_for_function("document.querySelector('#error').textContent === 'test rejection'")
                 assert len(requests) == 1

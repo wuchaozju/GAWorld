@@ -31,13 +31,26 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from gaworld.behavior.activities import is_sleep_activity
 from gaworld.kernel import Plugin
+from gaworld.population.lifecycle import needs_caregiver
 
 MAX_TEXT = 500
 WAIT_POLL_SECONDS = 0.5
 
 
+def _available(ctx: Any, agent_id: Any) -> bool:
+    registry = getattr(ctx, "resident_registry", None)
+    resident = registry.residents.get(int(agent_id)) if registry is not None else None
+    if resident is None:
+        return True  # a remote node can own the recipient
+    life = resident.get("resident_lifecycle") or {}
+    return "death_day" not in life and "removed_day" not in life and not needs_caregiver(resident)
+
+
 def _agent(ctx: Any, agent_id: Any) -> dict[str, Any]:
+    if not _available(ctx, agent_id):
+        raise ValueError(f"resident {agent_id!r} is unavailable")
     agent = ctx.agents_by_id.get(agent_id)
     if agent is None:
         try:
@@ -67,6 +80,7 @@ class MultiplayerPlugin(Plugin):
         controller.register_intervention("player_act", self.act)
         controller.register_intervention("player_say", self.say)
         controller.register_intervention("player_hear", self.hear)
+        ctx.bus.on("on_agent_pre_step", self.wake_for_intent)
         ctx.bus.on("perception.sections", self.sections)
         ctx.bus.on("action.selected", self.override_action)
         ctx.bus.on("on_agent_post_step", self.consume)
@@ -95,7 +109,7 @@ class MultiplayerPlugin(Plugin):
         return {"agent_id": aid, "until": float(until)}
 
     def release(self, ctx: Any, agent_id: Any = None) -> dict[str, Any]:
-        aid = int(_agent(ctx, agent_id)["id"])
+        aid = int(agent_id)
         state = self._state(ctx)
         state["claims"].pop(aid, None)
         state["intents"].pop(aid, None)
@@ -124,7 +138,7 @@ class MultiplayerPlugin(Plugin):
             target: dict[str, Any] | None = _agent(ctx, target_id)
         except ValueError:
             # A resident on another machine of a distributed world.
-            if not target_name:
+            if not target_name or not _available(ctx, target_id):
                 raise
             target = None
         tid = int(target["id"]) if target else int(target_id)
@@ -165,6 +179,19 @@ class MultiplayerPlugin(Plugin):
         return {"agent_id": aid}
 
     # -- hooks ------------------------------------------------------------
+
+    def wake_for_intent(self, hook_ctx: dict[str, Any]) -> None:
+        """A live player's action can interrupt sleep for this step only."""
+        step = hook_ctx.get("step") or {}
+        if not is_sleep_activity(step.get("activity", "")):
+            return
+        ctx = hook_ctx.get("sim") or self.ctx
+        aid = int(hook_ctx["agent"]["id"])
+        intent = self._state(ctx)["intents"].get(aid)
+        if intent and self._live_claim(ctx, aid):
+            step["activity"] = intent
+            step["change_reason"] = "玩家主动行动"
+            step["_single_step_activity"] = intent
 
     def sections(self, hook_ctx: dict[str, Any]) -> list[str] | None:
         ctx = hook_ctx.get("sim") or self.ctx
@@ -213,7 +240,7 @@ class MultiplayerPlugin(Plugin):
             waiting = [
                 aid
                 for aid in list(state["claims"])
-                if self._live_claim(ctx, aid) and aid not in state["intents"]
+                if _available(ctx, aid) and self._live_claim(ctx, aid) and aid not in state["intents"]
             ]
             if not waiting:
                 return

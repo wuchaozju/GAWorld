@@ -93,8 +93,15 @@ def build_map_layout(city_map):
         )
 
     return {
+        **(
+            {"street_projection": city_map["street_projection"]}
+            if isinstance(city_map, dict) and city_map.get("street_projection")
+            else {}
+        ),
         "nodes": nodes,
-        "edges": city_map.get("edges", []) if isinstance(city_map, dict) else [],
+        "edges": city_map.get("edges", [])
+        if isinstance(city_map, dict) and not city_map.get("street_graph_path")
+        else [],
         "tile_map": tile_map,
         "metro_lines": city_map.get("metro_lines", []) if isinstance(city_map, dict) else [],
         "river": city_map.get("river", {}) if isinstance(city_map, dict) else {},
@@ -337,6 +344,10 @@ class SimulationVisualizer:
         due_by_time = time.monotonic() - getattr(self, "_last_trace_flush", 0.0) >= 2.0
         if due_by_count or due_by_time:
             self._write_trace()
+
+    def record_city_period(self, observation):
+        self.trace.setdefault("city_periods", {})[str(observation["day"])] = observation
+        self._write_trace()
 
     def finalize(self):
         self.trace["meta"]["finished"] = True

@@ -327,9 +327,9 @@ def load_sim_state():
 
 
 def save_sim_state(state):
-    os.makedirs(MEMORY_DIR, exist_ok=True)
-    with open(_sim_state_path(), "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2)
+    from gaworld.worlds.paths import atomic_write_json
+
+    atomic_write_json(_sim_state_path(), state)
 
 
 def _split_log_blocks(log_text):

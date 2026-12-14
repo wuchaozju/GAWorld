@@ -5,11 +5,33 @@ Split out of ``tests/test_forecast.py`` so the track can be read on its own.
 
 import json  # noqa: F401 — kept so this file matches the import block of tests/test_forecast.py
 import unittest
+from unittest.mock import patch
 
 from gaworld.forecast import residents as fcr
+from gaworld.worlds import paths
 
 
 class ResidentTests(unittest.TestCase):
+    def test_sample_uses_the_same_roster_as_the_persona_card(self):
+        people = [{"id": 8, "age": 30}]
+        with patch("gaworld.interview.roster.recruitment_population", return_value=people) as load:
+            self.assertEqual(fcr.sample_people("east", 6, 1), people)
+            load.assert_called_once_with("east")
+
+    def test_dossier_is_only_read_for_the_same_population(self):
+        with (
+            patch("gaworld.persona.card.load_persona", return_value={"name": "甲"}),
+            patch.object(paths, "effective_config", return_value={"city": "east"}),
+            patch("gaworld.apps.resident_dossier.gather") as gather,
+            patch("gaworld.apps.resident_dossier.format", return_value="当前世界的居民档案" * 10),
+        ):
+            text, depth = fcr.persona_text("west", {"id": 1})
+            self.assertEqual(depth, "basic")
+            self.assertNotIn("当前世界", text)
+            gather.assert_not_called()
+            self.assertEqual(fcr.persona_text("east", {"id": 1})[1], "full")
+            gather.assert_called_once_with(1)
+
     def test_parsing_clamps_to_the_vocabulary(self):
         answer = fcr.parse_answer(
             '{"occurs": "yes", "confidence": 0.7, "onset": "within_month", '

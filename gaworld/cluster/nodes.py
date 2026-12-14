@@ -19,6 +19,7 @@ import os
 import secrets
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from gaworld import worlds
@@ -35,6 +36,24 @@ def _path(repo_root: str, world_id: str) -> str:
 
 def _digest(secret: str) -> str:
     return hashlib.sha256(secret.encode("utf-8")).hexdigest()
+
+
+def generation(repo_root: str, world_id: str) -> str:
+    """The last successful reset, including resets a disconnected node missed."""
+    path = Path(_path(repo_root, world_id)).with_name("generation")
+    try:
+        return path.read_text(encoding="ascii").strip()
+    except FileNotFoundError:
+        return ""
+
+
+def mark_reset(repo_root: str, world_id: str) -> None:
+    path = Path(_path(repo_root, world_id)).with_name("generation")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _LOCK:
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(secrets.token_hex(8), encoding="ascii")
+        tmp.replace(path)
 
 
 def load(repo_root: str, world_id: str) -> list[dict[str, Any]]:
@@ -56,7 +75,30 @@ def _save(repo_root: str, world_id: str, nodes: list[dict[str, Any]]) -> None:
 
 
 def public(node: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in node.items() if key != "token_hash"}
+    return {"allocation": "manual", **{key: value for key, value in node.items() if key != "token_hash"}}
+
+
+def split(world_ids: list[int], roster: list[dict[str, Any]], online: set[str]) -> dict[str, list[int]]:
+    """Reserve manual assignments first, then deal remaining residents in roster order."""
+    plan: dict[str, list[int]] = {HUB: []}
+    owners: dict[int, str] = {}
+    pool = [HUB]
+    for node in roster:
+        nid = node["id"]
+        plan[nid] = []
+        if node.get("allocation") == "auto":
+            if nid in online:
+                pool.append(nid)
+        else:
+            owners.update((aid, nid) for aid in node["agent_ids"])
+    index = 0
+    for aid in dict.fromkeys(world_ids):
+        if aid in owners:
+            plan[owners[aid]].append(aid)
+        else:
+            plan[pool[index % len(pool)]].append(aid)
+            index += 1
+    return plan
 
 
 def assigned(repo_root: str, world_id: str) -> dict[int, str]:
@@ -65,8 +107,14 @@ def assigned(repo_root: str, world_id: str) -> dict[int, str]:
 
 
 def _check_agents(
-    nodes: list[dict[str, Any]], agent_ids: list[int], residents: set[int], skip: str = ""
+    nodes: list[dict[str, Any]], agent_ids: list[int], residents: set[int], allocation: str, skip: str = ""
 ) -> list[int]:
+    if allocation == "auto":
+        if agent_ids:
+            raise ValueError("自动均分时请留空居民编号")
+        return []
+    if allocation != "manual":
+        raise ValueError("分配方式须为 manual 或 auto")
     ids = sorted({int(aid) for aid in agent_ids})
     if not ids:
         raise ValueError("给节点分配至少一位居民")
@@ -83,7 +131,15 @@ def _check_agents(
 
 
 def add(
-    repo_root: str, world_id: str, name: str, agent_ids: list[int], residents: set[int], created_by: str = ""
+    repo_root: str,
+    world_id: str,
+    name: str,
+    agent_ids: list[int],
+    residents: set[int],
+    created_by: str = "",
+    *,
+    reserved: tuple[str, ...] = (),
+    allocation: str = "manual",
 ) -> tuple[dict[str, Any], str]:
     """Add a node; returns ``(node, token)``. The token is never shown again."""
     name = " ".join(str(name or "").split())[:64]
@@ -91,12 +147,15 @@ def add(
         raise ValueError("给节点起个名字，例如「302 机房 7 号机」")
     with _LOCK:
         nodes = load(repo_root, world_id)
-        ids = _check_agents(nodes, agent_ids, residents)
-        number = 1 + max((int(n["id"][1:]) for n in nodes if n["id"][1:].isdigit()), default=0)
+        ids = _check_agents(nodes, agent_ids, residents, allocation)
+        # A replacement must not inherit the removed node's live assignment.
+        existing = {n["id"] for n in nodes}.union(reserved)
+        number = 1 + max((int(n[1:]) for n in existing if n[1:].isdigit()), default=0)
         secret = secrets.token_urlsafe(24)
         node = {
             "id": f"n{number}",
             "name": name,
+            "allocation": allocation,
             "agent_ids": ids,
             "token_hash": _digest(secret),
             "created_at": time.time(),
@@ -108,14 +167,21 @@ def add(
 
 
 def set_agents(
-    repo_root: str, world_id: str, node_id: str, agent_ids: list[int], residents: set[int]
+    repo_root: str,
+    world_id: str,
+    node_id: str,
+    agent_ids: list[int],
+    residents: set[int],
+    *,
+    allocation: str = "manual",
 ) -> dict[str, Any]:
     with _LOCK:
         nodes = load(repo_root, world_id)
         node = next((n for n in nodes if n["id"] == node_id), None)
         if node is None:
             raise LookupError(f"没有节点 {node_id}")
-        node["agent_ids"] = _check_agents(nodes, agent_ids, residents, skip=node_id)
+        node["agent_ids"] = _check_agents(nodes, agent_ids, residents, allocation, skip=node_id)
+        node["allocation"] = allocation
         _save(repo_root, world_id, nodes)
     return public(node)
 
@@ -156,4 +222,17 @@ def authenticate(repo_root: str, token: str) -> tuple[str, dict[str, Any]] | Non
     return None
 
 
-__all__ = ["HUB", "add", "assigned", "authenticate", "hub_token", "load", "public", "remove", "set_agents"]
+__all__ = [
+    "HUB",
+    "add",
+    "assigned",
+    "authenticate",
+    "generation",
+    "hub_token",
+    "load",
+    "mark_reset",
+    "public",
+    "remove",
+    "set_agents",
+    "split",
+]

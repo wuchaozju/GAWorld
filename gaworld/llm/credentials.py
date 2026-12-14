@@ -153,6 +153,8 @@ def save(cfg: dict, key: str | None) -> None:
 
 
 def key_ready(cfg: dict) -> bool:
+    if cfg.get("type") == "chatgpt_subscription":
+        return False  # authentication belongs to Codex CLI
     if enabled():
         return bool(lookup(cfg))
     if cfg.get("api_key") or cfg.get("ANTHROPIC_AUTH_TOKEN"):
@@ -163,7 +165,7 @@ def key_ready(cfg: dict) -> bool:
     return any(os.environ.get(name) for name in names if isinstance(name, str))
 
 
-def validate_launch(config: dict) -> None:
+def validate_launch(config: dict, *, http_budget: int | None = None) -> None:
     """Fail before reset/feeds when a selected route has no credential-ready backend.
 
     Personal-key mode requires the selected paid provider's own key; it must
@@ -175,17 +177,45 @@ def validate_launch(config: dict) -> None:
     if not providers:
         return
     routing = llm.get("routing") or {}
-    selected = {routing.get("default") or next(iter(providers))}
-    selected.update((routing.get("tasks") or {}).values())
+    from gaworld.settings.llm import resolve_llm_target
+
+    default = resolve_llm_target(routing)["provider"] or next(iter(providers))
+    selected = {default}
+    for task in routing.get("tasks") or {}:
+        selected.add(resolve_llm_target(routing, task=task)["provider"] or default)
     agents = routing.get("agents") or {}
     ids = config.get("agent_ids") or []
-    selected.update(agents[str(i)] for i in ids if str(i) in agents)
-    fallback = routing.get("fallback") or []
+    if isinstance(ids, (str, int)):
+        ids = [ids]
+    if not isinstance(agents, dict):
+        raise ValueError("llm.routing.agents must map resident IDs to model backends.")
+    pinned = {}
+    for aid in ids:
+        if str(aid) in agents:
+            target = resolve_llm_target(routing, agent_id=aid)
+            if target["source"] != "agent":
+                raise ValueError(f"Missing model backend for resident {aid}.")
+            pinned[target["provider"]] = aid
+    selected.update(pinned)
+    policy = routing.get("failure_policy")
+    fallback = routing.get("fallback_order" if policy == "ordered_fallback" else "fallback") or []
     if isinstance(fallback, str):
         fallback = [fallback]
 
-    def ready(name):
+    def ready(name, *, primary):
         cfg = providers.get(name) or {}
+        if cfg.get("type") == "chatgpt_subscription":
+            from gaworld.llm.chatgpt_subscription import HTTP_BUDGET_ERROR, signed_in_cli
+
+            try:
+                if http_budget is not None:
+                    raise ValueError(HTTP_BUDGET_ERROR)
+                signed_in_cli()
+            except ValueError:
+                if primary:
+                    raise
+                return False
+            return True
         return cfg.get("type") == "ollama" or (
             cfg.get("type") in ("openai", "anthropic", "claude") and key_ready(cfg)
         )
@@ -193,9 +223,11 @@ def validate_launch(config: dict) -> None:
     for name in sorted(selected):
         if name not in providers:
             raise ValueError(f"Provider '{name}' not found in config.")
-        candidates = [name] if enabled() else [name, *fallback]
-        if not any(ready(n) for n in candidates):
+        allow_fallback = policy == "ordered_fallback" or (not policy and name not in pinned)
+        candidates = [name, *fallback] if allow_fallback and not enabled() else [name]
+        if not any(ready(n, primary=n == name) for n in candidates):
+            resident = f" (resident {pinned[name]})" if name in pinned else ""
             raise ValueError(
-                f"Model '{name}' has no personal API Key. "
+                f"Model '{name}'{resident} has no personal API Key. "
                 "Open Settings > Models to save your API Key and test the connection."
             )

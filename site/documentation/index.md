@@ -1,12 +1,35 @@
 # GAWorld 文档
 
-GAWorld 是生成式多智能体社会仿真平台。你可以创建城市与居民，让居民在环境中行动、工作和建立关系，再通过事件、政策与对照实验研究个体和群体的变化。
+:::{container} guide-cover
 
-![版本 0.2.1](_static/badges/version.svg) ![Python 3.11 或更高版本](_static/badges/python.svg) [![GitHub 源码](_static/badges/source.svg)](https://github.com/wuchaozju/GAWorld)
+![翻开的书页上有一座城市](../dashboard/docs-city.svg)
+
+**先让 50 位居民过一天**
+
+用一条命令试跑，无需模型密钥。再创建教学城市，跟踪三位居民的行动，读懂第一份运行记录。
+
+[开始第一次仿真 →](quickstart.md)　[安装指南](installation.md)
+
+:::
+
+<form class="guide-finder" action="search.html" method="get" role="search" aria-label="查找文档">
+  <label for="guide-query">查找文档</label>
+  <input id="guide-query" type="search" name="q" placeholder="试试建城、访谈、压力…" required autocomplete="off" maxlength="100">
+  <button type="submit">搜索全文</button>
+</form>
+
+:::{container} guide-routes
+
+- [创建城市](cities.md) 核对地图和人口
+- [采访居民](interviews.md) 提问、追问并导出答卷
+- [分析结果](results.md) 用示例数据查看压力变化
+- [对照实验](parallel-worlds.md) 比较不同通告的影响
+
+:::
 
 ## 三分钟了解 GAWorld
 
-通过真实系统录屏与截图，了解城市与居民构建、社会仿真、群体采访、研究工作台和回放分析。
+GAWorld 用模拟居民研究城市中的行为变化。视频从建立城市开始，演示如何运行仿真、采访居民、设计实验和回看结果。
 
 <figure class="intro-video">
   <video controls playsinline preload="none" poster="_static/media/gaworld-introduction-zh.jpg" aria-label="GAWorld 平台介绍视频，中文旁白与字幕">
@@ -16,13 +39,13 @@ GAWorld 是生成式多智能体社会仿真平台。你可以创建城市与居
   <figcaption>3 分 9 秒 · 1080p · 中文合成旁白 · 画面内含中文字幕</figcaption>
 </figure>
 
-[下载视频（MP4，约 11 MB）](_static/media/gaworld-introduction-zh.mp4) · [下载字幕（SRT）](_static/media/gaworld-introduction-zh.srt)
+<a href="_static/media/gaworld-introduction-zh.mp4" download>下载视频（MP4，约 11 MB）</a> · <a href="_static/media/gaworld-introduction-zh.srt" download>下载字幕（SRT）</a>
 
-多人章节采用真实入口与功能示意图，拍摄环境未启用多人账号；其余章节使用系统实拍。
+多人章节使用实际入口和功能示意图，录制时未启用多人账号。其余章节为系统实拍。
 
 ## 从一次仿真开始
 
-[安装 GAWorld](installation.md)，创建工作区并启动控制台：
+在装有 Python 3.11 或更高版本和 Git 的电脑上，先按[安装指南](installation.md)激活虚拟环境。以下命令会安装 GAWorld，创建一个新工作区并启动控制台。已有工作区时，进入该目录并运行最后一行即可。
 
 ```bash
 python -m pip install "git+https://github.com/wuchaozju/GAWorld.git@main"
@@ -31,19 +54,19 @@ cd my-world
 gaworld dashboard
 ```
 
-打开 <http://127.0.0.1:8766>，依次完成模型配置、城市与居民选择、运行和结果查看。[第一次仿真](quickstart.md) 给出完整操作步骤。
+打开终端显示的地址，默认是[本地控制台](http://127.0.0.1:8766/console)。按[第一次仿真](quickstart.md)核对运行输出。若只想练习读图，可跳到[回放与分析](results.md)，下载合成教学数据。
 
-## 按照你选择你需要阅读的内容
+## 按任务找指南
 
 ### 入门指南
 
-安装 GAWorld，理解工作区、城市与世界，完成第一次仿真。
+先检查安装，再跟踪一名居民的一天。运行前确认当前世界，避免把练习数据写进已有实验。
 
 [安装](installation.md) · [第一次仿真](quickstart.md) · [核心概念](concepts.md)
 
 ### 用户指南
 
-按任务学习配置模型、创建城市与居民、运行仿真和分析结果，再开展访谈、对照实验与政策推演。各章说明用途、操作步骤和对应的代码结构。
+要比较补贴通告发布前后居民压力的变化，可从[教学案例](cases/index.md)开始。先看[研究工作台](research.md)如何确定对照组和指标，再看[提示词](prompts/index.md)中居民能读到哪些信息。模拟差异只描述所设情境，现实政策效果还需用独立数据验证。
 
 - **准备仿真**：[模型配置](models.md) · [城市与地图](cities.md) · [居民与 Agent Studio](residents.md) · [技能与真实工作](skills-work.md)
 - **运行与观察**：[仿真运行](simulation.md) · [回放与分析](results.md) · [访谈与群体采访](interviews.md)
@@ -133,4 +156,4 @@ development
 - [GitHub 仓库](https://github.com/wuchaozju/GAWorld)
 - [问题反馈](https://github.com/wuchaozju/GAWorld/issues)
 - [贡献者](https://github.com/wuchaozju/GAWorld/graphs/contributors)
-- <a href="../../read.doc" download>下载 Word 汇编</a>
+- <a href="read.doc" download>下载 Word 汇编</a>

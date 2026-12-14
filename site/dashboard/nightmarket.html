@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <script src="/site/theme.js"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title data-i18n="games.nightmarket_page">GAWorld · 夜市掌柜</title>
+  <meta name="description" data-i18n-content="games.nightmarket_tagline" content="雨夜里，一碗热面能卖多少钱？看天气备货，记住常客的预算，试试五晚能赚多少。" />
+  <link rel="stylesheet" href="/site/dashboard/styles.css" />
+  <link rel="stylesheet" href="/site/brand.css" />
+  <link rel="stylesheet" href="/site/dashboard/quick-games.css" />
+  <link rel="stylesheet" href="/site/dashboard/nightmarket.css" />
+  <link rel="stylesheet" href="/site/city-lab.css" />
+  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
+</head>
+<body class="quick-page">
+  <main class="quick-shell">
+    <nav class="q-nav">
+      <a href="/site/dashboard/games.html" target="_top">
+        <svg class="q-icon" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#arrow"/></svg>
+        <span data-i18n="quick.back">返回游戏场</span>
+      </a>
+      <button id="quickRules" type="button" aria-haspopup="dialog" data-i18n="playground.rules">怎么玩</button>
+      <button id="quickShare" type="button" aria-haspopup="dialog" data-i18n="quick.share">分享同一局</button>
+      <button id="gameExportBtn" type="button" data-i18n="quick.export" hidden>下载回顾</button>
+    </nav>
+    <header class="q-header">
+      <svg class="q-mark" aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#nightmarket"/></svg>
+      <div class="q-heading">
+        <h1 data-i18n="games.nightmarket_title">夜市掌柜</h1>
+        <p data-i18n="games.nightmarket_meta">8 位常客 · 经营策略 · 无需模型</p>
+      </div>
+      <div id="quickSetup"></div>
+    </header>
+    <div id="quickStatus" role="status"></div>
+    <p hidden id="quickRuleText" data-i18n="games.nightmarket_rules">看天气和常客的预算，决定备几碗面、每碗卖多少钱。剩面当天报废。卖出至少 5 碗，次晚每位顾客的预算增加 ¥1。五晚净赚 ¥120 即可获胜。</p>
+    <div id="gameBoard"></div>
+    <footer data-i18n="quick.note">游戏在当前浏览器中结算。居民的喜好和策略只用于本局，城市里的居民档案不会改变。</footer>
+  </main>
+  <script src="/site/dashboard/i18n.js"></script>
+  <script src="/site/dashboard/game-export.js"></script>
+  <script src="/site/dashboard/quick-games.js"></script>
+  <script src="/site/dashboard/nightmarket.js"></script>
+</body>
+</html>

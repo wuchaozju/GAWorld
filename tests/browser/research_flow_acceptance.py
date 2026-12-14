@@ -108,6 +108,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(value)
             return
+        if path == "/api/worlds":
+            return self.json({"mode": "single"})
         if path == "/api/research/context":
             return self.json(
                 {
@@ -229,7 +231,7 @@ try:
     ab("wait", "--fn", 'document.getElementById("rwRun") && !document.getElementById("rwRun").disabled')
     ab("fill", "#rwText", "租金补贴是否降低居民压力？")
     ab("click", "#rwRun")
-    ab("wait", "--text", "连接暂时中断")
+    ab("wait", "--fn", 'document.getElementById("rwProgress").textContent.includes("正在自动接回")')
     assert len(state["posts"]) == 1
     ab("reload")
     ab("wait", "--text", "已等待")
@@ -269,7 +271,8 @@ try:
     ab("reload")
     ab("wait", "--text", "先看结果与下一步")
     assert len(state["posts"]) == 2
-    ab("click", "input[name=rwKind][value=paper]")
+    ab("click", '#rwWorkflow [data-step="material"]')
+    ab("click", '#rwForm label:has(input[value="paper"])')
     ab("fill", "#rwText", "这是用于恢复测试的原始论文材料。")
     ab("click", "#rwRun")
     ab("wait", "--text", "论文解读好了")

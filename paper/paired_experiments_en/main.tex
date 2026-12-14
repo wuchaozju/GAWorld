@@ -1,0 +1,306 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[top=25mm,bottom=25mm,left=26mm,right=26mm,headheight=23pt,headsep=7mm,footskip=11mm]{geometry}
+\usepackage{fontspec,fix-cm,amsmath,amssymb,booktabs,array,graphicx,caption,fancyhdr,xcolor,tikz,titlesec}
+\usetikzlibrary{arrows.meta}
+\usepackage{hyperref}
+\setmainfont{texgyretermes-regular.otf}[BoldFont=texgyretermes-bold.otf,ItalicFont=texgyretermes-italic.otf,BoldItalicFont=texgyretermes-bolditalic.otf]
+\setsansfont{texgyreheros-regular.otf}[BoldFont=texgyreheros-bold.otf,Scale=0.92]
+\setmonofont{texgyrecursor-regular.otf}[BoldFont=texgyrecursor-bold.otf,Scale=0.92]
+\definecolor{navy}{HTML}{163349}
+\definecolor{ink}{HTML}{192A34}
+\definecolor{teal}{HTML}{006F6C}
+\definecolor{muted}{HTML}{465F70}
+\definecolor{rulegrey}{HTML}{B0C1CA}
+\hypersetup{pdftitle={Paired social simulation experiments in GAWorld},pdfsubject={Evaluating procedures for shared tools and allocating payments towards wage arrears},pdfauthor={},pdflang={en-GB},colorlinks,linkcolor=teal,citecolor=teal,urlcolor=teal,bookmarksnumbered}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\sffamily\footnotesize\color{navy}\textbf{GAWorld}\quad \color{muted}Computational social science}
+\fancyhead[R]{\sffamily\footnotesize\color{muted}Paired social simulation experiments}
+\fancyfoot[L]{\sffamily\footnotesize\color{muted}Research article\enspace $\cdot$\enspace 13 December 2026}
+\fancyfoot[R]{\sffamily\small\color{navy}\thepage}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{rulegrey}\leaders\hrule height .45pt\hfill}}
+\titleformat{\section}{\sffamily\bfseries\color{navy}\fontsize{15}{19}\selectfont\raggedright}{\thesection}{.75em}{}
+\titleformat{\subsection}{\sffamily\bfseries\color{teal}\fontsize{12}{15}\selectfont\raggedright}{\thesubsection}{.75em}{}
+\titlespacing*{\section}{0pt}{12pt}{5pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{1.8em}
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\hyphenpenalty=1500
+\captionsetup{labelfont={bf,color=teal},textfont={color=navy},hypcap=false,labelsep=quad,font=small,skip=6pt,singlelinecheck=false,justification=raggedright}
+\captionsetup[table]{position=top,belowskip=3pt,aboveskip=5pt}
+\newcommand{\refs}[1]{\textsuperscript{\cite{#1}}}
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{doi:\,#1}}
+\newcommand{\note}[1]{\par{\fontsize{9.5}{12.3}\selectfont\color{muted}#1\par}}
+\newcommand{\lead}[1]{{\sffamily\bfseries\color{navy}#1}\enspace}
+\newcommand{\figcap}[1]{\par\noindent\begin{minipage}{\linewidth}\captionof{figure}{#1}}
+\newcommand{\tblcap}[1]{\captionof{table}{#1}}
+\newcommand{\headpage}[1]{\newpage\fancyhead[R]{\sffamily\footnotesize\color{muted}#1}}
+\renewcommand{\arraystretch}{1.21}
+\raggedbottom
+\begin{document}
+\color{ink}\fontsize{11.5}{15.6}\selectfont
+{\sffamily\bfseries\color{navy}\fontsize{20.8}{25}\selectfont Paired social simulation experiments in GAWorld\par}
+{\color{teal}\fontsize{13.3}{17.5}\selectfont Testing procedures for shared tools and allocating payments for overdue wages\par}
+\vspace{4pt}
+
+{\fontsize{10.9}{14.7}\selectfont
+\lead{Abstract}A simulated intervention can appear more or less effective depending on which actions a test elicits and how a ledger orders unpaid balances. Here we examine both sources of variation in GAWorld. We replayed 18 archived runs in which six fictional residents designed procedures for a shared tool cabinet. Across two held-out scenarios combined, procedures from the two-candidate workflow took, on average, 14.3 fewer simulated seconds per resident than those from the standard workflow. Of 192 possible procedures, four tied for the fastest public trial. Their held-out times differed by up to 76 seconds because the trial omitted transfers between borrowers. In a separate rule-based experiment, we simulated 1,024 worlds across 256 seeds. When notices linked directly to the wage claim form, prioritising accepted claims reduced waiting by 3,149 person-days among residents willing to file and increased it by 3,543 person-days among the rest. The mean change in time to first payment towards arrears was $+0.064$ days when partially paid debts moved to the back of the ledger and $-0.091$ days when they retained their positions. These tests pinpoint the rules behind the simulated differences. Their relevance to human behaviour remains untested.\par}
+{\fontsize{10.2}{14}\selectfont\lead{Keywords}GAWorld, generative agents, agent-based modelling, paired experiments, sensitivity analysis\par}
+{\color{rulegrey}\rule{\linewidth}{.55pt}}
+\section{Introduction}
+A resident borrows a drill and passes it to a neighbour. How many doors the next borrower must knock on may depend on whether someone updates the name in the register. A trial that includes only checkouts and returns cannot reveal the cost of a stale entry. A related problem arises when an employer pays overdue wages in instalments. Should a worker who has received a partial payment keep their place in the queue? That choice can change who gets paid next, even with the same workers, funds and priority policy.
+
+Generative agents retrieve memories, reflect on their experiences and make plans.\refs{park} In Concordia, a game master interprets actions and updates the environment.\refs{concordia} AgentSociety supports interactions in a parallel simulation of a social environment.\refs{society} These systems let researchers observe how actions unfold. Comparing interventions also requires specifying when an action counts as successful and whose outcomes enter the comparison.
+
+Aher and colleagues found systematic deviations when they asked language models to replicate certain human behaviours.\refs{aher} Bisbee and colleagues found that synthetic and human survey responses could support different inferences about relationships between variables.\refs{bisbee} Before making such comparisons, we ask whether the simulation's own measurements and rules support the interpretation researchers give its results.
+
+We test whether reassigning borrowers changes the relative performance of three workflows for generating procedures, and whether the effect of giving accepted wage claims priority persists across two ways of ordering outstanding debts. We trace the differences to individual actions and payment dates by enumerating procedures, permuting borrowers and independently reconstructing the ledger.
+
+
+\headpage{Experimental design}
+\fontsize{11}{14.5}\selectfont
+\section{Designing paired experiments in GAWorld}
+\subsection{Resident decisions and their consequences}
+Each GAWorld resident has a profile, a history and a current state. In a full city simulation, configurable stages govern perception, planning, movement, action selection, reflection, memory and recording. A language model can suggest actions. The standard procedure samples from the candidates using weights that depend on state, memory and context.
+
+The microkernel's event bus notifies domain plugins, collects proposals and lets plugins revise actions in sequence. Researchers can inspect what a resident proposed, what the environment permitted and what followed.
+
+Parallel worlds have separate directories and may share a seed and time horizon while differing in events or settings. A shared seed cannot guarantee identical text from a remote model. We saved the inputs needed to recalculate each task's outcomes (Fig.~\ref{fig:design}). The cabinet task uses the resident project workflow, and the wage task uses an end-of-day plugin and the organisation's ledger. Neither uses the full citywide cognitive simulation.
+
+\vspace{4pt}
+\begin{tikzpicture}[x=.99cm,y=1cm,>=Latex]
+\tikzset{item/.style={align=left,anchor=west,text width=3.39cm,inner sep=0pt,font=\fontsize{9.7}{12.3}\selectfont},tag/.style={anchor=west,inner sep=0pt,font=\small\bfseries\sffamily,text=teal}}
+\foreach \x/\word in {0/Paired inputs,4.15/Resident actions,8.3/Environment,12.45/Outcomes}
+{\node[tag] at (\x,0) {\word};}
+\foreach \x in {3.46,7.61,11.76}{
+\foreach \y in {-1.1,-2.69}{\draw[teal,->,line width=.8pt] (\x,\y)--++(.48,0);}}
+\draw[rulegrey] (0,-.32)--(15.77,-.32);
+\draw[rulegrey] (0,-1.91)--(15.77,-1.91);
+\draw[rulegrey] (0,-3.50)--(15.77,-3.50);
+\node[item] at (0,-1.1){\textbf{Tool cabinet}\\Same profile and\\prior experience};
+\node[item] at (4.15,-1.1){Three workflows,\\two rounds of\\proposals each};
+\node[item] at (8.3,-1.1){Time each operation\\on a fixed sequence\\of loans and returns};
+\node[item] at (12.45,-1.1){Search paths, queues\\and total time on\\held-out events};
+\node[item] at (0,-2.69){\textbf{Wage arrears}\\Same debts and\\willingness to file};
+\node[item] at (4.15,-2.69){Filing via directory\\alone or with a\\direct link};
+\node[item] at (8.3,-2.69){Apply two payment\\rules and check\\each receipt};
+\node[item] at (12.45,-2.69){First payment date,\\amount received and\\remaining balance};
+\end{tikzpicture}
+\figcap{Records used to reconstruct each comparison. The first experiment retains executable procedures generated by a language model. The second retains filings and transactions. Arrows show how each stage uses the preceding record. Each row is a separate experiment.}\label{fig:design}\end{minipage}\par
+
+\subsection{Units of comparison and estimands}
+The Overview, Design concepts and Details (ODD) protocol calls for explicit descriptions of entities, states, scheduling and design choices.\refs{odd} The validity of a simulation depends on the question it is meant to answer.\refs{validity} For each pair, we fix initial inputs $x$. Under condition $z$, a decision process $G_z$ produces a proposal or filing $a_z$. The environment applies rule $r_z$ to the action and event sequence $e$, yielding a trajectory $\tau_z$. We apply the same measure $m$ to both trajectories.
+\begin{equation}
+ a_z=G_z(x,u_z),\qquad \tau_z=F_{r_z}(x,a_z,e),\qquad
+ \Delta(x)=m(\tau_1)-m(\tau_0).
+\end{equation}
+Here $G$ and $F$ may alternate over time. The random inputs $u_z$ can differ by condition. For the cabinet, we paired profiles but could not match model draws. Rescoring fixed proposals isolates the effect of the test scenario. For wages, we shared exogenous draws across worlds\refs{crn} while allowing earlier payments to affect later filings. Fixing all filings would remove that feedback. The unit of comparison is the world because each payment reduces the funds available to others. Residents in the same world are therefore dependent observations.\refs{interference}
+
+\subsection{Order of checks}
+We checked that saved inputs reproduced the recorded outcomes, then varied one setting at a time. We report archived response replay, new platform runs and independent recalculations separately.
+
+
+\headpage{Experiment 1 · Shared tools}
+\section{Experiment 1. Procedures for a shared tool cabinet}
+\subsection{Profiles, workflows and timing rules}
+We replayed the tool cabinet experiment archived on 10 December 2026. We applied three workflows to each of six preselected profiles of fictional Hangzhou residents. We extracted prior experiences once per profile and shared the resulting list across workflows.
+
+The \textbf{standard} workflow selected relevant experience, rehearsed a solution and transcribed the procedure. The \textbf{extra-prompt} workflow added one instruction, translated as “Think of a new way to do it.” The \textbf{two-candidate} workflow asked for two operationally different procedures, their expected consequences and any relevant sources of experience. The resident selected one procedure for transcription. In all three workflows, the resident could consult the first trial record in the second round.
+
+Each round had a simulated 15-minute budget. The 18 runs used 108 model calls, plus six shared calls for extracting experience. We checked each input against the archive and replayed the saved response. Each workflow used 36 calls, with inputs totalling 48,543, 49,098 and 70,222 Unicode characters, respectively. The two-candidate workflow changed the instructions, input length and selection process together. The comparison therefore concerns the whole workflow.
+
+Residents could choose a shared board, a separate slot for each tool or a chronological log. On checkout, transfer and return, they could skip the entry, mark the tool's status, write a name or erase the entry. These operations cost 0, 3, 8 and 2 seconds, respectively. Updating a slot added 2 seconds. Recording a transfer away from the cabinet added a 20-second detour. Residents could queue at shared stations. Checking the cabinet cost 4 seconds, visiting a household 20 seconds and reading a log entry 2 seconds. These were assigned costs. A proposal replaced the current procedure only if it reduced public trial time. Invalid submissions used up a round.
+
+\subsection{Performance on held-out events}
+The public trial visible to residents covered ordinary checkouts and returns. We froze the procedures and summed search time and extra handling time across eight searches and 14 transactions. The two held-out scenarios involved transfers between borrowers and simultaneous returns. The event seeds were 42 for the public trial and 1042 for both held-out scenarios. Without record-keeping, the two scenarios took 196 and 236 seconds, respectively. A procedure qualified as effective only if it beat both benchmarks.
+
+\begingroup\small
+\tblcap{Total time across both held-out scenarios, in simulated seconds}\label{tab:cab}
+\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Profile & Standard & Extra prompt & Two candidates & \shortstack[r]{Two candidates\\minus standard} & \shortstack[r]{Two candidates\\minus extra prompt}\\
+\midrule
+02 &308&272&278&$-30$&$+6$\\
+03 &278&278&278&0&0\\
+04 &278&272&272&$-6$&0\\
+25 &308&278&278&$-30$&0\\
+31 &278&278&272&$-6$&$-6$\\
+32 &292&432&278&$-14$&$-154$\\
+\midrule
+Mean &290.3&301.7&276.0&$-14.3$&$-25.7$\\
+\bottomrule
+\end{tabular*}
+\endgroup
+\note{Negative differences favour the two-candidate workflow. Profile 04 retained its first standard procedure after an invalid second submission. Identifiers match profiles across workflows. Two additional runs in which profiles exchanged prior experiences are excluded.}
+
+
+\headpage{Experiment 1 · Sensitivity to test scenarios}
+\fontsize{11}{14.1}\selectfont
+Procedures from the two-candidate workflow were faster than those from the standard workflow for five profiles and tied for one (median difference $-10$ seconds, Table~\ref{tab:cab}). Against the extra prompt, they were faster for two, tied for three and slower for one (median zero). For profile 32, the second extra-prompt trial took 184 seconds, so the resident retained the 180-second procedure with no records. This pair accounted for the entire net saving over the extra prompt.
+
+\subsection{The public trial could not distinguish transfer rules}
+We enumerated $3\times4^3=192$ legal encodings, some with identical behaviour. Four tied for the fastest public trial at 112 seconds. Each used a separate slot for each tool, recorded the borrower's name at checkout and erased it on return. They differed only in what to record when the borrower passed a tool to someone else. The public trial had no transfers, so repeating it could never distinguish these rules.
+
+All four procedures took 120 seconds when borrowers returned tools simultaneously. In the transfer scenario, writing a name, skipping the entry, marking the status and erasing the entry took 152, 172, 222 and 228 seconds, respectively. Combined times thus ranged from 272 to 348 seconds (Fig.~\ref{fig:cabinet}A). Recording the new name required a detour but directed the next search to the current holder. The net saving depended on the search order and the cost of a visit.
+
+\vspace{2pt}
+\includegraphics[width=\linewidth]{figures/cabinet.pdf}
+\figcap{What the public trial missed. \textbf{A}, Each point represents a procedure encoding. The four fastest in the public trial appear in red. Some points overlap. \textbf{B}, Each point gives the six-profile mean difference for one of 24 borrower permutations. Repeated values stack vertically. Squares mark longer times for the two-candidate procedures.}\label{fig:cabinet}\end{minipage}\par
+
+\subsection{Reassigning borrowers changed the comparison}
+Without a reliable record, the searcher visits households in a fixed order. We applied all $4!=24$ permutations of the borrowers, including the original assignment, to both scenarios. We kept search order, event times and tools fixed and rescored all 18 procedures.
+
+The two-candidate procedures averaged 276 seconds in every permutation, saving 11.0 to 17.7 seconds over the standard procedures. They beat the extra-prompt procedures in 19 permutations and lost in five, saving 9.0 seconds on average. Their largest advantage, 25.7 seconds, occurred under the original assignment (Fig.~\ref{fig:cabinet}B). These permutations add no independent profiles.
+
+Two profiles in the two-candidate workflow reached the original held-out minimum of 272 seconds. The other four took 278 seconds. Grouping by operations, queues and search paths gave three distinct effective procedures for the standard workflow and two for each alternative. Faster performance did not yield greater variety.
+
+
+\headpage{Experiment 2 · Wage arrears}
+\fontsize{11}{14.25}\selectfont
+\section{Experiment 2. Priority for accepted wage claims}
+\subsection{A paired factorial design}
+Each cabinet procedure can be scored in isolation. Wage claims compete for a common fund. Each yuan paid to one worker leaves less for others. We called GAWorld's wage arrears plugin and organisational ledger directly to run a $2\times2$ factorial experiment.
+
+A wage notice either provided a direct link to the filing form ($L=1$) or left residents to find it through the directory ($L=0$). The directory remained available throughout. The employer paid debts in current ledger order ($P=0$) or paid accepted claims first ($P=1$), keeping ledger order within each group.
+
+For each of 256 seeds (1000 to 1255), we simulated four worlds for 14 days. We drew attributes for 24 residents at each seed and held each resident's attributes fixed across the four conditions. This yielded 1,024 worlds and 6,144 resident--seed pairs per condition. Rules determined all decisions. We made no language-model calls and excluded pilot runs.
+
+\begingroup\fontsize{10.25}{13.1}\selectfont
+\tblcap{Initial conditions and sequence of events in the wage experiment}\label{tab:rules}
+\begin{tabular*}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.177\linewidth}@{\extracolsep{\fill}}>{\raggedright\arraybackslash}p{.789\linewidth}@{}}
+\toprule
+Stage & Rules and parameters\\
+\midrule
+Initialisation & Wages were drawn uniformly from 600 to 1,600 simulated yuan in whole units. Debts were registered in identifier order. Only the first resident received an initial payment of half the wages due. Arrears equalled wages due less any initial payment.\\[4pt]
+Notice and filing & Residents read the notice on day 1, 2 or 3 and could file after 0 to 3 more days. Directory search added 0 to 17 days without a direct link. Reading days and delays followed discrete uniform distributions. Willingness to file was assigned in advance with probability 0.88.\\[4pt]
+Claim processing & Willing residents filed once when eligible if still owed money. The office accepted up to two claims a day in arrival order, breaking same-day ties by a preassigned random draw. Claims settled while queued still used a slot.\\[4pt]
+Funding and payment & After processing on days 3, 7 and 12, the employer received 25\%, 20\% and 20\% of initial arrears, respectively, rounded down to cents. The employer paid debts in order until funds ran out.\\[4pt]
+Reconciliation & Each payment was matched to the original wage obligation and a receipt. Cumulative payments plus the closing balance had to equal initial arrears for each resident.\\
+\bottomrule
+\end{tabular*}
+\endgroup
+
+\subsection{Waiting time and simulation uncertainty}
+We counted days ending without a first payment towards arrears, starting on day 1. Let $T_{is}(L,P)$ be the day resident $i$ first received such a payment under seed $s$, with $T_{is}=\infty$ if none arrived by day 14. The main contrast compares priority on and off with the direct link available.
+\begin{equation}
+ W_s(L,P)=\frac{1}{24}\sum_{i=1}^{24}\min\{T_{is}(L,P)-1,14\},\qquad
+ D_s=W_s(1,1)-W_s(1,0).
+\end{equation}
+Payment on day 3 counts as two days of waiting and no payment as 14. A positive $D_s$ means a longer wait. We took the unweighted mean across seeds, with Monte Carlo standard error $s_D/\sqrt{256}$, where $s_D$ is the sample standard deviation of the paired differences.\refs{morris} Subgroup totals pool resident records. The standard error measures only variation from simulating a finite number of worlds.
+
+
+\headpage{Experiment 2 · Population and subgroup results}
+\fontsize{11.25}{15.2}\selectfont
+\subsection{A direct link increased filings under the original payment rule}
+Adding a direct link while retaining ledger order increased mean filings from 8.92 to 18.54 per world, a paired increase of 9.62 (Monte Carlo standard error 0.15). Payment outcomes were identical at every seed (Table~\ref{tab:worlds}). With priority disabled, the allocation rule ignores filing status. This comparison checks whether any unintended connection between filing and payment affected the results.
+
+\begingroup\small
+\tblcap{Filing, payment and waiting time across the four conditions}\label{tab:worlds}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr@{}}
+\toprule
+Access & Payment order & Filed & Accepted & \shortstack[r]{Any\\payment} & \shortstack[r]{Paid\\in full} & \shortstack[r]{Mean wait\\(days)}\\
+\midrule
+Directory only & Ledger order & 2,283 & 2,280 & 4,446 & 3,678 & 8.156\\
+Direct link & Ledger order & 4,746 & 4,746 & 4,446 & 3,678 & 8.156\\
+Directory only & Accepted first & 2,654 & 2,639 & 4,350 & 3,758 & 8.223\\
+Direct link & Accepted first & 5,303 & 5,303 & 4,409 & 3,645 & 8.220\\
+\bottomrule
+\end{tabular*}
+\endgroup
+\note{Each row covers 256 worlds. Each count has a denominator of 6,144 resident--seed pairs. Any payment includes full settlement. Each condition paid 4,314,803.95 simulated yuan towards arrears, excluding the up-front payment. The directory remained available in both access conditions.}
+
+With a direct link, prioritising accepted claims raised the mean wait from 8.156 to 8.220 days. The paired change was $+0.064$ days (standard error 0.027). Of the 256 differences, 135 were positive, 33 zero and 88 negative. With directory-only access, priority increased the mean wait by 0.066 days (standard error 0.018). The difference between the two priority effects, direct link minus directory only, was $-0.002$ days (standard error 0.025).
+
+\subsection{Waiting times moved in opposite directions across groups}
+Residents who have already been paid in full no longer file a claim. The payment order can therefore change who files. With a direct link, priority increased the number of filings by 557. Comparing only those who filed under each rule would change the composition of the groups along with the outcome. We instead grouped residents by their willingness to file, assigned before any payments towards arrears (Table~\ref{tab:strata}).
+
+\begingroup\small
+\tblcap{Effect of priority by initial willingness to file, with a direct link}\label{tab:strata}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+\shortstack[l]{Willing\\to file} & Records & \shortstack[r]{Ledger order\\(days)} & \shortstack[r]{Accepted first\\(days)} & \shortstack[r]{Change in wait\\(person-days)} & \shortstack[r]{Change in receipts\\(simulated yuan)}\\
+\midrule
+Yes & 5,411 & 8.136 & 7.554 & $-3,149$ & $+476,664.01$\\
+No & 733 & 8.307 & 13.141 & $+3,543$ & $-476,664.01$\\
+\midrule
+All & 6,144 & 8.156 & 8.220 & $+394$ & 0.00\\
+\bottomrule
+\end{tabular*}
+\endgroup
+\note{The two middle columns give group mean waits. The final columns give changes in group totals, calculated from unrounded values as accepted first minus ledger order. Each record represents one resident under one seed.}
+
+Among those willing to file, the number receiving any payment rose from 3,931 to 4,355. Among the others it fell from 515 to 54. The monetary changes cancel because every world exhausted the same budget as its paired counterpart. Waiting time has no such constraint. Residents unwilling to file waited an additional 4.83 days on average. Their combined increase exceeded the total time saved by the larger group.
+
+
+\headpage{Experiment 2 · Sensitivity to ledger order}
+\fontsize{11}{14.4}\selectfont
+\subsection{The position of unpaid balances reversed the mean effect}
+Ledger order changes as transactions are updated. In the GAWorld version we examined, the database returns debts in row order. After a payment, the ledger replaces the original record. When a payment covers only part of a debt, the outstanding balance moves behind the debts that remain untouched. Under priority, the system divides the debts by claim acceptance and preserves the current ledger order within each group. The initial order of registration alone cannot describe this process.
+
+For example, at seed 1000, with a direct link and no priority, initial arrears were 25,718.50 simulated yuan. The first instalment was 6,429.62 yuan. After the first five debts were paid in full, 1,127.12 yuan remained for resident 06, who was owed 1,168 yuan. The partial payment on day 3 left 40.88 yuan outstanding. Resident 07 received the next instalment's first payment. Resident 06 still had a balance on day~14. Keeping the original position would have settled the debt on day~7.
+
+We independently reconstructed the simulation using queues and balances in integer cents. Moving balances to the back reproduced all 24,576 records on five measures. We matched the dates of filing, acceptance, first payment and full settlement as well as the total received. We then removed only this move and recalculated filings, acceptance and payments. With positions retained and a direct link available, priority reduced the mean wait from 8.419 to 8.328 days. The paired change was $-0.091$ days (standard error 0.024). The priority effects differed by 0.155 days (standard error 0.014, Fig.~\ref{fig:payments}B).
+
+\vspace{3pt}
+\includegraphics[width=\linewidth]{figures/payments.pdf}
+\figcap{Effect of priority with a direct link. \textbf{A}, Cumulative number receiving any payment towards arrears, summed across seeds, under priority minus ledger order. Both ordering rules give the same day-3 difference ($-42$). \textbf{B}, Points show mean paired differences across worlds. Bars extend 1.96 Monte Carlo standard errors either side of each mean. The last row subtracts the effect with positions retained from the effect with balances moved to the back.}\label{fig:payments}\end{minipage}\par
+
+\subsection{Three payment dates account for the entire change in waiting}
+Let $\Delta N_d$ be the difference in cumulative recipients by day $d$ across seeds (priority minus ledger order). First payments occurred only on the three funding dates. The counts remained constant for four days (3--6), five days (7--11) and three days (12--14). The total change in person-days of waiting is therefore
+\begin{equation}
+ \Delta H=-4\Delta N_3-5\Delta N_7-3\Delta N_{12}.
+\end{equation}
+When balances moved back, the differences were $-42$, $-23$ and $-37$, adding 394 person-days. Retaining positions gave $-42$, $+90$ and $+93$, saving 561 person-days (Fig.~\ref{fig:payments}A). The paths diverged at the second instalment. With positions retained, willing residents saved 3,951 person-days and the rest waited an additional 3,390. The overall direction reversed, but the groups that gained and lost remained the same.
+
+
+\headpage{Discussion and conclusions}
+\fontsize{11.35}{15.45}\selectfont
+\section{Discussion}
+\subsection{Which actions can change the outcome?}
+In both experiments, the most informative comparison came after the initial scoring. The four fastest cabinet procedures led to different search paths after a tool changed hands. Even timing the public trial to the millisecond could not reveal the value of updating names because that trial contained no transfers.
+
+A practical check is to list the operations a task is intended to evaluate. For each operation, researchers can ask whether an event triggers it and whether a later event makes its consequences observable. In the cabinet example, adding a transfer is only part of the test. Someone must subsequently search for that tool before an outdated record can impose a cost.
+
+The wage experiment illustrates a second choice. The position of a partly paid debt affected how many residents received a first payment in the last two rounds. Time to first payment assigns the same score to receiving one cent and receiving the full amount on the same day. With positions retained and a direct link available, priority increased the number receiving any payment by 93 but reduced the number paid in full by 107. Researchers interested in clearing arrears should therefore also examine full settlement and closing balances. Choosing which outcome matters most requires a separate value judgement.
+
+\subsection{Limits of the evidence}
+The cabinet study used six preselected profiles and one generated sequence per profile and condition. The original experiment used a ChatGPT subscription backend. The logs did not identify the exact model version or establish whether the requested temperature, sampling seed and output limit took effect. Saved responses let us recompute scores. They cannot tell us how often another run would produce the same procedure. The finite set of procedures and assigned costs also limit interpretation. Seconds saved in this exercise cannot establish a change in human creativity or a benefit to an actual community.
+
+In the wage study, the probability of willingness to file, arrival times and budgets were synthetic. Willingness stayed fixed across policies. Applicants neither learned nor exchanged information. A real claims process might allow withdrawals or prescribe the position of a partly paid debt. More seeds cannot resolve the absence of observations on those mechanisms.
+
+To assess whether language models reproduce human behaviour, researchers also need to compare the resulting distributions with independent human data.\refs{gao} A next step would be to collect times for individual lending operations and anonymised records of instalment payments. Researchers could then assess timing distributions and subgroup differences in communities or time periods held out when setting model parameters.
+
+\section{Conclusion}
+In GAWorld, the rule for recording a transfer separated four procedures that tied in the public trial. The position of a partly paid debt reversed the average effect of priority on waiting time. Preserving proposals and actions, defining who counts towards each outcome and testing alternative rules can reveal the conditions under which a simulation result holds.
+
+
+\headpage{Data and references}
+\fontsize{11.2}{15.3}\selectfont
+\pdfbookmark[1]{Data, code and ethics}{data}
+\section*{Data, code and ethics}
+We used fictional resident profiles and synthetic transactions. We recruited no human participants. The supplementary materials include the procedures without residents' names, individual ledger outcomes, recalculation code and software versions. The raw conversations and full profiles are excluded. The cabinet analysis can be reproduced from the parsed procedures. Repeating the original model calls may yield different responses.
+
+We used GAWorld commit \href{https://github.com/wuchaozju/GAWorld/commit/ea8036223590ab9bcb681d1e6853ad48e880a89d}{\texttt{ea80362}}. The exhaustive search, borrower permutations and analysis of unpaid balances were exploratory checks designed after reviewing the earlier experiments. There was no prospective preregistration.
+
+\pdfbookmark[1]{References}{bib}
+\begingroup
+\fontsize{10.55}{14.2}\selectfont\raggedright
+\begin{thebibliography}{99}
+\setlength{\itemsep}{5.5pt}\setlength{\parsep}{0pt}
+\bibitem{park} Park JS, O'Brien JC, Cai CJ, Morris MR, Liang P, Bernstein MS. Generative agents: Interactive simulacra of human behavior. \textit{Proceedings of the 36th Annual ACM Symposium on User Interface Software and Technology}. 2023. \doi{10.1145/3586183.3606763}.
+\bibitem{concordia} Vezhnevets AS, Agapiou JP, Aharon A, et al. Generative agent-based modeling with actions grounded in physical, social, or digital space using Concordia. \textit{arXiv}. 2023. \doi{10.48550/arXiv.2312.03664}.
+\bibitem{society} Zhang J, Yan Y, Yan J, et al. A parallelized framework for simulating large-scale LLM agents with realistic environments and interactions. \textit{Proceedings of ACL, Industry Track}. 2025, 1339--1349. \doi{10.18653/v1/2025.acl-industry.94}.
+\bibitem{aher} Aher GV, Arriaga RI, Kalai AT. Using large language models to simulate multiple humans and replicate human subject studies. \textit{Proceedings of Machine Learning Research}. 2023, 202, 337--371. \href{https://proceedings.mlr.press/v202/aher23a.html}{ICML 2023}.
+\bibitem{bisbee} Bisbee J, Clinton JD, Dorff C, Kenkel B, Larson JM. Synthetic replacements for human survey data? The perils of large language models. \textit{Political Analysis}. 2024, 32, 401--416. \doi{10.1017/pan.2024.5}.
+\bibitem{odd} Grimm V, Railsback SF, Vincenot CE, et al. The ODD protocol for describing agent-based and other simulation models: A second update to improve clarity, replication, and structural realism. \textit{Journal of Artificial Societies and Social Simulation}. 2020, 23(2), 7. \doi{10.18564/jasss.4259}.
+\bibitem{validity} Troost C, Huber R, Bell AR, et al. How to keep it adequate: A protocol for ensuring validity in agent-based simulation. \textit{Environmental Modelling \& Software}. 2023, 159, 105559. \doi{10.1016/j.envsoft.2022.105559}.
+\bibitem{crn} Glasserman P, Yao DD. Some guidelines and guarantees for common random numbers. \textit{Management Science}. 1992, 38, 884--908. \doi{10.1287/mnsc.38.6.884}.
+\bibitem{interference} Hudgens MG, Halloran ME. Toward causal inference with interference. \textit{Journal of the American Statistical Association}. 2008, 103, 832--842. \doi{10.1198/016214508000000292}.
+\bibitem{morris} Morris TP, White IR, Crowther MJ. Using simulation studies to evaluate statistical methods. \textit{Statistics in Medicine}. 2019, 38, 2074--2102. \doi{10.1002/sim.8086}.
+\bibitem{gao} Gao Y, Lee D, Burtch G, Fazelpour S. Take caution in using LLMs as human surrogates. \textit{Proceedings of the National Academy of Sciences}. 2025, 122, e2501660122. \doi{10.1073/pnas.2501660122}.
+\end{thebibliography}
+\endgroup
+
+\end{document}

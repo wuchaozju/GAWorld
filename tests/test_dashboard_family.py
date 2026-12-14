@@ -399,8 +399,10 @@ class FrontendWiringTests(unittest.TestCase):
         for name in ("zh-CN", "en"):
             with open(os.path.join(DASHBOARD, "locales", f"{name}.json"), encoding="utf-8") as fh:
                 locales[name] = json.load(fh)["sd.family_note"]
-        self.assertIn("每次运行开始时", locales["zh-CN"])
-        self.assertIn("every run", locales["en"])
+        self.assertIn("每轮模拟开始时", locales["zh-CN"])
+        self.assertIn("以后各轮都优先使用", locales["zh-CN"])
+        self.assertIn("Each run", locales["en"])
+        self.assertIn("take priority in future runs", locales["en"])
         for text in locales.values():
             # The note interpolates the file name, so the placeholder is what
             # has to survive here.

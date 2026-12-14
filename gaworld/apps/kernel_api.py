@@ -18,9 +18,10 @@ import glob
 import json
 import os
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
-from gaworld.accounts import policy
+from gaworld.accounts import context, policy
 from gaworld.apps import world_paths
 from gaworld.kernel import remote
 
@@ -45,13 +46,20 @@ def handle_get(path: str, query: dict) -> tuple[dict[str, Any], int]:
     qpath = _queue_path()
     if path.rstrip("/") == "/api/interventions":
         data = remote.read(qpath)
+        user = context.USER.get()
+        name = (query.get("name") or [""])[0]
+
+        def matching(items):
+            return [item for item in items if not name or item.get("name") == name]
+
         return {
             "running": remote.is_running(data),
+            "can_write": user is None or policy.allows(user, "world", world_paths.current_world()),
             "registered": data.get("registered", []),
-            "pending": data.get("pending", []),
-            "applied": list(reversed(data.get("applied", []))),
+            "pending": matching(data.get("pending", [])),
+            "applied": matching(reversed(data.get("applied", []))),
         }, 200
-    item_id = path[len("/api/interventions/"):].strip("/")
+    item_id = path[len("/api/interventions/") :].strip("/")
     if item_id:
         item = remote.lookup(qpath, item_id)
         if item is None:
@@ -61,7 +69,7 @@ def handle_get(path: str, query: dict) -> tuple[dict[str, Any], int]:
 
 
 def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
-    name = path[len("/api/interventions/"):].strip("/")
+    name = path[len("/api/interventions/") :].strip("/")
     if not name or "/" in name:
         return {"error": "POST /api/interventions/{name} with the kwargs as the JSON body"}, 404
     user = _ds()._USER.get()
@@ -142,7 +150,7 @@ def stream_records(
                     data = json.dumps(json.loads(line), ensure_ascii=False)
                 except ValueError:
                     continue
-                write(f"event: {table}\ndata: {data}\n\n".encode("utf-8"))
+                write(f"event: {table}\ndata: {data}\n\n".encode())
                 sent = True
         now = time.monotonic()
         if sent:

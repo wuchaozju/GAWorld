@@ -2,39 +2,39 @@
 
 :root {
   /* neutrals */
-  --ink: #242820;
-  --ink-soft: #41473a;
-  --muted: #686c5f;
-  --faint: #7c8072;
-  --paper: #f4f0e7;
-  --paper-deep: #e8e3d7;
-  --card: #fffdf7;
-  --panel: #fffdf7;
-  --surface: #fffdf7;
-  --sunken: #eeeadf;
-  --line: #d7d4c8;
-  --line-strong: #b6baaa;
+  --ink: #102e29;
+  --ink-soft: #304c47;
+  --muted: #526964;
+  --faint: #6a817a;
+  --paper: #f5f8f6;
+  --paper-deep: #e6efe9;
+  --card: #ffffff;
+  --panel: #ffffff;
+  --surface: #ffffff;
+  --sunken: #edf4f0;
+  --line: #dce6e0;
+  --line-strong: #b3c8be;
   /* soft fills: a tinted panel inside a card (home panel, chips) */
-  --surface-alt: #f1ecdf;
-  --line-soft: #e3ded0;
+  --surface-alt: #f0f6f3;
+  --line-soft: #e7efea;
 
   /* brand / accent */
-  --green: #b9431d;
-  --green-deep: #923315;
-  --green-soft: #f7e1d4;
-  --green-pale: #faf0e7;
-  --accent: #b9431d;
+  --green: #086c54;
+  --green-deep: #075541;
+  --green-soft: #def3e9;
+  --green-pale: #f0f9f4;
+  --accent: #086c54;
   --on-accent: #ffffff;
-  --steel: #536b4f;
-  --steel-deep: #354a33;
-  --steel-pale: #e8eddd;
+  --steel: #187962;
+  --steel-deep: #075441;
+  --steel-pale: #dff4ea;
 
   /* status */
   --red: #c03a45;
   --red-soft: #fbecee;
   --amber: #9a6208;
   --amber-soft: #fbf3e2;
-  --chip-bg: #eae7dd;
+  --chip-bg: #e7efeb;
 
   /* type */
   --font-sans: "Avenir Next", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC",
@@ -49,47 +49,58 @@
   --fs-xl: 24px;
   --fs-xxl: 30px;
 
+  /* reading rhythm
+     Chinese needs more leading than latin at the same size: the glyphs are
+     square and carry no ascender/descender slack, so 1.5 leaves the lines
+     crowded. These are the values the console, the dashboard and the reading
+     panels share. */
+  --leading-body: 1.62;
+  --leading-tight: 1.32;
+  /* A line of Chinese text reads best at 35–45 characters. 46em is close
+     enough for the mixed latin/中文 lines the panels carry. */
+  --measure: 46em;
+
   /* shape & depth */
-  --radius: 4px;
-  --radius-sm: 3px;
-  --radius-lg: 5px;
-  --shadow-sm: 0 1px 0 rgba(36, 40, 32, 0.04);
-  --shadow: 0 2px 8px rgba(36, 40, 32, 0.04);
-  --shadow-lg: 0 10px 30px rgba(36, 40, 32, 0.12);
-  --ring: 0 0 0 3px rgba(185, 67, 29, 0.22);
+  --radius: 10px;
+  --radius-sm: 7px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 3px #0b332909;
+  --shadow: 0 4px 14px #0b33290d;
+  --shadow-lg: 0 12px 36px #0b33291c;
+  --ring: 0 0 0 3px #16896238;
 }
 
 :root[data-theme="dark"] {
-  --ink: #eeeedf;
-  --ink-soft: #d1d6c3;
-  --muted: #b0b7a2;
-  --faint: #939d87;
-  --paper: #1c211b;
-  --paper-deep: #141a13;
-  --card: #252c23;
-  --panel: #252c23;
-  --surface: #252c23;
-  --sunken: #30382c;
-  --line: #424b3c;
-  --line-strong: #69775c;
-  --surface-alt: #2b3329;
-  --line-soft: #3a4237;
-  --green: #e9a075;
-  --green-deep: #f5b18a;
-  --green-soft: #493728;
-  --green-pale: #302b22;
-  --accent: #e9a075;
-  --on-accent: #242820;
-  --steel: #bed39d;
-  --steel-deep: #d5e5bd;
-  --steel-pale: #303c29;
+  --ink: #eaf6f1;
+  --ink-soft: #d2e4dc;
+  --muted: #b1c7bf;
+  --faint: #93afa4;
+  --paper: #0d1e1b;
+  --paper-deep: #091613;
+  --card: #142824;
+  --panel: #142824;
+  --surface: #142824;
+  --sunken: #1c3630;
+  --line: #324941;
+  --line-strong: #546e65;
+  --surface-alt: #1b322d;
+  --line-soft: #263e37;
+  --green: #86e5bd;
+  --green-deep: #a0f5d0;
+  --green-soft: #23483c;
+  --green-pale: #172f29;
+  --accent: #86e5bd;
+  --on-accent: #063228;
+  --steel: #8bd9b8;
+  --steel-deep: #beffe1;
+  --steel-pale: #214a40;
   --red: #f2908d;
   --red-soft: #492b2a;
   --amber: #e6c47f;
   --amber-soft: #403825;
-  --chip-bg: #333b2e;
+  --chip-bg: #243f37;
   --shadow-sm: none;
   --shadow: none;
   --shadow-lg: 0 10px 30px #0005;
-  --ring: 0 0 0 3px #e9a07540;
+  --ring: 0 0 0 3px #86e5bd40;
 }

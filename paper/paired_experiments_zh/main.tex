@@ -1,0 +1,299 @@
+\documentclass[UTF8,a4paper,zihao=-4,scheme=plain,fontset=fandol]{ctexart}
+\usepackage[top=25mm,bottom=25mm,left=26mm,right=26mm,headheight=24pt,headsep=8mm,footskip=12mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,graphicx,caption,fancyhdr,xcolor,tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{hyperref}
+\setmainfont{texgyretermes-regular.otf}[BoldFont=texgyretermes-bold.otf,ItalicFont=texgyretermes-italic.otf,BoldItalicFont=texgyretermes-bolditalic.otf]
+\setsansfont{texgyreheros-regular.otf}[BoldFont=texgyreheros-bold.otf,Scale=0.92]
+\setmonofont{texgyrecursor-regular.otf}[BoldFont=texgyrecursor-bold.otf,Scale=0.89]
+\definecolor{navy}{HTML}{163349}
+\definecolor{ink}{HTML}{192A34}
+\definecolor{teal}{HTML}{006F6C}
+\definecolor{rust}{HTML}{AC4829}
+\definecolor{muted}{HTML}{465F70}
+\definecolor{rulegrey}{HTML}{B0C1CA}
+\hypersetup{pdftitle={基于 GAWorld 的配对社会仿真实验},pdfsubject={生成式智能体、规则结算与敏感性分析},pdfauthor={},colorlinks,linkcolor=teal,citecolor=teal,urlcolor=teal,bookmarksnumbered}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{navy}\textbf{GAWorld}\quad \color{muted}计算社会科学}
+\fancyhead[R]{\small\color{muted}配对社会仿真实验}
+\fancyfoot[L]{\sffamily\footnotesize\color{muted}研究论文\enspace $\cdot$\enspace 2026 年 12 月 13 日}
+\fancyfoot[R]{\sffamily\small\color{navy}\thepage}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{rulegrey}\leaders\hrule height .45pt\hfill}}
+\renewcommand{\footrulewidth}{0pt}
+\ctexset{section={format=\raggedright\sffamily\bfseries\color{navy}\fontsize{15.2}{21}\selectfont,beforeskip=13pt,afterskip=6pt,aftername=\quad},
+subsection={format=\raggedright\sffamily\bfseries\color{teal}\fontsize{11.7}{17}\selectfont,beforeskip=9pt,afterskip=3pt,aftername=\enspace}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{2.2pt}
+\setlength{\emergencystretch}{1em}
+\setlength{\abovedisplayskip}{6pt}
+\setlength{\belowdisplayskip}{6pt}
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+\captionsetup{labelfont={bf,color=teal},textfont={color=navy},hypcap=false,labelsep=quad,font=small,skip=6pt,singlelinecheck=false,justification=raggedright}
+\newcommand{\refs}[1]{\textsuperscript{\cite{#1}}}
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{doi:\,#1}}
+\newcommand{\note}[1]{\par\vspace{3pt}{\noindent\fontsize{9.3}{14}\selectfont\color{muted}#1\par}}
+\newcommand{\lead}[1]{{\sffamily\bfseries\color{navy}#1}\enspace}
+\newcommand{\figcap}[1]{\par\noindent\begin{minipage}{\linewidth}\captionof{figure}{#1}}
+\newcommand{\tblcap}[1]{\captionof{table}{#1}}
+\newcommand{\headpage}[1]{\newpage\fancyhead[R]{\small\color{muted}#1}}
+\renewcommand{\arraystretch}{1.25}
+\pdfstringdefDisableCommands{\def\quad{ }}
+
+\captionsetup[table]{position=top,belowskip=4pt,aboveskip=6pt}
+\raggedbottom
+\begin{document}
+\color{ink}
+\fontsize{11.5}{19.2}\selectfont
+\noindent{\fontsize{22}{31}\selectfont\sffamily\bfseries\color{navy}基于 GAWorld 的配对社会仿真实验\par}
+\vspace{2pt}
+\noindent{\fontsize{13.2}{19}\selectfont\color{teal}社区工具共享与欠薪清偿中的评分、分配与机制检验\par}
+\vspace{8pt}
+{\fontsize{10.8}{17.5}\selectfont
+\noindent\lead{摘要}社会仿真中，一项干预的平均表现可能取决于测试事件覆盖了哪些操作，以及结算程序如何处理未完成的交易。本文以 GAWorld 为研究平台，将居民提出的方案、环境执行的规则和研究者计算的指标分开记录，并用两项配对实验检验这些选择的影响。社区工具共享任务重放了 6 份虚构档案下的 18 个实验单元。按两项留出情境的总耗时计算，双方案组比常规组每份档案平均节省 14.3 个模拟秒。穷举 192 种合法规程发现，公开试用中并列最快的四种规程在留出情境里相差最多 76 秒，差异全部来自公开试用未包含的转借操作。在欠薪清偿实验中，按 256 个随机种子运行 1,024 个规则驱动的模拟世界。固定通知直达入口后，优先清偿已受理债务使有申请意愿者合计少等 3,149 人日，无申请意愿者多等 3,543 人日。仅改变部分清偿后余款的排位，全体人均首笔补发等待时间的变化就由增加 0.064 天转为减少 0.091 天。两项实验说明，报告干预结果时需同时披露测试事件、受影响人群及结算次序。上述估计只适用于给定模拟条件，尚未经人类行为或行政数据验证。\par
+\vspace{3pt}
+\noindent\lead{关键词}GAWorld\quad 生成式智能体\quad 基于智能体的建模\quad 配对实验\quad 敏感性分析\par}
+\vspace{4pt}
+\noindent{\color{rulegrey}\rule{\linewidth}{.5pt}}
+\section{引言}
+居民借走电钻，又转交给邻居。登记簿上的姓名是否随之更新，会影响下一位借用者要敲几户人家的门。如果试用期间只有借出和归还，设计者看不到这条规则的代价。类似的问题也会出现在工资补发中。已经收到部分欠款的职工，下次应排在原位还是队尾？即使两次运行的资金、人员和优先政策完全相同，这项实现选择也可能改变谁先拿到钱。
+
+生成式智能体根据经历检索记忆、形成反思并制订计划\refs{park}。\mbox{Concordia} 让环境主持者解释行动并更新世界\refs{concordia}，AgentSociety 将居民互动放进可并行运行的社会环境\refs{society}。这些工作使研究者能够观察行动如何展开。要比较两种干预，还需知道一次行动满足了什么条件才算成功，以及谁被计入结果。
+
+在语言模型复现实验中，Aher 等通过多种人类被试任务检验模型表现，也记录了特定任务中的系统偏差\refs{aher}。Bisbee 等发现，合成调查数据与真人调查在统计关系上可能给出不同推断\refs{bisbee}。这些研究直接比较人类和模型。本文关注此前的一步，即在尚未引入人类参照时，模拟内部的度量与结算能否支撑研究者给出的解释。
+
+本文考察两个问题。其一，在居民最终方案不变时，改变测试事件中人物的分配，能否改变三种生成流程的相对表现？其二，在工资债务与资金流入不变时，已受理者优先的效果能否跨越不同的账本排序规则？我们采用规程穷举、借用人置换与独立账本重算，把平均值的变化追溯到具体操作与具体时点。
+
+
+\headpage{研究设计与平台}
+\section{GAWorld 的实验设计}
+\subsection{居民决策与环境结算}
+GAWorld 将居民档案、经历和当前状态带入城市环境。完整的逐时仿真将感知、计划、移动、选取行动、反思、记忆与记录分成可配置阶段。常规选取路径允许语言模型补充候选行动，再由程序综合状态、记忆和情境赋权抽样。微内核通过事件总线通知领域插件、收集候选项或依次改写动作。这样，居民想做什么、环境准许什么以及最终发生什么，可以在不同位置核查。
+
+平行世界运行器为各条件划分独立目录，可固定种子与期限，改变事件或配置。相同种子无法固定远端模型每次返回的文本。为此，本文将需要重放的材料缩小到两个专门任务，各自保留足以复算结果的输入。工具柜任务调用居民的项目流程，欠薪任务调用日终插件与组织账本。两项研究均未运行整座城市的逐时认知循环。
+\par\vspace{6pt}
+\noindent\begin{tikzpicture}[x=1cm,y=1cm,font=\small,>=Latex]
+\tikzset{item/.style={align=left,anchor=west,text width=3.33cm,inner sep=0pt,font=\fontsize{9.7}{14.1}\selectfont},tag/.style={anchor=west,inner sep=0pt,font=\small\bfseries\sffamily,text=teal}}
+\foreach \x/\word in {0/配对输入,4.15/行动或申请,8.3/环境结算,12.45/可核查的结果}
+{\node[tag] at (\x,0) {\word};}
+\foreach \x in {3.46,7.61,11.76}{
+\foreach \y in {-0.95,-2.28}{\draw[teal,->,line width=.8pt] (\x,\y)--++(.48,0);}}
+\draw[rulegrey] (0,-.32)--(15.73,-.32);
+\draw[rulegrey] (0,-1.62)--(15.73,-1.62);
+\draw[rulegrey] (0,-2.94)--(15.73,-2.94);
+\node[item] at (0,-.95){\textbf{工具柜}\\同一档案与经历};
+\node[item] at (4.15,-.95){三种生成流程\\提交两轮规程};
+\node[item] at (8.3,-.95){固定借还事件\\逐笔计算操作耗时};
+\node[item] at (12.45,-.95){搜寻路径、等候时间\\及留出总耗时};
+\node[item] at (0,-2.28){\textbf{欠薪清偿}\\同一组债务与意愿};
+\node[item] at (4.15,-2.28){两种入口\\按规则申请及受理};
+\node[item] at (8.3,-2.28){两种清偿顺序\\逐笔核对入账回执};
+\node[item] at (12.45,-2.28){首笔到账日、实收额\\及期末未清余额};
+\end{tikzpicture}
+\figcap{两个任务的证据来源。工具柜保留模型生成的可执行规程，欠薪实验保留申请和交易记录。箭头表示数据依赖。两行各自构成独立的配对比较。}\label{fig:design}\end{minipage}\par
+
+\subsection{配对单位与估计对象}
+模型描述规范 ODD（概述、设计概念与细节） 强调交代实体、状态、调度与设计理由\refs{odd}。仿真的效度还取决于模型要回答的具体问题\refs{validity}。据此，对每一对条件固定初始输入 $x$，记录条件 $z$ 下的提案或申请 $a$，用规则 $r$ 和事件序列 $e$ 产生轨迹 $\tau$，最后用同一指标 $m$ 计分。一次比较可写成
+\begin{equation}
+ a_z=G_z(x,u_z),\qquad \tau_z=F_{r_z}(x,a_z,e),\qquad
+ \Delta(x)=m(\tau_1)-m(\tau_0).
+\end{equation}
+这里的 $G$ 和 $F$ 可随时间交替执行，$u_z$ 表示条件内的随机输入。工具柜按档案配对，模型采样未配平。固定提案后重新计时能隔离评分情境的影响。对欠薪，固定外生抽样后改变排序，仍允许先前的付款影响后续申请。强行固定所有申请会切断这条反馈路径。
+
+共享随机输入便于逐项比较随机系统\refs{crn}。欠薪实验按世界配对。同一世界的居民共用一笔资金，给一个人的付款会改变他人的可得金额，这种相互影响使居民级观测不宜视为独立重复\refs{interference}。
+
+\subsection{检验顺序}
+先检验程序能否从保存的输入复算结果，再固定输入、改变一项设置，观察解释是否仍然成立。下文分别报告模型重放、平台新运行和独立重算。
+
+
+\headpage{实验一\quad 社区工具共享}
+\section{实验一\quad 生成规程在新情境中是否省时}
+\subsection{居民档案、处理条件与计时规则}
+我们重放了 2026 年 12 月 10 日归档的社区工具柜实验。六份预选的虚构杭州居民档案分别接受三种处理。每份档案先提取一次有原文依据的经历，供三个条件共用。常规组沿用居民项目的经验选择、演练与誊写流程。提示组仅在任务中增加一句“想个新办法”。双方案组要求居民提出两种操作不同的规程，说明预期，有可引用经历时标明来源，再择一誊写。第二轮均能查看第一轮的试用记录。
+
+每个单元有两轮机会，每轮的情境预算为 15 分钟。18 个单元共留下 108 次模型调用，另有 6 次共用的经历提取。重放程序逐次比对输入并读取保存的回答，复算了所有正式单元。常规、提示、双方案三组各调用 36 次，输入总量依次为 48,543、49,098 和 70,222 个 Unicode 字符。由于双方案组同时改变了提示内容、输入长度和选择程序，组间差异适用于整套流程。
+
+居民可选一块公共板、每件工具一个格子或顺序日志。借出、转借和归还分别可选不记、标记、写名或擦除，基础耗时依次为 0、3、8 和 2 秒。登记时若采用分格布局，定位另加 2 秒，若在柜外转借，绕行另加 20 秒，共用登记处可能排队。查柜需 4 秒，每访问一户需 20 秒，翻日志每条需 2 秒。所有秒数都是规则设定的操作成本。每轮只在公开序列总耗时严格下降时更新规程，格式错误也消耗一次机会。
+
+\subsection{留出情境与逐人结果}
+公开序列仅含普通借还。规程冻结后，程序在转借和集中归还两份留出序列上累计 8 次寻找与 14 笔交接的额外耗时。事件种子分别为 42（公开）与 1042（留出）。无登记基准在两份留出序列上分别耗时 196 和 236 秒。若规程在两份序列上都严格更快，记为有效。
+
+\begingroup\small
+\tblcap{六份档案在两项留出情境中的总耗时（模拟秒）}\label{tab:cab}
+\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+档案编号 & 常规组 & 提示组 & 双方案组 & 双方案减常规 & 双方案减提示\\
+\midrule
+02 &308&272&278&$-30$&$+6$\\
+03 &278&278&278&0&0\\
+04 &278&272&272&$-6$&0\\
+25 &308&278&278&$-30$&0\\
+31 &278&278&272&$-6$&$-6$\\
+32 &292&432&278&$-14$&$-154$\\
+\midrule
+均值 &290.3&301.7&276.0&$-14.3$&$-25.7$\\
+\bottomrule
+\end{tabular*}
+\endgroup
+\note{负值表示双方案组用时更短。04 号常规组第二轮交付格式无效，按既定规则保留第一轮规程。编号仅用于配对，未纳入两次交换经历的附加运行。}
+
+双方案组较常规组有 5 人更快、1 人持平，配对差中位数为 $-10$ 秒。与提示组相比，2 人更快、3 人持平、1 人更慢，中位数为零。32 号在提示组第二轮试作耗时 184 秒，未能取代公开用时 180 秒的无登记方案。去掉这一对，其余五对相对提示组的差值之和为零。
+
+
+\headpage{实验一\quad 留出检验与敏感性分析}
+\subsection{公开试用无法区分转借规则}
+为判断差异来自哪里，我们在重放后穷举了 $3\times4^3=192$ 种合法规程。这个集合包括操作结果相同但编码不同的规程。公开试用的最短耗时为 112 秒，四种达到该成绩的规程都采用一物一格、借出写名、归还擦除。它们唯一的区别在于转借时做什么。由于公开序列没有发生转借，反复试用这条序列也无法区分四者。
+
+在集中归还情境中，四种规程均耗时 120 秒。在转借情境中，写名、不记、标记和擦除分别耗时 152、172、222 和 228 秒。因此，两项留出总耗时从 272 秒到 348 秒不等（图~\ref{fig:cabinet}A）。转借时写名虽然要付出绕行成本，却能让寻找者直接去找当前持有人。这个结论依赖于本次的询问次序和访问成本。
+
+\vspace{6pt}
+\noindent\includegraphics[width=\linewidth]{figures/cabinet.pdf}
+\figcap{公开试用的区分能力与借用人分配的影响。A，灰点表示合法规程，红点为公开并列最优者，部分点重合。B，每个点代表对两份留出序列同步置换四名借用人后，六份档案的平均配对差。每行有 24 个点，同值向上堆叠，方点表示双方案组更慢。}\label{fig:cabinet}\end{minipage}\par
+
+\subsection{固定规程后改变借用人}
+没有可靠记录时，寻找者按固定次序逐户询问。同一份规程遇到排在第一位和最后一位的借用者，成本可能不同。我们保持询问顺序、事件时间和工具不变，将两份留出序列中的四名借用人同步替换，遍历 $4!=24$ 个排列，包括原排列。每次都直接评价已冻结的 18 份规程，不再让模型修改方案。
+
+双方案组的平均用时在全部排列中均为 276 秒，相对常规组平均少用 11.0 至 17.7 秒。相对提示组，双方案组在 19 种排列下更快，在 5 种下更慢，等权平均少用 9.0 秒。原排列恰好给出最大优势，达 25.7 秒（图~\ref{fig:cabinet}B）。这些排列检验固定方案对测试条件的敏感性，不能增加居民样本量。
+
+双方案组有两份规程达到原留出序列的全局最短时间 272 秒，另四份为 278 秒。按实际操作、排队与搜寻路径去重，常规组、提示组、双方案组的有效规程分别为 3、2、2 种。双方案组在这一样本中更快，但产出的有效做法并未更多。
+
+
+\headpage{实验二\quad 欠薪清偿}
+\section{实验二\quad 受理优先怎样改变首笔到账时间}
+\subsection{两因素配对设计}
+工具柜的评分可以在一份独立规程上完成。欠薪清偿的困难在于共用资金池，一人先收到的每一元都会减少当期留给其他人的钱。为观察这种再分配，我们直接调用 GAWorld 的工资补发插件与组织账本，逐一运行 $2\times2$ 因素设计的四种组合。两个因素分别是工资通知能否直达申请入口（$L$），以及已受理的债务能否优先清偿（$P$）。每个因素以 1 表示开启，0 表示关闭。
+
+选用 1000 至 1255 共 256 个种子，每个种子下的四个世界共享 24 个居民编号及其全部外生属性，模拟 14 天。共运行 1,024 个世界，每个条件包含 6,144 个居民与种子的组合。不同种子重新生成属性。目录入口始终保留。所有条件按当前账本顺序逐笔清偿，若 $P=1$，则先清偿已受理债务，各层内保持账本次序。这个专项实验完全由规则驱动，未调用语言模型，也未将早期试跑数据并入结果。
+
+\begingroup\small
+\tblcap{欠薪专项实验的初始状态与每日事件顺序}\label{tab:rules}
+\noindent\begin{tabular*}{\linewidth}{@{}p{.176\linewidth}@{\extracolsep{\fill}}p{.785\linewidth}@{}}
+\toprule
+环节 & 规则与参数\\
+\midrule
+初始化 & 每人应发工资在 600 至 1,600 模拟元间均匀抽取整数。按编号登记，第一人预付一半，其余人初付为零。初始欠款为应发额减初付额。\\[4pt]
+阅读与申请 & 阅读日在第 1 至 3 天中均匀抽取，可用时间延迟为 0 至 3 天。仅目录入口另加 0 至 17 天搜索延迟。两种延迟均为离散均匀抽样。申请意愿以 0.88 的概率预先赋值。\\[4pt]
+窗口受理 & 仍有欠款、有意愿且从未申请的居民从可申请日当天起提交。同日按预抽的随机数排序，先到先受理，每日两件。排队期间结清者仍占受理名额。\\[4pt]
+注资与付款 & 在第 3、7、12 天受理结束后分别拨入初始欠款总额的 25\%、20\%、20\%，逐次向下取整到分。按序支付，资金用尽即止。\\[4pt]
+核对 & 逐笔匹配原工资义务、补发交易和入账回执，核对初始欠款等于累计补发与期末余款之和。\\[4pt]
+\bottomrule
+\end{tabular*}
+\endgroup
+\subsection{指标和模拟误差}
+我们从第 1 天起逐日清点仍未收到首笔补发的居民，用每人处于这一状态的天数衡量等待。记居民 $i$ 在种子 $s$、条件 $(L,P)$ 下的首笔补发日为 $T_{is}$，观察期内始终没有到账时令 $T_{is}=\infty$。主比较固定直达入口，考察开启清偿优先后全体人均等待的变化。
+\begin{equation}
+ W_s(L,P)=\frac{1}{24}\sum_{i=1}^{24}\min\{T_{is}(L,P)-1,14\},\qquad
+ D_s=W_s(1,1)-W_s(1,0).
+\end{equation}
+第 3 天首次到账计 2 天，截止仍无到账计 14 天。正差表示等待延长。对各世界差值等权平均，以 $s_D/\sqrt{256}$ 报告蒙特卡洛标准误，其中 $s_D$ 为种子间样本标准差\refs{morris}。表中的分组描述按人次汇总，模拟误差以世界为单位计算，只刻画有限次模拟带来的波动。
+
+
+\headpage{实验二\quad 总体结果与群体差异}
+\subsection{直达入口增加申请，清偿顺序决定谁领到钱}
+在目录基础上增设通知直达入口、维持账本清偿顺序时，每个世界平均提交申请的人数由 8.92 增至 18.54，平均增加 9.62 人，蒙特卡洛标准误为 0.15 人。所有种子中的付款结果都保持不变（表~\ref{tab:worlds}）。关闭受理优先时，申请状态不参与分配，因而这一结果可用来检查程序是否意外地把两个过程连接起来。
+
+\begingroup\small
+\tblcap{四种条件下的申请、补发覆盖与等待时间}\label{tab:worlds}
+\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr@{}}
+\toprule
+入口 & 清偿顺序 & 申请 & 受理 & 有补发 & 已结清 & 人均等待（天）\\
+\midrule
+目录 & 账本顺序 & 2,283 & 2,280 & 4,446 & 3,678 & 8.156\\
+直达 & 账本顺序 & 4,746 & 4,746 & 4,446 & 3,678 & 8.156\\
+目录 & 受理优先 & 2,654 & 2,639 & 4,350 & 3,758 & 8.223\\
+直达 & 受理优先 & 5,303 & 5,303 & 4,409 & 3,645 & 8.220\\
+\bottomrule
+\end{tabular*}
+\endgroup
+\note{每行汇总 256 个世界。四个计数列的分母均为 6,144 人次，有补发包括已结清者。每个条件累计补发 4,314,803.95 模拟元。初始预付未计入补发。}
+
+在直达入口下，优先清偿已受理债务使全体人均等待由 8.156 天升至 8.220 天，平均增加 0.064 天，蒙特卡洛标准误为 0.027 天。在 256 个配对差中，135 个为正，33 个为零，88 个为负。仅提供目录时，优先清偿使人均等待增加 0.066 天，标准误为 0.018 天。直达与仅目录条件的优先效应之差为 $-0.002$ 天，标准误为 0.025 天。
+
+\subsection{事前申请意愿不同，等待时间的变化方向相反}
+已结清者不再申请，所以申请人名单会随付款次序变化。直达入口下，受理优先使提交人数增加了 557 人次。按实际申请者分别计算均值，会同时改变比较对象与比较结果。为保持名单一致，以下按开始模拟前抽取的申请意愿分组。
+
+\begingroup\small
+\tblcap{直达入口下，按事前申请意愿分解受理优先的影响}\label{tab:strata}
+\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+事前意愿 & 人次 & 账本顺序（天） & 受理优先（天） & 等待差（人日） & 实收差（模拟元）\\
+\midrule
+有 & 5,411 & 8.136 & 7.554 & $-3,149$ & $+476,664.01$\\
+无 & 733 & 8.307 & 13.141 & $+3,543$ & $-476,664.01$\\
+\midrule
+全体 & 6,144 & 8.156 & 8.220 & $+394$ & 0.00\\
+\bottomrule
+\end{tabular*}
+\endgroup
+\note{中间两列为组内人均等待。末两列为受理优先减账本顺序的组内总差，使用未舍入数据计算。}
+
+有申请意愿者中，获得至少一笔补发的由 3,931 增至 4,355 人次。无意愿者中，这一数字从 515 降至 54 人次。两组实收差额相抵，是固定拨款且每次用尽的必然结果。等待天数没有类似的守恒关系。无意愿组人均多等了约 4.83 天，合计增加的等待时间超过了有意愿组节省的总人日。
+
+
+\headpage{实验二\quad 排序规则的敏感性}
+\subsection{余款排位可以改变全体平均效应的方向}
+账本顺序会随交易更新。GAWorld 在本次使用的代码版本中按数据库行号读取债务，付款后以替换写入更新原记录。发生部分付款时，该笔未结清的余额在下一轮排到其他未修改债务之后。启用受理优先时，程序先按是否已受理分层，再保留各层的当前账本顺序。用“先登记先清偿”描述这一过程会漏掉部分付款后的排位变化。
+
+例如，在种子 1000 的直达、账本顺序条件下，初始欠款总额为 25,718.50 模拟元，第一笔拨款为 6,429.62 模拟元。付清前五笔后只余 1,127.12 元，编号 06 的初始欠款为 1,168 元。第 3 天收到部分补发后，该居民还有 40.88 元未结清。按当前账本顺序，第二笔拨款从编号 07 开始分配，06 号到期末仍有欠款。若保留原位，06 号会在第 7 天结清。
+
+我们另写了一个只维护队列和整数分余额的独立计算程序。它从同一批外生输入出发，在余款后移时复现全部 24,576 条记录的提交日、受理日、首笔日、结清日及补发总额。随后仅去掉余款后移这一步，重新计算申请、受理与分配。保留原位时，直达条件下的受理优先使全体人均等待从 8.419 天降至 8.328 天，平均变化为 $-0.091$ 天，标准误为 0.024 天。两种排序下优先效应的配对差为 0.155 天，标准误为 0.014 天。
+
+\vspace{6pt}
+\noindent\includegraphics[width=\linewidth]{figures/payments.pdf}
+\figcap{两种余款排序下的受理优先效应。A，直达入口下，优先组减账本组的累计首次到账人次，两条线在第 3 天重合。B，点为世界配对差的均值，线段为均值加减 1.96 倍蒙特卡洛标准误。末行为余款后移减保留原位。}\label{fig:payments}\end{minipage}\par
+
+\subsection{由三次拨款精确分解等待差}
+设 $\Delta N_d$ 是截至第 $d$ 天两个条件下已收到首笔补发的累计人次差，跨种子求和。首次到账只能发生在三个拨款日。第 3 至 6 天、第 7 至 11 天及第 12 至 14 天分别贡献 4、5、3 天，因此总等待差恰为
+\begin{equation}
+ \Delta H=-4\Delta N_3-5\Delta N_7-3\Delta N_{12}.
+\end{equation}
+余款后移时，三个拨款日的累计人次差依次为 $-42$、$-23$ 和 $-37$，合计多等 394 人日。保留原位时，这三个数变为 $-42$、$+90$ 和 $+93$，合计少等 561 人日。两种排序下的差异从第二轮才开始出现。保留原位时，有意愿组少等 3,951 人日，无意愿组多等 3,390 人日。全体平均差的方向反转了，两组各自的受益和受损方向却保持不变。
+
+
+\headpage{讨论与结论}
+\section{讨论}
+\subsection{把结果对应到能够改变它的操作}
+两项实验中，最有解释力的比较都发生在首次评分之后。工具柜的四个公开最优解会在转借后产生不同的寻找路径。只要公开事件没有转借，哪怕计时精确到毫秒，也无法评价转借时是否值得更新姓名。对这类任务，可以先列出试图评价的每种操作，再逐一检查测试序列是否触发该操作，以及在触发后是否真的观察了后果。例如，转借后必须有人寻找该工具，过期登记的代价才会出现。
+
+欠薪实验中，余款排位从第二次拨款起改变了后两轮首次到账的覆盖人数。首笔等待只衡量第一笔付款来得有多早。同日收到一分钱和全部结清在这个指标上得分相同。保留原位时，直达入口下优先清偿使收到过补发的居民增加 93 人次，足额结清者却减少了 107 人次。因此，若研究目的在于清偿全部欠款，还应检验足额到账与期末余额。选择哪种目标需要独立的价值判断。
+
+\subsection{证据边界}
+工具柜的六份档案均为预选样本，每份档案在每个条件下只有一次生成轨迹。原实验使用 ChatGPT 订阅后端，日志没有返回精确模型版本，也无法证实所请求的采样温度、种子与输出长度上限均生效。保存的回答足以重算本次成绩，无法估计再次生成时会得到同一规程的概率。规程空间有限，计时成本由研究者设定，不能将节省的模拟秒数解释为人类创造力或现实社区收益。
+
+欠薪实验的意愿概率、到达时间和预算均为合成设定。意愿变量不会因政策而改变，申请人也不会学习或交换信息。真实制度还可能允许撤回申请或规定部分付款后的顺位。对这些机制缺少外部观测，增加随机种子也无法消除这一限制。已有研究提示，语言模型生成的行为分布同样需要独立的人类参照\refs{gao}。对现实问题的后续研究可分别收集借还操作时间和匿名的分期付款记录，留出未参与设定参数的社区或时段，检验时间分布和群体差异。
+
+\section{结论}
+GAWorld 的这两项实验把干预效果追溯到可检查的记录。工具柜的公开试用遗漏了决定留出成绩的一项操作。欠薪账本的余款排位改变了优先清偿对全体等待时间的影响方向。对生成式社会仿真，保留提案和行动记录、公开观测口径、重算关键规则下的结果，有助于说明一项结论在哪些条件下成立。
+
+\par\vspace{5pt}
+\noindent\lead{数据、代码与伦理说明}本文使用虚构档案与合成交易，未招募真人参与者。补充材料含去名后的试作数据、逐人账本结果、复算代码及软件版本，不含原始对话和个人档案。计算依据为 GAWorld 提交 \href{https://github.com/wuchaozju/GAWorld/commit/ea8036223590ab9bcb681d1e6853ad48e880a89d}{\texttt{ea80362}}。穷举、置换和余款排位分析均为事后机制检验，未进行前瞻性预注册。
+
+
+\headpage{英文摘要与参考文献}
+\pdfbookmark[1]{English abstract}{abstract}
+\noindent{\sffamily\bfseries\fontsize{15}{21}\selectfont\color{navy}Paired social simulation experiments in GAWorld\par}
+\vspace{5pt}
+{\fontsize{10.45}{13.85}\selectfont
+\noindent\lead{Abstract}The apparent benefit of an intervention in a simulated society may depend on which actions a test covers and how a ledger ranks unpaid balances. Here we examine both dependencies in GAWorld. We replayed 18 archived runs in which six fictional residents designed procedures for a shared tool cabinet. Across both held-out scenarios combined, the two-candidate workflow averaged 14.3 fewer simulated seconds per resident than the standard workflow. Of 192 possible procedures, four tied for the shortest public trial but differed by up to 76 seconds on held-out events because the trial omitted transfers between borrowers. In a separate rule-based experiment, we simulated 1,024 worlds across 256 seeds. With direct access to filing, prioritizing accepted wage claims reduced waiting by 3,149 person-days among residents willing to file and increased it by 3,543 person-days among the rest. The mean change in time to first payment was $+0.064$ days when partially paid claims moved back in the queue and $-0.091$ days when they retained their positions. These comparisons identify assumptions that determine the simulated outcomes. Their relevance to human behaviour remains untested.\par}
+\vspace{4pt}
+\pdfbookmark[1]{参考文献}{bib}
+\renewcommand{\refname}{参考文献}
+\begingroup
+\fontsize{10.1}{13.4}\selectfont\raggedright
+\begin{thebibliography}{99}
+\setlength{\itemsep}{4.4pt}\setlength{\parsep}{0pt}
+\bibitem{park} Park JS, O'Brien JC, Cai CJ, Morris MR, Liang P, Bernstein MS. Generative agents: Interactive simulacra of human behavior. \textit{Proceedings of the 36th Annual ACM Symposium on User Interface Software and Technology}. 2023. \doi{10.1145/3586183.3606763}.
+\bibitem{concordia} Vezhnevets AS, Agapiou JP, Aharon A, et al. Generative agent-based modeling with actions grounded in physical, social, or digital space using Concordia. \textit{arXiv}. 2023. \doi{10.48550/arXiv.2312.03664}.
+\bibitem{society} Zhang J, Yan Y, Yan J, et al. A parallelized framework for simulating large-scale LLM agents with realistic environments and interactions. \textit{Proceedings of ACL, Industry Track}. 2025, 1339--1349. \doi{10.18653/v1/2025.acl-industry.94}.
+\bibitem{aher} Aher GV, Arriaga RI, Kalai AT. Using large language models to simulate multiple humans and replicate human subject studies. \textit{Proceedings of Machine Learning Research}. 2023, 202, 337--371. \href{https://proceedings.mlr.press/v202/aher23a.html}{ICML 2023}.
+\bibitem{bisbee} Bisbee J, Clinton JD, Dorff C, Kenkel B, Larson JM. Synthetic replacements for human survey data? The perils of large language models. \textit{Political Analysis}. 2024, 32, 401--416. \doi{10.1017/pan.2024.5}.
+\bibitem{odd} Grimm V, Railsback SF, Vincenot CE, et al. The ODD protocol for describing agent-based and other simulation models: A second update to improve clarity, replication, and structural realism. \textit{Journal of Artificial Societies and Social Simulation}. 2020, 23(2), 7. \doi{10.18564/jasss.4259}.
+\bibitem{validity} Troost C, Huber R, Bell AR, et al. How to keep it adequate: A protocol for ensuring validity in agent-based simulation. \textit{Environmental Modelling \& Software}. 2023, 159, 105559. \doi{10.1016/j.envsoft.2022.105559}.
+\bibitem{crn} Glasserman P, Yao DD. Some guidelines and guarantees for common random numbers. \textit{Management Science}. 1992, 38, 884--908. \doi{10.1287/mnsc.38.6.884}.
+\bibitem{interference} Hudgens MG, Halloran ME. Toward causal inference with interference. \textit{Journal of the American Statistical Association}. 2008, 103, 832--842. \doi{10.1198/016214508000000292}.
+\bibitem{morris} Morris TP, White IR, Crowther MJ. Using simulation studies to evaluate statistical methods. \textit{Statistics in Medicine}. 2019, 38, 2074--2102. \doi{10.1002/sim.8086}.
+\bibitem{gao} Gao Y, Lee D, Burtch G, Fazelpour S. Take caution in using LLMs as human surrogates. \textit{Proceedings of the National Academy of Sciences}. 2025, 122, e2501660122. \doi{10.1073/pnas.2501660122}.
+\end{thebibliography}
+\endgroup
+
+\end{document}

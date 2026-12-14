@@ -9,6 +9,31 @@ test('comparison core exists', () => {
 
 function core() { return require('./organization-comparison-core.js'); }
 
+test('governance draft carries editable guidance, never the original outcome or private notes', () => {
+  const item = {run_id:'gov-'+'a'.repeat(24),scenario_title:'scene',title:'rule',arm:'backup',
+    mode:'offline',team_size:5,rule:'original mechanism',guidance:'conditional instruction',
+    note:'private notes',metrics:[{delta:1234567}]};
+  const empty = {title:'', material:'', method:null};
+  const draft = core().governanceDraft([item], empty, true);
+  assert.equal(draft.method.roles.length,5);
+  assert.equal(draft.method.rules[0].text,item.guidance);
+  assert.ok(draft.method.rules[0].quote.includes(item.rule));
+  assert.ok(draft.method.source.text.includes(item.run_id));
+  assert.doesNotMatch(JSON.stringify(draft),/private notes|1234567/);
+  const other = {...item,arm:'custom',team_size:2,rule:'my wording',guidance:''};
+  const both = core().governanceDraft([item,other], draft, true);
+  assert.equal(draft.method.rules.length,1);
+  assert.equal(both.method.rules.length,2);
+  assert.equal(both.method.rules[1].text,'my wording');
+  assert.equal(both.method.rules[1].origin,'user');
+  assert.equal(both.method.roles.length,5);
+  assert.equal(core().governanceDraft([item,other],empty,true).method.roles.length,3);
+  assert.throws(()=>core().governanceDraft([item],draft,true), /already/);
+  assert.throws(()=>core().governanceDraft([{...item,title:'翻译后的名称'}],draft,false), /已在草稿/);
+  assert.throws(()=>core().governanceDraft([item],{...empty,material:'x'.repeat(60000)},true), /60,000/);
+  assert.throws(()=>core().governanceDraft([{...item,guidance:'x'.repeat(4001)}],empty,true), /4,000/);
+});
+
 test('stage prerequisites require reviewed rules and a saved study', () => {
   assert.equal(core().canVisit(1, {}), false);
   assert.equal(core().canVisit(1, {method:{}, reviewed:false}), false);
@@ -63,6 +88,7 @@ test('review without revision round-trips and history settings are restored', ()
   assert.equal(fields.tokens,512);
   assert.deepEqual(fields.scopeFactors,{candidate:['topology'],baseline:[]});
   assert.equal(fields.factors.topology,'candidate');
+  assert.equal(fields.factors.rules,'candidate');
   // A protocol frozen before the arms existed still has two of them.
   assert.deepEqual(fields.arms.map(a=>a.id),['candidate','baseline']);
 });
@@ -156,10 +182,11 @@ test('paused control flags do not disable stop and the preview matches the froze
   assert.deepEqual(custom.roles,['coordinator','worker']);
 });
 
-test('the factors that differ are named, and the default keeps only the structure different', () => {
+test('defaults preserve each arm’s structure and written rules', () => {
   const c=core();
   assert.deepEqual(c.factorTable({}),c.DEFAULT_FACTORS);
   assert.equal(c.DEFAULT_FACTORS.topology,'candidate');
+  assert.equal(c.DEFAULT_FACTORS.rules,'candidate');
   assert.equal(c.DEFAULT_FACTORS.roles,'same');
   const candidate={roles:['a','b'],rounds:2,decision:'auto',review:false,revisions:0,topology:{kind:'full'}};
   const control={roles:['a','b'],rounds:2,decision:'auto',review:false,revisions:0,topology:{kind:'hierarchy'}};
@@ -167,6 +194,42 @@ test('the factors that differ are named, and the default keeps only the structur
   assert.deepEqual(c.differingFactors(candidate,Object.assign({},control,{roles:['x','y']})),['roles','topology']);
   assert.equal(c.factorLabel('topology',false),'通信结构');
   assert.equal(c.factorLabel('topology',true),'Communication structure');
+  assert.equal(c.factorLabel('rules',false),'治理规则');
+  assert.equal(c.factorLabel('rules',true),'Governance rules');
+});
+
+test('a rules-only comparison removes candidate material from a cloned built-in control', () => {
+  const c=core();
+  const rule={text:'Check sources',origin:'user',quote:'Private quote'};
+  const candidate={roles:['a','b'],topology:{kind:'random'},rounds:1,decision:'vote',rules:[rule],
+    source:{title:'Private source',text:'Private evidence'},description:'Private description'};
+  const factors={...c.DEFAULT_FACTORS,topology:'same'};
+  const control=c.applyFactors(candidate,{...candidate,topology:{kind:'full'}},factors,true);
+  assert.deepEqual(control.rules,[]);
+  assert.ok(!JSON.stringify(control).includes('Private'));
+  assert.deepEqual(c.differingFactors(candidate,control,factors),['rules']);
+  assert.deepEqual(c.differingFactors(candidate,control,c.DEFAULT_FACTORS),['topology','rules']);
+  assert.deepEqual(candidate.rules,[rule]);
+  assert.equal(candidate.source.title,'Private source');
+  const aligned=c.applyFactors(candidate,control,{...factors,rules:'same',topology:'candidate'},true);
+  assert.deepEqual(aligned.rules,candidate.rules);
+  assert.notEqual(aligned.rules[0],candidate.rules[0]);
+  const payload=c.settings({method:candidate,ids:[1,2],factors});
+  assert.deepEqual(payload.factors,factors);
+  assert.equal(payload.baseline_method,undefined);
+});
+
+test('only nonempty ordered prompt instructions count as rule differences', () => {
+  const c=core();
+  const candidate={roles:['a','b'],topology:{kind:'full'},rules:[{text:'Read'},{text:'Check'}]};
+  const custom={...candidate,rules:[{text:' Read  ',origin:'user'},{text:'  '},{text:'Check',quote:'citation'}]};
+  assert.deepEqual(c.differingFactors(candidate,custom),[]);
+  custom.rules.reverse();
+  const control=c.applyFactors(candidate,custom,{rules:'candidate'},false);
+  assert.deepEqual(control.rules,custom.rules);
+  assert.deepEqual(c.differingFactors(candidate,control),['rules']);
+  assert.deepEqual(c.applyFactors(candidate,custom,{rules:'same'},false).rules,candidate.rules);
+  assert.deepEqual(c.applyFactors(candidate,custom,{topology:'candidate'},false).rules,custom.rules);
 });
 
 test('the saved settings carry the factor table, and a duration reads in minutes and hours', () => {

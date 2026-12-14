@@ -1,17 +1,23 @@
 # GAWorld 完整教程
 
-> **类型**：教程 ｜ **状态**：✅ 可用 ｜ **更新**：2026-10-05 ｜ [文档索引](../README.md)
+> **类型**：教程 ｜ **状态**：✅ 可用 ｜ **更新**：2026-12-13 ｜ [文档索引](../README.md)
 > 中文 | [English](TUTORIAL.en.md)
 
->
-> 这是 GAWorld 的**唯一完整教程**，单文件自包含。找别的文档请看[文档索引](../README.md)；
-> 本教程之外的专题教程见文末的[相关教程索引](#相关教程索引)。
->
-> - **第 1–3 节**：快速上手（装依赖 → 配 LLM → 跑通第一次仿真）
-> - **第 4–13 节**：核心概念与特性详解——既有特性（第 5 节）、物理环境感知与反应式重规划（6）、
->   可复用 Skill 库（7）、真实工作任务系统（8）、事件对照实验（9）、访谈与 RAG（10）、
->   分布式 relay 多机通信（11）、Dashboard 指南（12）、大规模人群（13）
-> - **第 14–18 节**：配置总表、输出文件地图、常见问题、命令速查表、微内核插件架构
+## 先试跑一天
+
+第一次使用 GAWorld，可以先让 50 位模拟居民过一天。这个例子在内存里生成一批居民，按群体推进，保留当前城市和居民的记忆。
+
+[安装依赖](#22-安装)后，在项目根目录运行以下命令。保留 `--no-llm` 就能跳过模型调用，无需 API 密钥。
+
+```bash
+python -m gaworld.group --size 50 --days 1 --no-llm
+```
+
+终端应显示 `群体模拟完成`、`50 人`、`1 天` 和 `LLM 调用（实测）：0`。这一步验证了群体模拟能运行。要观察具体居民如何安排一天，接着做一次个人仿真。
+
+- **已打开控制台** → [测试模型连接](#23-配置-llm必须)，再[运行两位居民的一天](#3-5-分钟跑通第一次仿真)。
+- **已经跑完** → [查看状态与记忆](#15-输出文件地图)，或[对照同一批居民遇到不同事件的结果](#9-事件对照实验)。
+- **运行遇到问题** → [按现象排查](#16-常见问题) · [命令速查](#17-命令速查表) · [相关教程](#相关教程索引)。
 
 ---
 
@@ -53,11 +59,9 @@
 
 ## 1. GAWorld 是什么
 
-GAWorld（Generative Agent World）是一个**面向城市社会行为实验的生成式多智能体仿真系统**。它把人物画像、长期记忆、社会影响、环境扰动、政策事件、经济状态、地图移动、轻量平台干预评估和 LLM 决策组合成一个**可回放、可对照、可扩展**的模拟流程。
+GAWorld（Generative Agent World）让一座虚拟城市里的居民根据工作、记忆、家庭和周围环境安排生活。比如，早高峰临时限行后，谁会提前出门？谁改变了当天的计划？可以先读居民的行动记录，再让同一批居民在没有限行的城市里过同一天，比较两组结果。
 
-一句话：让一批虚拟城市居民在你的电脑上"生活"若干天——每个人都有工作、社交、财务、情绪、习惯和记忆——然后你通过实验观察社会现象。
-
-适用场景：
+这些差异描述的是给定模型和设定下的模拟行为。要判断现实中的居民会怎样反应，还需要独立的观测数据。
 
 | 场景 | 说明 |
 |------|------|
@@ -66,7 +70,7 @@ GAWorld（Generative Agent World）是一个**面向城市社会行为实验的�
 | 智能体记忆实验 | 长期记忆、习惯养成对行为一致性的影响 |
 | AI / 复杂系统教学 | 演示多智能体如何涌现复杂社会现象 |
 
-`docs/proposals/` 下已有一批成型的实验方案与论文（记忆一致性、误信息传播、极化、宏观经济、网络演化、出行行为等），可作为设计参考。
+想试试上面的限行例子，可以在[平行世界](PARALLEL_WORLDS_TUTORIAL.md)里保留同一批居民，只改变限行条件。手头已有论文或研究问题时，可在[研究工作台](RESEARCH_WORKBENCH_TUTORIAL.md)里设计实验，先写下要比较的指标。
 
 ---
 
@@ -74,122 +78,94 @@ GAWorld（Generative Agent World）是一个**面向城市社会行为实验的�
 
 ### 2.1 环境要求
 
-| 项目 | 要求 |
-|------|------|
-| Python | **推荐 ≥ 3.11**（3.10 可跑主流程，但完整测试套件依赖 3.11 的少数特性） |
-| 操作系统 | macOS / Linux / Windows |
-| 内存 | 推荐 16GB 以上 |
-| 网络 | 访问云端 LLM API；用本地 Ollama 可离线 |
+使用 **Python 3.11 或更高版本**。以下步骤假设你已经取得 GAWorld 源码，并在包含 `generative_city_sim.py` 和 `requirements.txt` 的目录打开终端。安装包用户可直接运行 `gaworld dashboard`，再从 [2.3 节](#23-配置-llm必须)继续。安装包和独立工作区的用法见[项目简介](../../README.zh-CN.md)。
 
 ### 2.2 安装
 
+建议先激活虚拟环境。用同一个 Python 安装依赖并检查命令入口。
+
 ```bash
-pip install -r requirements.txt
-python generative_city_sim.py --help   # 看到帮助即安装成功
+python --version
+python -m pip install -r requirements.txt
+python generative_city_sim.py --help
 ```
+
+帮助列表应包含 `run`、`dashboard`、`interview`。现在可以回到[文首试跑](#先试跑一天)，或启动本地控制台。
+
+```bash
+python generative_city_sim.py dashboard --port 8766
+```
+
+保持终端运行，打开[本地控制台](http://127.0.0.1:8766/console)。使用别人部署的平台时，直接用对方提供的网址。仅浏览文档和配置无需模型密钥。
 
 ### 2.3 配置 LLM（必须）
 
-GAWorld 运行需要至少一个可用的 LLM Provider，三选一：
+要生成居民的个人简报，先打开 **配置 → 语言模型**。在「已配置的后端」中，按你能使用的服务选一项。下表列出几个内置选项。
 
-**① OpenAI 兼容（云端）**
+| 后端 | 运行服务的电脑上需要准备什么 |
+|---|---|
+| `ollama_qwen` | 启动 Ollama，在另一个终端用 `ollama list` 核对模型名。默认预设使用 `qwen3.5:9b`，缺少时可用 `ollama pull qwen3.5:9b` 下载 |
+| `openai_gpt` | 为启动控制台的进程设置 `OPENAI_API_KEY` |
+| `minimax` | 设置该服务专用的 `MINIMAX_API_KEY` |
 
-```bash
-export OPENAI_API_KEY="your_key_here"
+1. 如果刚修改环境变量，从设置了变量的终端重新启动控制台。多人模式下若配置只读，切换到自己的世界，按页面提示使用个人密钥。请勿将密钥写入源码或提交到仓库。
+2. 在目标后端旁点 **测试连通性**。显示「通了」和响应时间后再继续。测试会发送一次真实请求，云服务可能收费。
+3. 在 **默认后端** 选中刚测通的名称，点 **保存配置**。检查 `llm.routing.tasks`，尤其是单独指定的 `schedule` 日程模型。
+
+#### 在同一次仿真中使用多个后端
+
+在 **运行配置 → 按居民分配模型** 中，给参与仿真的居民分别选择已测通的后端。例如，给 4 号选 `ollama_qwen`，给 7 号选 `openai_gpt`，其余人保留「自动」。保存后启动仿真。每座城市分别保存分配，选回「自动」即可取消。对应的配置片段如下。
+
+```json
+{"llm": {"routing": {"agents": {"4": "ollama_qwen", "7": "openai_gpt"}}}}
 ```
 
-**② Anthropic 兼容（云端 / 代理）**
+居民的指定后端优先于任务模型和默认模型。「自动」先查任务模型，再用默认模型。全市事件等没有居民编号的调用仍按任务和默认设置处理。指定后端失败时，只有显式配置 `ordered_fallback` 才会改用其他后端。
 
-```bash
-export ANTHROPIC_API_KEY="your_key_here"
-# 中国区 Minimax 的 Anthropic 兼容接口：
-export ANTHROPIC_BASE_URL="https://api.minimaxi.com/anthropic"
-export MINIMAX_API_KEY="your_key_here"   # 或 ANTHROPIC_AUTH_TOKEN
-```
-
-**③ 本地 Ollama（离线）**
-
-```bash
-brew install ollama        # macOS
-ollama pull qwen2.5
-ollama serve               # 默认 port 11434
-```
-
-然后在 `config.py` 中让 `llm.routing.default` 指向你已配置好的 provider（如 `openai_gpt` / `ollama_qwen`）。也可以用 `llm.routing.tasks` 给不同任务（planning / reflection 等）指定不同模型。
+在同一仿真进程中，不同后端可并行生成每日日程和快进简报，默认最多同时处理 4 组。已有的 `concurrency.enabled` 和 `concurrency.day_routine_workers` 设置优先。结果按参与名单顺序合并，居民之间的互动和共享资源分配仍按原顺序执行。
 
 ---
 
 ## 3. 5 分钟跑通第一次仿真
 
-```bash
-pip install -r requirements.txt
-export OPENAI_API_KEY="your_key_here"
-python generative_city_sim.py run
-```
+先试 **两位居民、一天、按天快进**。五分钟是熟悉操作的参考时间，模型下载、排队和推理耗时取决于环境。这次运行会写入当前世界的状态和记忆，已有实验请先切换到用于练习的世界。
 
-运行时终端输出（默认 `simple` 模式，约每 tick 4 行）：
+1. 在 **控制台** 选择至少有两位居民的城市，在「参与居民」中选择「指定编号」，填入 `1,2`。若这两个编号不在当前名册里，换成任意两个有效编号。
+2. 将仿真天数设为 `1`，步长单位选「天」，开启 **长时段快进**。确认默认模型与刚才测通的后端一致。
+3. 点 **运行仿真**，展开 **运行输出**。新世界通常会出现 `Day 1 简报`，续跑则从已有天数接着算。等到 `模拟完成` 并确认任务正常结束。
 
-```
-── [李泽宇 @ 09:30] 上午工作 ──
-Loc: 互联网公司
-Act: 推进最重要的一项任务
-Refl: 感受：情绪有一点波动；教训：下次要更早判断状态和代价；后续倾向：更偏向省力或稳妥
-```
+**怎样判断结果可用？** 找到两位居民各自的简报，看看他们分别做了什么。如果日志提示「确定性占位」或「模型未产出可用结果」，先查[常见问题](#16-常见问题)。即使流程完成，出现占位提示的简报也不能作为模型回答使用。
 
-想看完整字段（感知 / 计划 / 记忆召回 / 需求状态）切换详细模式：
+**想看逐时轨迹？** 关闭快进后再运行一天，在回放里拖动时间轴。精细模式会增加模型调用量。两次运行可能延续同一份记忆，直接对比它们无法单独识别快进的影响。
+
+**在命令行运行**时，以下命令沿用当前配置中的居民名单和模型。先核对 `agent_ids`，尤其是共享过配置的工作区。已在控制台完成练习的读者可以跳过这一步。
 
 ```bash
-GAWORLD_LOG_MODE=verbose python generative_city_sim.py run
-GAWORLD_LOG_LEVEL=DEBUG  python generative_city_sim.py run   # 含 token 计数与延迟
+python generative_city_sim.py run --sim-days 1 --fast-forward --time-unit day
 ```
 
-跑完后看 `output/`：
-
-```
-output/
-├── logs/           运行日志（run.log 为完整结构化日志）
-├── memory/         智能体记忆、成长进度、向量库
-├── state/          状态时间序列 CSV
-├── economy/        账本、财富快照、宏观状态、部门池与守恒审计
-├── environment/    环境事件时间线
-├── intervention/   PolicySim 风格干预指标
-├── network/        社交网络图
-├── work/           真实工作产物（启用后）
-└── visualization/  轨迹回放数据
-```
-
-改了关键配置（尤其是记忆 schema 相关）或想从 Day 1 重来：
-
-```bash
-python generative_city_sim.py reset && python generative_city_sim.py run
-```
+查看[输出文件地图](#15-输出文件地图)可以找到每位居民的状态变化。接下来可以[向一组居民提问](GROUP_INTERVIEW_TUTORIAL.md)，或[设计有无交通限行的对照实验](#9-事件对照实验)。
 
 ### 3.1 长时段快进（Fast-forward）：跑 10 / 60 / 600 天
 
-默认的精细模式每天要跑一遍**日内时刻循环**（每个 tick 每个 agent 一次认知
-LLM 调用，约每 agent 每天数十次），几十上百天就跑不动了。**长时段快进模式**
-把一整天压缩成**每个智能体一条「日简报」**（每 agent 每天仅 1 次 LLM 调用），
-跳过日内时刻循环——实现一种「快进 + 近似」的效果，适合观察**长期**演化。
+精细模式在一天内多次更新每位居民的行动。按天快进跳过这些时刻，每位居民每天生成一条日简报，适合观察长期变化。估算简报数量时，用居民数乘以天数。初始化、其他任务和重试也可能调用模型，费用以实际调用为准。
 
 ```bash
 # 快进跑 600 天：每天每个 agent 生成一条日简报
 python generative_city_sim.py run --sim-days 600 --fast-forward
 ```
 
-- **输出不再按具体时刻**，而是每天一个 `Day N 简报` 块：每个 agent 一行 +
-  当天世界事件提示。
-- **状态仍会「近似推进」并持久化**：情绪/压力等状态按夹逼后的小幅增量更新，
-  目标进度、关系亲密度、记忆与日记都照常写入，日终的成长/兴趣/经济钩子也照跑
-  ——只是分辨率更粗。所以跑完 600 天后，智能体是被真实塑造过的。
-- 关掉 `--fast-forward` 即回到逐时刻的精细模式（默认）。
+- 每个 `Day N 简报` 区块列出居民的简报和当天的环境事件。
+- 情绪、压力、目标和关系按步更新。启用持久化后，这些变化会影响后续运行。
+- 要恢复精细模式，请关闭 `long_run.enabled`，并省略 `--fast-forward`、`--time-unit`、`--sim-months` 和 `--sim-years`。
 
-调参（`config.py` / `dashboard_config.json` 的 `long_run` 段）：
+可以在「配置」中搜索 `long_run` 查看和调整下列选项。
 
 | 字段 | 默认 | 作用 |
 |---|---|---|
 | `long_run.enabled` | `false` | 快进总开关（等价于 `--fast-forward`） |
-| `long_run.brief_llm` | `true` | 用 LLM 写简报；置 `false` 则**零 LLM** 走确定性简报 |
-| `long_run.randomness` | `0.3` | **随机性 0–1**：越高，快进期间**突发事件**越频繁、智能体**状态波动**越大；`0` = 完全确定（无突发、无抖动） |
+| `long_run.brief_llm` | `true` | 设为 `false` 时，简报由规则生成。其他功能仍可能调用模型 |
+| `long_run.randomness` | `0.3` | **随机性 0–1**：越高，快进期间**突发事件**越频繁、智能体**状态波动**越大；`0` 关闭此处的突发和抖动 |
 | `long_run.max_state_delta` | `0.15` | 单步近似状态增量的夹逼上限（按月/按年自动 ×2 / ×3） |
 | `long_run.brief_max_chars` | `240` | 每条日简报的软长度上限 |
 | `long_run.unit` | `"day"` | **步长单位**：`day` / `month` / `year`，见 3.2 |
@@ -199,22 +175,20 @@ python generative_city_sim.py run --sim-days 600 --fast-forward
 **随机性怎么起作用**：每个智能体每天按 `≈0.3×randomness` 的概率掷出一次
 **突发事件**（意外开销/机会/冲突/健康/人际变故……），命中时简报里会自然带出这件
 事、状态也随之明显波动（日志中以 `⚡` 标记）；此外每天都会给情绪/压力等状态叠加
-一层幅度随 `randomness` 增大的零均值抖动（突发日抖动更大）。设 `random_seed` 可复现。
+一层幅度随 `randomness` 增大的零均值抖动（突发日抖动更大）。`random_seed` 能固定程序内的随机抽样，模型回复仍可能变化。
 
 > Dashboard 上也能一键开启：工具栏勾选「长时段快进」、选择「步长单位」、拖动
 > 「随机性」滑杆即可（见第 12 节）。
 
 ### 3.2 大跨度模拟：以「月」「年」为时间单位
 
-按天快进已经够跑一两年，但调用量随天数线性增长：50 个居民跑 10 年 = 18.25 万次
-调用。要跑**数年到数十年**，得把**一步**做大——把一整个月、甚至一整年压缩成
-**每个智能体一条「阶段简报」**。
+50 位居民按天快进十年要生成约 18.25 万条日简报。改成按年快进，每人每年一条阶段简报，总量降到 500 条。月度步长可以保留更多阶段变化。
 
 ```bash
 # 跑 24 个月，一个月一步：每人每月一条月度简报
 python generative_city_sim.py run --sim-months 24
 
-# 跑 10 年，一年一步：50 人 × 10 年 = 500 次调用（按天则是 182,500 次）
+# 跑 10 年，一年一步：50 人 × 10 年 = 500 条年度简报
 python generative_city_sim.py run --sim-years 10
 
 # 也可以分开写：时长按年给，步长仍按月（10 年 = 120 步）
@@ -228,7 +202,7 @@ python generative_city_sim.py run --sim-years 10 --time-unit month
 | 环节 | 粒度 |
 |---|---|
 | 认知（简报、状态增量、目标推进、社交信号、意图） | **每步 1 次 LLM 调用/人**；月/年简报还会给出 2–4 条 `highlights` 里程碑，逐条写进记忆 |
-| 状态增量上限 | 按 `max_state_delta × 2`（月）/ `× 3`（年）夹逼——一个月能明显改变一个人，但不会一步跳到极值 |
+| 状态增量上限 | 按 `max_state_delta × 2`（月）/ `× 3`（年）夹逼，一个月能明显改变一个人，但不会一步跳到极值 |
 | 突发事件 | 期望个数 `≈0.3 × randomness × 天数`，上限 4 件/步，写进同一份简报 |
 | 仿真日历 | **仍按天推进**：一步跨过的是真实日历月/年（闰年、大小月都算对），日号连续 |
 | 关系衰减 | 按「距上次联系的天数」计算，天然吃满整段跨度 |
@@ -243,10 +217,10 @@ python generative_city_sim.py run --sim-years 10 --time-unit month
 **代价**：日内细节、逐日轨迹全部消失，一步之内只剩一条叙事简报和一组累计增量。
 适合做**长期演化**（生涯轨迹、代际、政策的多年后效），不适合看日内行为。
 
-> 步长单位只在快进模式下生效——精细模式的日内时刻表对「一个月」没有意义。
+> 步长单位只在快进模式下生效，精细模式的日内时刻表对「一个月」没有意义。
 
 **在 Dashboard 上跑**：工具栏勾选「长时段快进」，把「步长单位」切成月或年，
-左边的「仿真天数」会跟着变成「仿真月数」/「仿真年数」——填 `10` + `年` 就是跑十年。
+左边的「仿真天数」会跟着变成「仿真月数」/「仿真年数」：填 `10` + `年` 就是跑十年。
 浏览器只提交 `{unit, count}`，天数由服务端按真实日历换算，和 CLI 的 `--sim-years 10`
 得到完全相同的 `sim_days`。
 
@@ -254,7 +228,7 @@ python generative_city_sim.py run --sim-years 10 --time-unit month
 
 ## 4. 核心概念：智能体与仿真循环
 
-每个智能体 = **基本信息 + 状态变量 + 记忆 + 财务 + 关系网络**。
+每个智能体 = 基本信息 + 状态变量 + 记忆 + 财务 + 关系网络。
 
 状态变量（归一化到 [0,1]）：
 
@@ -276,7 +250,7 @@ python generative_city_sim.py run --sim-years 10 --time-unit month
 
 随天数推进累积：episode 记忆、长期总结、情境习惯、日级意图、关系变化、收支与资产变化、技能成长、地点偏好。
 
-> **新特性接入点**：本版三块新特性都"挂"在这个循环上——物理感知发生在 ①感知之前、Skill 在 ①感知与工作 brief 处注入、真实工作在 ④动作执行时按职业触发。下面分别讲。
+> **新特性接入点**：本版三块新特性都"挂"在这个循环上，物理感知发生在 ①感知之前、Skill 在 ①感知与工作 brief 处注入、真实工作在 ④动作执行时按职业触发。下面分别讲。
 
 ---
 
@@ -305,14 +279,14 @@ python generative_city_sim.py run --sim-years 10 --time-unit month
 
 ### 5.2 经济仿真
 
-基于中国个人财务体系的闭环货币系统（配置见 `CONFIG["economy"]`，源文件 `gaworld/settings/economy.py`，实现 `gaworld/economy/finance.py`）：
+基于中国个人财务体系的货币系统（配置见 `CONFIG["economy"]`，源文件 `gaworld/settings/economy.py`，实现 `gaworld/economy/finance.py`）：
 
-- **个税与社保（真实代扣）**：7 档累进税率（3%→45%）、月免征额 5000 元；五险一金按个人缴费率扣缴（养老 8% / 医疗 2% / 失业 0.5% / 公积金 8%）。月末按**实收**工资从活期账户真实代扣，税款入政府部门池，公积金（个人 + 单位配缴）入公积金账户。
+- **个税与社保（真实代扣）**：7 档累进税率（3%→45%）、月免征额 5000 元；五险一金按个人缴费率扣缴（养老 8% / 医疗 2% / 失业 0.5% / 公积金 8%）。月末按实收工资从活期账户真实代扣，税款入政府部门池，公积金（个人 + 单位配缴）入公积金账户。
 - **恩格尔系数消费**：低收入者食品支出占比高、储蓄率低，高收入者相反；8 大消费类目按收入弹性分配。
 - **多账户投资 + 共同市场因子**：活期 / 储蓄 / 投资 / 公积金四账户，保守 / 稳健 / 激进三种组合。月度收益 = 全市场共同因子（每月抽取一次，所有 agent 共享，股灾会同时打击所有人）+ 个体特质噪声，系统性占比由 `investment.market_correlation`（默认 0.7）控制。
 - **宏观经济周期**：扩张 → 峰值 → 收缩 → 谷底四阶段，行业景气独立波动，每日通胀累积。
 
-**货币守恒与部门池**：所有资金流动都有对手方 —— 企业池（发工资、收消费）、政府池（收税、付医保报销）、银行池（结算投资盈亏、放贷）。初始化后系统货币总量守恒到分，每日审计写入 `conservation_audit.csv`（|drift| ≤ 0.01 元），GAWorld-Bench Track A 将其作为硬门槛。部门池允许为负（企业池为负 = 家庭部门净储蓄的镜像）。
+**货币守恒与部门池**：所有资金流动都有对手方，企业池（发工资、收消费）、政府池（收税、付医保报销）、银行池（结算投资盈亏、放贷）。初始化后系统货币总量守恒到分，每日审计写入 `conservation_audit.csv`（|drift| ≤ 0.01 元），GAWorld-Bench Track A 将其作为硬门槛。部门池允许为负（企业池为负 = 家庭部门净储蓄的镜像）。
 
 **现金约束、信贷与熟人借贷**：支出按 活期 → 储蓄提取 → 银行信用额度（默认 2 倍月净薪、年息 18%、月度复利、盈余自动还款）→ 截断 的顺序融资；流动性低于 1 个月开销时按收入弹性削减非必需消费（奢侈类砍得更狠）。消费被截断的 agent 进入 distress 状态：stress 上升，日终可按 closeness×trust 向社交网络上有盈余的好友无息借款（`friend_debts` 双边记账，月结时优先于银行债务偿还）。
 
@@ -331,13 +305,13 @@ python generative_city_sim.py run --sim-years 10 --time-unit month
 
 经济数据写入 `output/economy/`（`daily_ledger.csv` 含 `debt` 列、`wealth_snapshot.csv`、`macro_state.json`、`sectors.json`、`conservation_audit.csv`、`agents/agent_<id>_*`）。
 
-> 这些数字不必靠翻 CSV 来读：控制台「**外部系统**」页签把宏观状态、部门池、守恒审计与
-> 财富分布画成面板，并且可以直接改经济配置、或对**跑着的**仿真排一次货币干预。
+> 这些数字不必靠翻 CSV 来读：控制台「外部系统」页签把宏观状态、部门池、守恒审计与
+> 财富分布画成面板，并且可以直接改经济配置、或对跑着的仿真排一次货币干预。
 > 见 [12.3](#123-外部系统观测台) 与[外部系统教程](EXTERNAL_SYSTEMS_TUTORIAL.md)。
 
 ### 5.3 位置系统与交通
 
-用**类别匹配**而非硬编码地点决定移动："活动类型 → 地点类别 → 地图节点 → 最佳选择"。
+用类别匹配而非硬编码地点决定移动："活动类型 → 地点类别 → 地图节点 → 最佳选择"。
 
 | 活动 | 地点类别 |
 |---|---|
@@ -359,7 +333,7 @@ python generative_city_sim.py run --sim-years 10 --time-unit month
 - **环境事件级联**：如"下雨 → 打车排队 → 烦躁"、"拥堵 → 迟到 → 工作压力"、"促销 → 购物冲动"。
 - 另含需求中断（饥饿 / 疲劳 / 时间压力）、社交偶遇链，以及中断后的日程插入与恢复。
 
-> 第 6 节的"物理环境感知与反应式重规划"是动态行为系统的进一步增强——把节点级拥挤 / 营业状态也接入中断与重规划。
+> 第 6 节的"物理环境感知与反应式重规划"是动态行为系统的进一步增强，把节点级拥挤 / 营业状态也接入中断与重规划。
 
 ### 5.5 兴趣爱好与技能成长
 
@@ -374,27 +348,27 @@ python generative_city_sim.py run --sim-years 10 --time-unit month
 
 ### 5.6 干预评估
 
-PolicySim 风格的推荐与曝光评估，**本地完成、无额外 API、不训练模型**。每步构造 Feed（关系推荐 / 个性化推荐 / 公共议题）→ 曝光控制启发式（相似立场过滤 + 多样性促进）→ 记录五项指标：`stance_score`、`toxicity_score`、`misinformation_risk`、`cross_viewpoint_exposure`、`intervention_reward`，写入 `output/intervention/intervention_metrics.csv`。
+PolicySim 风格的推荐与曝光评估，本地完成、无额外 API、不训练模型。每步构造 Feed（关系推荐 / 个性化推荐 / 公共议题）→ 曝光控制启发式（相似立场过滤 + 多样性促进）→ 记录五项指标：`stance_score`、`toxicity_score`、`misinformation_risk`、`cross_viewpoint_exposure`、`intervention_reward`，写入 `output/intervention/intervention_metrics.csv`。
 
 ---
 
 ### 5.7 家庭与户
 
-在这个特性之前，仿真里**所有居民事实上都是单身**——profile 文本几乎不写婚育，
+在这个特性之前，仿真里所有居民事实上都是单身，profile 文本几乎不写婚育，
 `build_agent()` 没有家庭字段，而社交模块里的 `spouse` / `child` 角色只存在于
-每个 agent 各自 LLM 生成的"场外名单"里：它的确定性兜底**从不生成配偶或子女**，
+每个 agent 各自 LLM 生成的"场外名单"里：它的确定性兜底从不生成配偶或子女，
 而且 A 的配偶和 B 毫无关系。
 
 现在家庭是一等实体。
 
 **它是怎么定出来的**（`gaworld/family/assign.py`）：先按 `年龄段 × 性别` 抽婚姻状态
-（未婚 / 已婚 / 离异 / 丧偶），再把匹配得上的居民在**仿真内**配成夫妻，配不上的补一个
+（未婚 / 已婚 / 离异 / 丧偶），再把匹配得上的居民在仿真内配成夫妻，配不上的补一个
 场外配偶，最后才生成子女、同住长辈和不同住的父母。
 
-顺序刻意是"先状态、后结构"，因为**户型是分配结果的读数，不是预先分配的配额**。
+顺序刻意是"先状态、后结构"，因为户型是分配结果的读数，不是预先分配的配额。
 先按户型占比规划再往里填人，一旦户型旋钮和年龄金字塔打架，就会有一方静默地输掉
-（要 26% 核心家庭、但镇上只有 80 个小孩）。八种户型——独居 / 合租 / 与父母同住 /
-未婚同居 / 夫妻二人 / 核心家庭 / 单亲 / 三代同堂——是读出来的，因此不可能和任何东西矛盾。
+（要 26% 核心家庭、但镇上只有 80 个小孩）。八种户型，独居 / 合租 / 与父母同住 /
+未婚同居 / 夫妻二人 / 核心家庭 / 单亲 / 三代同堂，是读出来的，因此不可能和任何东西矛盾。
 
 **默认跑一遍 51 人的效果**：约 71% 已婚、27% 未婚、其余离异；40 户左右，
 其中 10 对是仿真内夫妻。
@@ -404,14 +378,14 @@ PolicySim 风格的推荐与曝光评估，**本地完成、无额外 API、不�
 | 层 | 做了什么 |
 |---|---|
 | 关系 | 家庭边写成社交模块认识的普通关系记录，kin 角色自动继承衰减率、义务基线与 Dunbar 保护；与家庭矛盾的 LLM 编造配偶会被剪掉 |
-| 共居 | 同户居民**共享同一个 home 节点**——这是"家庭"和"两个地址相同的陌生人"的分界线，共享之后现有的同地点相遇循环才会真的产生家庭互动 |
+| 共居 | 同户居民**共享同一个 home 节点**，这是"家庭"和"两个地址相同的陌生人"的分界线，共享之后现有的同地点相遇循环才会真的产生家庭互动 |
 | 日程 | 接送幼儿园、陪写作业、照料同住老人、给父母打电话、回家吃晚饭，区分工作日/周末，作为高承诺事项注入日程 prompt |
 | 账本 | 育儿与赡养开销按**收入**在家里挣钱的人之间分摊，走经济模块自己的支出通道（守恒）；伴侣在一方现金见底时互相补窟窿（纯转移） |
-| 事件 | 孩子发烧是**一件**事，同一个 tick 同时落到父母两人身上——这是按 agent 独立生成的事件表达不了的 |
+| 事件 | 孩子发烧是**一件**事，同一个 tick 同时落到父母两人身上，这是按 agent 独立生成的事件表达不了的 |
 | 情绪 | 同住家人之间的情绪/压力互相靠拢；全家都平静时不产生任何漂移 |
 
 **一个必须知道的取舍**：`family.pairing.in_sim_pair_share`（默认 `0.6`）是
-**建模旋钮，不是人口学事实**。从一座千万人口的城市里抽 51 个人，他们互为夫妻的
+建模旋钮，不是人口学事实。从一座千万人口的城市里抽 51 个人，他们互为夫妻的
 真实概率约等于 0；在仿真内配对是为了买到"家庭内互动"。要人口学纯净的跑法，
 把它调到 `0.0`，所有配偶都会变成场外家人。
 
@@ -433,8 +407,7 @@ CONFIG["family"]["seed"] = 20260813                      # 换一批家庭
 - 产物 `output/records/family.{summary,household,agent,finance}.jsonl`；
 - Dashboard 主面板的「家庭结构」卡片（见 [12.5](#125-家庭看板卡片与工作台编辑面板)）。
 
-⚠️ **日程有缓存**。想看到家庭真的改变日程，先 `python generative_city_sim.py reset`
-再 `run`，否则已有居民会直接复用上一次生成的基础日程。
+已有居民可能沿用缓存日程。想观察家庭如何改变新日程，可在独立工作区从头运行。重置会清除既有记忆和日志，详见[常见问题](#16-常见问题)。
 
 设计取舍与踩过的坑见 [家庭系统设计](../design/FAMILY_DESIGN.md)。
 
@@ -442,13 +415,13 @@ CONFIG["family"]["seed"] = 20260813                      # 换一批家庭
 
 ### 5.8 大五人格
 
-开关 `CONFIG["personality"]["enabled"]`（**默认 ON**）。以插件形式提供——插件 id `big_five`，
+开关 `CONFIG["personality"]["enabled"]`（默认 ON）。以插件形式提供：插件 id `big_five`，
 在 `gaworld/plugins/builtin_plugins()` 里第一个注册，只挂 `agents.built` 一个钩子，
 代码在 `gaworld/personality/`。
 
-每位居民带一组**离线生成好的**大五（OCEAN）z 分，运行时只读 `data/agents_big5.csv`；
+每位居民带一组离线生成好的大五（OCEAN）z 分，运行时只读 `data/agents_big5.csv`；
 没有这份文件时按人群先验采样（`sampling.*`：`seed` / `correlations` / `rescale`）。
-**人格在一次运行内不漂移**——它是这个人的底色，不是又一个会飘的状态变量。
+人格在一次运行内不漂移，它是这个人的底色，不是又一个会飘的状态变量。
 
 **三条通道**（`personality.channels`，默认全开，可分别关掉）：
 
@@ -477,18 +450,18 @@ CONFIG["personality"]["profile_path"] = "data/agents_big5.csv"   # 人格分数�
 
 **人格分从哪来：先采样 OCEAN，再据此写人物设定**
 
-老流程是反过来的——读每个人 profile 里的「性格与情绪特征」段落，让 LLM 从中打分。
-这在这份语料上不成立：那段文字中位数只有 **20 字**，是标签不是描述；而
+老流程是反过来的，读每个人 profile 里的「性格与情绪特征」段落，让 LLM 从中打分。
+这在这份语料上不成立：那段文字中位数只有 20 字，是标签不是描述；而
 `policy_sensitivity` / `platform_dependence` / `risk_preference` / `voice_propensity` /
 `mobility_intent` 这五个个体级状态变量就写在同一份 profile 里、紧挨着它。
-散文和数字本来就是同一个作者对同一个人的两种写法，从散文打分只是把数字读了回来——
-开放性与 `mobility_intent` 的相关高达 **0.90**，共线性闸门在 O、C、E 三维上判不合格。
+散文和数字本来就是同一个作者对同一个人的两种写法，从散文打分只是把数字读了回来：
+开放性与 `mobility_intent` 的相关高达 0.90，共线性闸门在 O、C、E 三维上判不合格。
 
-现在由 `scripts/author_personality.py` **先采样五维分数，再据此写行为描述**：
-独立性由采样器保证，不再是事后测出来的。只保留两条有文献依据的真实相关——
+现在由 `scripts/author_personality.py` 先采样五维分数，再据此写行为描述：
+独立性由采样器保证，不再是事后测出来的。只保留两条有文献依据的真实相关：
 开放性 ↔ `risk_preference`、外向性 ↔ `voice_propensity`，都是 r≈0.3；C / A / N 独立采样，
 不编造配对。只有明显偏离均值的维度（|z| ≥ 0.5，平均每人 3.0 个）才会被写进文字。
-profile 因此多出一个 `**人格与行为倾向**` 字段，原来的 `**性格与情绪特征**` 在文件里原样不动。
+profile 因此多出一个 `人格与行为倾向` 字段，原来的 `性格与情绪特征` 在文件里原样不动。
 
 ```bash
 python scripts/author_personality.py --agents 1-5 --dry-run   # 看提示词与采样分数，不花钱
@@ -503,14 +476,14 @@ python scripts/big5_effect_ceiling.py                         # 复核幅度
 报告给定幅度下人格与行为的相关能到多大；`big5_collinearity.py --annotate`
 检查五个维度是不是已有状态变量的线性组合，把不合格维度写回 CSV。
 
-`scripts/calibrate_big5.py` **没有删**，只是换了职责：一是给外部导入的 agent 打分
-（社交媒体导入那条路），二是当对照组——用它重新给新语料打分，跟采样得到的真值一比，
+`scripts/calibrate_big5.py` 没有删，只是换了职责：一是给外部导入的 agent 打分
+（社交媒体导入那条路），二是当对照组，用它重新给新语料打分，跟采样得到的真值一比，
 就知道这个打分器到底有多准。
 
-**两个溯源列，会跟着数据一路进到运行产物里。** 人物设定没描述到的维度会被记成 `unstated`
+两个溯源列，会跟着数据一路进到运行产物里。人物设定没描述到的维度会被记成 `unstated`
 并取 **恰好 0**（无行为倾向、不写进提示词），共线性闸门判定不合格的维度会被 `--annotate`
 记成 `redundant`。两者都会进 agent record、进 `output/traits/agent_traits.csv`、
-进 recorder 载荷，并在**每次运行启动时打印出来**。反向生成之后这两列在当前语料上都是空的，
+进 recorder 载荷，并在每次运行启动时打印出来。反向生成之后这两列在当前语料上都是空的，
 所以启动时只剩一行：
 
 ```
@@ -532,18 +505,18 @@ python scripts/big5_effect_ceiling.py                         # 复核幅度
 五个维度现在都可以单独立论。
 
 **一处行为变化**：profile 里有 `人格与行为倾向` 时，`personality_line` 渲染的是这一段，
-**而不是**旧的 `性格与情绪特征` 行——两者在 51 人里有 9 人自相矛盾，而且本来就并排出现在
+而不是旧的 `性格与情绪特征` 行，两者在 51 人里有 9 人自相矛盾，而且本来就并排出现在
 每条提示词的相邻两行。`agent["personality"]` 本身没动，所以按关键词匹配它的四处子系统
 （`dynamic.py` 的原型表与 `is_extrovert`、`finance.py` 的财富驱动、`_heuristic_schedule`
 的睡眠提示）行为与之前完全一致。
 
 **怎么观察它生效**：
 
-- 产物 `output/traits/agent_traits.csv`（`personality.output_dir`）：本次运行**实际生效**的五维分数、来源与启用通道；试水时另有 `output/traits/authored_preview.md`，打分那条路另有 `output/traits/calibration_audit.csv`；
+- 产物 `output/traits/agent_traits.csv`（`personality.output_dir`）：本次运行实际生效的五维分数、来源与启用通道；试水时另有 `output/traits/authored_preview.md`，打分那条路另有 `output/traits/calibration_audit.csv`；
 - 决策依据里多出「性格倾向」一项；
 - 日程 / 日内活动调整 / 目标推导 / 新闻反应的提示词里出现第二人称行为锚句。
 
-**向后兼容**：没有人格数据的 agent、或被关掉的通道，行为与加这个子系统之前**逐位一致**。
+**向后兼容**：没有人格数据的 agent、或被关掉的通道，行为与加这个子系统之前逐位一致。
 
 设计文档见 [`docs/proposals/2026-08-20-big-five-personality.md`](../proposals/2026-08-20-big-five-personality.md)，
 反向生成语料的那次改动见 [`docs/proposals/2026-08-21-personality-corpus-rewrite.md`](../proposals/2026-08-21-personality-corpus-rewrite.md)。
@@ -552,7 +525,7 @@ python scripts/big5_effect_ceiling.py                         # 复核幅度
 
 ### 5.9 离开本市：出差 / 探亲 / 旅行
 
-开关 `CONFIG["travel"]["enabled"]`（**默认 OFF**）。插件 id `travel`。
+开关 `CONFIG["travel"]["enabled"]`（默认 OFF）。插件 id `travel`。
 
 在这个特性之前，城市是一个封闭的盒子：N 个居民，永远 N 个人在场。
 
@@ -560,12 +533,12 @@ python scripts/big5_effect_ceiling.py                         # 复核幅度
 
 - 社交层给每位居民生成了住在外省的场外亲友，档案里明写着他们在哪座城市；
 - 这些关系的允许渠道里就有 `visit`（探望）；
-- 家庭层每周还会派一条日常责任——「抽空给爸妈打个电话**或回去看看**」。
+- 家庭层每周还会派一条日常责任，「抽空给爸妈打个电话或回去看看」。
 
 后半句从来无法执行。本特性补的就是这一步：位移本身。
 
 **谁会走、为什么走**（`gaworld/travel/trigger.py`）。这里刻意**不设一个统一的
-「出行概率」旋钮**——出差、探亲、旅行受三种不同的力驱动，合成一个数就谁也不代表。
+「出行概率」旋钮**，出差、探亲、旅行受三种不同的力驱动，合成一个数就谁也不代表。
 三个驱动量全部取自系统里已有的状态：
 
 | 类型 | 驱动量 | 在外做什么 | 收入 |
@@ -574,37 +547,37 @@ python scripts/big5_effect_ceiling.py                         # 复核幅度
 | **探亲** | 关系 `obligation` + 距上次联系的天数 | 陪家人、帮着料理家里的事 | 无 |
 | **旅行** | 周末 + 够用的流动储蓄 + 大五开放性 + 累积压力 | 逛、吃、走走看看 | 无 |
 
-**探亲这条是核心。** 社交模块的 `decay_relationships` 每天都在给疏于联系的亲人抬高
-`obligation`（那个「愧疚」信号），而这个量此前**没有任何出口**——它只能一直涨。
+探亲这条是核心。社交模块的 `decay_relationships` 每天都在给疏于联系的亲人抬高
+`obligation`（那个「愧疚」信号），而这个量此前**没有任何出口**：它只能一直涨。
 现在它有了：越过阈值会把人拉回老家，回去一趟重置 `last_contact_day`、抬高 closeness、
 让 obligation 落下来。这是一个闭环，而不是又多了一次采样。
 
-**目的地是真实距离。** 复用数字孪生的 34 个省级中心点与 `haversine_km`（离线设计，
-不联网），起点取地图自身的几何中心节点——地图上每个节点本来就带真实经纬度。
+目的地是真实距离。复用数字孪生的 34 个省级中心点与 `haversine_km`（离线设计，
+不联网），起点取地图自身的几何中心节点，地图上每个节点本来就带真实经纬度。
 按距离分两档：1200 km 以内高铁，以外飞机（另加 2 小时地面时间）。
 探亲会优先去场外亲人档案里写的那座城市。
 
-> 票价系数（高铁 0.45 元/km、飞机 0.75 元/km）是**建模猜测**，只决定一趟出行贵不贵，
+> 票价系数（高铁 0.45 元/km、飞机 0.75 元/km）是建模猜测，只决定一趟出行贵不贵，
 > 不支撑任何结论。
 
 **在外期间会发生什么**（这部分是本特性真正的工作量）：
 
 | 方面 | 行为 |
 |---|---|
-| 位置 | `locations["current"]` 写成「异地（北京）」。它是**展示文本，不是节点 id**——不占本市任何地点的拥挤度 |
+| 位置 | `locations["current"]` 写成「异地（北京）」。它是**展示文本，不是节点 id**，不占本市任何地点的拥挤度 |
 | 相遇 | 不与本市任何人构成共处对，**也不与另一个同样在外地的人**（两个毫不相干的人同在北京会共用同一个标签，不排除就会被判成并肩站着） |
 | 交通 | move 阶段走「原地不动」分支，不产生通勤票价，也不给道路拥堵贡献流量 |
-| 本地环境 | 「身边的物理环境」快照转静默——否则它会把**本市**的天气报给人在北京的居民 |
+| 本地环境 | 「身边的物理环境」快照转静默，否则它会把**本市**的天气报给人在北京的居民 |
 | 家庭 | 同住责任自然消失（人不在家），但改为**明说**「你不在家，家里的事这几天得由家人顶着」，而不是静默蒸发 |
 | 感知 | 每个 tick 都告诉他：「你现在不在本市，人在北京（探亲第 2 天，还有 3 天回去）」 |
 | 账 | 往返票在出发当天一次性记账，在外每天按 `daily_surcharge` 记住宿与外食；全部走经济模块的守恒支出通道 |
 
-**回来不是瞬移。** 行程里单独记着 `home_node`（真实节点名），回程从它重建。
+回来不是瞬移。行程里单独记着 `home_node`（真实节点名），回程从它重建。
 这一点看起来多余，其实是整个特性最容易踩的坑：地图的寻路函数对一个不存在的起点
-**不报错**，而是返回「空路线、0 公里」——直接从标签算回程，会得到一趟免费、
+不报错，而是返回「空路线、0 公里」，直接从标签算回程，会得到一趟免费、
 一个 tick 就到家的旅程，而且完全静默。
 
-**出行决定全程纯规则、按种子可复现，不调用 LLM。** 谁在第几天去了哪里，同一个种子跑两次完全一致。在外的日子默认压缩：不生成当天日程、不逐步感知 / 计划 / 反思，每天只调一次日摘要（`compress_away_days`）。
+出行决定全程纯规则、按种子可复现，不调用 LLM。谁在第几天去了哪里，同一个种子跑两次完全一致。在外的日子默认压缩：不生成当天日程、不逐步感知 / 计划 / 反思，每天只调一次日摘要（`compress_away_days`）。
 
 **常用旋钮**（配置面板 →「离开本市」相关项，或直接改 `CONFIG["travel"]`）：
 
@@ -628,11 +601,11 @@ CONFIG["travel"]["seed"] = 20260919                            # 换一批出发
 - 感知文本里出现「你现在不在本市，人在……」。
 
 ⚠️ **默认关是有原因的**：它改变每天城里还剩多少人，进而改变相遇密度与社交动力学。
-**开启前后的 run 不可比**，和货币改造、道路拥堵是同一类。
+开启前后的 run 不可比，和货币改造、道路拥堵是同一类。
 
 **休假的收入**：探亲 / 旅行占用的工作日，在职居民按一天的合同工资领带薪年假，每年
 `paid_leave_days_per_year` 天（默认 5，法定最低档），之后记无薪假；周末不算，出差本来就是工作。
-（2026-10-03 之前这里不发钱，而经济模块又会在外地把人改去「工作」——两处都已修。）
+（2026-10-03 之前这里不发钱，而经济模块又会在外地把人改去「工作」：两处都已修。）
 
 设计与踩过的坑见
 [`docs/proposals/2026-09-19-agents-leaving-the-city.md`](../proposals/2026-09-19-agents-leaving-the-city.md)。
@@ -642,14 +615,14 @@ CONFIG["travel"]["seed"] = 20260919                            # 换一批出发
 ## 6. 新特性一：物理环境感知与反应式重规划
 
 > 模块：`gaworld/world/local_physical.py`、`gaworld/memory/spatial_preferences.py`。
-> 设计原则：**全部配置门控、纯规则（无新增 LLM 调用）、向后兼容**——缺数据时每一层自动空转。所有开关在 `CONFIG["environment"]`。
+> 设计原则：全部配置门控、纯规则（无新增 LLM 调用）、向后兼容：缺数据时每一层自动空转。四项开关都在 `CONFIG` 顶层。
 > 完整设计与参数表：[`docs/physical_env_perception_changelog.md`](../dev/physical_env_perception_changelog.md)。
 
-它把城市地图里早已定义却从未被调用的节点级 `occupancy`（占用）与 `is_open`（营业）状态接入认知循环，让智能体真正感知并反应**当下身边**的物理环境。分五层（P0–P4）：
+它把城市地图里早已定义却从未被调用的节点级 `occupancy`（占用）与 `is_open`（营业）状态接入认知循环，让智能体真正感知并反应当下身边的物理环境。分五层（P0–P4）：
 
 ### P0 — 局部物理感知
 
-每个 tick 从"谁在哪"重算节点占用，并写入仿真时间使营业判断生效。每个智能体感知前生成当前位置快照（**拥挤度 / 是否营业 / 当地天气 / 异常标记**），可选地以"身边的物理环境：…"片段注入感知上下文。
+每个 tick 从"谁在哪"重算节点占用，并写入仿真时间使营业判断生效。每个智能体感知前生成当前位置快照（拥挤度 / 是否营业 / 当地天气 / 异常标记），可选地以"身边的物理环境：…"片段注入感知上下文。
 
 ### P1 — 结构化事件反应
 
@@ -657,7 +630,7 @@ CONFIG["travel"]["seed"] = 20260919                            # 换一批出发
 
 ### P2 — 异常作为一等公民
 
-`env/system.py` 给每个事件打 `anomaly` / `anomaly_score`，代表对常态的偏离——日常天气、小波动不算；极端 / 突发 / 应急 / 高严重度才算。异常会提升中断优先级、可强制不可恢复反应、情绪影响更强。局部"人流骤增"（占用率高且较上一 tick 跳变大）会涌现为 `crowd_anomaly` 中断。
+`env/system.py` 给每个事件打 `anomaly` / `anomaly_score`，代表对常态的偏离：日常天气、小波动不算；极端 / 突发 / 应急 / 高严重度才算。异常会提升中断优先级、可强制不可恢复反应、情绪影响更强。局部"人流骤增"（占用率高且较上一 tick 跳变大）会涌现为 `crowd_anomaly` 中断。
 
 ### P3 — 当日重规划
 
@@ -665,7 +638,7 @@ CONFIG["travel"]["seed"] = 20260919                            # 换一批出发
 
 ### P4 — 结构化空间学习（可持久化）
 
-`spatial_preferences.py` 把**地点绑定**的异常经历（拥挤、关门，不含全城宏观异常）累积为该地点的规避分，按时段加权、按天衰减。规避分超阈值后，`redirect_for_aversion` 把智能体引导到同类、规避更低的替代地点。偏好按 agent 持久化到 `output/memory/agent_<id>_env_preferences.json`（仅 `stateful=True` 时），跨运行保留。
+`spatial_preferences.py` 把地点绑定的异常经历（拥挤、关门，不含全城宏观异常）累积为该地点的规避分，按时段加权、按天衰减。规避分超阈值后，`redirect_for_aversion` 把智能体引导到同类、规避更低的替代地点。偏好按 agent 持久化到 `output/memory/agent_<id>_env_preferences.json`（仅 `stateful=True` 时），跨运行保留。
 
 ### 怎么开关 / 调参
 
@@ -673,11 +646,10 @@ CONFIG["travel"]["seed"] = 20260919                            # 换一批出发
 
 ```python
 from gaworld.settings import CONFIG
-env = CONFIG["environment"]
-env["local_physical"]["enabled"]       # P0/P2 涌现异常
-env["anomaly"]["enabled"]              # P2 检测
-env["replan"]["enabled"]              # P3 区间重排
-env["spatial_preferences"]["enabled"]  # P4 学习 + 持久化（还需顶层 stateful=True）
+CONFIG["local_physical"]["enabled"]       # P0/P2 涌现异常
+CONFIG["anomaly"]["enabled"]              # P2 检测
+CONFIG["replan"]["enabled"]              # P3 区间重排
+CONFIG["spatial_preferences"]["enabled"]  # P4 学习 + 持久化（还需顶层 stateful=True）
 ```
 
 常用阈值（默认值）：`local_physical.crowd_busy_ratio=0.6` / `crowd_packed_ratio=0.9`、`anomaly.severity_threshold=0.65`、`replan.window_minutes=120`、`spatial_preferences.avoid_threshold=1.5` / `half_life_days=7.0`。
@@ -692,12 +664,12 @@ env["spatial_preferences"]["enabled"]  # P4 学习 + 持久化（还需顶层 st
 
 ## 7. 新特性二：可复用 Skill 库
 
-> 模块：`gaworld/skills/`。完整设计与 API：[`docs/SKILL_SYSTEM.md`](../design/SKILL_SYSTEM.md)。
+> 在[技能系统设计与 API](../design/SKILL_SYSTEM.md)中查看 `gaworld/skills/` 如何记录、复用和更新技能。
 
-与"兴趣 / 技能成长"并行，Skill 库给智能体一批**可复用、可重排版的小技能**，思路接近 Claude Code 的 Skill。每条 Skill 是一个 **Markdown + YAML frontmatter** 文件（`name` / `description` / `triggers` / 正文），两种来源：
+与"兴趣 / 技能成长"并行，Skill 库给智能体一批可复用、可重排版的小技能，思路接近 Claude Code 的 Skill。每条 Skill 是一个 Markdown + YAML frontmatter 文件（`name` / `description` / `triggers` / 正文），两种来源：
 
 - **全局库** `data/skills/*.md`：手写，所有 agent 都能挂载（仓库已自带 `poster-layout-grid.md`、`structured-code-review.md`）；
-- **私有库** `output/memory/agent_<id>_skills/*.md`：agent 从自己最近经历**自动提炼**得到。
+- **私有库** `output/memory/agent_<id>_skills/*.md`：agent 从自己最近经历自动提炼得到。
 
 运行时 Skill 会自动注入到 `perception` 提示词与工作 brief 的 `【可用技能】` 块里，影响认知与工作产物。
 
@@ -727,18 +699,16 @@ from gaworld.skills import SkillRegistry
 SkillRegistry().attach_to_agent(agent, "your-skill")   # 全局技能挂到 agent
 ```
 
-私有技能不需要挂载，`list_for_agent` 会自动算上；同 id 时**私有优先于全局**。
+私有技能不需要挂载，`list_for_agent` 会自动算上；同 id 时私有优先于全局。
 
 ### 7.3 打开"从经历自动提炼私有技能"
 
-默认**关闭**。打开：
+在「配置」搜索 `memory.skill_consolidation`。代码默认开启，技能插件每 3 个仿真日检查一次，回看最近 3 天的经历。少于 2 条时跳过。达到门槛后，只有提炼出有效技能才会生成私有文件。
 
 ```python
-CONFIG["memory"]["skill_consolidation"]["enabled"] = True
-# every_days=5 每 5 个仿真日跑一次；lookback_days=5；min_episodes=4
+from gaworld.settings import CONFIG
+print(CONFIG["memory"]["skill_consolidation"])
 ```
-
-之后 `run_daily_memory_lifecycle` 会按周期给每个 agent 调一次提炼，写到其私有目录（同名覆盖、越改越准）。
 
 ### 7.4 注入开关
 
@@ -748,15 +718,15 @@ CONFIG["skills"]["inject_into_work_brief"]  # 工作 brief 附【可用技能】
 CONFIG["skills"]["max_per_prompt"]          # cognition 注入上限（默认 4）
 ```
 
-关掉开关或没有 skill 时，提示词不变——这是向后兼容的关键。
+关掉开关或没有 skill 时，提示词不变：这是向后兼容的关键。
 
 ---
 
 ## 8. 新特性三：真实工作任务系统
 
-> 模块：`gaworld/work/`。使用细节：[`docs/REAL_WORK_USAGE.md`](REAL_WORK_USAGE.md)；设计：[`docs/REAL_WORK_DESIGN.md`](../design/REAL_WORK_DESIGN.md)。
+> 按[真实工作使用指南](REAL_WORK_USAGE.md)配置任务，或查看 `gaworld/work/` 的[系统设计](../design/REAL_WORK_DESIGN.md)。
 
-让居民根据**职业 / 技能 / 兴趣**去做**真实**的工作，并能在一个 mock 工作机会市场上浏览、接单、结算。产物是真文件：
+让居民根据职业 / 技能 / 兴趣去做真实的工作，并能在一个 mock 工作机会市场上浏览、接单、结算。产物是真文件：
 
 | deliverable | 产物 | 典型职业 |
 |---|---|---|
@@ -798,7 +768,7 @@ output/work/
 ### 8.3 与其它系统联动
 
 - **兴趣 / 技能成长**：`growth_profile` 里计划发展的技能 / 兴趣会并入能力匹配面（不改 schema）；
-- **Skill 库**：router 投递 brief 时用 `chosen_action + activity` 文本匹配 agent 持有的 Skill，最多取 3 个追加到 brief 末尾——**adapter 无需改动**，Skill 指导会自然进入工作上下文。
+- **Skill 库**：router 投递 brief 时用 `chosen_action + activity` 文本匹配 agent 持有的 Skill，最多取 3 个追加到 brief 末尾，adapter 无需改动，Skill 指导会自然进入工作上下文。
 
 ### 8.4 常用旋钮（`CONFIG["real_work"]`）
 
@@ -818,7 +788,7 @@ output/work/
 
 ## 9. 事件对照实验
 
-GAWorld 的招牌高级功能：在**有事件 / 无事件**两条分支并行跑并出对比报告。
+GAWorld 的招牌高级功能：在有事件 / 无事件两条分支并行跑并出对比报告。
 
 ```bash
 python generative_city_sim.py compare-event \
@@ -840,14 +810,14 @@ with_event/    ...        ← 有事件分支（logs / memory / state / interven
 without_event/ ...        ← 无事件分支（对照）
 ```
 
-报告同时含常规状态指标（情绪 / 压力 / 经济安全 / 出行成本变化）与干预指标（stance / toxicity / misinformation / cross_viewpoint 差异）。`--seed` 保证可复现。
+报告同时含常规状态指标（情绪 / 压力 / 经济安全 / 出行成本变化）与干预指标（stance / toxicity / misinformation / cross_viewpoint 差异）。`--seed` 用于固定程序内的随机抽样。模型回复仍可能变化，正式比较时请保留配置并重复运行。
 
-> 这是观察**新特性是否生效**的好入口：选一个会造成拥挤 / 关门 / 应急的事件，对比两分支的重规划与地点规避行为差异。
+> 这是观察新特性是否生效的好入口：选一个会造成拥挤 / 关门 / 应急的事件，对比两分支的重规划与地点规避行为差异。
 
 ### 9.1 平行世界：两个以上分支
 
-`compare-event` 固定分叉成两条支线并比较**最后一行**。当你要问的是别的问题——
-几种强度哪个更狠、两段历史**从哪一步**开始分开、这件事究竟落在**谁**身上——
+`compare-event` 固定分叉成两条支线并比较最后一行。当你要问的是别的问题：
+几种强度哪个更狠、两段历史从哪一步开始分开、这件事究竟落在谁身上：
 就用平行世界：一次实验最多 8 个世界，共用同一批居民、同一个种子、同一个天数和模型，
 唯一的区别是发生了什么。
 
@@ -884,14 +854,14 @@ worlds/<world_id>/ ...     ← 每个世界一棵完整的仿真产物树（含 
 
 比 `compare-event` 多出来的三件事：
 
-- **逐步偏离度**：每一步该世界与基准的平均绝对差，以及它第一次**稳定**越过阈值的那一步
+- **逐步偏离度**：每一步该世界与基准的平均绝对差，以及它第一次稳定越过阈值的那一步
   （只越一步就掉回去的算 LLM 随机性，不算分叉）。
-- **逐人影响**：同一个居民在两个世界里的终局差距，按大小排序——人群均值会把个体抹平。
-- **世界还能带 `config` 补丁**：改的是规则而不是事件，用来做税制 / 环境参数的对照。
+- **逐人影响**：同一个居民在两个世界里的终局差距，按大小排序：人群均值会把个体抹平。
+- 世界还能带 `config` 补丁：改的是规则而不是事件，用来做税制 / 环境参数的对照。
   补丁深合并，只写要改的那片叶子；种子、天数、居民名单和各世界的输出目录是保留键，
   写了会直接报错（它们是让比较成立的对照基准和隔离边界）。
 
-⚠️ **先跑安慰剂**。GAWorld 的认知由 LLM 驱动，配置完全相同的两个世界也不会跑出
+⚠️ 先跑安慰剂。GAWorld 的认知由 LLM 驱动，配置完全相同的两个世界也不会跑出
 完全相同的历史，偏离度里天然含一份与事件无关的噪声。加一个"发生了但没有实质影响"的
 事件世界，它的偏离度就是噪声底噪；真实干预必须明显高过它，结论才成立。
 
@@ -911,7 +881,7 @@ python generative_city_sim.py interview --agent-id 31 --questions-file questions
 
 ### 10.1 群体采访：一次问一群人
 
-单人访谈回答的是「31 号居民怎么想」。要回答「**这群人**怎么想、答案会不会按城市／年龄／
+单人访谈回答的是「31 号居民怎么想」。要回答「这群人怎么想、答案会不会按城市／年龄／
 户籍分化」，用控制台的「群体采访」页签（`/site/dashboard/survey.html`）。它和单人访谈的
 差别是结构性的，不是套个循环：
 
@@ -924,14 +894,14 @@ python generative_city_sim.py interview --agent-id 31 --questions-file questions
 | 产出 | stdout 上的 JSON | 会话落盘 + 统计 + 分组分布 + 一份完整 Markdown |
 
 三步：选受访者 → 出题 → 看结果（然后可追问，或下载文档）。开跑前面板会先显示
-**这一轮要花多少次模型调用**（受访者数 × 问题数）——80 人 × 5 题是 400 次。
+**这一轮要花多少次模型调用**（受访者数 × 问题数），80 人 × 5 题是 400 次。
 
 两个值得知道的性质：
 
-- **采访不写入智能体的长期记忆。** 它是对人口的一次观测，不是干预：一次「居民记得
+- 采访不写入智能体的长期记忆。它是对人口的一次观测，不是干预：一次「居民记得
   自己被调查过」的运行和一次没有的运行是两个不同的实验，这不该作为提问的副作用发生。
 - **选择题答了选项之外的东西不会被硬塞进某个桶**，而是标记为未解析、原话仍进文档、
-  但不计入统计，并写明有多少份——否则就是替受访者编了一个意见，或者在不说明的情况下
+  但不计入统计，并写明有多少份，否则就是替受访者编了一个意见，或者在不说明时
   缩小了分母。
 
 某一座城市那一份也可以单独跑（面板就是按城市分进程调用它的）：
@@ -965,9 +935,9 @@ python generative_city_sim.py create-agent-from-social --file output/source_page
 ## 11. 分布式 relay：多机通信
 
 > 模块：relay 客户端 `gaworld/distributed/comm.py`（`DistributedRelayClient`）、relay 服务器 `gaworld/apps/distributed_comm_server.py`。
-> 设计原则：**配置门控、连不上自动降级（`fail_fast=False` 时静默空转）、向后兼容**——不开启或单机运行完全不受影响。所有开关在 `CONFIG["distributed"]`。
+> 设计原则：配置门控、连不上自动降级（`fail_fast=False` 时静默空转）、向后兼容，不开启或单机运行完全不受影响。所有开关在 `CONFIG["distributed"]`。
 
-当一次实验的智能体规模超过单机算力，或你想把不同人群放到不同机器上跑时，可以开启**分布式模式**：用一台 relay 服务器做"集合点"，每台机器（node）只跑自己负责的那部分智能体，跨机器的智能体之间通过 relay 交换消息（收件箱 / 跨机通信）。收到的远端消息会以「跨机器通信消息：…」片段注入对方的**感知上下文**，从而影响其后续 LLM 决策——这是一种规则化的轻量通信，发送侧不额外消耗 LLM。
+当一次实验的智能体规模超过单机算力，或你想把不同人群放到不同机器上跑时，可以开启**分布式模式**：用一台 relay 服务器做"集合点"，每台机器（node）只跑自己负责的那部分智能体，跨机器的智能体之间通过 relay 交换消息（收件箱 / 跨机通信）。收到的远端消息会以「跨机器通信消息：…」片段注入对方的感知上下文，从而影响其后续 LLM 决策，这是一种规则化的轻量通信，发送侧不额外消耗 LLM。
 
 ### 11.1 架构
 
@@ -984,11 +954,11 @@ python generative_city_sim.py create-agent-from-social --file output/source_page
 ```
 
 - **relay 服务器**：独立 HTTP 服务，默认 `0.0.0.0:8877`，把目录与消息持久化到 `output/distributed/relay_state.json`（最多保留 `max_messages` 条，默认 20000）。主要端点：`/health`、`/register`、`/directory`、`/message/send`、`/message/poll`、`/snapshot`。
-- **relay 客户端**：每个仿真进程按 `CONFIG["distributed"]` 建一个 `DistributedRelayClient`，挂在仿真循环上——启动时 `register_agents` 登记本机智能体并换回**全集群目录**；每个 tick `poll_messages` 拉取发给本机智能体的来信（每人每步最多 `max_inbound_per_step` 条）；每个智能体动作后以 `send_probability` 概率 `send_agent_messages`，向某个远端智能体投递一条由其活动/反思/结果模板化而成的更新（每步最多 `max_outbound_per_step` 条）。
-- **cluster（集群）**：逻辑分组，只有**同一 cluster** 的智能体能互相看见与通信；`node_id` 标识机器（留空自动用 `主机名-pid`）。
-- **智能体分区**：每台机器用 `local_agent_ids` 指定自己负责的子集（开启分布式且非空时**覆盖**顶层 `agent_ids`）；远端对端默认从 relay 目录自动发现，也可用 `peer_agent_ids` 显式钉死。
+- **relay 客户端**：每个仿真进程按 `CONFIG["distributed"]` 建一个 `DistributedRelayClient`，挂在仿真循环上：启动时 `register_agents` 登记本机智能体并换回全集群目录；每个 tick `poll_messages` 拉取发给本机智能体的来信（每人每步最多 `max_inbound_per_step` 条）；每个智能体动作后以 `send_probability` 概率 `send_agent_messages`，向某个远端智能体投递一条由其活动/反思/结果模板化而成的更新（每步最多 `max_outbound_per_step` 条）。
+- **cluster（集群）**：逻辑分组，只有同一 cluster 的智能体能互相看见与通信；`node_id` 标识机器（留空自动用 `主机名-pid`）。
+- **智能体分区**：每台机器用 `local_agent_ids` 指定自己负责的子集（开启分布式且非空时覆盖顶层 `agent_ids`）；远端对端默认从 relay 目录自动发现，也可用 `peer_agent_ids` 显式钉死。
 
-> 同一台 relay 服务器也是 OpenClaw 外部智能体接入的后端（额外带 token 鉴权与 tick 时钟同步），那部分见 [`docs/OPENCLAW_INTEGRATION.md`](../integrations/OPENCLAW_INTEGRATION.md)。
+> OpenClaw 外部智能体也通过这台中继服务器接入。令牌鉴权和时钟同步的做法见 [OpenClaw 接入指南](../integrations/OPENCLAW_INTEGRATION.md)。
 
 ### 11.2 配置（`CONFIG["distributed"]`）
 
@@ -1019,7 +989,7 @@ python generative_city_sim.py serve-distributed --host 0.0.0.0 --port 8877
 # 看到 [distributed-relay] listening on http://0.0.0.0:8877 即成功
 ```
 
-**② 在每个 node 上配置**（改 `config.py`，或用 dashboard / `GAWORLD_CONFIG_OVERRIDES` 覆盖）：
+**② 在每个 node 上配置**（用控制台或 `GAWORLD_CONFIG_OVERRIDES` 设置）：
 
 ```python
 CONFIG["distributed"]["enabled"]           = True
@@ -1038,7 +1008,7 @@ python generative_city_sim.py run
 
 Node A 的智能体触发外发时，消息按 `to_agent` 投到 relay；Node B 的智能体在下一次 poll 时收到，并在感知里看到「跨机器通信消息：…」。
 
-> **想先在单机验证？** 启动 relay 后开两个终端，各自 `enabled=True`、`base_url=http://127.0.0.1:8877`、`local_agent_ids` 设成两个不重叠子集，即可在一台机器上模拟两个 node。
+> 想先在单机验证？启动 relay 后开两个终端，各自 `enabled=True`、`base_url=http://127.0.0.1:8877`、`local_agent_ids` 设成两个不重叠子集，即可在一台机器上模拟两个 node。
 
 ### 11.4 怎么观察它生效
 
@@ -1053,7 +1023,7 @@ curl "http://<relay-ip>:8877/directory?cluster=myexp"   # 看到各机器登记�
 ### 11.5 常见坑
 
 - **互相看不见** → 多半是 `cluster` 名不一致，或 `base_url` 还停在默认的 `127.0.0.1`（远端机器必须填 relay 的可达 IP，并在防火墙放行该端口）。
-- **智能体重复** → 各机器的 `local_agent_ids` **不要重叠**，每个智能体只应活在一台机器上。
+- **智能体重复** → 各机器的 `local_agent_ids` 不要重叠，每个智能体只应活在一台机器上。
 - **完全没有跨机消息** → 确认 relay 已启动且各 node `enabled=True`；调试期把 `fail_fast` 设为 `True`，连接问题会直接抛错而不是静默降级。
 - **只想收不想发**（如某台机器只作观察）→ 把 `max_outbound_per_step` 设为 `0`。
 
@@ -1067,7 +1037,7 @@ GAWorld 自带一个本地 Dashboard，用网页做配置、运行控制、记�
 
 ```bash
 python generative_city_sim.py dashboard --port 8766
-# 浏览器打开 http://127.0.0.1:8766/dashboard
+# 浏览器打开 http://127.0.0.1:8766/console
 ```
 
 功能面板：
@@ -1083,15 +1053,19 @@ python generative_city_sim.py dashboard --port 8766
 | 记忆查看 | 检查单个智能体的记忆内容 |
 | 访谈执行 | 对智能体提问并查看回答 |
 | 日志查看 | 实时查看运行日志 |
-| 人生事件 | 给指定居民排一件事（生日 / 疾病 / 换工作 / 失业 / 关系破裂……），可覆盖标题、描述、强度与发生时刻。**「换工作」「失业」不是纯文本事件**：它们会真的改写这个人的职业与收入——选「换工作」时会多出一个「新职业」输入框，留空则自动跨行业转岗（见 [FEATURES](../FEATURES.md) 的「就业事件」一行） |
+| 人生事件 | 在「居民与事件」中选居民。点推荐项先看草稿，或选模板、自定义事件。默认发给当前居民，模板和自定义事件还可指定多人或确认发给全体参与居民。「换工作」和「失业」会改变模拟职业与收入，「新职业」留空时自动转行。 |
 | 外部系统 | 观察并编辑世界本身：货币系统、外部环境生成器、对外服务连接（见 [12.3](#123-外部系统观测台)） |
 
-**配置覆盖**：Dashboard 的修改写入 `dashboard_config.json`，运行时**覆盖** `config.py` 的基础配置（`config.py` ← 基础，`dashboard_config.json` ← 覆盖）。想恢复原始值，删除 `dashboard_config.json` 即可。
+**安排一次人生事件**。例如想让一位居民在第 3 天上午换工作，选择「换工作」并填写新职业，把触发方式改为「指定仿真时间」，填入 `3` 和 `10:45`。调整强度，查看直接状态增量。实际变化还取决于当时的状态上限、其他事件与仿真规则。核对姓名和时间后点「将事件加入队列」。
+
+事件在到达指定时间后的首个可用时间步触发。快进时按所在时段结算。只有当时参与仿真的居民才会收到事件。可在「事件记录」中勾选「只看当前居民」，全体事件也会列出。选「待触发」即可撤回，已触发的事件无法撤回。
+
+在本地单人模式下，控制台将修改保存到 `dashboard_config.json`。想撤销某个值，在「配置」找到对应项，选择恢复默认即可。更多信息见[配置与开关总表](#14-配置与开关总表)。
 
 ### 12.1 Agent Studio（单智能体构建/查看器）
 
-控制台工具栏点 **「Agent Studio ↗」**，或直接打开
-`http://127.0.0.1:8766/site/dashboard/studio.html`。它聚焦**一个**智能体，
+在控制台选择「智能体工作台」，或直接打开
+`http://127.0.0.1:8766/site/dashboard/studio.html`。它聚焦一个智能体，
 分七步展示与编辑，字段全部对应 GAWorld 的真实种子模型：
 
 | 步骤 | 内容 | 数据来源 |
@@ -1105,8 +1079,8 @@ python generative_city_sim.py dashboard --port 8766
 | 7 复核 · 部署 | 摘要、可选采访、保存、用此居民运行仿真 | — |
 
 **写回规则**：状态变量与身份写入状态 CSV
-（`data/hangzhou_agents_state_init.csv`）并**同步**进 profile MD 的
-`**核心状态变量**` 与 `**研究增强变量初始化**` 两处（CSV 为权威源，避免漂移）；
+（`data/hangzhou_agents_state_init.csv`）并同步进 profile MD 的
+`核心状态变量` 与 `研究增强变量初始化` 两处（CSV 为权威源，避免漂移）；
 叙事编辑写 profile 块；「创建」追加一行 CSV + 一个 profile 块（复用导入-agent 的
 格式，保留 BOM）。社交与财务面板读运行产物，未跑仿真时优雅降级为占位。
 
@@ -1120,23 +1094,23 @@ python generative_city_sim.py dashboard --port 8766
 ### 12.2 Population Studio（人口生成与群体模拟）
 
 Agent Studio 造一个居民，Population Studio 造一座小镇并按群体模拟它。
-控制台「**人口与群体**」页签，或直接
+控制台「人口与群体」页签，或直接
 `http://127.0.0.1:8766/site/dashboard/population.html`。
 
-五个步骤：**选模板 → 人口结构 → 心理状态 → 跑模拟 → 检查结果**。
+五个步骤：选模板 → 人口结构 → 心理状态 → 跑模拟 → 检查结果。
 
 - 第 1 步选中预设后会显示它是什么人口、什么时候该用它；随机种子的说明是
   「换个数字就是另一批人，填回同一个数字还是原来那批人」。
 - 第 2 步给出**目标 vs 实际对照表**：达不成的旋钮会显示相对偏差，而不是假装达成了；
   同时有年龄金字塔、收入洛伦兹曲线、社交网络度分布。
-- 第 3 步的雷达图画的是**均值 + P25–P75 包络**——群体是一个分布，只画均值多边形会误报。
+- 第 3 步的雷达图画的是均值 + P25–P75 包络，群体是一个分布，只画均值多边形会误报。
 - 第 4 步可以选**后端模型**（`gaworld/llm/providers.py` 里配好的 provider，例如本地 ollama），
-  跑完显示每日群体简报与**实测** LLM 调用数。
+  跑完显示每日群体简报与实测 LLM 调用数。
 - 第 5 步把 L1–L4 判定翻译成一句话结论 + 「可以用来 / 不要用来」清单，
   并把写出的三个人口文件做成可直接点开的链接（附前几行预览）。
 
 所有指标都是**中英文双标**（「压力 stress」），标签来自 `GET /api/population/schema`
-的 `labels` 字段——面板不再自己抄一份中文名，同一个量在不同卡片里不会长成两个样子。
+的 `labels` 字段，面板不再自己抄一份中文名，同一个量在不同卡片里不会长成两个样子。
 
 右侧常驻**参数体检**：不生成任何人、瞬时返回、参数冲突时直接指出该动哪个旋钮并给出可达区间。
 
@@ -1150,10 +1124,10 @@ Agent Studio 造一个居民，Population Studio 造一座小镇并按群体模�
 
 ### 12.3 外部系统观测台
 
-> 本节是**摘要**。完整教程（含干预机制原理、守恒记账、完整参数与 API）见
+> 本节是摘要。完整教程（含干预机制原理、守恒记账、完整参数与 API）见
 > [外部系统教程](EXTERNAL_SYSTEMS_TUTORIAL.md)。
 
-前两个面板对着 **agent**；这个面板对着**世界本身**。控制台「**外部系统**」页签，
+前两个面板对着 agent；这个面板对着世界本身。控制台「外部系统」页签，
 或直接 `http://127.0.0.1:8766/site/dashboard/external.html`。
 
 三个子面板，每个都是左边观察、右边编辑：
@@ -1168,20 +1142,20 @@ Agent Studio 造一个居民，Population Studio 造一座小镇并按群体模�
 形状渲染控件，后端按现有配置的类型把补丁强制成形（`"0.09"` → `0.09`），不认识的键
 丢弃并在响应里回报。约 150 个旋钮因此可编辑，且加一个新旋钮不需要动面板代码。
 
-**不需要背名词**：几乎每个指标和旋钮旁边都有一个 **?**，鼠标移上去给一句白话说明，说的是
-「这个数意味着什么、改了会怎样」——比如失业率会明确告诉你它并不会真的让谁丢工作。
+**不需要背名词**：几乎每个指标和旋钮旁边都有一个 ?，鼠标移上去给一句白话说明，说的是
+「这个数意味着什么、改了会怎样」，比如失业率会明确告诉你它并不会真的让谁丢工作。
 说明存在 `external.js` 的 `HELP` 表里，按「完整路径 → 末段键名」两级查找，所以社保里的
 `unemployment_rate` 和宏观里的失业率不会被解释成同一件事。复用的是 `help.js`
 （`data-help` 属性 + 深色浮层，支持键盘聚焦）。
 
 **两种"改"要分清**：
 
-- **配置**写进 `dashboard_config.json`，**下一次**运行生效，适合做对照实验；
-- **干预**写进 `output/economy/interventions.json`，跑着的仿真在**下一个日边界**消费它。
+- 配置写进 `dashboard_config.json`，下一次运行生效，适合做对照实验；
+- 干预写进 `output/economy/interventions.json`，跑着的仿真在下一个日边界消费它。
 
-干预不去写 `output/economy/macro_state.json`——那是 run 的*产物*，仿真在
+干预不去写 `output/economy/macro_state.json`，那是 run 的*产物*，仿真在
 `on_simulation_start` 从配置重建宏观状态、从不回读它，改它会看起来生效而实际无效。
-干预排在周期推进**之后**执行，所以你设的值不会被当天的周期漂移乘掉；但当天的物价累积已经做完，
+干预排在周期推进之后执行，所以你设的值不会被当天的周期漂移乘掉；但当天的物价累积已经做完，
 设的通胀率从次日起才参与累积，而且只有打开 `economy.macro.inflation` 时物价才进账本（默认只是显示）。给部门池注资会
 同步移动守恒基准 `initial_system_total`，因此每日审计把有意的注资记成注资，而不是
 报成 drift（漏钱）。
@@ -1195,8 +1169,8 @@ Agent Studio 造一个居民，Population Studio 造一座小镇并按群体模�
 
 ### 12.4 平行世界实验台
 
-控制台「**平行世界**」页签 → `http://127.0.0.1:8766/site/dashboard/worlds.html`。
-[§9.1](#91-平行世界两个以上分支) 的交互式版本：**左边设计，右边观测**。
+打开「研究工作台 → 平行世界」，或访问 `http://127.0.0.1:8766/site/dashboard/research.html?tab=worlds`。
+[§9.1](#91-平行世界两个以上分支) 的交互式版本：左边设计，右边观测。
 
 左边定义世界之间差什么：实验设置（天数 / 种子 / 居民 / 模型 / 并发度，对所有世界一致）、
 世界卡片（改名、设为基准、复制、删除）、每个世界的事件列表（第几天 / 几点 / 名称 / 描述）。
@@ -1213,13 +1187,13 @@ Agent Studio 造一个居民，Population Studio 造一座小镇并按群体模�
 | 谁被改变了 | 逐人偏离度，按大小排序 |
 
 图例上点掉某个世界，四张图会同时把它藏起来。底部「逐帧回放」链接把任意一个世界的轨迹
-送进[§12 的仿真回放页](#12-dashboard-使用指南)——每个世界都是一次完整仿真。
+送进[§12 的仿真回放页](#12-dashboard-使用指南)：每个世界都是一次完整仿真。
 
 运行时底部逐个世界显示进度（`排队中 → 运行中 D2 → 完成`）。一个世界失败不影响其它世界，
 失败原因（配额、连不上模型等）原样显示，完整日志在 `worlds/<world_id>/run.log`。
 同一时刻只允许一个实验在跑。
 
-历史下拉里能打开任何一次旧实验，包括**已有的 `compare-event` 结果**——它们会被当场适配成
+历史下拉里能打开任何一次旧实验，包括已有的 `compare-event` 结果：它们会被当场适配成
 两世界实验用新图表打开，磁盘上什么都不改；跑到一半死掉、没留下状态数据的目录会标成
 「（无数据）」列出来，而不是藏起来。
 
@@ -1227,19 +1201,19 @@ Agent Studio 造一个居民，Population Studio 造一座小镇并按群体模�
 
 ### 12.5 家庭：看板卡片与工作台编辑面板
 
-家庭在面板上有两个入口，读的东西**故意不一样**——因为它们问的不是同一个问题。
+家庭在面板上有两个入口，读的东西故意不一样，因为它们问的不是同一个问题。
 
 **主面板「家庭结构」卡片**（在「人物设定」旁边）问的是"这一轮跑的是什么家庭"，
 所以它读 recorder 落盘的运行产物：户数 / 仿真内夫妻数 / 有子女人数 / 单身占比、
 户型分布条，以及当前选中居民的同住成员、不同住的家人和本轮累计的养育赡养支出。
 没跑过仿真时它是一张空卡片，不是报错。
 
-**工作台第 5 步的家庭编辑面板**问的是"我保存之后，下一轮会变成什么"，
-所以它**重新推导**一遍分配并把结果显示给你。
+工作台第 5 步的家庭编辑面板问的是"我保存之后，下一轮会变成什么"，
+所以它重新推导一遍分配并把结果显示给你。
 
-这里有个必须先说清楚的约束：**家庭在每次运行开始时按 (名单, 配置, 种子) 重新推导**。
-所以工作台里的编辑**不能是"改结果"**——那样的修改会在下一次运行时被覆盖掉。
-面板写的是**覆盖项**，落到 `data/family_overrides.json`，分配器在**分配过程中**读它。
+这里有个必须先说清楚的约束：家庭在每次运行开始时按 (名单, 配置, 种子) 重新推导。
+所以工作台里的编辑不能是"改结果"，那样的修改会在下一次运行时被覆盖掉。
+面板写的是覆盖项，落到 `data/family_overrides.json`，分配器在分配过程中读它。
 因此你指定的家庭一旦保存，户型、共居、日程、账目会自动全部跟着走。
 
 能改四项，每项都有"自动"这一档：
@@ -1253,13 +1227,13 @@ Agent Studio 造一个居民，Population Studio 造一座小镇并按群体模�
 
 "不勾选"和"勾选后留空"是两件事，别搞混：前者是"你来抽"，后者是"我说了没有"。
 
-**指定仿真内配偶是对另一个人的声明**：双向生效，两人自动共享住处，
-原本和对方配对的居民会自动退回场外配偶，并且**绕过年龄差限制**
+指定仿真内配偶是对另一个人的声明：双向生效，两人自动共享住处，
+原本和对方配对的居民会自动退回场外配偶，并且绕过年龄差限制
 （你是在故意覆盖人口学，匹配器不该偷偷否决你）。两条互相矛盾的指定按居民编号
 从小到大解析，冲突会直接显示在面板上。
 
 点「保存并预览」写盘并立刻回显新结果；点「恢复自动生成」删掉这条覆盖。
-两个动作都只影响**下一次运行**，正在跑的那一轮不受影响。
+两个动作都只影响下一次运行，正在跑的那一轮不受影响。
 
 后端 `gaworld/apps/family_api.py`：`GET /api/family/overview`（卡片）、
 `GET /api/family/preview?agent_id=N`（编辑器）、`POST /api/family/override`。
@@ -1271,7 +1245,7 @@ Agent Studio 造一个居民，Population Studio 造一座小镇并按群体模�
 1. **选受访者** — 城市下拉可选「全部城市」或某一座；名单直接读自城市 bundle
    （`data/cities/<slug>/`），所以能跨城市混选。除个体居民外还能勾 **cohort 群体
    智能体**（按「群体划分维度」划分，可选 年龄段／户籍／性别／片区），一位群体智能体
-   一次回答代表整群人。右栏实时显示受访者数、代表人数和**模型调用次数**。
+   一次回答代表整群人。右栏实时显示受访者数、代表人数和模型调用次数。
 2. **出题** — 每题选题型（开放题／选择题／是非题），选择题填选项并可允许多选；
    每题可附图片或网址；可选回答用的模型。
 3. **看结果** — 每题给摘要、选项统计（受访者数 / 代表人数 / 占比）、按城市/年龄段/
@@ -1290,11 +1264,11 @@ Agent Studio 造一个居民，Population Studio 造一座小镇并按群体模�
 
 ## 13. 大规模人群：人口合成与群体模拟
 
-> 本节是**摘要**。完整教程（含全部参数、成本表、判定阈值的来龙去脉）见
+> 本节是摘要。完整教程（含全部参数、成本表、判定阈值的来龙去脉）见
 > [群体模拟教程](GROUP_SIMULATION_TUTORIAL.md)。
 
-个体模拟里每个 agent 每天要走多次完整认知流水线——500 人跑一天约 **10 万次 LLM 调用**。
-群体模式加了一个更粗的层：把人口划分成 **cohort（群体）**，每群每天只花 **1 次** LLM 调用，
+个体模拟里每个 agent 每天要走多次完整认知流水线，500 人跑一天约 10 万次 LLM 调用。
+群体模式加了一个更粗的层：把人口划分成 cohort（群体），每群每天只花 1 次 LLM 调用，
 同时每天按预算把一小批个体提升到完整保真度。
 
 ### 13.1 三条命令
@@ -1311,7 +1285,7 @@ python -m gaworld.group.validate --size 100 --days 14 --network-coupling 0.7
 ```
 
 写出文件用 `python -m gaworld.population --size 500 --name my_town --out data/town`，
-产出的状态 CSV 与 profile Markdown **与现有格式完全一致**，可以直接填进
+产出的状态 CSV 与 profile Markdown 与现有格式完全一致，可以直接填进
 `CONFIG["csv_path"]` / `CONFIG["md_path"]`，`build_agent` 无需改动。
 
 ### 13.2 成本从哪来
@@ -1324,7 +1298,7 @@ python -m gaworld.group.validate --size 100 --days 14 --network-coupling 0.7
 | **20**（默认） | 1,140 | 118,800 | 119,940 | **25× 省** |
 | 50 | 1,140 | 297,000 | 298,140 | 10× 省 |
 
-**cohort 层几乎免费，成本几乎完全由 `--budget` 决定。** 调群体粒度对成本影响很小。
+cohort 层几乎免费，成本几乎完全由 `--budget` 决定。调群体粒度对成本影响很小。
 
 ### 13.3 什么时候能用、什么时候不能
 
@@ -1334,18 +1308,18 @@ python -m gaworld.group.validate --size 100 --days 14 --network-coupling 0.7
 | 观点扩散、极化、少数派引爆 | ⚠️ 必须开网络耦合并跑验证门确认 |
 | 单个居民的完整生活叙事 | ❌ 用个体模式，或把 TA 设为 `--focal` |
 
-这不是猜的：验证门的四层判定会直接告诉你。**L2（网络级）与 L4（因果响应）是分水岭。**
+这不是猜的：验证门的四层判定会直接告诉你。L2（网络级）与 L4（因果响应）是分水岭。
 
-关键实测：不开网络耦合时 L2 一定不通过，且**不是调参能解决的**——要过 L2 得实体化 80% 以上
+关键实测：不开网络耦合时 L2 一定不通过，且不是调参能解决的，要过 L2 得实体化 80% 以上
 人口，那已经等于放弃群体层。开启群内零均值的图耦合项（`network_coupling=0.7`）后四层全过。
 
-> ⚠️ 0.7 是针对验证门内那个参照过程标定出来的，**不是普适常数**。换成真实 LLM 驱动的个体层
+> ⚠️ 0.7 是针对验证门内那个参照过程标定出来的，不是普适常数。换成真实 LLM 驱动的个体层
 > 后必须重新标定。默认值是 `0.0`（关闭）。
 
 ### 13.4 顺带：一个与群体无关的性能修复
 
-个体模式的 tick 数其实随 agent 数**超线性**增长：主时间线是固定网格与每个 agent 的
-LLM 自拟日程时间的**并集**，而 LLM 生成的 `HH:MM` 没有对齐逻辑。
+个体模式的 tick 数其实随 agent 数超线性增长：主时间线是固定网格与每个 agent 的
+LLM 自拟日程时间的并集，而 LLM 生成的 `HH:MM` 没有对齐逻辑。
 
 ```python
 CONFIG["time_step_minutes"] = 30
@@ -1353,13 +1327,13 @@ CONFIG["time_grid_snap"] = True    # 默认 False
 ```
 
 开启后 tick 数恒等于 `1440 / step`，与人口规模无关。
-**只设 `time_step_minutes` 不够**——那只给 tick 数加了个下界。默认关闭是因为它会改变日内时序。
+只设 `time_step_minutes` 不够，那只给 tick 数加了个下界。默认关闭是因为它会改变日内时序。
 
 ---
 
 ## 14. 配置与开关总表
 
-基础配置入口 `config.py`（实际分层在 `gaworld/settings/`）。常用字段：
+`gaworld/settings/` 按模块定义默认值，`gaworld/settings/__init__.py` 将它们合并为 `CONFIG`。在控制台的「配置」中可以按字段搜索。
 
 | 配置 | 作用 |
 |---|---|
@@ -1367,35 +1341,60 @@ CONFIG["time_grid_snap"] = True    # 默认 False
 | `long_run` | **新**：长时段快进（每步一条简报、跳过日内时刻循环；`--fast-forward` 等价；`long_run.randomness` 控制突发事件与波动，见 [3.1](#31-长时段快进fast-forward跑-10--60--600-天)）；`long_run.unit` = `day`/`month`/`year` 决定一步多长，跑数年以上必须用月或年，见 [3.2](#32-大跨度模拟以月年为时间单位) |
 | `llm.routing.default` / `llm.routing.tasks` | 默认 provider / 按任务覆盖 |
 | `economy` | 个税、社保、恩格尔消费、投资、宏观周期、冲击、部门池守恒、信贷（`credit`）、agent 间路由（`routing`）、熟人借贷（`friend_loans`）；**可在控制台「外部系统」页签里可视化编辑**，见 [12.3](#123-外部系统观测台) |
-| `family` | **新**：家庭与户——婚姻状态分布、配对（含 `in_sim_pair_share` 这个建模旋钮）、生育、共居、家庭责任、家庭财务、家庭事件与户内情绪传染；**可在配置面板「家庭与户」分区里可视化编辑**，逐人指定见 [12.5](#125-家庭看板卡片与工作台编辑面板) |
+| `family` | **新**：家庭与户：婚姻状态分布、配对（含 `in_sim_pair_share` 这个建模旋钮）、生育、共居、家庭责任、家庭财务、家庭事件与户内情绪传染；**可在配置面板「家庭与户」分区里可视化编辑**，逐人指定见 [12.5](#125-家庭看板卡片与工作台编辑面板) |
 | `interests` | 兴趣 / 技能成长（开关、上限、插入倾向、持久化、日终衰减 `decay`、兴趣集演化 `evolution`） |
-| `personality` | **新**：大五人格（OCEAN，插件 `big_five`，默认 ON）——`channels` 分 `rules` / `prompt` / `voice` 三条通道开关，`strength=0` 即对照组，另有 `style_fit_amplitude` / `modifier_band` / `residual_ratio`、锚句渲染 `prompt.*`、个人情绪基准线 `emotion_baseline.*`、无标定文件时的人群先验 `sampling.*`，见 [5.8](#58-大五人格) |
+| `personality` | **新**：大五人格（OCEAN，插件 `big_five`，默认 ON），`channels` 分 `rules` / `prompt` / `voice` 三条通道开关，`strength=0` 即对照组，另有 `style_fit_amplitude` / `modifier_band` / `residual_ratio`、锚句渲染 `prompt.*`、个人情绪基准线 `emotion_baseline.*`、无标定文件时的人群先验 `sampling.*`，见 [5.8](#58-大五人格) |
 | `dynamic_behavior` | 动态行为系统开关 |
-| `travel` | **新**：离开本市——出差 / 探亲 / 旅行的触发、目的地、天数、票价与在外开销，`max_away_share` 是在外人数上限（**默认 OFF**，开启前后的 run 不可比），见 [5.9](#59-离开本市出差--探亲--旅行) |
-| `environment.local_physical` / `.anomaly` / `.replan` / `.spatial_preferences` | **新**：物理感知与反应式重规划 |
-| `local_physical.rooms` | **新**：室内房间——分户、按活动放进房间、同屋才算碰面；场所容量也开着时按房间算（**默认 OFF**，见 [室内房间设计](../proposals/2026-10-04-indoor-rooms.md)） |
+| `travel` | **新**：离开本市：出差 / 探亲 / 旅行的触发、目的地、天数、票价与在外开销，`max_away_share` 是在外人数上限（**默认 OFF**，开启前后的 run 不可比），见 [5.9](#59-离开本市出差--探亲--旅行) |
+| `local_physical` / `anomaly` / `replan` / `spatial_preferences` | **新**：物理感知与反应式重规划 |
+| `local_physical.rooms` | **新**：室内房间：分户、按活动放进房间、同屋才算碰面；场所容量也开着时按房间算（**默认 OFF**，见 [室内房间设计](../proposals/2026-10-04-indoor-rooms.md)） |
 | `external_environment` | 外部环境生成器：四类事件的日概率、天气池、生成方式（`llm` / 规则）、日内突发（面板可编辑，见 [12.3](#123-外部系统观测台)） |
 | `external_environment_service` / `environment_server` / `external_rag` / `news` | 对外服务连接：远端环境服务、外部信息注入、新闻源（面板可编辑并可即时探测连通性） |
 | `skills` | **新**：Skill 库（全局目录、注入开关、单提示上限） |
-| `memory.skill_consolidation` | **新**：经验 → Skill 提炼（默认 OFF） |
+| `memory.skill_consolidation` | **新**：经验 → Skill 提炼（默认开启） |
 | `real_work` | **新**：真实工作任务系统 |
 | `intervention` | PolicySim 风格干预评估 |
 | `policy_events` / `distributed` | 政策事件 / 多机通信（relay，详见第 11 节） |
 | `time_grid_snap` | **新**：日程对齐到 `time_step_minutes` 网格，tick 数恒为 `1440/step`（默认 OFF；只设 `time_step_minutes` 不够，见 [13.4](#134-顺带一个与群体无关的性能修复)） |
-| `simulation_mode` / `group.*` | **新**：`simulation_mode: "group"` 在**按天快进**的主运行里开群体模式——群体推进大多数人，`group.materialization_budget` 个人跑普通快进简报，`group.audit_fraction` 的审计样本量群体的误差、超过 `group.residual_alarm` 自动加样本；不能用于网络扩散类问题，见 [群体模拟教程 §6.5](GROUP_SIMULATION_TUTORIAL.md#65-主运行里的群体模式) |
+| `simulation_mode` / `group.*` | **新**：`simulation_mode: "group"` 在**按天快进**的主运行里开群体模式，群体推进大多数人，`group.materialization_budget` 个人跑普通快进简报，`group.audit_fraction` 的审计样本量群体的误差、超过 `group.residual_alarm` 自动加样本；不能用于网络扩散类问题，见 [群体模拟教程 §6.5](GROUP_SIMULATION_TUTORIAL.md#65-主运行里的群体模式) |
 | `group.enabled` | **新**：`GroupPlugin` — 在个体运行中发布 cohort 划分与逐日漂移到 recorder，只观测不改行为 |
 
 日志模式：`GAWORLD_LOG_MODE=simple|verbose`，`GAWORLD_LOG_LEVEL=DEBUG` 看 token / 延迟。
 
-> Dashboard 的修改写入 `dashboard_config.json`，运行时覆盖 `config.py`；模型路由不符预期时同时检查这两处。
+> 单人模式下，`dashboard_config.json` 中的值会覆盖代码默认值，环境变量 `GAWORLD_CONFIG_OVERRIDES` 可以进一步覆盖。使用独立世界时，先确认当前世界及其配置。
+
+### 在精细模式下复用事件和政策影响评估
+
+在 **全部配置** 中搜索 `cognition_cache`，打开默认关闭的 `cognition_cache.enabled`，点 **保存配置**，关闭快进后启动新仿真。快进模式跳过日内评估。总开关打开后，`event_effect` 和 `policy_effect` 默认都开启，可分别关闭。
+
+例如，同一居民在一天内多次遇到同一场暴雨，若事件、完整模型输入和模型路由均未变，系统会复用上次评估的状态增量，每一步仍照常结算。缓存按世界、运行、模拟日和居民隔离。`max_entries` 默认是 `50000`，达到上限后先淘汰最久未使用的条目。
+
+运行结束后，查看当前世界 `records/performance.summary.jsonl` 中的 `cognition_cache` 字段，核对命中情况。该报告需要开启 `performance.enabled`（默认开启）。复用评估可能减少随机波动，做对照实验时请统一并记录各组的缓存设置。
+
+### 复用候选动作库和地点动作偏好
+
+在 **全部配置 → 认知缓存** 中开启总开关，按需勾选下面两项，保存后启动新的精细仿真。两项默认都关闭。若只想测试动作缓存，可同时关闭事件和政策影响评估缓存。
+
+- **候选动作库缓存**（`cognition_cache.action_space`）按当天日程批量生成缺少的候选，跳过睡眠和常规通勤，遇到临时活动再补齐。候选依据居民档案和长期习惯生成，省去第二轮整体改写。每一步仍结合当下记忆、状态和社交关系选动作。候选集合和最终轨迹都可能改变。
+- **地点动作偏好缓存**（`cognition_cache.location_bias`）按地点和活动复用偏好。地图或该活动的候选列表改变时重新查询。明确返回的空偏好可以复用，缺答或选择了列表外的动作会重试。临时活动首次出现时，可能比原先按地点复用多一次请求。
+
+居民档案或所用模型变化时，相关条目会失效。每名居民每类最多保留 256 条。开启 `stateful` 后可跨运行复用，文件位于当前世界记忆目录的 `agent_<id>_action_cache.json`，与旧动作文件分开。关闭 `stateful` 时，新缓存仅在本次运行内有效。
+
+在同一份性能报告中，查看 `action_cache.action_space` 和 `action_cache.location_bias`。`requests` 统计模型请求次数，`hits` 统计命中的活动条目。一次请求可以生成多条，比较开销时请看请求数和耗时。做对照实验时，各组使用相同的开关和初始缓存条件。
 
 ---
 
 ## 15. 输出文件地图
 
+下面以默认世界为例列出常见文件，具体产物取决于开启的功能。选择城市后，在 `output/cities/<slug>/` 找仿真数据。使用独立世界时，查看 `output/worlds/<id>/`。
+
+第一次运行后，先打开 `state/agent_state_history.csv`。按 `agent_id` 筛出一个居民，再选一个 `metric`（例如 `stress`），按 `step` 比较各行的 `value`。想知道这段时间发生了什么，可以对照同一位居民的日志与记忆。
+
 ```
 output/
-├── logs/        run.log（完整）、agent_<id>.log
+├── dashboard/   simulation_run.log（本地单人控制台的运行输出）
+├── state/       agent_state_history.csv
+├── logs/        run.log、agent_<id>.log
 ├── memory/      agent_<id>.json、agent_<id>_episodes.jsonl
 │                agent_<id>_growth.json、growth_profiles.json
 │                agent_<id>_env_preferences.json   ← 新：地点规避偏好
@@ -1427,36 +1426,41 @@ output/
 
 ## 16. 常见问题
 
-**Q: 报错 API key 缺失** — 检查环境变量是否设置，且 `config.py` 的 `llm.routing.default` 指向已配置的 provider。
+| 遇到的问题 | 先做这一步 |
+|---|---|
+| 找不到 `gaworld` 或缺少依赖 | 回到项目根目录，用 `python --version` 检查版本，再按[安装步骤](#22-安装)用同一解释器装依赖 |
+| 本地页面打不开 | 确认启动终端还在运行。若端口已被占用，用 `python generative_city_sim.py dashboard --port 8767` 启动并访问 `http://127.0.0.1:8767/console` |
+| 缺少密钥，或实际模型和预期不同 | 按[模型配置](#23-配置-llm必须)核对后端、密钥和任务路由。只设置密钥不会切换默认后端 |
+| 看到「确定性占位」 | 检查 `long_run.brief_llm` 是否开启。若已开启，测试后端并看运行输出中的超时、权限或返回格式错误 |
+| 仿真很慢 | 先缩到两位居民和一天。只看长期变化时再启用[快进](#31-长时段快进fast-forward跑-10--60--600-天) |
+| 找不到轨迹或状态文件 | 群体试跑与控制台的个人仿真分别运行。按天快进会跳过日内轨迹。查找状态文件时要核对[当前世界的输出目录](#15-输出文件地图) |
+| 第一天的编号比预期大 | 这些居民可能已有记忆。若要做独立实验，请先切换世界或工作区 |
 
-**Q: 运行很慢** — 调小 `sim_days`、减少 `agent_ids`、关闭 `intervention` / `dynamic_behavior`、用更快的模型；启用了 `real_work` 可调低 `max_concurrent_tasks` 或先关掉它。
+**恢复配置与重置仿真有什么区别？** 在「配置」里恢复某项默认值会移除该项覆盖，已有记忆仍然保留。`python generative_city_sim.py reset` 和「重置并运行」会清除当前运行目录中的记忆、日志、状态等数据。只有确认需要从头开始并备份了重要结果后才使用。
 
-**Q: 改了配置后行为异常** — 仿真有状态记忆，先 `reset` 再 `run`。
+**为什么某项功能没有生效？**
 
-**Q: 新特性看起来没生效** —
-1. 物理感知：确认 `CONFIG["environment"]["local_physical"]["enabled"]=True`，用 `verbose` 看感知里有没有"身边的物理环境"；P4 还需顶层 `stateful=True` 才会落盘。
-2. Skill 注入：确认 `CONFIG["skills"]["inject_into_*"]=True` 且该 agent 真的持有 / 已挂载 Skill。
-3. 真实工作：确认 `CONFIG["real_work"]["enabled"]=True` 且看到 `WorkerPool started`；agent 接不到单多半是市场里没有匹配其 `job_label` 的 job 或当日配额用完。
+- **物理感知**。确认 `local_physical.enabled` 和 `local_physical.inject_into_perception` 已开启。使用精细模式和 `verbose` 日志检查感知内容。持久化空间偏好还要开启 `stateful`。
+- **技能注入**。核对居民已有的技能，再查 `skills.inject_into_cognition` 或 `skills.inject_into_work_brief`。缺少私有技能文件时，核对[提炼周期和经历数量](#73-打开从经历自动提炼私有技能)。
+- **真实工作**。检查 `real_work.enabled` 和日志中的 `WorkerPool started`。如果没有接到任务，再检查 `job_label` 是否匹配以及当天是否还有配额。
 
-**Q: 自动提炼私有 Skill 不产文件** — 默认 OFF，需要 `CONFIG["memory"]["skill_consolidation"]["enabled"]=True`；且最近 episodes 不足 `min_episodes`（默认 4）会跳过。
+**怎样查看记忆文件？** 默认世界中，运行 `python -m json.tool output/memory/agent_1.json` 可以缩进显示 1 号居民的记忆。请按实际目录和编号替换路径。
 
-**Q: Dashboard 改了配置后想恢复原值** — Dashboard 的修改写在 `dashboard_config.json` 并在运行时覆盖 `config.py`；删除该文件即可回到 `config.py` 的原始配置。
-
-**Q: 记忆文件看起来是乱码** — 它是 JSON 格式，用 `cat output/memory/agent_31.json | python -m json.tool` 格式化查看。
-
-**Q: Python 完整测试套件报错** — 部分用例依赖 Python ≥ 3.11，建议在 3.11+ 跑 `pytest tests`。
+**如何运行测试？** 在 Python 3.11 或更新版本的开发环境中安装 `requirements-dev.txt` 里的依赖，先用 `python -m pytest --suite core` 检查主流程。
 
 ---
 
 ## 17. 命令速查表
+
+以下命令是独立示例。只运行需要的一行，先将示例参数换成自己的值。
 
 ```bash
 # 基本
 python generative_city_sim.py run                  # 运行仿真
 python generative_city_sim.py run --sim-days 600 --fast-forward  # 长时段快进：每天一条日简报
 python generative_city_sim.py run --sim-months 24  # 大跨度：一个月一步，每人一条月度简报
-python generative_city_sim.py run --sim-years 10   # 大跨度：一年一步（10 年 × 50 人 ≈ 500 次调用）
-python generative_city_sim.py reset                # 重置（从 Day 1）
+python generative_city_sim.py run --sim-years 10   # 大跨度：一年一步（10 年 × 50 人 = 500 条简报）
+# python generative_city_sim.py reset              # 清除记忆、日志和状态，先备份
 python generative_city_sim.py --help               # 帮助
 
 # 服务
@@ -1472,7 +1476,7 @@ python generative_city_sim.py rag-import --agent-id 31 --file ...
 python generative_city_sim.py create-agent-from-social --url "..."
 
 # 实验 / 地图
-python generative_city_sim.py compare-event --event-name "..." --sim-days 3 --seed 42
+python generative_city_sim.py compare-event --event-name "..." --event-description "..." --event-day 2 --sim-days 3 --seed 42
 python generative_city_sim.py parallel-worlds --spec worlds.json --fast   # N 个平行世界（第 9.1 节）
 python scripts/generate_citymap.py --description "..."
 
@@ -1517,7 +1521,7 @@ CONFIG["pipeline"]["agent_step"] = [
 
 ### 17.2 编写插件：不改核心加子系统
 
-一个最小插件——让 agent 在感知中听到谣言：
+一个最小插件，让 agent 在感知中听到谣言：
 
 ```python
 # my_pkg/rumor.py
@@ -1567,7 +1571,7 @@ sim.controller.intervene("remove_agent", sim, agent_id=7)   # 下个日边界生
 ### 17.4 动作校验
 
 move 动作会经过 Controller 校验链：`location_exists`（默认开，拦截
-幻觉地点）与 `venue_open`（默认关——硬拦关门场所会改变模拟动力学，
+幻觉地点）与 `venue_open`（默认关，硬拦关门场所会改变模拟动力学，
 需要时 `CONFIG["controller"]["validators"]["venue_open"] = True` 开启）。
 被拒绝的动作会审计落盘，且理由会出现在该 agent 下一个时间步的感知里
 （"刚才的行动受阻：……"），agent 可以对此做出反应。
@@ -1576,7 +1580,7 @@ move 动作会经过 Controller 校验链：`location_exists`（默认开，拦�
 
 ## 相关文档
 
-- [English README](../../README.md) · [中文 README](../../README.zh-CN.md)
+- [English README](../../README.en.md) · [中文 README](../../README.zh-CN.md)
 - [文档索引](../README.md) — 全部文档的入口，按「你要做什么」找
 - [插件作者指南](../dev/PLUGIN_AUTHORING.md) · [微内核架构设计](../proposals/2026-07-11-microkernel-plugin-architecture.md)
 - [物理环境感知与反应式重规划](../dev/physical_env_perception_changelog.md)
@@ -1597,7 +1601,7 @@ move 动作会经过 Controller 校验链：`location_exists`（默认开，拦�
 | 从头按模板合成几百居民 | [群体模拟教程](../guides/GROUP_SIMULATION_TUTORIAL.md) |
 | **把外部用户表批量导入为居民** | **[批量导入教程](../guides/BULK_IMPORT_TUTORIAL.md)** |
 | 从真实人物蒸馏心智模型 | [真人蒸馏教程](../guides/PERSONA_DISTILL_TUTORIAL.md) |
-| 跨城市采样同一群居民 | [平行世界教程](../guides/PARALLEL_WORLDS_TUTORIAL.md) |
+| 比较同一批居民在不同事件下的变化 | [平行世界教程](../guides/PARALLEL_WORLDS_TUTORIAL.md) |
 | 给一群人发问卷并聚合 | [群体采访教程](../guides/GROUP_INTERVIEW_TUTORIAL.md) |
 | 接入外部系统 / ERP / 客服工单 | [外部系统教程](../guides/EXTERNAL_SYSTEMS_TUTORIAL.md) |
 | 调整居民之间的社交网络 | [社交网络教程](../guides/SOCIAL_NETWORK_TUTORIAL.md) |

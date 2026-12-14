@@ -10,6 +10,9 @@
   "economy": {
     "enabled": true
   },
+  "distributed": {
+    "enabled": false
+  },
   "organizations": {
     "enabled": true,
     "seeds": [

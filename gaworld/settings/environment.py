@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from .work_technology import DEFAULTS as WORK_TECHNOLOGY
+
 
 def environment_settings() -> dict[str, Any]:
     return {
+        "civic_window": {"enabled": False, "opening_hour": 9},
+        "work_technology": WORK_TECHNOLOGY.copy(),
         # Local physical perception (P0): wires the city map's per-node
         # occupancy / opening-hours state — previously dead code — into the
         # cognition loop so agents perceive their *current* surroundings.

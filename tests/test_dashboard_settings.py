@@ -119,6 +119,142 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual(2, payload["defaults"]["sim_days"])
 
 
+class NavigationTests(unittest.TestCase):
+    """The nav rail groups the sections so a reader can find one.
+
+    The rail used to be a flat strip of sixteen tabs, which wrapped into
+    whatever the window happened to be and left "通胀藏在经济还是环境" to
+    guesswork. The grouping is declared server-side so it cannot drift when a
+    section is added, and it travels in both languages so a language switch
+    needs no refetch.
+    """
+
+    def test_every_section_belongs_to_a_declared_group(self):
+        with _TempRepo():
+            payload = api.overview()
+        declared = {group["id"] for group in payload["groups"]}
+        for section in payload["sections"]:
+            self.assertIn(
+                section["group"],
+                declared,
+                f"{section['id']} is in an undeclared group {section['group']!r}",
+            )
+
+    def test_every_group_carries_both_languages(self):
+        with _TempRepo():
+            payload = api.overview()
+        for group in payload["groups"]:
+            self.assertTrue(group["title"], group["id"])
+            self.assertTrue(group["title_en"], group["id"])
+
+    def test_the_group_titles_are_not_the_chinese_copied_verbatim(self):
+        # A bilingual table whose English is the Chinese pasted in means
+        # nobody wrote the English; the panel would then show Chinese to an
+        # English reader and call it a translation.
+        import re
+
+        has_cjk = re.compile(r"[一-鿿]").search
+        for group in config_docs.SECTION_GROUPS.values():
+            title, title_en = group
+            if has_cjk(title or ""):
+                self.assertNotEqual(title, title_en, f"{title!r} was copied verbatim")
+
+    def test_a_new_section_without_a_group_lands_in_other_not_nowhere(self):
+        # The catch-all exists so a section added to CONFIG without a group
+        # still appears; it must never disappear from the nav.
+        self.assertIn("other", config_docs.SECTION_GROUPS)
+        self.assertEqual(
+            "other",
+            config_docs.SECTION_GROUP.get("a_section_nobody_grouped", "other"),
+        )
+
+
+class LabelCoverageTests(unittest.TestCase):
+    """Every leaf and every group needs a human name.
+
+    The panel's job is to make the config legible. A leaf without a label is
+    painted with its raw key (``economy.expense_ranges.clothing``), which is
+    the machine's name for it and not a person's — so the label tables have to
+    cover the whole tree.
+    """
+
+    def _leaves(self, node, prefix=""):
+        if isinstance(node, dict) and node:
+            for key, item in node.items():
+                path = f"{prefix}.{key}" if prefix else str(key)
+                yield path
+                yield from self._leaves(item, path)
+
+    def test_every_leaf_of_the_config_tree_has_a_label(self):
+        with _TempRepo():
+            payload = api.overview()
+        missing = []
+        for path in self._leaves(payload["tree"]):
+            label = config_docs.label_for(path)
+            # A label that is just the key again is not a label.
+            if label == path.rsplit(".", 1)[-1]:
+                missing.append(path)
+        self.assertEqual([], missing, f"unlabelled config leaves: {missing[:20]}")
+
+    def test_every_group_of_the_config_tree_has_a_label(self):
+        with _TempRepo():
+            payload = api.overview()
+        missing = []
+        for path in self._leaves(payload["tree"]):
+            node = payload["tree"]
+            for part in path.split("."):
+                node = node[part]
+            if not isinstance(node, dict) or not node:
+                continue
+            if config_docs.label_for(path) == path.rsplit(".", 1)[-1]:
+                missing.append(path)
+        self.assertEqual([], missing, f"unlabelled config groups: {missing[:20]}")
+
+    def test_the_english_twin_exists_for_every_labelled_leaf(self):
+        # English readers fall back to the Chinese, which is honest but reads
+        # as a half-finished page. Anything a person reads in the tree should
+        # have an English name too.
+        with _TempRepo():
+            payload = api.overview()
+        missing = []
+        for path in self._leaves(payload["tree"]):
+            if config_docs.label_for(path) == path.rsplit(".", 1)[-1]:
+                continue
+            if not config_docs.label_en_for(path):
+                missing.append(path)
+        self.assertEqual([], missing, f"leaks without an English label: {missing[:20]}")
+
+    def test_a_shared_leaf_name_gets_its_own_label_per_subtree(self):
+        # ``food`` means three different things under economy (a spending
+        # range, a budget share, an income elasticity), so the label has to
+        # name the subtree it belongs to.
+        self.assertNotEqual(
+            config_docs.label_for("economy.expense_ranges.food"),
+            config_docs.label_for("economy.spending.budget_template.food"),
+        )
+        self.assertNotEqual(
+            config_docs.label_for("economy.spending.budget_template.food"),
+            config_docs.label_for("economy.spending.income_elasticity.food"),
+        )
+
+    def test_every_labelled_path_exists_in_the_config(self):
+        # A label for a path that no longer exists is dead text nobody will
+        # ever see, and the usual sign that a knob was renamed.
+        with _TempRepo():
+            tree = api.overview()["tree"]
+        for path, label in config_docs.LABELS.items():
+            if "." not in path:
+                continue  # a bare last-segment label is resolved by suffix
+            node = tree
+            for part in path.split("."):
+                if not isinstance(node, dict) or part not in node:
+                    break
+                node = node[part]
+            else:
+                continue
+            self.fail(f"LABELS has {path!r} = {label!r}, but that path is not in CONFIG")
+
+
 class ProvenanceTests(unittest.TestCase):
     def test_dashboard_override_is_attributed_to_the_dashboard_layer(self):
         with _TempRepo(dashboard_config={"sim_days": 7, "long_run": {"randomness": 0.4}}):

@@ -5,10 +5,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="research.page_title">GAWorld · 研究工作台</title>
-  <meta name="description" data-i18n-content="research.meta_description" content="GAWorld 研究工作台：提出一个研究想法或一篇社会科学论文，由大模型分析如何用 GAWorld 的功能实现它，并产出实施方案" />
+  <meta name="description" data-i18n-content="research.meta_description" content="从研究问题或论文开始，比较不同的实验方案，选择一套运行，再查看模拟结果。" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/research.css" />
+  <link rel="stylesheet" href="/site/dashboard/policy-sim.css" />
+  <link rel="stylesheet" href="/site/dashboard/serious-game.css" />
+  <link rel="stylesheet" href="/site/dashboard/governance.css" />
   <link rel="stylesheet" href="/site/dashboard/organization-intelligence.css" />
   <link rel="stylesheet" href="/site/dashboard/forecast.css" />
   <link rel="stylesheet" href="/site/dashboard/organization-comparison.css" />
@@ -25,39 +28,227 @@
         <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <div class="brand-copy">
           <p class="kicker" data-i18n="research.kicker">GAWorld 研究工作台</p>
-          <h1 class="rw-default-intro" data-i18n="research.headline">把研究想法变成可执行的仿真方案</h1>
+          <h1 class="rw-default-intro" data-i18n="research.headline">设计仿真方案</h1>
           <p class="sub rw-default-intro" data-i18n="research.sub">
-            写下一个研究想法，或上传一篇社会科学论文（先解读论文，你审阅修改后再设计实验）→ 选一个模型 →
-            它对照 GAWorld 的功能目录做分析，给出研究问题、功能映射、几种可选的实验设计、实施步骤与局限 → 下载成 Markdown。
+            写下研究问题，或上传论文，生成可比较的实验方案。
           </p>
-          <h1 class="rw-organization-intro" data-i18n="oi3.headline">哪种组织方式，更适合解决这类问题？</h1>
-          <p class="sub rw-organization-intro" data-i18n="oi3.sub">从论文或组织描述出发，与基本组织方式做对照实验，再将规则用于合作任务。</p>
-          <h1 class="rw-forecast-intro" data-i18n="forecast.headline">这件事，会在这座城市发生吗？</h1>
-          <p class="sub rw-forecast-intro" data-i18n="forecast.sub">选一个城市、一个未来的时刻、一个事件，用仿真（不是讨论）预测它会不会发生，以及发生时会是什么样。</p>
+          <h1 class="rw-organization-intro" data-i18n="oi3.headline">组织智能与治理</h1>
+          <p class="sub rw-organization-intro" data-i18n="oi3.sub">先试一条协作规则，或直接设计团队分工。让同一批模拟居民用不同方式完成相同任务，再比较成绩和成本。</p>
+          <h1 class="rw-forecast-intro" data-i18n="forecast.headline">城市事件会怎样影响居民？</h1>
+          <p class="sub rw-forecast-intro" data-i18n="forecast.sub">选好城市、事件和时间，看看事件在模拟中出现了几次，居民会受到什么影响。模拟结果无法推算现实中的发生概率。</p>
         </div>
       </div>
       <div class="rw-topmeta" id="rwTopMeta"></div>
+
+      <label class="rw-mobile-tools"><span data-i18n="research.tools_label">研究工具</span>
+        <select id="rwToolSelect"></select>
+      </label>
+      <nav class="rw-tabs" role="tablist" data-i18n-aria="research.tabs_label" aria-label="工作台分区">
+        <button type="button" class="rw-tab is-active" role="tab" id="rwTabPlan" data-tab="plan" aria-selected="true" aria-controls="rwPanePlan" data-i18n="research.tab_plan">实施方案</button>
+        <button type="button" class="rw-tab" role="tab" id="rwTabGame" data-tab="game" aria-selected="false" aria-controls="rwPaneGame" data-i18n="research.tab_game">严肃游戏</button>
+        <button type="button" class="rw-tab" role="tab" id="rwTabPolicy" data-tab="policy" aria-selected="false" aria-controls="rwPanePolicy" data-i18n="research.tab_policy">政策仿真与优化</button>
+        <button type="button" class="rw-tab" role="tab" id="rwTabReplication" data-tab="replication" aria-selected="false" aria-controls="rwPaneReplication" data-i18n="research.tab_replication">社会调查/实验拟合度</button>
+        <button type="button" class="rw-tab" role="tab" id="rwTabWorlds" data-tab="worlds" aria-selected="false" aria-controls="rwPaneWorlds" data-i18n="research.tab_worlds">平行世界 · 反事实推断</button>
+        <button type="button" class="rw-tab" role="tab" id="rwTabForecast" data-tab="forecast" aria-selected="false" aria-controls="rwPaneForecast" data-i18n="forecast.tab">未来预测</button>
+        <button type="button" class="rw-tab" role="tab" id="rwTabManuscript" data-tab="manuscript" aria-selected="false" aria-controls="rwPaneManuscript" data-i18n="research.tab_manuscript">论文与评审</button>
+        <button type="button" class="rw-tab" role="tab" id="rwTabOrganizationIntelligence" data-tab="organization-intelligence" aria-selected="false" aria-controls="rwPaneOrganizationIntelligence" data-i18n="oi3.tab">组织智能与治理</button>
+      </nav>
     </header>
 
-    <nav class="rw-tabs" role="tablist" data-i18n-aria="research.tabs_label" aria-label="工作台分区">
-      <button type="button" class="rw-tab is-active" role="tab" id="rwTabPlan" data-tab="plan" aria-selected="true" aria-controls="rwPanePlan" data-i18n="research.tab_plan">实施方案</button>
-      <button type="button" class="rw-tab" role="tab" id="rwTabGame" data-tab="game" aria-selected="false" aria-controls="rwPaneGame" data-i18n="research.tab_game">严肃游戏</button>
-      <button type="button" class="rw-tab" role="tab" id="rwTabPolicy" data-tab="policy" aria-selected="false" aria-controls="rwPanePolicy" data-i18n="research.tab_policy">政策仿真与优化</button>
-      <button type="button" class="rw-tab" role="tab" id="rwTabReplication" data-tab="replication" aria-selected="false" aria-controls="rwPaneReplication" data-i18n="research.tab_replication">社会调查/实验拟合度</button>
-      <button type="button" class="rw-tab" role="tab" id="rwTabWorlds" data-tab="worlds" aria-selected="false" aria-controls="rwPaneWorlds" data-i18n="research.tab_worlds">平行世界 · 反事实推断</button>
-      <button type="button" class="rw-tab" role="tab" id="rwTabForecast" data-tab="forecast" aria-selected="false" aria-controls="rwPaneForecast" data-i18n="forecast.tab">未来预测</button>
-      <button type="button" class="rw-tab" role="tab" id="rwTabManuscript" data-tab="manuscript" aria-selected="false" aria-controls="rwPaneManuscript" data-i18n="research.tab_manuscript">论文与评审</button>
-      <button type="button" class="rw-tab" role="tab" id="rwTabOrganizationIntelligence" data-tab="organization-intelligence" aria-selected="false" aria-controls="rwPaneOrganizationIntelligence" data-i18n="oi3.tab">组织智能</button>
-    </nav>
+    <div class="rw-shortcuts">
+    <details class="rw-tool-guide" id="rwToolGuide">
+      <summary data-i18n="research.guide.title">按研究问题选工具</summary>
+      <div class="rw-guide-controls">
+        <label class="rw-field">
+          <span data-i18n="research.guide.question">你的研究问题</span>
+          <input id="rwGuideQuestion" type="search" autocomplete="off" maxlength="600" aria-controls="rwGuideChoices" data-i18n-placeholder="research.guide.placeholder" placeholder="例如：想复现一篇真人调查，可以用什么工具？" />
+        </label>
+        <p class="rw-guide-feedback" id="rwGuideFeedback" role="status"></p>
+        <button type="button" id="rwGuideClear" hidden data-i18n="research.guide.clear">清除问题</button>
+      </div>
+      <div class="rw-guide-choices" id="rwGuideChoices">
+        <a class="rw-guide-choice" href="?tab=plan" data-tool="plan">
+          <strong data-i18n="research.guide.plan_question">只有一个想法，怎样设计实验？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.plan_detail">从研究问题或论文出发，比较几种实验设计，选出要检验的假设。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_plan">实施方案</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=policy" data-tool="policy">
+          <strong data-i18n="research.guide.policy_question">调高失业补贴，哪些居民会受益？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.policy_detail">比较政策版本下模拟居民的收支或反应，看看谁受益、谁承担成本。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_policy">政策仿真与优化</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=worlds" data-tool="worlds">
+          <strong data-i18n="research.guide.worlds_question">如果公交停运，同一批居民的压力会变多少？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.worlds_detail">让同一批居民分别经历公交正常运营和停运，比较压力变化。再重复几次，检查结果是否一致。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_worlds">平行世界 · 反事实推断</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=replication" data-tool="replication">
+          <strong data-i18n="research.guide.replication_question">同一道调查题，模拟居民和真人答得有多像？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.replication_detail">用论文中的题目和材料调查模拟居民，再把各组答案与论文报告的真人数据逐项比较。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_replication">社会调查/实验拟合度</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=game" data-tool="game">
+          <strong data-i18n="research.guide.game_question">给老楼加装电梯，住户和物业会怎样协商？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.game_detail">分配角色和目标，让参与者逐轮行动，查看提议、分歧和最终结果。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_game">严肃游戏</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=organization-intelligence" data-tool="organization-intelligence">
+          <strong data-i18n="research.guide.organization-intelligence_question">同一个任务，团队投票和负责人拍板哪种做得好？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.organization-intelligence_detail">先用小组任务测试协作规则，再让同一批模拟居民尝试不同组织方式，比较成绩和成本。</span>
+          <span class="rw-guide-name"><span data-i18n="oi3.tab">组织智能与治理</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=forecast" data-tool="forecast">
+          <strong data-i18n="research.guide.forecast_question">未来三个月，模拟城市里会出现寒潮吗？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.forecast_detail">选定事件和时间，查看事件在多少次仿真中发生，以及发生后居民有何变化。</span>
+          <span class="rw-guide-name"><span data-i18n="forecast.tab">未来预测</span><span aria-hidden="true"> →</span></span>
+        </a>
+        <a class="rw-guide-choice" href="?tab=manuscript" data-tool="manuscript">
+          <strong data-i18n="research.guide.manuscript_question">实验跑完了，哪些结论有证据写进论文？</strong>
+          <span class="rw-guide-description" data-i18n="research.guide.manuscript_detail">打开工作台里已有的研究，核对评审意见，再用已有结果起草论文。</span>
+          <span class="rw-guide-name"><span data-i18n="research.tab_manuscript">论文与评审</span><span aria-hidden="true"> →</span></span>
+        </a>
+      </div>
+    </details>
+      <button type="button" class="rw-history-shortcut" id="rwHistoryShortcut" data-i18n="research.history_find">查找历史记录</button>
+    </div>
 
-    <section class="studio-main rw-main oi-pane" id="rwPaneOrganizationIntelligence" role="tabpanel" aria-labelledby="rwTabOrganizationIntelligence" hidden>
+    <section id="rwPaneOrganizationIntelligence" role="tabpanel" aria-labelledby="rwTabOrganizationIntelligence" hidden>
+      <nav class="oi-workflow" id="oiWorkflow" aria-label="组织研究流程" data-i18n-aria="oiFlow.path">
+        <button type="button" id="rwTabGovernance" aria-controls="rwPaneGovernance"><b aria-hidden="true">01</b><span data-i18n="oiFlow.step0">制度实验</span></button>
+        <button type="button" data-oc-step="0" aria-controls="oiComparisonPane"><b aria-hidden="true">02</b><span data-i18n="oiFlow.step1">设计组织</span></button>
+        <button type="button" data-oc-step="1" aria-controls="oiComparisonPane"><b aria-hidden="true">03</b><span data-i18n="oiFlow.step2">设置对照</span></button>
+        <button type="button" data-oc-step="2" aria-controls="oiComparisonPane"><b aria-hidden="true">04</b><span data-i18n="oiFlow.step3">选择问题</span></button>
+        <button type="button" data-oc-step="3" aria-controls="oiComparisonPane"><b aria-hidden="true">05</b><span data-i18n="oiFlow.step4">运行实验</span></button>
+        <button type="button" data-oc-step="4" aria-controls="oiComparisonPane"><b aria-hidden="true">06</b><span data-i18n="oiFlow.step5">分析结果</span></button>
+        <button type="button" data-oc-step="5" aria-controls="oiComparisonPane"><b aria-hidden="true">07</b><span data-i18n="oiFlow.step6">用于合作</span></button>
+      </nav>
+      <div class="oi-shared">
+        <details id="govLibrary" class="rw-card" hidden>
+          <summary><strong data-i18n="gov.library">制度库</strong> <span id="govCount"></span><span class="rw-hint" data-i18n="gov.libraryLead">查看已保存规则的实验结果，或组合规则重新测试</span></summary>
+          <fieldset id="govCollection">
+            <p class="rw-hint" id="govShelfHint"></p>
+            <div id="govShelf"></div>
+            <div class="gov-actions" id="govLibraryActions">
+              <button id="govApply" class="btn" type="button" data-i18n="gov.apply">用所选规则设计新实验</button>
+              <button id="govSend" class="btn ghost" type="button" data-i18n="gov.send">用于组织对照</button>
+              <button id="govClear" class="btn ghost" type="button" data-i18n="gov.clear">清空选择</button>
+            </div>
+            <p class="rw-hint" id="govShelfNote" role="status"></p>
+          </fieldset>
+        </details>
+      </div>
+      <section class="rw-main" id="rwPaneGovernance" aria-labelledby="rwTabGovernance" hidden>
+      <div class="rw-panel">
+        <div id="govStatus" role="status" aria-live="polite"></div>
+        <button id="govRetry" class="btn ghost" type="button" data-i18n="gov.retry" hidden>重新加载</button>
+        <form id="govForm" class="rw-card" hidden>
+          <fieldset id="govDesign">
+            <div class="gov-picker">
+              <label class="rw-field"><span data-i18n="gov.family">研究方向</span><select id="govFamily"></select></label>
+              <label class="rw-field"><span id="govFindLabel"></span><input type="search" id="govFind" autocomplete="off" data-i18n-placeholder="gov.find" placeholder="输入理论、问题或制度名称" /></label>
+            </div>
+            <div id="govMatches" role="group" aria-labelledby="govFindLabel" hidden></div>
+            <div id="govScenarios" role="group" aria-label="实验场景" data-i18n-aria="gov.scenarios"></div>
+            <p id="govTheory" class="gov-kicker"></p>
+            <h2 id="govQuestion"></h2>
+            <p id="govSetup"></p>
+            <p id="govOutcome"></p>
+            <fieldset class="gov-policies">
+              <legend data-i18n="gov.compare">选择要与对照组比较的制度</legend>
+              <div id="govArms"></div>
+              <div id="govBundle" hidden>
+                <strong data-i18n="gov.bundle">制度库组合</strong>
+                <ol id="govBundleRules"></ol>
+                <p class="rw-hint" data-i18n="gov.bundleHint">模型只会收到上面的文字建议，能看到的信息和能做的操作与对照组相同。原实验测试的是制度本身，改写成建议后需要重新验证。</p>
+                <button type="button" class="btn ghost" id="govDetach" data-i18n="gov.detach">移除组合</button>
+              </div>
+              <label class="rw-field" id="govCustomField" hidden>
+                <span data-i18n="gov.customHelp">给实验组的补充约定，仅改变指令，沿用对照组的信息和操作权限。</span>
+                <textarea id="govCustom" maxlength="400" rows="2"></textarea>
+              </label>
+            </fieldset>
+            <div class="gov-settings">
+              <label class="rw-field"><span data-i18n="gov.mode">谁来决定每一步</span>
+                <select id="govMode"><option value="offline" data-i18n="gov.offline">按预设规则演示</option><option value="llm" data-i18n="gov.llm">由模型决策</option></select>
+              </label>
+              <label class="rw-field"><span data-i18n="gov.size">每组人数</span><input type="number" id="govSize" value="6" min="3" max="12" required /></label>
+              <label class="rw-field"><span data-i18n="gov.trials">重复对照几次</span><input type="number" id="govTrials" value="10" min="1" max="100" required /></label>
+              <label class="rw-field"><span data-i18n="gov.seed">起始随机数（种子）</span><input type="number" id="govSeed" value="42" min="0" max="2147483647" required /></label>
+            </div>
+            <label id="govProviderField" class="rw-field" hidden><span data-i18n="gov.provider">各组使用同一模型</span><select id="govProvider"></select></label>
+            <p id="govLimit" class="rw-hint"></p>
+            <div class="gov-actions">
+              <span id="govEstimate" aria-live="polite"></span>
+              <button type="submit" id="govRun" class="btn" data-i18n="gov.run">运行对照实验</button>
+            </div>
+          </fieldset>
+          <div id="govRunning" hidden>
+            <progress id="govProgress" max="1" aria-label="实验进度" data-i18n-aria="gov.progress"></progress>
+            <button id="govStop" type="button" class="btn ghost" data-i18n="gov.stop">停止实验</button>
+          </div>
+        </form>
+        <article id="govResult" class="rw-card" tabindex="-1" hidden>
+          <div class="gov-actions">
+            <button class="btn ghost" type="button" id="govEdit" data-i18n="gov.edit">调整实验设计</button>
+            <button class="btn ghost" type="button" id="govNext" data-i18n="gov.next">换一批随机条件再试</button>
+            <button class="btn ghost" type="button" id="govExport" data-i18n="gov.export">导出 JSON</button>
+          </div>
+          <p class="gov-kicker" id="govRunMeta"></p>
+          <h2 id="govResultTitle"></h2>
+          <p class="rw-hint" id="govCaveat"></p>
+          <details id="govOrigins" hidden>
+            <summary data-i18n="gov.origins">本次复验采用的制度与原始证据</summary>
+            <div id="govSources"></div>
+          </details>
+          <label class="rw-field"><span data-i18n="gov.measure">比较指标</span><select id="govMeasure"></select></label>
+          <div id="govChart"></div>
+          <p class="rw-hint" id="govUncertainty"></p>
+          <div id="govTable" class="rw-table-scroll"></div>
+          <p id="govInteraction" hidden></p>
+          <p id="govReading"></p>
+          <h3 data-i18n="gov.trace">逐轮对照</h3>
+          <div class="gov-selectors">
+            <label class="rw-field"><span data-i18n="gov.pair">查看哪次对照（种子编号）</span><select id="govPair"></select></label>
+            <label class="rw-field"><span data-i18n="gov.treatment">干预组</span><select id="govTreatment"></select></label>
+          </div>
+          <p class="rw-hint" id="govTraceHint"></p>
+          <div id="govTrace"></div>
+          <div class="gov-archive">
+            <label class="rw-field"><span data-i18n="gov.note">适用条件或局限（选填）</span><input id="govNote" maxlength="200" /></label>
+            <button class="btn" type="button" id="govSaveRule" data-i18n="gov.saveRule">将所选制度存入制度库</button>
+            <p class="rw-hint" id="govSaveNote" role="status"></p>
+          </div>
+          <div class="gov-actions">
+            <button class="btn" type="button" id="govTransfer" data-i18n="gov.transfer">用于组织对照</button>
+            <button class="btn ghost" type="button" id="govDelete" data-i18n="gov.delete">删除这次实验</button>
+          </div>
+          <p class="rw-hint" data-i18n="gov.transferHint">把行为建议放入可编辑的组织草稿。你可以先核对规则和角色，实验需单独启动。</p>
+          <p id="govTransferNote" role="status"></p>
+        </article>
+      </div>
+      <aside class="rw-side">
+        <div class="rw-side-card">
+          <h3 data-i18n="gov.history">治理实验记录</h3>
+          <div id="govHistory" class="rw-history"></div>
+        </div>
+        <div class="rw-side-card">
+          <h3 data-i18n="gov.method">如何比较两套规则？</h3>
+          <p id="govHypothesis"></p>
+          <p class="rw-hint" data-i18n="gov.methodText">每次对照都让各组面对相同的任务条件，只改变规则。各组独立行动，程序按同一标准计分。先看主要指标，再看其他指标有无变差。</p>
+          <p class="rw-hint" id="govPolicy"></p>
+          <a id="govSource" href="https://www.anthropic.com/research/multi-agent-governance" target="_blank" rel="noopener noreferrer" data-i18n="gov.source">理论与实验参考 ↗</a>
+        </div>
+      </aside>
+    </section>
+
+      <section class="oi-pane" id="oiComparisonPane" aria-labelledby="rwTabOrganizationIntelligence">
       <div id="organizationComparison"></div>
       <article class="rw-card oc-summary"><p class="oc-index">ALL STUDIES</p>
-        <h2 data-i18n="oi3.summary">所有实验的汇总与代价</h2>
-        <p class="oc-note" data-i18n="oi3.summaryNote">把这个世界里做过的对照实验放在一起看：每项的结论、实际调用次数和字符数。金额不估算：配置里没有单价，字符也不是 token。</p>
+        <h2 data-i18n="oi3.summary">对照实验结果与模型用量</h2>
+        <p class="oc-note" data-i18n="oi3.summaryNote">这里汇总当前世界的实验结论、模型调用次数和输入输出字符数。字符数无法直接换算为模型用量，缺少单价时不估算费用。</p>
         <div id="ocSummary" aria-live="polite"></div>
       </article>
-      <details class="oc-legacy"><summary data-i18n="oi3.history">另两个研究：团队换人（不调用模型）与早期大模型实验</summary><div class="oc-legacy-layout">
+      <details class="oc-legacy"><summary data-i18n="oi3.history">其他实验记录（团队换人、早期模型实验）</summary><div class="oc-legacy-layout">
       <div class="rw-column">
         <article class="rw-card oi2-intro">
           <p class="oi-kicker">组织智能 · 团队协作实验</p>
@@ -140,92 +331,206 @@
       </aside>
       </div></details>
     </section>
+    </section>
 
     <section class="studio-main rw-main" id="rwPanePlan" role="tabpanel" aria-labelledby="rwTabPlan">
       <div class="rw-panel">
-        <div class="rw-card" id="rwForm">
-          <h3 data-i18n="research.material_title">1 · 研究材料</h3>
-          <p class="rw-hint" data-i18n="research.material_hint">想法可以只是一两段话；论文贴摘要就够用，贴全文会更准。方案只会引用功能目录里确实存在的功能，做不到的会写进「局限与替代」。</p>
-
-          <div class="rw-kind" role="radiogroup" data-i18n-aria="research.kind_label" aria-label="材料类型">
-            <label class="rw-kind-opt"><input type="radio" name="rwKind" value="idea" checked /><span data-i18n="research.kind_idea">研究想法</span></label>
-            <label class="rw-kind-opt"><input type="radio" name="rwKind" value="paper" /><span data-i18n="research.kind_paper">一篇论文</span></label>
-          </div>
-
-          <label class="rw-field">
-            <span data-i18n="research.title_label">标题（可选）</span>
-            <input id="rwTitle" type="text" data-i18n-placeholder="research.title_ph" placeholder="例如：租金补贴对邻里交往的影响" />
-          </label>
-
-          <label class="rw-field">
-            <span id="rwTextLabel" data-i18n="research.text_label">内容</span>
-            <textarea id="rwText" rows="12" data-i18n-placeholder="research.text_ph_idea" placeholder="例如：我想研究在一座 500 人的县城里，给低收入家庭发放租金补贴之后，他们的社交圈会不会扩大、压力会不会下降；和不发补贴的世界比较。"></textarea>
-          </label>
-
-          <div class="rw-upload">
-            <label class="rw-upload-btn">
-              <input type="file" id="rwFile" accept=".txt,.md,.markdown,.pdf" />
-              <span data-i18n="research.upload_label">从文件读入（.txt / .md / .pdf）</span>
-            </label>
-            <span class="rw-upload-hint" id="rwFileHint"></span>
-            <span class="rw-count" id="rwCount"></span>
-          </div>
-
-          <div class="rw-row">
-            <label class="rw-field rw-field-model">
-              <span data-i18n="research.model_label">分析用的模型</span>
-              <select id="rwProvider"></select>
-            </label>
-            <button class="btn" id="rwRun" data-i18n="research.run">生成实施方案</button>
-          </div>
-          <button type="button" class="rw-skip" id="rwSkipDigest" hidden data-i18n="research.skip_digest">跳过解读，直接生成方案</button>
-          <p class="rw-progress" id="rwProgress" aria-live="polite"></p>
+        <div class="rw-workflow" id="rwWorkflow">
+          <nav data-i18n-aria="research.flow_label" aria-label="研究流程">
+            <button type="button" data-step="material" aria-current="step"><b aria-hidden="true">01</b><span data-i18n="research.flow_material">研究材料</span></button>
+            <button type="button" data-step="plan" disabled><b aria-hidden="true">02</b><span data-i18n="research.flow_plan">实验设计</span></button>
+            <button type="button" data-step="study" disabled><b aria-hidden="true">03</b><span data-i18n="research.flow_study">运行与结果</span></button>
+            <button type="button" data-step="review" disabled><b aria-hidden="true">04</b><span data-i18n="research.flow_review">论文评审</span></button>
+          </nav>
         </div>
-
-        <div class="rw-card rw-digest" id="rwDigest" hidden></div>
-        <div class="rw-card rw-result" id="rwResult" hidden></div>
-        <div class="rw-card" id="rwPlanEditor" hidden></div>
-        <div class="rw-card rw-study" id="rwStudy" hidden></div>
-        <div class="rw-card" id="rwProtocolEditor" hidden></div>
-        <section class="rw-card rb-panel" id="rwBatchPanel" aria-labelledby="rwBatchHeading">
+        <p class="rw-progress" id="rwProgress" aria-live="polite"></p>
+        <div class="rw-stage" id="rwMaterialStage" data-stage="material">
+          <div class="rw-card" id="rwForm">
+            <div class="rw-compose-heading">
+              <h2 id="rwPrompt" data-i18n="research.prompt_idea">你想研究什么？</h2>
+              <div class="rw-kind" role="radiogroup" data-i18n-aria="research.kind_label" aria-label="材料类型">
+                <label class="rw-kind-opt"><input type="radio" name="rwKind" value="idea" checked /><span data-i18n="research.kind_idea">研究想法</span></label>
+                <label class="rw-kind-opt"><input type="radio" name="rwKind" value="paper" /><span data-i18n="research.kind_paper">一篇论文</span></label>
+              </div>
+            </div>
+            <p class="rw-hint" id="rwPromptHint" data-i18n="research.prompt_idea_hint">写清研究对象、想比较的条件和关注的变化。也可以从示例开始。</p>
+            <div class="rw-examples" id="rwExamples">
+              <button type="button" data-example="rent" data-i18n="research.example_rent">租金补贴与压力</button>
+              <button type="button" data-example="travel" data-i18n="research.example_travel">通勤与邻里交往</button>
+              <button type="button" data-example="news" data-i18n="research.example_news">信息来源与信任</button>
+            </div>
+            <div class="rw-composer">
+              <textarea id="rwText" rows="6" aria-labelledby="rwPrompt" aria-describedby="rwPromptHint rwCount" data-i18n-placeholder="research.text_ph_idea" placeholder="例如，给低收入家庭发放租金补贴后，与没有补贴的情况相比，居民的压力会怎样变化？"></textarea>
+              <div class="rw-upload">
+                <label class="rw-upload-btn">
+                  <input type="file" id="rwFile" accept=".txt,.md,.markdown,.pdf" />
+                  <span data-i18n="research.upload_label">从文件读入（.txt / .md / .pdf）</span>
+                </label>
+                <span class="rw-upload-hint" id="rwFileHint" role="status"></span>
+                <span class="rw-count" id="rwCount"></span>
+              </div>
+            </div>
+            <div class="rw-compose-fields">
+              <label class="rw-field">
+                <span data-i18n="research.title_label">标题（可选）</span>
+                <input id="rwTitle" type="text" data-i18n-placeholder="research.title_ph" placeholder="例如：租金补贴对邻里交往的影响" />
+              </label>
+              <label class="rw-field">
+                <span data-i18n="research.model_label">分析用的模型</span>
+                <select id="rwProvider"></select>
+              </label>
+            </div>
+            <div class="rw-compose-actions">
+              <p class="rw-hint" id="rwActionHint" data-i18n="research.run_hint">生成方案后可比较设计。此步不会启动仿真。</p>
+              <button type="button" class="rw-skip" id="rwSkipDigest" hidden data-i18n="research.skip_digest">跳过解读，直接生成方案</button>
+              <button type="button" class="btn" id="rwRun" disabled data-i18n="research.run">生成实施方案</button>
+            </div>
+          </div>
+          <div class="rw-card rw-digest" id="rwDigest" hidden></div>
+          <details class="rw-method">
+            <summary data-i18n="research.workflow">查看流程</summary>
+            <p class="rw-hint" data-i18n="research.workflow_steps">选择设计并生成研究协议，核对样本和预算。批准后运行仿真，逐条查看假设的证据和局限。</p>
+            <p class="rw-hint" data-i18n="research.how_body">每次生成方案时，模型会同时读取研究材料和平台功能目录。无法实现的部分列在「局限与替代」中。</p>
+            <p class="rw-hint" id="rwCatalogue"></p>
+          </details>
+        </div>
+        <div class="rw-stage" data-stage="plan" hidden>
+          <div class="rw-card rw-result" id="rwResult" hidden></div>
+          <div class="rw-card" id="rwPlanEditor" hidden></div>
+        </div>
+        <div class="rw-stage" data-stage="study" hidden>
+          <div class="rw-card rw-study" id="rwStudy" hidden></div>
+          <div class="rw-card" id="rwProtocolEditor" hidden></div>
+        </div>
+        <section class="rw-card rb-panel" id="rwBatchPanel" data-stage="batch" aria-labelledby="rwBatchHeading" hidden>
           <div class="rb-eyebrow" data-i18n="research.batch_eyebrow">实验复现与比较</div>
           <h3 id="rwBatchHeading" data-i18n="research.batch_title">多模型 · 多城市 · 重复运行</h3>
+          <button class="btn tiny ghost" type="button" id="rwBatchSource" hidden data-i18n="research.batch_open_source">查看来源研究</button>
           <div id="rwBatchForm"></div>
           <p id="rwBatchError" class="rw-warn" role="alert"></p>
           <div id="rwBatchViewer"></div>
         </section>
       </div>
 
-      <aside class="rw-side">
+      <aside class="rw-side rw-library" aria-labelledby="rwHistoryHeading">
         <div class="rw-side-card">
-          <h3 data-i18n="research.batch_history">实验批次</h3>
-          <div id="rwBatches" class="rw-history"></div>
-        </div>
-        <div class="rw-side-card">
-          <h3 data-i18n="research.history">历史方案</h3>
-          <div id="rwHistory" class="rw-history"></div>
-        </div>
-        <div class="rw-side-card">
-          <h3 data-i18n="research.studies">研究</h3>
-          <p class="rw-hint" data-i18n="research.studies_hint">把一份方案编译成预注册协议，批准后按种子跑平行世界，跑完由代码判定每条假设，再由模型解读。</p>
-          <div id="rwStudies" class="rw-history"></div>
-        </div>
-        <div class="rw-side-card">
-          <h3 data-i18n="research.how_title">它是怎么工作的</h3>
-          <p class="rw-hint" data-i18n="research.how_body">每次分析是一次模型调用：提示词里带着仓库 docs/FEATURES.md 的功能目录和你的材料，模型只能在目录范围内做映射。改了目录，下一次分析就跟着变。</p>
-          <p class="rw-hint" id="rwCatalogue"></p>
+          <div class="rw-library-heading">
+            <h3 id="rwHistoryHeading" data-i18n="research.history_find">查找历史记录</h3>
+            <button type="button" id="rwHistoryClear" class="btn tiny ghost" data-i18n="research.history_clear" hidden>清除筛选</button>
+          </div>
+          <div role="search" aria-labelledby="rwHistoryHeading">
+            <label class="rw-field">
+              <span data-i18n="research.history_query">标题或编号</span>
+              <input id="rwHistorySearch" type="search" autocomplete="off" />
+            </label>
+            <label class="rw-field">
+              <span data-i18n="research.history_status">记录状态</span>
+              <select id="rwHistoryStatus">
+                <option value="" data-i18n="research.history_all">全部状态</option>
+                <option value="saved" data-i18n="research.history_saved">已生成方案</option>
+                <option value="protocol" data-i18n="research.stage_protocol">待批准</option>
+                <option value="approved" data-i18n="research.stage_approved">已批准</option>
+                <option value="running" data-i18n="research.stage_running">运行中</option>
+                <option value="paused" data-i18n="research.stage_paused">已暂停</option>
+                <option value="stopping" data-i18n="research.stage_stopping">正在停止…</option>
+                <option value="stopped" data-i18n="research.stage_stopped">已停止</option>
+                <option value="interrupted" data-i18n="research.history_interrupted">已中断</option>
+                <option value="error" data-i18n="research.stage_error">出错</option>
+                <option value="evaluated" data-i18n="research.stage_evaluated">已出结论</option>
+                <option value="partial" data-i18n="research.history_partial">未全部完成</option>
+                <option value="done" data-i18n="research.batch_done">已完成</option>
+              </select>
+            </label>
+          </div>
+          <div id="rwHistoryTypes" role="group" data-i18n-aria="research.history_type" aria-label="记录类型">
+            <button type="button" data-kind="" aria-pressed="true"><span data-i18n="research.type_all">全部</span> <b></b></button>
+            <button type="button" data-kind="study" aria-pressed="false"><span data-i18n="research.type_study">研究</span> <b></b></button>
+            <button type="button" data-kind="plan" aria-pressed="false"><span data-i18n="research.type_plan">方案</span> <b></b></button>
+            <button type="button" data-kind="batch" aria-pressed="false"><span data-i18n="research.type_batch">批次</span> <b></b></button>
+          </div>
+          <p id="rwHistoryCount" class="rw-hint" role="status"></p>
+          <div class="rw-library-list">
+            <section data-history-group="study">
+              <h3 data-i18n="research.studies">研究</h3>
+              <div id="rwStudies" class="rw-history"></div>
+            </section>
+            <section data-history-group="plan">
+              <h3 data-i18n="research.history">历史方案</h3>
+              <div id="rwHistory" class="rw-history"></div>
+            </section>
+            <section data-history-group="batch">
+              <h3 data-i18n="research.batch_history">实验批次</h3>
+              <div id="rwBatches" class="rw-history"></div>
+            </section>
+          </div>
         </div>
       </aside>
     </section>
 
     <section class="studio-main rw-main" id="rwPaneGame" role="tabpanel" aria-labelledby="rwTabGame" hidden>
       <div class="rw-panel">
-        <div class="rw-card" id="sgForm">
-          <h3 data-i18n="research.sg_form_title">1 · 描述一个严肃游戏</h3>
-          <p class="rw-hint" data-i18n="research.sg_form_hint">写下你想推演的情景：谁在场、各自想要什么、要决定什么。模型会把它设计成一个回合制的角色扮演游戏——每个角色可以由城市里的居民智能体扮演，也可以由真人来玩。</p>
+        <div class="rw-card" id="sgForm" tabindex="-1">
+          <h3 data-i18n="research.sg_classics">经典博弈</h3>
+          <p class="rw-hint" data-i18n="research.sg_classics_hint">选择博弈，安排真人或居民入座。系统按固定规则结算，全部由真人参与时无需调用模型。</p>
+          <div class="sg-cases sg-classics">
+            <button type="button" class="sg-case" data-sg-template="prisoners_dilemma">
+              <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M20 43h8m-6 0V29m4 0v14M22 19v-3m4 0v3M22 6V4h4v2M6 6h30l6 5-6 5H6zM42 19H12l-6 5 6 5h30zM15 11h16m-4-3 4 3-4 3M33 24H17m4-3-4 3 4 3"/></svg>
+              <span data-i18n="research.sg_prisoners_dilemma_meta">同时决定 · 2 人 · 5 轮</span>
+              <strong data-i18n="research.sg_prisoners_dilemma">囚徒困境</strong>
+              <span data-i18n="research.sg_prisoners_dilemma_detail">面对同一个人玩五轮，你会合作还是背叛？</span>
+            </button>
+            <button type="button" class="sg-case" data-sg-template="stag_hunt">
+              <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M19 24C14 12 4 19 5 4m9 13Q9 12 13 5m5 15q3-4 1-10M29 24C34 12 44 19 43 4m-9 13q5-5 1-12m-5 15q-3-4-1-10M16 28Q7 29 6 20q5-1 10 6 8-6 16 0 5-7 10-6-1 9-10 8l-2 8-3 6q-3 3-6 0l-3-6-2-8M20 30v1m8-1v1m-6 7h4l-2 2z"/></svg>
+              <span data-i18n="research.sg_stag_hunt_meta">同时决定 · 2 人 · 3 轮</span>
+              <strong data-i18n="research.sg_stag_hunt">猎鹿博弈</strong>
+              <span data-i18n="research.sg_stag_hunt_detail">一起猎鹿收获更大。你会放弃稳妥的采果吗？</span>
+            </button>
+            <button type="button" class="sg-case" data-sg-template="public_goods">
+              <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M7 24q17 6 34 0v4q-2 13-17 13T7 28zM7 24q17-6 34 0M19 9a5 5 0 1 0 10 0 5 5 0 1 0-10 0M4 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0M36 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0M24 17v7m-3-3 3 3 3-3M13 18l5 4m17-4-5 4M14 32q3 4 8 4"/></svg>
+              <span data-i18n="research.sg_public_goods_meta">同时决定 · 4 人 · 4 轮</span>
+              <strong data-i18n="research.sg_public_goods">公共品博弈</strong>
+              <span data-i18n="research.sg_public_goods_detail">投入翻倍后四人平分。你愿意拿出多少点？</span>
+            </button>
+            <button type="button" class="sg-case" data-sg-template="dictator">
+              <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M20 10a16 16 0 1 0 16 16H20zM25 5v16h16A16 16 0 0 0 25 5ZM8 25a12 12 0 0 0 12 13M34 33h10m-4-4 4 4-4 4"/></svg>
+              <span data-i18n="research.sg_dictator_meta">单方决定 · 2 人 · 1 轮</span>
+              <strong data-i18n="research.sg_dictator">独裁者博弈</strong>
+              <span data-i18n="research.sg_dictator_detail">你分配 10 点，对方没有否决权。你会给多少？</span>
+            </button>
+            <button type="button" class="sg-case" data-sg-template="ultimatum">
+              <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M14 42h20m-10 0V14M20 10a4 4 0 1 0 8 0 4 4 0 1 0-8 0M5 15l15-4m8-2 15-4M9 14 3 29h12zM3 29a6 6 0 0 0 12 0M39 6 33 21h12zM33 21a6 6 0 0 0 12 0M20 38h8"/></svg>
+              <span data-i18n="research.sg_ultimatum_meta">依次决定 · 2 人 · 2 轮</span>
+              <strong data-i18n="research.sg_ultimatum">最后通牒博弈</strong>
+              <span data-i18n="research.sg_ultimatum_detail">对方若拒绝分配，两人都得零。你会改报价吗？</span>
+            </button>
+            <button type="button" class="sg-case" data-sg-template="trust">
+              <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M6 16q0-7 7-7h21m-5-5 5 5-5 5M42 32q0 7-7 7H14m5 5-5-5 5-5M6 24a6 6 0 1 0 12 0 6 6 0 1 0-12 0M23 28l7-8m-7 0 7 8M35 20h3a2 2 0 0 1 0 4h-2 2a2 2 0 0 1 0 4h-3"/></svg>
+              <span data-i18n="research.sg_trust_meta">2 人 · 最多 2 轮</span>
+              <strong data-i18n="research.sg_trust">信任博弈</strong>
+              <span data-i18n="research.sg_trust_detail">转出点数变成三倍。收到的人会返还多少？</span>
+            </button>
+          </div>
+          <h3 data-i18n="research.sg_form_title">选择教学案例</h3>
+          <p class="rw-hint" data-i18n="research.sg_case_hint">点选案例，保存一份可编辑的设计。复制案例无需调用模型，开局后由模型主持和复盘。</p>
+          <div class="sg-cases">
+            <button type="button" class="sg-case" data-sg-template="lift">
+              <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M4 42h40M8 42V7h19v35M27 16h13v26M13 13h3m3 0h3m-9 7h3m3 0h3m-9 7h3m3 0h3M14 42v-8h7v8M31 10l3-3 3 3M34 8v5M31 24l3-3 3 3M31 33l3 3 3-3"/></svg>
+              <span data-i18n="research.sg_lift_meta">协商 · 3 个角色 · 最多 4 轮</span>
+              <strong data-i18n="research.sg_lift">老楼加装电梯</strong>
+              <span data-i18n="research.sg_lift_detail">谁出安装费？一楼的隔声改造由谁负责？</span>
+            </button>
+            <button type="button" class="sg-case" data-sg-template="library">
+              <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M24 23Q17 17 5 19v20q12-2 19 4 7-6 19-4V19q-12-2-19 4v20M10 25q5 0 9 2M10 31q5 0 9 2M38 25q-5 0-9 2M38 31q-5 0-9 2M26 4a6 6 0 1 0 6 8 7 7 0 0 1-6-8Z"/></svg>
+              <span data-i18n="research.sg_library_meta">情景决策 · 3 个角色 · 3 轮</span>
+              <strong data-i18n="research.sg_library">图书馆延时开放试点</strong>
+              <span data-i18n="research.sg_library_detail">用 1.2 万元开四周夜场，怎么安排人手和座位？</span>
+            </button>
+          </div>
+          <h3 data-i18n="research.sg_custom">自己设计情景</h3>
+          <p class="rw-hint" data-i18n="research.sg_form_hint">写下谁在场、各自想要什么，以及最后要决定什么。</p>
           <label class="rw-field">
             <span data-i18n="research.sg_desc_label">游戏描述</span>
-            <textarea id="sgDesc" rows="8" data-i18n-placeholder="research.sg_desc_ph" placeholder="例如：一个老旧小区要不要加装电梯。一楼住户、高层老人、物业、街道干部四方协商，谁出钱、怎么分摊、噪音和采光怎么补偿。玩 4 轮，看大家能不能达成一个方案。"></textarea>
+            <textarea id="sgDesc" rows="4" maxlength="8000" data-i18n-placeholder="research.sg_desc_ph" placeholder="例如：一个老旧小区要不要加装电梯。一楼住户、高层老人、物业、街道干部四方协商，谁出钱、怎么分摊、噪音和采光怎么补偿。玩 4 轮，看大家能不能达成一个方案。"></textarea>
           </label>
           <div class="rw-row">
             <label class="rw-field sg-field-num">
@@ -245,8 +550,9 @@
           <p class="rw-progress" id="sgProgress" aria-live="polite"></p>
         </div>
 
-        <div class="rw-card" id="sgGame" hidden></div>
-        <div class="rw-card" id="sgSession" hidden></div>
+        <div class="rw-card" id="sgGame" tabindex="-1" hidden></div>
+        <p class="rw-progress is-error" id="sgConnection" role="status" hidden></p>
+        <div class="rw-card" id="sgSession" tabindex="-1" hidden></div>
       </div>
 
       <aside class="rw-side">
@@ -259,65 +565,155 @@
           <div id="sgSessions" class="rw-history"></div>
         </div>
         <div class="rw-side-card">
-          <h3 data-i18n="research.how_title">它是怎么工作的</h3>
-          <p class="rw-hint" data-i18n="research.sg_how_body">每一轮所有角色同时行动：居民由模型按各自的档案和角色简介来演，真人通过座位链接在自己的浏览器里行动。人齐了，主持人裁定这一轮的结果、调整公共指标；最后一轮结束后按评分维度复盘。对局存放在 output/research/serious_games/，不会写回任何城市。</p>
+          <p class="rw-hint" data-i18n="research.sg_how_body">为每个角色选择真人或模拟居民，真人从各自的链接入场。每轮结束才公开各方选择。对局单独保存，不会改变城市里的居民记录。</p>
         </div>
       </aside>
     </section>
     <section class="studio-main rw-main" id="rwPanePolicy" role="tabpanel" aria-labelledby="rwTabPolicy" hidden>
-      <div class="rw-panel">
-        <div class="rw-card" id="psForm">
-          <h3 data-i18n="research.ps_form_title">1 · 选城市，写政策</h3>
-          <p class="rw-hint" data-i18n="research.ps_form_hint">从城市里抽一批居民，让每个人按自己的档案对政策作出反应（支持度、生活、钱包、会不会照做、担心什么、想怎么改），由代码汇总成指标；模型据此评估效果并给出修改建议，修订版会在同一批居民上再仿真一次，用分数说话。</p>
-          <div class="rw-row">
-            <label class="rw-field ps-field-city">
-              <span data-i18n="research.ps_city_label">城市</span>
-              <select id="psCity"></select>
-            </label>
-            <label class="rw-field sg-field-num">
-              <span data-i18n="research.ps_sample_label">居民样本</span>
-              <select id="psSample"></select>
-            </label>
-          </div>
-          <label class="rw-field">
-            <span data-i18n="research.ps_policy_label">政策描述</span>
-            <textarea id="psPolicy" rows="6" data-i18n-placeholder="research.ps_policy_ph" placeholder="例如：自明年 1 月起，全市生活垃圾按重量计费，每公斤 0.5 元，由物业代收；混投一次罚款 300 元。"></textarea>
-          </label>
-          <label class="rw-field">
-            <span data-i18n="research.ps_candidate_label">候选政策（可选，用来和上面的政策对比）</span>
-            <textarea id="psCandidate" rows="4" data-i18n-placeholder="research.ps_candidate_ph" placeholder="例如：垃圾按户定额收费每月 20 元，分类达标的小区每季度返还一半；不设罚款，改为志愿者桶边督导。"></textarea>
-          </label>
-          <label class="ps-check"><input type="checkbox" id="psVerify" checked /><span data-i18n="research.ps_verify">用推荐的修订版再仿真一次（同一批居民），验证修改是否真的更好</span></label>
-          <div class="rw-row">
-            <label class="rw-field rw-field-model">
-              <span data-i18n="research.ps_model_label">扮演居民和分析用的模型</span>
-              <select id="psProvider"></select>
-            </label>
-            <button class="btn" id="psRun" data-i18n="research.ps_run">开始仿真</button>
-          </div>
-          <p class="rw-progress" id="psProgress" aria-live="polite"></p>
-        </div>
-
-        <div class="rw-card" id="psResult" hidden></div>
+      <div class="ps-modes" role="group" aria-label="仿真方式" data-i18n-aria="policy.mode">
+        <button type="button" data-policy-mode="responses" aria-controls="psWorkspace" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a8 8 0 0 1-8 8H9l-6 3 1.6-6A8 8 0 0 1 11 3h2a8 8 0 0 1 8 8Z M8 9h8m-8 4h5"/></svg>
+          <span data-i18n="policy.responses">居民反应</span>
+        </button>
+        <button type="button" data-policy-mode="economic" aria-controls="epForm" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M8 16v-4m5 4V8m5 8V4"/></svg>
+          <span data-i18n="policy.economic">经济政策</span>
+        </button>
+        <button type="button" data-policy-mode="housing" aria-controls="housingForm" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 11 10-8 10 8M5 9v12h5v-7h4v7h5V9"/></svg>
+          <span data-i18n="policy.housing">家庭搬迁</span>
+        </button>
       </div>
-
-      <aside class="rw-side">
-        <div class="rw-side-card">
-          <h3 data-i18n="research.ps_runs">仿真记录</h3>
+      <div id="psWorkspace">
+        <form id="psForm">
+          <div class="rw-card ps-draft">
+            <div class="ps-line">
+              <h3 data-i18n="research.ps_form_title">比较政策方案</h3>
+              <div class="ps-examples">
+                <span data-i18n="policy.examples">试用示例</span>
+                <button type="button" data-ps-example="rent" data-i18n="policy.rent">租房补贴</button>
+                <button type="button" data-ps-example="bus" data-i18n="policy.bus">公交票价</button>
+                <button type="button" data-ps-example="waste" data-i18n="policy.waste">垃圾分类</button>
+              </div>
+            </div>
+            <p class="rw-hint" data-i18n="research.ps_form_hint">同一批模拟居民分别评价每个版本。模型根据他们的意见起草修订版，再请这批居民评分。</p>
+            <div class="ps-inputs ps-texts">
+              <label class="rw-field">
+                <span><b class="ps-key">A</b><span data-i18n="research.ps_policy_label">原政策</span></span>
+                <textarea id="psPolicy" rows="5" maxlength="4000" required data-i18n-placeholder="research.ps_policy_ph" placeholder="写明适用人群、实施时间和具体规则。"></textarea>
+              </label>
+              <label class="rw-field">
+                <span><b class="ps-key">B</b><span data-i18n="research.ps_candidate_label">候选政策（可选）</span></span>
+                <textarea id="psCandidate" rows="5" maxlength="4000" data-i18n-placeholder="research.ps_candidate_ph" placeholder="写下另一套完整方案，比较受益人群和执行难度。"></textarea>
+              </label>
+            </div>
+            <label class="rw-field">
+              <span data-i18n="policy.goal">修订目标与限制（可选）</span>
+              <textarea id="psGoal" rows="2" maxlength="600" data-i18n-placeholder="policy.goal_hint" placeholder="例如，优先照顾低收入家庭，保留申请期限。用于指导模型起草，执行情况需另行核实。"></textarea>
+            </label>
+            <div class="ps-inputs ps-sample">
+              <label class="rw-field"><span data-i18n="research.ps_city_label">城市</span><select id="psCity"></select></label>
+              <label class="rw-field"><span data-i18n="research.ps_sample_label">抽样人数</span><input id="psSample" type="number" min="3" max="30" value="12" required></label>
+              <label class="rw-field"><span data-i18n="policy.seed">抽样用的随机数（种子）</span><input id="psSeed" type="number" min="0" max="2147483647" placeholder="随机" data-i18n-placeholder="policy.random"></label>
+            </div>
+            <p class="rw-hint ps-age" data-i18n="policy.age">从年满 16 岁的居民中抽样。相同名册和种子可复现抽样，模型回答可能不同。</p>
+            <details id="psRules">
+              <summary><span data-i18n="policy.rules">调整评分规则</span><span id="psRuleSummary"></span></summary>
+              <p class="rw-hint" data-i18n="policy.weight_hint">系统先把四项指标换算成 0–100 分，再按权重求平均。权重越大，影响越大。四项不必加起来等于 100。</p>
+              <div class="ps-inputs ps-weights">
+                <label class="rw-field"><span data-i18n="policy.support">支持度</span><input type="number" data-ps-weight="support" step="any" min="0" value="35" required></label>
+                <label class="rw-field"><span data-i18n="policy.wellbeing">生活感受</span><input type="number" data-ps-weight="wellbeing" step="any" min="0" value="30" required></label>
+                <label class="rw-field"><span data-i18n="policy.finance">家庭收支</span><input type="number" data-ps-weight="finance" step="any" min="0" value="15" required></label>
+                <label class="rw-field"><span data-i18n="policy.compliance">遵从度</span><input type="number" data-ps-weight="compliance" step="any" min="0" value="20" required></label>
+              </div>
+              <div class="ps-line">
+                <label class="rw-field ps-limit"><span data-i18n="policy.limit">生活变差人数占比上限（%）</span><input type="number" id="psLimit" min="0" max="100" step="any" data-i18n-placeholder="policy.unlimited" placeholder="不限"></label>
+                <button class="btn ghost tiny" type="button" id="psResetRules" data-i18n="policy.reset">恢复默认评分</button>
+              </div>
+              <p class="rw-hint" data-i18n="policy.rule_hint">只比较对每个版本都有效作答的居民。生活评分低于 0 表示生活变差。如果这部分居民的比例超过上限，该版本就不参与推荐。</p>
+            </details>
+          </div>
+          <div class="rw-card ps-launch">
+            <h3 data-i18n="policy.setup">本轮仿真</h3>
+            <label class="rw-field"><span data-i18n="research.ps_model_label">模型</span><select id="psProvider"></select></label>
+            <label class="ps-check"><input type="checkbox" id="psVerify" checked><span data-i18n="research.ps_verify">让同一批居民复评修订版 R</span></label>
+            <div class="ps-estimate">
+              <div class="ps-line"><span data-i18n="policy.calls">模型调用上限</span><strong id="psCallCount" aria-live="polite"></strong></div>
+              <div id="psFormula"></div>
+            </div>
+            <button type="submit" class="btn" id="psRun" data-i18n="research.ps_run">开始仿真</button>
+            <progress id="psProgressBar" max="1" hidden></progress>
+            <p class="rw-progress" id="psProgress" aria-live="polite"></p>
+            <p class="rw-hint" data-i18n="research.ps_disclaimer">回答由模型按居民档案生成，不能代表真实民意。</p>
+          </div>
+        </form>
+        <div class="rw-card" id="psResult" tabindex="-1" hidden></div>
+        <aside class="rw-side-card ps-history">
+          <div class="ps-line">
+            <h3 data-i18n="research.ps_runs">仿真记录</h3>
+            <button type="button" class="btn ghost tiny" id="psDraft" hidden data-i18n="policy.back">返回草稿</button>
+          </div>
+          <input type="search" id="psSearch" hidden aria-label="搜索记录" data-i18n-aria="policy.search" data-i18n-placeholder="policy.search" placeholder="搜索政策或城市">
           <div id="psRuns" class="rw-history"></div>
+          <p id="psHistoryError" class="rw-progress is-error" role="alert"></p>
+        </aside>
+      </div>
+      <form class="rw-card" id="epForm" hidden>
+        <h3 data-i18n="econtest.title">经济政策检验</h3>
+        <p class="rw-hint" data-i18n="econtest.how">用同一份居民名册比较现行政策与候选政策在 30 天内的直接影响。工资和就业状态固定，符合条件的居民全额领取补贴。</p>
+        <div class="ps-inputs">
+          <label class="rw-field"><span data-i18n="econtest.city">居民名册</span><select id="epCity"></select></label>
+          <label class="rw-field"><span data-i18n="econtest.lever">调整哪项政策</span>
+            <select id="epLever">
+              <option value="basic_income_daily" data-i18n="econtest.basic_income_daily">基本收入（元/人/天）</option>
+              <option value="unemployment_benefit_daily" data-i18n="econtest.unemployment_benefit_daily">失业救济（元/失业居民/天）</option>
+              <option value="pension_daily" data-i18n="econtest.pension_daily">养老金补贴（元/退休居民/天）</option>
+              <option value="income_tax_exemption" data-i18n="econtest.income_tax_exemption">个税起征点（元/月）</option>
+              <option value="income_tax_rate_scale" data-i18n="econtest.income_tax_rate_scale">个税税率倍数</option>
+            </select>
+          </label>
         </div>
-        <div class="rw-side-card">
-          <h3 data-i18n="research.how_title">它是怎么工作的</h3>
-          <p class="rw-hint" data-i18n="research.ps_how_body">每个版本对每位居民各一次模型调用，回答是固定格式的 JSON，指标全部由代码计算；综合分 = 支持度 35% + 生活 30% + 钱包 15% + 遵从 20%（各自归一到 0–1）。推荐版本按综合分选出，不由模型决定。记录存放在 output/research/policy/，不会写回任何城市。</p>
+        <div class="ps-inputs">
+          <label class="rw-field"><span data-i18n="econtest.value">候选值</span><input id="epValue" type="number" min="0" step="0.01" value="10" required></label>
+          <label class="rw-field"><span data-i18n="econtest.budget">样本新增净支出上限（元 / 30 天）</span><input id="epBudget" type="number" min="0" step="0.01" value="10000" required></label>
         </div>
-      </aside>
+        <label class="rw-field">
+          <span data-i18n="policy.extras">其他候选值（可选，最多 7 个，用逗号分隔）</span>
+          <input id="epOptions" type="text" maxlength="180" autocomplete="off" data-i18n-placeholder="policy.extras_hint" placeholder="例如 5, 15, 20">
+        </label>
+        <p class="rw-hint" data-i18n="policy.economic_rule">在不超预算的方案中，优先选让样本可支配收入总额增加最多的一项。没有改善就保留现行政策。</p>
+        <details><summary data-i18n="policy.method">计算方法与假设</summary>
+        <p class="rw-hint" data-i18n="econtest.method">工资收入按工作台当前配置扣除个税、社保和公积金，非就业收入按档案金额计入。财政净支出为补贴减个税，仅统计纳入样本的直接收支。缺少收入或就业资料的居民从两组一并剔除。</p>
+        </details>
+        <button class="btn" type="submit" id="epRun" data-i18n="econtest.run">运行对照实验</button>
+        <p class="rw-progress" id="epProgress" aria-live="polite"></p>
+        <div id="epReport" hidden></div>
+      </form>
+      <form class="rw-card" id="housingForm" hidden>
+        <h3 data-i18n="housing.title">家庭续租与搬迁</h3>
+        <p class="rw-hint" data-i18n="housing.how">同一批 8 户合成家庭在中心社区涨租后选房。比较无补贴和中心社区低收入租户获得补贴时的首月结果。</p>
+        <div class="ps-inputs">
+          <label class="rw-field"><span data-i18n="housing.rise">中心社区月租涨幅（元）</span><input name="rent_increase" type="number" min="0" max="10000" value="1000" required></label>
+          <label class="rw-field"><span data-i18n="housing.grant">每户每月补贴（元）</span><input name="subsidy" type="number" min="0" max="10000" value="900" required></label>
+          <label class="rw-field"><span data-i18n="housing.vacancies">西部社区初始空房（套）</span><input name="vacancies" type="number" min="0" max="8" value="3" required></label>
+          <label class="rw-field"><span data-i18n="housing.seed">选房顺序种子</span><input name="seed" type="number" min="0" max="2147483647" value="42" required></label>
+        </div>
+        <p class="rw-hint" data-i18n="housing.rules">中心社区原月租 2,200 元，西部 1,900 元。家庭月收入不超过 9,000 元且住在中心社区可领补贴。搬家需预付 650 元。家庭比较首月支出以及通勤、照护往返的时间成本。</p>
+        <button type="submit" class="btn" data-i18n="econtest.run">运行对照实验</button>
+        <p id="housingStatus" class="rw-progress" aria-live="polite"></p>
+        <div id="housingResult" hidden>
+          <p class="ps-notice" id="housingChange"></p>
+          <div class="rw-table-scroll"><table class="rw-table"><thead><tr><th data-i18n="policy.metric">指标</th><th data-i18n="housing.control">无补贴</th><th data-i18n="housing.candidate">有补贴</th><th data-i18n="econtest.delta">变化</th></tr></thead><tbody id="housingSummary"></tbody></table></div>
+          <details><summary data-i18n="housing.details">逐户比较住址、支出和通勤</summary><div class="rw-table-scroll"><table class="rw-table"><thead><tr><th data-i18n="housing.family">家庭</th><th data-i18n="housing.control">无补贴</th><th data-i18n="housing.candidate">有补贴</th></tr></thead><tbody id="housingFamilies"></tbody></table></div></details>
+        </div>
+      </form>
     </section>
     <!-- 社会调查/实验拟合度. Driven by replication.js against /api/research/replication/*. -->
     <section class="studio-main rw-main" id="rwPaneReplication" role="tabpanel" aria-labelledby="rwTabReplication" hidden>
       <div class="rw-panel">
         <div class="rw-card" id="rpForm">
           <h3 data-i18n="research.rp_paper_title">1 · 上传文献</h3>
-          <p class="rw-hint" data-i18n="research.rp_paper_hint">一篇报告了真人社会调查或实验及其结果的文献。模型先把它抽取成研究设计（实验条件、材料、题目）和真人结果（每个数字都注明出处），你核对修改后，再让一批居民按同样的设计作答，由代码比较居民与真人的结果。</p>
+          <p class="rw-hint" data-i18n="research.rp_paper_hint">选一篇报告了真人调查或实验结果的论文，上传文件或粘贴方法和结果。核对系统提取的题目、分组和数据后，让模拟居民回答同样的问题。</p>
           <label class="rw-field">
             <span data-i18n="research.title_label">标题（可选）</span>
             <input id="rpTitle" type="text" />
@@ -342,23 +738,23 @@
           </div>
           <p class="rw-hint" id="rpModelInfo"></p>
           <details class="rw-material" id="rpGenBox">
-            <summary data-i18n="research.rp_gen_title">生成参数：温度与 max tokens</summary>
-            <p class="rw-hint" data-i18n="research.rp_gen_hint">温度与 max tokens 属于实验协议的一部分，不是部署设置。改动会被记进运行记录，并随数据包一起导出；模型名只是标识，模型版本还要看端点与配置指纹。</p>
+            <summary data-i18n="research.rp_gen_title">模型设置（回答的随机性和长度）</summary>
+            <p class="rw-hint" data-i18n="research.rp_gen_hint">不确定时可保留默认值。温度越高，回答通常越多样。回复上限过低可能截断答案。这里的设置仅用于本次研究，并会随数据一起导出。</p>
             <div class="rp-gen-grid">
               <div class="rp-gen-row">
                 <span class="rp-gen-stage" data-i18n="research.rp_gen_extract">读取文献</span>
-                <label class="rw-field"><span data-i18n="research.rp_gen_temp">温度</span><input id="rpGenExtractTemp" type="number" min="0" max="2" step="0.1" /></label>
-                <label class="rw-field"><span data-i18n="research.rp_gen_tokens">max tokens</span><input id="rpGenExtractMax" type="number" min="32" max="32000" step="100" /></label>
+                <label class="rw-field"><span data-i18n="research.rp_gen_temp">随机性（温度）</span><input id="rpGenExtractTemp" type="number" min="0" max="2" step="0.1" /></label>
+                <label class="rw-field"><span data-i18n="research.rp_gen_tokens">回复上限（token）</span><input id="rpGenExtractMax" type="number" min="32" max="32000" step="100" /></label>
               </div>
               <div class="rp-gen-row">
                 <span class="rp-gen-stage" data-i18n="research.rp_gen_answer">居民作答</span>
-                <label class="rw-field"><span data-i18n="research.rp_gen_temp">温度</span><input id="rpGenAnswerTemp" type="number" min="0" max="2" step="0.1" /></label>
-                <label class="rw-field"><span data-i18n="research.rp_gen_tokens">max tokens</span><input id="rpGenAnswerMax" type="number" min="32" max="32000" step="100" /></label>
+                <label class="rw-field"><span data-i18n="research.rp_gen_temp">随机性（温度）</span><input id="rpGenAnswerTemp" type="number" min="0" max="2" step="0.1" /></label>
+                <label class="rw-field"><span data-i18n="research.rp_gen_tokens">回复上限（token）</span><input id="rpGenAnswerMax" type="number" min="32" max="32000" step="100" /></label>
               </div>
               <div class="rp-gen-row">
                 <span class="rp-gen-stage" data-i18n="research.rp_gen_interpret">解读偏差</span>
-                <label class="rw-field"><span data-i18n="research.rp_gen_temp">温度</span><input id="rpGenInterpretTemp" type="number" min="0" max="2" step="0.1" /></label>
-                <label class="rw-field"><span data-i18n="research.rp_gen_tokens">max tokens</span><input id="rpGenInterpretMax" type="number" min="32" max="32000" step="100" /></label>
+                <label class="rw-field"><span data-i18n="research.rp_gen_temp">随机性（温度）</span><input id="rpGenInterpretTemp" type="number" min="0" max="2" step="0.1" /></label>
+                <label class="rw-field"><span data-i18n="research.rp_gen_tokens">回复上限（token）</span><input id="rpGenInterpretMax" type="number" min="32" max="32000" step="100" /></label>
               </div>
             </div>
             <p class="rw-hint" id="rpGenError" aria-live="polite"></p>
@@ -368,7 +764,7 @@
 
         <div class="rw-card" id="rpSpecCard" hidden>
           <h3 data-i18n="research.rp_spec_title">2 · 核对研究设计与真人结果</h3>
-          <p class="rw-hint" data-i18n="research.rp_spec_hint">请对照原文核对，特别是真人结果的数字——比较的基准就是它们。空着的单元格表示文献没报告，不参与比较。增删题目或条件请用下面的 JSON 编辑。</p>
+          <p class="rw-hint" data-i18n="research.rp_spec_hint">请核对每道题、各组看到的材料和论文报告的数字。未报告的结果留空，不参与相应比较。要增删题目或组别，可展开下方的 JSON 编辑器。</p>
           <div id="rpSpec"></div>
           <details class="rw-material">
             <summary data-i18n="research.rp_json">高级：直接编辑 JSON（增删题目、条件）</summary>
@@ -377,39 +773,39 @@
               <button class="btn ghost tiny" id="rpJsonApply" type="button" data-i18n="research.rp_json_apply">应用 JSON</button>
               <label class="rw-upload-btn">
                 <input type="file" id="rpSpecFile" accept=".json" />
-                <span data-i18n="research.rp_spec_file">从文件载入规格（.json）</span>
+                <span data-i18n="research.rp_spec_file">导入研究设计（JSON 文件）</span>
               </label>
             </div>
           </details>
         </div>
 
         <div class="rw-card" id="rpRunCard" hidden>
-          <h3 data-i18n="research.rp_run_title">3 · 用智能体重做</h3>
+          <h3 data-i18n="research.rp_run_title">3 · 让模拟居民回答同样的问题</h3>
           <div class="rw-row">
             <label class="rw-field ps-field-city">
               <span data-i18n="research.ps_city_label">城市</span>
               <select id="rpCity"></select>
             </label>
             <label class="rw-field sg-field-num">
-              <span data-i18n="research.rp_sample_label">智能体规模</span>
+              <span data-i18n="research.rp_sample_label">计划抽取的居民人数</span>
               <input id="rpSample" type="number" min="5" max="500" step="1" value="50" required list="rpSamplePresets" aria-describedby="rpSampleHint" />
               <datalist id="rpSamplePresets"></datalist>
             </label>
             <label class="rw-field sg-field-num">
-              <span data-i18n="research.rp_seed_label">随机种子</span>
+              <span data-i18n="research.rp_seed_label">随机起点（种子）</span>
               <input id="rpSeed" type="number" min="1" data-i18n-placeholder="research.sg_auto" placeholder="自动" />
             </label>
           </div>
           <p class="rw-hint" id="rpSampleHint"></p>
           <p id="rpEligible" class="resident-filter-count" role="status"></p>
           <div class="rw-kind" role="radiogroup" data-i18n-aria="research.rp_design_label" aria-label="分配方式">
-            <label class="rw-kind-opt"><input type="radio" name="rpDesign" value="between" checked /><span data-i18n="research.rp_design_between">组间：每人随机分到一个条件（同文献）</span></label>
-            <label class="rw-kind-opt"><input type="radio" name="rpDesign" value="paired" /><span data-i18n="research.rp_design_paired">配对：每人分别作答每个条件（更省样本）</span></label>
+          <label class="rw-kind-opt"><input type="radio" name="rpDesign" value="between" checked /><span data-i18n="research.rp_design_between">随机分组，每人只回答一种条件下的问题</span></label>
+          <label class="rw-kind-opt"><input type="radio" name="rpDesign" value="paired" /><span data-i18n="research.rp_design_paired">同一批居民分别回答所有条件下的问题</span></label>
           </div>
-          <label class="ps-check"><input type="checkbox" id="rpInterpret" checked /><span data-i18n="research.rp_interpret_opt">跑完让模型解读偏差（多一次模型调用；数字仍以代码算出的表为准）</span></label>
+          <label class="ps-check"><input type="checkbox" id="rpInterpret" checked /><span data-i18n="research.rp_interpret_opt">请模型解释模拟结果与真人数据的差异（多调用 1 次模型，数值以结果表为准）</span></label>
           <div class="rw-row">
             <p class="rw-hint" id="rpCost"></p>
-            <button class="btn" id="rpRun" data-i18n="research.rp_run">开始重做并比较</button>
+            <button class="btn" id="rpRun" data-i18n="research.rp_run">让居民作答并与论文结果比较</button>
           </div>
           <p class="rw-progress" id="rpProgress" aria-live="polite"></p>
         </div>
@@ -423,8 +819,8 @@
           <div id="rpRuns" class="rw-history"></div>
         </div>
         <div class="rw-side-card">
-          <h3 data-i18n="research.how_title">它是怎么工作的</h3>
-          <p class="rw-hint" data-i18n="research.rp_how_body">每位居民每个条件一次模型调用，按题目的量表或选项作答，超出范围的回答记为无效、不会被截断。比较全部由代码完成：每题每条件的误差按题目自身量程归一到 0–1（单选题用分布的总变差距离），离散度误差按居民 SD 与真人 SD 之比算（居民是不是比真人更一致），并看真人数值是否落在居民的 95% 区间内；实验还比较每个处理相对对照组的效应方向与显著性。拟合度分 = 35% 水平准确度 + 30% 离散度准确度 + 35% 效应方向一致率，算不出的分量不计入、剩下的权重重新分配。记录存放在 output/research/replication/。</p>
+          <h3 data-i18n="research.how_title">这是怎么做的</h3>
+          <p class="rw-hint" data-i18n="research.rp_how_body">逐题比较两组答案。评分题比较平均分和分散程度，单选题比较各选项比例。有实验组时，再比较相对对照组的变化方向。默认权重为平均水平 35%、分散程度 30%、方向一致率 35%。分数越高，本次模拟越接近论文结果。</p>
         </div>
       </aside>
     </section>
@@ -432,11 +828,8 @@
     <section class="pw-pane" id="rwPaneWorlds" role="tabpanel" aria-labelledby="rwTabWorlds" hidden>
       <div class="pw-intro">
         <div>
-          <h2 data-i18n="worlds.headline">同一批人，换一件事，看历史怎么分叉</h2>
-          <p class="rw-hint" data-i18n="worlds.sub">
-            所有世界共用同一批居民、同一个随机种子、同一个模型 ——
-            唯一的区别是发生了什么。剩下的差异就是这件事造成的。
-          </p>
+          <h2 data-i18n="worlds.headline">同一批居民，换个条件，结果会差多少？</h2>
+          <p class="rw-hint" data-i18n="worlds.sub">先选一个模板，或只在第二个世界添加事件。运行后，对比同一批居民在各个世界里的变化。重复几次，看看差异是否稳定。</p>
         </div>
         <div class="pw-topmeta" id="pwTopMeta"></div>
       </div>
@@ -445,19 +838,19 @@
         <!-- ============ 左：世界设计 ============ -->
         <aside class="pw-design" id="pwDesign">
           <div class="pw-card">
-            <h2><span data-i18n="worlds.setup">实验设置</span><span class="help-tip" data-i18n-help="worlds.setup_hint" data-help="这些设置对所有平行世界都一样：同样的居民、同样的天数、同样的随机种子。保持一致才能把终局差异归因到事件本身。"></span></h2>
+            <h2><span data-i18n="worlds.setup">实验设置</span><span class="help-tip" data-i18n-help="worlds.setup_hint" data-help="所有世界共用居民、模拟天数和随机起点。即使设置相同，模型的回答也可能不同。"></span></h2>
             <div class="pw-fields" id="pwShared"></div>
           </div>
 
           <div class="pw-card">
             <div class="pw-card-head">
-              <h2><span data-i18n="worlds.list_title">平行世界</span><span class="help-tip" data-i18n-help="worlds.list_hint" data-help="每个世界是一次完整仿真，拥有独立的记忆、日志与状态目录。给某个世界加事件，它就会走出不同的历史；不加事件的世界就是基准。"></span></h2>
+              <h2><span data-i18n="worlds.list_title">平行世界</span><span class="help-tip" data-i18n-help="worlds.list_hint" data-help="每个世界单独模拟，记忆和记录互不影响。选一个作为基准，再给其他世界添加事件或调整参数。"></span></h2>
               <button class="button small" id="pwAddWorld" type="button" data-i18n="worlds.add">+ 新世界</button>
             </div>
-            <p class="pw-hint" id="pwPresetHint" data-i18n="worlds.preset_hint">从模板开始：</p>
+            <p class="pw-hint" id="pwPresetHint" data-i18n="worlds.preset_hint">选择实验模板</p>
             <div class="pw-presets" id="pwPresets"></div>
             <details class="pw-sweep-box">
-              <summary><span data-i18n="worlds.sweep_title">参数扫描：一个参数、几组取值</span><span class="help-tip" data-i18n-help="worlds.sweep_hint" data-help="选一个数值配置项，给几组取值，每个取值生成一个世界（剂量 = 取值），基准世界保持当前值；跑完在「剂量反应」里看每个指标随参数怎么变。基准世界里的事件会复制到每个世界。生成后会替换下面的世界列表。"></span></summary>
+              <summary><span data-i18n="worlds.sweep_title">比较同一参数的不同取值</span><span class="help-tip" data-i18n-help="worlds.sweep_hint" data-help="每个取值生成一个世界，沿用基准世界的事件。基准世界保留原值。生成后会替换下方列表，运行后可查看指标如何随取值变化。"></span></summary>
               <div class="pw-fields pw-sweep" id="pwSweep"></div>
             </details>
             <div class="pw-worlds" id="pwWorldList"></div>
@@ -466,9 +859,29 @@
 
         <!-- ============ 右：观测与推断 ============ -->
         <section class="pw-observe">
+          <section class="pw-card" id="pwWageCard" hidden>
+            <h2 data-i18n="pw.wage.title">欠薪救济结果</h2>
+            <p data-i18n="pw.wage.method" class="pw-hint">申请率以发薪日已有欠薪的全体居民为分母。两组均可申请，每天按提交顺序受理两件，随后按各组清偿顺序使用相同资金补发。</p>
+            <div id="pwWageMetrics" class="pw-table"></div>
+            <p data-i18n="pw.wage.wait_note" class="pw-hint">等待时间按模拟日之差计算，均值仅含达到该阶段者。截止日尚在排队、尚无到账和未足额到账的人数分别列出。</p>
+            <label for="pwWagePick" data-i18n="pw.wage.pick">核对同一居民的工资通知、申请与到账</label>
+            <select id="pwWagePick"></select>
+            <div id="pwWageEvents" class="pw-civic-timelines"></div>
+          </section>
+          <section class="pw-card" id="pwCivicCard" hidden>
+            <h2 data-i18n="pw.civic.title">政务窗口办理结果</h2>
+            <p class="pw-hint" data-i18n="pw.civic.design">每位入组居民申办一份证明。一个窗口，每件 20 分钟，最多跟踪三天。班次、可出门时段、路程和耐心由种子生成，各方案共用。</p>
+            <div id="pwCivicSeeds" hidden></div>
+            <h3 id="pwCivicSeedTitle" hidden></h3>
+            <div class="pw-table" id="pwCivicMetrics"></div>
+            <p id="pwCivicComparison"></p>
+            <label for="pwCivicPick" data-i18n="pw.civic.pick">查看同一居民在各方案下的经历</label>
+            <select id="pwCivicPick"></select>
+            <div id="pwCivicTimeline" class="pw-civic-timelines"></div>
+          </section>
           <div class="pw-card">
             <div class="pw-card-head">
-              <h2><span data-i18n="worlds.branch">分叉图</span><span class="help-tip" data-i18n-help="worlds.branch_hint" data-help="横轴是仿真天数。所有世界从同一条主干出发，在各自的第一个事件处分叉；分叉后的粗细代表它离基准世界有多远。"></span></h2>
+              <h2><span data-i18n="worlds.branch">各世界从哪一天开始不同？</span><span class="help-tip" data-i18n-help="worlds.branch_hint" data-help="横轴是模拟天数。每条线从该世界的第一个事件处分开，线越粗表示与基准世界的差异越大。"></span></h2>
               <div class="pw-legend" id="pwLegend"></div>
             </div>
             <div class="pw-svgwrap" id="pwBranch"></div>
@@ -476,7 +889,7 @@
 
           <div class="pw-card">
             <div class="pw-card-head">
-              <h2><span data-i18n="worlds.trajectory">走向对比</span><span class="help-tip" data-i18n-help="worlds.trajectory_hint" data-help="每条线是一个世界该指标的人群均值随时间的变化。虚线标记事件发生的位置。"></span></h2>
+              <h2><span data-i18n="worlds.trajectory">同一指标随时间的变化</span><span class="help-tip" data-i18n-help="worlds.trajectory_hint" data-help="每条线是一个世界该指标的人群均值随时间的变化。虚线标记事件发生的位置。"></span></h2>
               <div class="pw-chart-tools">
                 <select id="pwMetricSelect" data-i18n-aria="worlds.metric_label" aria-label="指标"></select>
                 <label class="pw-check"><input type="checkbox" id="pwRelative" /> <span data-i18n="worlds.relative">只看与基准的差</span></label>
@@ -488,14 +901,14 @@
 
           <div class="pw-card">
             <div class="pw-card-head">
-              <h2><span data-i18n="worlds.divergence">偏离基准的距离</span><span class="help-tip" data-i18n-help="worlds.divergence_hint" data-help="每一步，该世界所有指标与基准世界同一步的平均绝对差。它第一次稳定越过阈值的那一步，就是两段历史真正分开的时刻。"></span></h2>
+              <h2><span data-i18n="worlds.divergence">各世界与基准相差多少？</span><span class="help-tip" data-i18n-help="worlds.divergence_hint" data-help="每一步先将各项指标与基准世界比较，再对差值的绝对值求平均。数值越大，整体差异越大。"></span></h2>
             </div>
             <div class="pw-svgwrap" id="pwDivergence"></div>
           </div>
 
           <div class="pw-card pw-causal">
             <div class="pw-card-head">
-              <h2><span data-i18n="worlds.causal">反事实推断</span><span class="help-tip" data-i18n-help="worlds.causal_hint" data-help="每位居民在每个世界里都有一段历史，所以个体效应就是同一个人在处理世界与对照世界之间的差（事件之后的窗口均值）。平均效应 ATE 附按居民重抽样的 95% 区间、符号翻转随机化检验的 p 值，以及跨所有检验的 BH-FDR 校正 q 值；事件前的差距用来检查主干是否一致，DiD 扣除了它。"></span></h2>
+              <h2><span data-i18n="worlds.causal">事件发生后，居民平均相差多少？</span><span class="help-tip" data-i18n-help="worlds.causal_hint" data-help="先比较同一居民在两个世界里的事件后均值，再对所有配对居民求平均，得到平均差值（ATE）。若事件前已有差距，可查看扣除原有差距后的结果（DiD）。"></span></h2>
               <div class="pw-chart-tools">
                 <label class="pw-inline"><span data-i18n="worlds.compare_label">对照世界</span><select id="pwCompare"></select></label>
                 <select id="pwCausalWorld" data-i18n-aria="worlds.world_label" aria-label="世界"></select>
@@ -508,7 +921,7 @@
 
           <div class="pw-card" id="pwInterpretCard">
             <div class="pw-card-head">
-              <h2><span data-i18n="worlds.interpret">模型解读</span><span class="help-tip" data-i18n-help="worlds.interpret_hint" data-help="把上面的估计表、起效顺序、跨种子重复和剂量反应交给一个模型，请它像社会科学家一样写出解读、局限和下一步实验。它只能引用表里的数字：每条发现都要指向表中的一个「世界 × 指标」，并附上那一行的判定；指不到任何一行的发现标为不作数。结果按对照世界缓存在实验目录里。"></span></h2>
+              <h2><span data-i18n="worlds.interpret">模型解读</span><span class="help-tip" data-i18n-help="worlds.interpret_hint" data-help="模型根据上表解释差异、局限和下一步实验。每条发现应能对应到具体世界和指标，缺少对应数据的会特别标出。解读按对照世界保存。"></span></h2>
               <div class="pw-chart-tools">
                 <select id="pwInterpretProvider" data-i18n-aria="worlds.interpret_model" aria-label="解读用的模型"></select>
                 <button class="button small" id="pwInterpretRun" type="button" data-i18n="worlds.interpret_run">解读这些数字</button>
@@ -520,14 +933,14 @@
           <div class="pw-grid2">
             <div class="pw-card">
               <div class="pw-card-head">
-                <h2><span data-i18n="worlds.dynamics">机制线索：谁先动</span><span class="help-tip" data-i18n-help="worlds.dynamics_hint" data-help="按起效时刻排序：效应第一次稳定越过阈值（有安慰剂时用它校准）的那一步。先动的指标往往是因果链的上游，但顺序只是线索，不是证明。"></span></h2>
+                <h2><span data-i18n="worlds.dynamics">哪些指标最先出现变化？</span><span class="help-tip" data-i18n-help="worlds.dynamics_hint" data-help="按差值首次持续超过阈值的时间排序。有对照事件时，阈值会考虑模拟本身的波动。先后顺序只能提示可能的联系。"></span></h2>
                 <span class="pw-subtle" id="pwDynamicsWorld"></span>
               </div>
               <div class="pw-table" id="pwDynamics"></div>
             </div>
             <div class="pw-card">
               <div class="pw-card-head">
-                <h2><span data-i18n="worlds.hte">异质性：效应落在谁身上</span><span class="help-tip" data-i18n-help="worlds.hte_hint" data-help="按居民属性（性别、年龄段、户籍……，来自当前城市的种子表）和事件前水平分组，分别估计条件平均效应；p 值来自打乱分组标签的置换检验，回答「这个属性到底有没有关系」。"></span></h2>
+                <h2><span data-i18n="worlds.hte">哪些人群的变化更大？</span><span class="help-tip" data-i18n-help="worlds.hte_hint" data-help="按年龄、性别等特征或事件前的指标水平分组，比较各组的平均差值。随机打乱组别后，出现同样大或更大组间差距的比例就是这里的 p 值。"></span></h2>
                 <div class="pw-chart-tools">
                   <span class="pw-subtle" id="pwHteWorld"></span>
                   <select id="pwHteMetric" data-i18n-aria="worlds.metric_label" aria-label="指标"></select>
@@ -539,7 +952,7 @@
 
           <div class="pw-card">
             <div class="pw-card-head">
-              <h2><span data-i18n="worlds.replication">跨种子重复</span><span class="help-tip" data-i18n-help="worlds.replication_hint" data-help="同一个设计换几个随机种子各跑一遍。每个种子是整个仿真的一次抽样，所以合并时以种子为单位：均值、t 区间、方向一致的种子数。研究工作台按种子跑出的研究也会在这里合并。"></span></h2>
+              <h2><span data-i18n="worlds.replication">重复实验后，结果还一致吗？</span><span class="help-tip" data-i18n-help="worlds.replication_hint" data-help="每次用不同随机起点重复整个实验。汇总时，每次实验算一个样本。先看方向一致的次数，再看平均差值的 95% 置信区间是否包含 0。"></span></h2>
               <span class="pw-subtle" id="pwReplicationSeeds"></span>
             </div>
             <div class="pw-table" id="pwReplication"></div>
@@ -547,7 +960,7 @@
 
           <div class="pw-card" id="pwDoseCard" hidden>
             <div class="pw-card-head">
-              <h2><span data-i18n="worlds.dose">剂量反应</span><span class="help-tip" data-i18n-help="worlds.dose_hint" data-help="给处理世界填上剂量（如 1 = 轻度、2 = 重度），对照世界记为 0。每个指标拟合效应对剂量的直线：斜率、R²，以及效应是否随剂量单调变化。"></span></h2>
+              <h2><span data-i18n="worlds.dose">干预强度变化时，结果怎么变？</span><span class="help-tip" data-i18n-help="worlds.dose_hint" data-help="在至少两个实验世界填入不同强度，如 1 和 2。对照世界未填时按 0 计算。斜率表示强度每增加 1，平均差值预计变多少。R² 越接近 1，变化越接近直线。"></span></h2>
             </div>
             <div class="pw-table" id="pwDose"></div>
           </div>
@@ -555,13 +968,13 @@
           <div class="pw-grid2">
             <div class="pw-card">
               <div class="pw-card-head">
-                <h2><span data-i18n="worlds.deltas">终局差异</span><span class="help-tip" data-i18n-help="worlds.deltas_hint" data-help="每个世界相对基准世界的终值与均值差，按绝对差排序。"></span></h2>
+                <h2><span data-i18n="worlds.deltas">结束时的差异与全程平均差异</span><span class="help-tip" data-i18n-help="worlds.deltas_hint" data-help="每个世界相对基准世界的终值与均值差，按绝对差排序。"></span></h2>
               </div>
               <div class="pw-table" id="pwDeltas"></div>
             </div>
             <div class="pw-card">
               <div class="pw-card-head">
-                <h2><span data-i18n="worlds.movers">谁被改变了</span><span class="help-tip" data-i18n-help="worlds.movers_hint" data-help="同一个居民在两个世界里的终局差距。人群均值会把个体差异抹平，这张表把它们找回来。"></span></h2>
+                <h2><span data-i18n="worlds.movers">哪些居民的结果相差最大？</span><span class="help-tip" data-i18n-help="worlds.movers_hint" data-help="逐人比较结束时的数值。即使全体平均值接近，个别居民的差异也可能很大。"></span></h2>
                 <select id="pwMoverWorld" data-i18n-aria="worlds.world_label" aria-label="世界"></select>
               </div>
               <div class="pw-table" id="pwMovers"></div>
@@ -582,132 +995,112 @@
       </footer>
     </section>
     <section class="studio-main rw-main fc-pane" id="rwPaneForecast" role="tabpanel" aria-labelledby="rwTabForecast" hidden>
-      <article class="rw-card fc-explainer">
-        <p class="fc-kicker" data-i18n="forecast.what_kicker">这是什么</p>
-        <h2 data-i18n="forecast.what_title">我们让这座城市真的跑一遍，看它会不会遇到这件事</h2>
-        <p><strong data-i18n="forecast.what_p1_lead">这里不问居民心里怎么想。</strong><span class="fc-lead-body" data-i18n="forecast.what_p1">我们把这座城市复制成几份，让每一份真的往未来跑，跑到你关心的那一刻，再读它们各自写下的日子。</span></p>
-        <ol class="fc-steps">
-          <li><strong data-i18n="forecast.what_step1_lead">复制城市。</strong><span class="fc-lead-body" data-i18n="forecast.what_step1">每一组种子造两座一模一样的城市：一座什么都不加，一座加上你选的那件事。</span></li>
-          <li><strong data-i18n="forecast.what_step2_lead">往未来跑。</strong><span class="fc-lead-body" data-i18n="forecast.what_step2">两座城市各自往前过日子，居民照常上班、买菜、吵架、写日记。</span></li>
-          <li><strong data-i18n="forecast.what_step3_lead">回来读三份记录。</strong><span class="fc-lead-body" data-i18n="forecast.what_step3">城市自己写下的日子、事情之后居民的变化、还有居民被单独问到的答案。</span></li>
-        </ol>
-        <p class="fc-note fc-note-dim" data-i18n="forecast.what_p2">这是模拟，不是现实。结论只在「这几组种子、这个模型、这组设定」里成立；换个模型或换个跨度，数字就会变。</p>
-        <details class="fc-more">
-          <summary data-i18n="forecast.tracks_title">三条轨分别回答什么？</summary>
-          <dl class="fc-defs">
-            <dt data-i18n="forecast.track_mechanism">机制轨 · 城市自己会长出来吗</dt>
-            <dd data-i18n="forecast.track_mechanism_d">什么都不加，纯粹看城市自己的日子会不会走到那一步。有几个安静世界里长出来了，就是这个数。</dd>
-            <dt data-i18n="forecast.track_shock">冲击轨 · 真的发生了会怎样</dt>
-            <dd data-i18n="forecast.track_shock_d">把加与不加的两座城市放在一起比：事情之后，居民的情绪、压力、钱袋子变了多少。</dd>
-            <dt data-i18n="forecast.track_resident">居民轨 · 他们自己怎么说</dt>
-            <dd data-i18n="forecast.track_resident_d">另问一批居民：「到时候你所在的城市会出这件事吗？」他们看不到仿真结果，也看不到别人的答案。</dd>
-          </dl>
-          <p class="fc-note"><strong data-i18n="forecast.tracks_note_lead">三条轨不合并成一个数。</strong><span class="fc-lead-body" data-i18n="forecast.tracks_note">它们问的不是同一个问题，混在一起会把「城市的机制」和「居民的直觉」各稀释一半。</span></p>
+      <article class="rw-card fc-setup">
+        <div class="fc-fields">
+          <div class="fc-field"><label for="fcCity" data-i18n="forecast.city">城市</label><select id="fcCity"></select></div>
+          <div class="fc-field"><label for="fcEvent" data-i18n="forecast.event">想观察的事件</label><select id="fcEvent" aria-describedby="fcEventNote"></select></div>
+          <div class="fc-field"><label for="fcHorizon" data-i18n="forecast.horizon">观察到什么时候</label><select id="fcHorizon"></select></div>
+        </div>
+        <div class="fc-fields" id="fcCustomWrap" hidden>
+          <div class="fc-field">
+            <label for="fcCustomName" data-i18n="forecast.custom_name">事件名称</label>
+            <input id="fcCustomName" type="text" data-i18n-placeholder="forecast.name_example" placeholder="例如，公交停运" />
+          </div>
+          <div class="fc-field fc-wide">
+            <label for="fcCustomDescription" data-i18n="forecast.custom_description">假设发生了什么（选填）</label>
+            <textarea id="fcCustomDescription" rows="2" data-i18n-placeholder="forecast.description_example" placeholder="例如，暴雪导致多条公交线路停运一天。"></textarea>
+          </div>
+          <div class="fc-field">
+            <label for="fcCustomOrigin" data-i18n="forecast.custom_origin">模拟方式</label>
+            <select id="fcCustomOrigin">
+              <option value="exogenous" data-i18n="forecast.exogenous">只比较发生后的影响</option>
+              <option value="endogenous" data-i18n="forecast.endogenous">统计出现频率并比较影响</option>
+            </select>
+          </div>
+          <div class="fc-field fc-wide" id="fcKeywordField" hidden>
+            <label for="fcCustomKeywords" data-i18n="forecast.custom_keywords">用哪些关键词识别事件（必填，用逗号分隔）</label>
+            <input id="fcCustomKeywords" type="text" data-i18n-placeholder="forecast.keywords_example" placeholder="例如，公交停运，线路停驶" />
+          </div>
+        </div>
+        <div id="fcEventNote" aria-live="polite"></div>
+        <details class="fc-options">
+          <summary><span data-i18n="forecast.settings">模拟设置</span><span class="fc-note" id="fcSettingsSummary"></span></summary>
+          <div class="fc-fields">
+            <div class="fc-field"><label for="fcSeeds" data-i18n="forecast.seeds">重复几组对照</label><select id="fcSeeds"></select></div>
+            <div class="fc-field"><label for="fcSample" data-i18n="forecast.residents">最多抽取多少位居民</label><select id="fcSample"></select></div>
+            <div class="fc-field"><label for="fcProvider" data-i18n="forecast.provider">模型</label><select id="fcProvider"></select></div>
+          </div>
+          <p class="fc-note" data-i18n="forecast.settings_help">每组用同一批居民模拟两次，一次不预设事件，另一次设定事件在所选时间发生。增加组数或人数都会增加模型调用。</p>
         </details>
-        <details class="fc-more">
-          <summary data-i18n="forecast.bands_title">判定是怎么来的？</summary>
-          <p class="fc-note"><strong data-i18n="forecast.bands_note_lead">判定只看机制轨那个数。</strong><span class="fc-lead-body" data-i18n="forecast.bands_note">也就是城市自己长出来的比例。</span></p>
+        <div class="fc-actions">
+          <p id="fcEstimate" aria-live="polite"></p>
+          <button type="button" id="fcStart" class="btn" data-i18n="forecast.start" disabled>开始模拟</button>
+        </div>
+        <p id="fcProgress" class="fc-note" role="status"></p>
+      </article>
+
+      <article class="rw-card fc-results" id="fcResults" hidden>
+        <header id="fcVerdict"></header>
+        <p id="fcChanged" class="fc-note fc-warn" data-i18n="forecast.changed" hidden>上面的设置已更改。这里保留的是之前的模拟结果。</p>
+        <div id="fcTracks" class="fc-tracks"></div>
+        <details class="fc-more" id="fcMethod">
+          <summary id="fcMethodTitle" data-i18n="forecast.method">出现频率和居民评分怎么算？</summary>
+          <p class="fc-note" id="fcMatchRule"></p>
+          <p class="fc-note" data-i18n="forecast.score_rule">每位模拟居民单独回答。“会发生”计 1 分，“部分发生”计半分，“不会发生”计 0 分。总分除以有效回答数，换算成百分比。</p>
+          <p class="fc-note" id="fcAgreement"></p>
           <ul class="fc-bands" id="fcBands"></ul>
         </details>
-      </article>
-      <div class="fc-form">
-        <div class="fc-field"><label for="fcCity" data-i18n="forecast.city">城市</label><select id="fcCity"></select></div>
-        <div class="fc-field"><label for="fcHorizon" data-i18n="forecast.horizon">目标时刻</label><select id="fcHorizon"></select></div>
-        <div class="fc-field"><label for="fcEvent" data-i18n="forecast.event">事件</label><select id="fcEvent"></select></div>
-        <div class="fc-field"><label for="fcSeeds" data-i18n="forecast.seeds">种子组数</label><select id="fcSeeds"></select></div>
-        <div class="fc-field"><label for="fcSample" data-i18n="forecast.residents">居民样本</label><select id="fcSample"></select></div>
-        <div class="fc-field"><label for="fcProvider" data-i18n="forecast.provider">模型</label><select id="fcProvider"></select></div>
-      </div>
-      <div class="fc-field" id="fcCustomWrap" hidden>
-        <label for="fcCustomName" data-i18n="forecast.custom_name">自定义事件名</label>
-        <input id="fcCustomName" type="text" />
-        <label for="fcCustomDescription" data-i18n="forecast.custom_description">描述</label>
-        <textarea id="fcCustomDescription" rows="2"></textarea>
-        <label for="fcCustomOrigin" data-i18n="forecast.custom_origin">来源</label>
-        <select id="fcCustomOrigin">
-          <option value="exogenous" data-i18n="forecast.exogenous">外生（只能注入）</option>
-          <option value="endogenous" data-i18n="forecast.endogenous">内生（城市可能自己长出来）</option>
-        </select>
-        <label for="fcCustomKeywords" data-i18n="forecast.custom_keywords">签名关键词（内生必填，逗号分隔）</label>
-        <input id="fcCustomKeywords" type="text" />
-      </div>
-      <p id="fcEventNote" class="fc-note"></p>
-      <p id="fcEstimate" class="fc-note"></p>
-      <p id="fcProgress" class="fc-note"></p>
-      <button type="button" id="fcStart" class="rw-btn" data-i18n="forecast.start">开始预测</button>
-      <div id="fcVerdict"></div>
-      <div id="fcTracks" class="fc-tracks"></div>
-      <h3 data-i18n="forecast.impact">冲击轨 · 注入之后会怎样</h3>
-      <p class="fc-note" data-i18n="forecast.impact_note">把「加了这件事」和「什么都没加」的两座城市放在一起比，只看事情发生之后的日子。</p>
-      <div id="fcImpact"></div>
-      <details class="fc-more">
-        <summary data-i18n="forecast.cols_title">这几列怎么读？</summary>
-        <dl class="fc-defs">
-          <dt data-i18n="forecast.col_change">平均变化</dt>
-          <dd data-i18n="forecast.col_change_d">加了这件事的世界，比没加的世界，居民平均差了多少。</dd>
-          <dt data-i18n="forecast.col_ci">95% 区间</dt>
-          <dd data-i18n="forecast.col_ci_d">这个差可能落在的范围。区间里含着 0，就说明看不出方向。</dd>
-          <dt data-i18n="forecast.col_pre">事件前差</dt>
-          <dd data-i18n="forecast.col_pre_d">两个世界在事情发生之前就已经差了多少。</dd>
-          <dt data-i18n="forecast.col_did">DiD</dt>
-          <dd><span data-i18n="forecast.col_did_d">把事件前那层差距扣掉之后的差——</span><strong class="fc-lead-body" data-i18n="forecast.col_did_em">这一列才更可信</strong>。</dd>
-          <dt data-i18n="forecast.col_groups">组数</dt>
-          <dd data-i18n="forecast.col_groups_d">跑完几组种子。一组种子就是一次完整仿真。</dd>
-          <dt data-i18n="forecast.col_repl">复现</dt>
-          <dd data-i18n="forecast.col_repl_d">几组的方向一致吗。「各组同向」比「方向不一」更值得信。</dd>
-          <dt data-i18n="forecast.col_n">人数</dt>
-          <dd data-i18n="forecast.col_n_d">每个世界里有多少位居民。</dd>
-        </dl>
-        <p class="fc-note fc-note-dim" data-i18n="forecast.cols_note">区间是各组种子之间的 t 区间——种子才是重复单位，不是居民。</p>
-      </details>
-      <h3 data-i18n="forecast.resident_track">居民轨 · 他们自己怎么说</h3>
-      <div id="fcResidentTrack"></div>
-      <article class="rw-card fc-remind">
-        <h3 data-i18n="forecast.remind_title">读结果时记住这三句</h3>
-        <ul class="fc-reminds">
-          <li data-i18n="forecast.remind1">无效回答多不是分歧，是没读懂——居民答了，但答案没被读进来。</li>
-          <li data-i18n="forecast.remind2">频率高有时只是季节：冬天几乎必然有寒潮，说明的是季节，不是这条机制多强。</li>
-          <li data-i18n="forecast.remind3">两条轨说的不是同一件事，都读才不偏；只有一条时，别拿它当定论。</li>
-        </ul>
+        <div id="fcResidentTrack"></div>
+        <section class="fc-impact">
+          <h3 data-i18n="forecast.impact">假设事件发生，居民会有什么变化？</h3>
+          <p class="fc-note" data-i18n="forecast.impact_note">以不预设事件的模拟为参照，比较事件发生后同一批居民的平均得分。各组结果波动较大时，很难判断得分是否会稳定升高或降低。</p>
+          <div id="fcImpact"></div>
+        </section>
       </article>
     </section>
     <!-- 论文与评审. Driven by research.js against /api/research/studies/*/audit and /manuscript. -->
     <section class="studio-main rw-main" id="rwPaneManuscript" role="tabpanel" aria-labelledby="rwTabManuscript" hidden>
       <div class="rw-panel">
-        <div class="rw-card">
-          <h3 data-i18n="research.manuscript_audit">质疑性评审</h3>
-          <p class="rw-hint" data-i18n="research.manuscript_audit_hint">14 条代码检查，加上一个审稿人模型的批注。发表判定由代码给出，不由模型给。</p>
+        <div class="rw-card" id="rwManuscriptControls" tabindex="-1">
+          <p class="rw-hint" data-i18n="research.manuscript_audit_hint">生成粗稿时会自动评审，无需先运行评审。粗稿中的结论只适用于本次仿真。</p>
           <div class="rw-row">
             <label class="rw-field rw-field-model">
               <span data-i18n="research.manuscript_study">研究</span>
               <select id="rwManuscriptStudy"></select>
             </label>
-            <button type="button" class="btn" id="rwAuditRun" data-i18n="research.manuscript_run_audit">运行评审</button>
-            <button type="button" class="btn" id="rwManuscriptRun" data-i18n="research.manuscript_run_paper">生成论文</button>
+            <button type="button" class="btn" id="rwManuscriptRun" data-i18n="research.manuscript_run_paper" disabled>生成论文粗稿</button>
+            <button type="button" class="btn ghost" id="rwAuditRun" data-i18n="research.manuscript_run_audit" disabled>运行评审</button>
           </div>
           <p class="rw-progress" id="rwManuscriptProgress" aria-live="polite"></p>
           <div id="rwAuditVerdict" class="rw-verdict"></div>
-          <div id="rwAuditChecks"></div>
-          <div id="rwAuditObjections"></div>
-          <details class="rw-material" id="rwAuditReportBox" hidden>
-            <summary data-i18n="research.manuscript_report">评审报告（Markdown）</summary>
-            <div id="rwAuditReport" class="md-body"></div>
+          <details class="rw-material" id="rwAuditDetails" hidden>
+            <summary data-i18n="research.manuscript_audit">质疑性评审</summary>
+            <div id="rwAuditChecks"></div>
+            <div id="rwAuditObjections"></div>
+            <details class="rw-material" id="rwAuditReportBox" hidden>
+              <summary data-i18n="research.manuscript_report">评审报告（Markdown）</summary>
+              <div id="rwAuditReport" class="md-body"></div>
+            </details>
           </details>
         </div>
 
-        <div class="rw-card">
-          <h3 data-i18n="research.manuscript_paper">论文</h3>
-          <div id="rwManuscriptBody" class="md-body"></div>
-          <div class="rw-row">
-            <button type="button" class="btn" id="rwSubmissionExport" data-i18n="research.manuscript_export" disabled>导出投稿稿</button>
+        <div class="rw-card" id="rwDraftCard" hidden>
+          <div class="rw-result-head">
+            <h3 data-i18n="research.manuscript_paper">论文粗稿</h3>
+            <div class="rw-actions">
+              <button type="button" class="btn" id="rwDraftDownload" data-i18n="research.manuscript_download" disabled>下载粗稿（Markdown）</button>
+              <button type="button" class="btn ghost" id="rwSubmissionExport" data-i18n="research.manuscript_export" disabled>导出投稿稿</button>
+            </div>
           </div>
+          <p id="rwDraftNotice" class="rw-hint rw-warn"></p>
+          <div id="rwManuscriptBody" class="md-body"></div>
         </div>
       </div>
 
       <aside class="rw-side">
         <div class="rw-side-card">
-          <h3 data-i18n="research.how_title">它是怎么工作的</h3>
-          <p class="rw-hint" data-i18n="research.manuscript_how_body">评审分两层：第一层是 14 条确定性检查，代码读这份研究已经产出的东西，说出哪里不成立；第二层是一个独立的审稿人模型，只能针对这些检查写批注，每条批注必须挂到一个检查或一个具体数字，与代码算出的值矛盾的批注会被剔除，锚点解析不了的批注保留但不计入判定。论文里，摘要与讨论由模型写，方法、结果、局限与结论由代码写——数字与判定所在的地方不交给模型。评审判定为「不建议发表」时不导出投稿稿。</p>
+          <h3 data-i18n="research.how_title">这是怎么做的</h3>
+          <p class="rw-hint" data-i18n="research.manuscript_how_body">系统先做 14 项检查，再请模型针对具体检查或数据提出质疑。程序核对批注并给出评审结论。粗稿按预注册方案和仿真结果撰写。模型参与摘要与讨论的写作，无法使用时系统会根据研究记录起草。评审为「不建议发表」时，仍可下载粗稿修改，投稿稿导出会停用。</p>
         </div>
       </aside>
     </section>
@@ -722,13 +1115,22 @@
   <script src="/site/dashboard/identity-checks.js"></script>
   <script src="/site/dashboard/research-assessment.js"></script>
   <script src="/site/dashboard/research-admission.js"></script>
+  <script src="/site/dashboard/research-links.js"></script>
+  <script src="/site/dashboard/research-history.js"></script>
+  <script src="/site/dashboard/research-follow-up.js"></script>
   <script src="/site/dashboard/research.js"></script>
   <script src="/site/dashboard/research-batches.js"></script>
   <script src="/site/dashboard/organization-intelligence.js"></script>
   <script src="/site/dashboard/team-handover.js"></script>
   <script src="/site/dashboard/organization-comparison-core.js"></script>
+  <script src="/site/dashboard/organization-workspace.js"></script>
   <script src="/site/dashboard/organization-comparison.js"></script>
+  <script src="/site/dashboard/serious-game-round.js"></script>
   <script src="/site/dashboard/serious-game.js"></script>
+  <script src="/site/dashboard/governance-library.js"></script>
+  <script src="/site/dashboard/governance.js"></script>
+  <script src="/site/dashboard/research-tool-guide.js"></script>
+  <script src="/site/dashboard/policy-report.js"></script>
   <script src="/site/dashboard/policy-sim.js"></script>
   <script src="/site/dashboard/forecast.js"></script>
   <script src="/site/dashboard/resident-filters.js"></script>

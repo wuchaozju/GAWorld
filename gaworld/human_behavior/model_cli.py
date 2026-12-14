@@ -113,7 +113,10 @@ def smoke(output: str | Path, *, model: str | None = None, request_cap: int = 20
                     process.kill()
                 process.wait()
                 result["reason"] = "SMOKE_TIMEOUT"
-        if (directory / "run" / "p2.json").is_file():
+        if process.returncode != 0:
+            result.update(status="failed", exit_code=process.returncode)
+            result.setdefault("reason", "RUN_FAILED")
+        elif (directory / "run" / "p2.json").is_file():
             p2 = json.loads((directory / "run" / "p2.json").read_text())
             with Store(directory / "run" / "state.sqlite") as store:
                 committed = sum(

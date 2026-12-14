@@ -72,6 +72,24 @@ def test_list_exposes_execution_boundary_and_real_empty_state(api):
         {"type": "propose_rule", "agent_id": 1, "rule": "need_first", "reason": "优先困难成员"},
         {"type": "cast_vote", "agent_id": 1, "proposal_id": "p1", "choice": "abstain"},
         {"type": "leader_decide", "agent_id": 1, "proposal_id": "p1", "choice": "yes"},
+        {"type": "respond", "agent_id": 2, "rule_version": 3, "choice": "complain", "reason": "有异议"},
+        {
+            "type": "found",
+            "agent_id": 1,
+            "name": "照护互助会",
+            "goal": "共同照护",
+            "mode": "member_vote",
+            "rule": "equal_split",
+        },
+        {"type": "charter", "agent_id": 2, "choice": "join"},
+        {"type": "offer", "agent_id": 1, "operation": "share", "target_id": "river", "amount_cents": 50},
+        {"type": "practice", "agent_id": 1, "choice": "tidy"},
+        {"type": "imitate", "agent_id": 1, "event_id": "e1"},
+        {"type": "produce", "agent_id": 1, "quantity": 1},
+        {"type": "buy", "agent_id": 2, "price_cents": 150, "quantity": 1},
+        {"type": "invest", "agent_id": 1, "quantity": 2},
+        {"type": "set_price", "agent_id": 1, "price_cents": 150},
+        {"type": "sign", "agent_id": 2, "agreement_id": "a1", "choice": "accept"},
     ],
 )
 def test_governance_commands_are_queued_and_documented(api, payload):
@@ -88,10 +106,20 @@ def test_governance_commands_are_queued_and_documented(api, payload):
 @pytest.mark.parametrize(
     "payload",
     [
+        {"type": "produce", "agent_id": 1, "quantity": True},
+        {"type": "invest", "agent_id": 1, "quantity": 0},
+        {"type": "buy", "agent_id": 2, "price_cents": 150},
+        {"type": "set_price", "agent_id": 1, "price_cents": 0},
         {"type": "set_governance", "governance": {"mode": []}},
         {"type": "set_governance", "governance": {"threshold": {}}},
         {"type": "cast_vote", "agent_id": 1, "proposal_id": "p1", "choice": []},
         {"type": "propose_rule", "agent_id": 1, "rule": []},
+        {"type": "respond", "agent_id": 1, "rule_version": 1, "choice": []},
+        {"type": "respond", "agent_id": 1, "rule_version": False, "choice": "leave"},
+        {"type": "offer", "operation": "merge", "agent_id": 1, "target_id": "care"},
+        {"type": "offer", "operation": "share", "agent_id": 1, "target_id": "other", "amount_cents": 0},
+        {"type": "offer", "operation": "dissolve", "agent_id": 1, "target_id": "other"},
+        {"type": "sign", "agreement_id": "a1", "agent_id": 1, "choice": "join"},
     ],
 )
 def test_malformed_governance_enums_return_400(api, payload):
@@ -247,3 +275,25 @@ def test_cli_invalid_json_never_queues_a_command(api, capsys):
     assert cli.main(["command", "--json", "[]"]) == 2
     assert "error" in json.loads(capsys.readouterr().err)
     assert api.handle_get("/api/organizations/commands", {})[0]["commands"] == []
+
+
+def test_private_opinion_is_not_returned_by_queue(api):
+    endpoint = "/api/organizations/commands"
+    command, status = api.handle_post(
+        endpoint,
+        {
+            "type": "opinion",
+            "organization_id": "care",
+            "agent_id": 2,
+            "round_id": 1,
+            "position": "yes",
+            "expect": "no",
+        },
+    )
+    assert status == 202
+    for row in [
+        command,
+        api.handle_get(endpoint)[0]["commands"][0],
+        api.handle_get(endpoint + "/" + command["command_id"])[0],
+    ]:
+        assert "position" not in row["payload"] and "expect" not in row["payload"]

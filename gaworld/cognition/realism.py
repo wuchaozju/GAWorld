@@ -4,6 +4,14 @@ import re
 
 import requests
 
+from gaworld.behavior.activities import (
+    is_rest_activity,
+    is_sleep_activity,
+    is_social_activity,
+    is_task_activity,
+    meal_taken,
+)
+from gaworld.core.clock import minutes_to_time_str
 from gaworld.core.clock import time_str_to_minutes as _time_str_to_minutes
 from gaworld.interests import format_growth_context, growth_focus
 from gaworld.llm.parsing import loads_tolerant
@@ -85,7 +93,64 @@ def _behavior_cfg(cfg=None):
     return root.get("behavior", {}) if isinstance(root.get("behavior", {}), dict) else {}
 
 
-def update_needs(agent, time_str, activity, cfg=None, changed=False, travel=None):
+# Existing rates are per half hour. Extra clock ticks from *other* residents'
+# schedules must not turn two hours of work into a whole day of exertion.
+_NEED_TENDENCIES = {
+    "energy": (0.72, 0.08, 0.004),
+    "hunger": (0.35, 0.10, 0.003),
+    "social_need": (0.45, 0.08, 0.004),
+    "fatigue_debt": (0.24, 0.08, 0.004),
+    "self_control": (0.60, 0.10, 0.004),
+    "time_pressure": (0.28, 0.08, 0.004),
+}
+
+
+def relax_needs(state, step_minutes=30):
+    """Scale the background return to baseline and its noise with elapsed time."""
+    units = step_minutes / 30
+    for key, (target, rate, jitter) in _NEED_TENDENCIES.items():
+        current = float(state.get(key, target))
+        retention = (1 - rate) ** units
+        # Variance of successive independent shocks after the same decay.
+        noise = jitter * ((1 - retention**2) / (1 - (1 - rate) ** 2)) ** 0.5
+        state[key] = current + (target - current) * (1 - retention) + random.uniform(-noise, noise)
+
+
+def advance_needs(
+    agent, time_str, activity, *, step_minutes, action="", cfg=None, changed=False, travel=None
+):
+    """Keep recovery and exertion interleaved even on a sparse city clock.
+
+    No extra decisions, memories or plugin events are produced. A long slot
+    clipped once and relaxed at the very end would make a long workday less
+    tiring than a short one. The switching cost only applies at the start.
+    """
+    start = _time_str_to_minutes(time_str)
+    elapsed = 0
+    while elapsed < step_minutes:
+        minutes = min(15, step_minutes - elapsed)
+        clock = minutes_to_time_str(start + elapsed) if start is not None else time_str
+        update_needs(
+            agent,
+            clock,
+            activity,
+            cfg=cfg,
+            changed=changed and elapsed == 0,
+            travel=travel,
+            action=action,
+            step_minutes=minutes,
+        )
+        relax_needs(agent["state"], minutes)
+        elapsed += minutes
+
+
+def update_needs(
+    agent, time_str, activity, cfg=None, changed=False, travel=None, *, action="", step_minutes=30
+):
+    """Settle the activity actually performed for its available simulated minutes."""
+    if step_minutes <= 0:
+        return
+    units = step_minutes / 30
     behavior_cfg = _behavior_cfg(cfg)
     fatigue_work_gain = float(behavior_cfg.get("fatigue_work_gain", 0.035))
     fatigue_sleep_recovery = float(behavior_cfg.get("fatigue_sleep_recovery", 0.18))
@@ -100,8 +165,43 @@ def update_needs(agent, time_str, activity, cfg=None, changed=False, travel=None
     state["time_pressure"] = float(state.get("time_pressure", 0.25))
     text = str(activity or "")
     minutes = _time_str_to_minutes(time_str)
-    work_like = _contains_any(
-        text,
+    travelling = (travel or {}).get("status") in {"departed", "in_transit", "unreachable"}
+    # A destination name can contain words like 餐厅, 学校 or 休息室.
+    # Never grant the planned activity's effects to someone en route.
+    if travelling:
+        text = "在路上" if travel.get("status") != "unreachable" else "调整行程"
+        action = ""
+    action = str(action or "")
+    sleep_like = is_sleep_activity(text) and (not action or is_sleep_activity(action))
+    deferred = _contains_any(
+        action,
+        [
+            "拖延",
+            "推迟",
+            "暂缓",
+            "稍后",
+            "晚点",
+            "先不",
+            "没来得及",
+            "未能",
+            "没做完",
+            "未完成",
+            "没有完成",
+            "失败",
+            "不回",
+            "没回",
+            "放弃",
+            "摸鱼",
+            "刷手机",
+        ],
+    )
+    rest_like = sleep_like or (
+        not deferred
+        and (is_rest_activity(action) or (is_rest_activity(text) and not is_sleep_activity(text)))
+    )
+    task_progress = not deferred and (is_task_activity(text) or is_task_activity(action))
+    work_like = task_progress or _contains_any(
+        text.replace("工作餐", ""),
         [
             "工作",
             "上班",
@@ -119,57 +219,14 @@ def update_needs(agent, time_str, activity, cfg=None, changed=False, travel=None
             "开会",
             "会议",
             "报告",
+            "值班",
+            "夜班",
         ],
     )
-    sleep_like = _contains_any(text, ["睡", "入睡", "就寝"])
-    rest_like = _contains_any(text, ["休息", "睡", "午休", "睡前", "放松", "躺", "小憩"])
-    meal_like = _contains_any(
-        text,
-        [
-            "早饭",
-            "早餐",
-            "午饭",
-            "午餐",
-            "晚饭",
-            "晚餐",
-            "吃饭",
-            "用餐",
-            "外卖",
-            "餐馆",
-            "餐厅",
-            "食堂",
-            "做饭",
-            "买菜",
-            "咖啡",
-            "茶歇",
-        ],
-    )
-    social_like = _contains_any(
-        text,
-        [
-            "聊天",
-            "聚会",
-            "同事",
-            "朋友",
-            "家人",
-            "拜访",
-            "学生",
-            "合作者",
-            "组会",
-            "讨论",
-            "交流",
-            "沟通",
-            "协作",
-            "社区",
-            "通话",
-            "会面",
-        ],
-    )
+    meal_like = meal_taken(text, action)
+    social_like = is_social_activity(action) or (not deferred and is_social_activity(text))
     active_like = _contains_any(text, ["通勤", "散步", "运动", "健身", "跑步", "采购", "买菜", "出行"])
-    transit_like = str((travel or {}).get("status", "")).strip() in {"departed", "in_transit"} or _contains_any(
-        text,
-        ["通勤", "前往", "移动", "赶路"],
-    )
+    transit_like = _contains_any(text, ["通勤", "前往", "移动", "赶路", "在路上"])
     quiet_recovery = rest_like and not social_like and not work_like
     late_hour = minutes is not None and (minutes >= 21 * 60 or minutes < 5 * 60)
 
@@ -182,18 +239,22 @@ def update_needs(agent, time_str, activity, cfg=None, changed=False, travel=None
         energy_delta += 0.08
     if meal_like:
         energy_delta += 0.01
-    state["energy"] += energy_delta
+    state["energy"] += energy_delta * units
 
-    hunger_delta = 0.035
-    if minutes is not None and minutes in range(690, 841):
-        hunger_delta += 0.015
-    if minutes is not None and minutes in range(1050, 1201):
-        hunger_delta += 0.015
+    # Hunger rises gradually. Overlap the meal windows rather than
+    # crediting a whole multi-hour step because it started at lunchtime.
+    hunger_gain = (0.012 if sleep_like else 0.035) * units
+    if minutes is not None and not sleep_like:
+        for start, end in ((690, 840), (1050, 1200)):
+            overlap = max(0, min(end, minutes + step_minutes) - max(start, minutes))
+            hunger_gain += 0.015 * overlap / 30
     if work_like or active_like:
-        hunger_delta += 0.01
+        hunger_gain += 0.01 * units
     if meal_like:
-        hunger_delta -= 0.28
-    state["hunger"] += hunger_delta
+        # Satiety tapers off. A long lunch slot isn't a fresh meal every tick.
+        state["hunger"] = 0.08 + (state["hunger"] - 0.08) * 0.55**units
+    else:
+        state["hunger"] += hunger_gain
 
     social_delta = 0.015
     if work_like and not social_like:
@@ -202,7 +263,7 @@ def update_needs(agent, time_str, activity, cfg=None, changed=False, travel=None
         social_delta += 0.01
     if social_like:
         social_delta -= 0.08
-    state["social_need"] += social_delta
+    state["social_need"] += social_delta * units if not sleep_like else 0.0
 
     fatigue_delta = 0.0
     if work_like:
@@ -219,20 +280,24 @@ def update_needs(agent, time_str, activity, cfg=None, changed=False, travel=None
         fatigue_delta -= fatigue_sleep_recovery * 0.35
     if meal_like:
         fatigue_delta -= 0.015
-    state["fatigue_debt"] += fatigue_delta
+    state["fatigue_debt"] += fatigue_delta * units
 
     time_pressure_delta = 0.008
     if work_like:
         time_pressure_delta += 0.015
     if transit_like:
         time_pressure_delta += 0.06
-    if changed:
-        time_pressure_delta += 0.10
+    if task_progress:
+        time_pressure_delta -= 0.16
     if rest_like or sleep_like:
         time_pressure_delta -= time_pressure_decay
     elif meal_like:
         time_pressure_delta -= time_pressure_decay * 0.35
-    state["time_pressure"] += time_pressure_delta
+    # Switching costs are paid once. Dealing with a pressing need
+    # shouldn't itself trigger another "处理待办" interruption.
+    relief = task_progress or meal_like or rest_like or social_like
+    switch_cost = 0.0 if not changed or relief else 0.10
+    state["time_pressure"] += time_pressure_delta * units + switch_cost
 
     stress = float(state.get("stress", 0.5))
     fatigue = float(state.get("fatigue_debt", 0.20))
@@ -249,11 +314,9 @@ def update_needs(agent, time_str, activity, cfg=None, changed=False, travel=None
         self_control_delta += 0.03
     if social_like and state["social_need"] > 0.60:
         self_control_delta += 0.02
-    if changed:
-        self_control_delta -= 0.03
     if late_hour and work_like:
         self_control_delta -= 0.02
-    state["self_control"] += self_control_delta
+    state["self_control"] += self_control_delta * units - (0.03 if changed else 0.0)
 
     state["energy"] = _clamp(state["energy"])
     state["hunger"] = _clamp(state["hunger"])
@@ -402,38 +465,47 @@ def build_daily_intentions(agent, recent_episodes, cfg, llm_budget_ctx, goals_co
 
 
 def update_habits_from_episode(agent, episode, cfg):
-    behavior_cfg = (cfg or {}).get("behavior", {})
-    learning_rate = float(behavior_cfg.get("habit_learning_rate", 0.08))
-    min_occurrences = int(behavior_cfg.get("habit_min_occurrences", 3))
+    """Keep lifetime counts for inspection, but learn from recent choices in this context."""
+    behavior_cfg = _behavior_cfg(cfg)
+    learning_rate = _clamp(float(behavior_cfg.get("habit_learning_rate", 0.08)))
+    minimum = max(1, int(behavior_cfg.get("habit_min_occurrences", 3)))
     habits = agent.setdefault("habits", {})
-    ctx = build_context_key(episode.get("time", ""), episode.get("location", ""), episode.get("final_activity", ""))
-    action = str(episode.get("action", "")).strip()
+    action = str(episode.get("action") or "").strip()
     if not action:
         return habits
-    item = habits.setdefault(
-        ctx,
-        {
-            "action_counts": {},
-            "preferred_action": action,
-            "strength": 0.1,
-            "last_updated_day": int(episode.get("day", 0)),
-        },
+    ctx = build_context_key(
+        episode.get("time", ""), episode.get("location", ""), episode.get("final_activity", "")
     )
+    item = habits.setdefault(ctx, {})
     counts = item.setdefault("action_counts", {})
+    preferred = str(item.get("preferred_action") or "")
+    strength = _clamp(float(item.get("strength") or 0.0))
+    recent = item.get("recent_actions")
+    if not isinstance(recent, list):
+        # Old saves have no ordering. Carry at most one threshold of support
+        # for the recorded preference, including a partially learned habit.
+        previous = int(counts.get(preferred, minimum if strength else 0))
+        recent = [preferred] * min(previous, minimum) if preferred else []
+    recent = [*recent, action][-2 * minimum :]
     counts[action] = int(counts.get(action, 0)) + 1
-    preferred = max(counts.items(), key=lambda x: x[1])[0]
-    item["preferred_action"] = preferred
-    item["last_updated_day"] = int(episode.get("day", 0))
-    if sum(counts.values()) < min_occurrences:
-        # A context seen once or twice — typically a one-off interrupt such
-        # as 找地方避雨 — is not a habit yet. Keep counting, but leave the
-        # strength at zero so it exerts no pull on action choice.
-        item["strength"] = 0.0
-        return habits
-    if preferred == action:
-        item["strength"] = _clamp(float(item.get("strength", 0.1)) + learning_rate * (1 - float(item.get("strength", 0.1))))
+
+    # Only the action just taken can gain support. A tie can weaken an
+    # established habit, but cannot create one or transfer its strength.
+    hits = recent.count(action)
+    if hits >= minimum and hits * 2 > len(recent):
+        if action != preferred:
+            preferred, strength = action, 0.0
+        strength += learning_rate * (1 - strength)
+    elif preferred and recent.count(preferred) >= minimum:
+        strength *= 1 - learning_rate * 0.5
     else:
-        item["strength"] = _clamp(float(item.get("strength", 0.1)) * (1 - learning_rate * 0.5))
+        preferred, strength = "", 0.0
+    item.update(
+        recent_actions=recent,
+        preferred_action=preferred,
+        strength=strength,
+        last_updated_day=int(episode.get("day", 0)),
+    )
     return habits
 
 

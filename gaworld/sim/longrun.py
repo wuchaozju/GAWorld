@@ -61,8 +61,10 @@ from datetime import date, timedelta
 from typing import Any
 
 from gaworld.logging_setup import get_logger
+from gaworld.population.lifecycle import needs_caregiver
 from gaworld.settings import CONFIG
 from gaworld.sim._schedule import _compact_text
+from gaworld.social.friendships import enabled as friendships_enabled
 
 _LOG = get_logger("gaworld.sim.fastforward")
 
@@ -430,7 +432,7 @@ def _relationship_text(
     rows: list[tuple[float, str]] = []
     if isinstance(relationships, dict):
         for key, item in relationships.items():
-            if not isinstance(item, dict):
+            if not isinstance(item, dict) or item.get("dormant"):
                 continue
             try:
                 closeness = float(item.get("closeness", 0.5))
@@ -978,12 +980,17 @@ def _tie_candidates_text(
     connected.
     """
     relationships = agent.get("relationships") or {}
-    known = {str(k) for k in relationships} if isinstance(relationships, dict) else set()
+    known = (
+        {str(k) for k, v in relationships.items() if not isinstance(v, dict) or not v.get("dormant")}
+        if isinstance(relationships, dict)
+        else set()
+    )
+    known.update(str(n) for n in agent.get("social_neighbors", []))
     known.add(str(agent.get("id")))
     rows, keys = [], set()
     for aid, other in (agents_by_id or {}).items():
         key = str(aid)
-        if key in known or not isinstance(other, dict):
+        if key in known or not isinstance(other, dict) or needs_caregiver(other):
             continue
         keys.add(key)
         rows.append(f"{other.get('name', key)}(#{key}，{other.get('job', '')})".replace("，)", ")"))
@@ -1298,11 +1305,20 @@ def simulate_agent_day(
         max_delta=max_delta,
         state_keys="、".join(LONG_RUN_STATE_KEYS),
     )
+    tie_candidate_keys = set()
+    if agents_by_id and friendships_enabled(CONFIG if config is None else config):
+        candidates, tie_candidate_keys = _tie_candidates_text(agent, agents_by_id)
+        if tie_candidate_keys:
+            prompt += (
+                f"\n可新结识或重逢的人：{candidates}。确有来往时，在 JSON 里填 "
+                "new_ties 数组，每项含 neighbor（候选编号）和 role（acquaintance）；否则填 []。"
+            )
     prompt = _extension_prompt(prompt, perception_sections, action_candidates)
     digest = _run_digest(
         agent,
         prompt=prompt,
         task="fast_forward_day",
+        tie_candidate_keys=tie_candidate_keys,
         max_delta=max_delta,
         brief_max_chars=brief_max_chars,
         max_memories=1,

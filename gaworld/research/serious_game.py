@@ -25,6 +25,10 @@ acting in sequence would see each other's move inside the round while the
 humans would not. Everyone acts on the same history; the facilitator
 resolves the round as a whole.
 
+Fixed classroom games use the same session store and seats. Each round
+opens only for its designated players. Code computes payoffs and the
+debrief from recorded choices, so human tables need no model.
+
 A resident who plays a role keeps their own persona: the prompt is their
 profile first and the role brief second, so a cautious hairdresser plays
 the property manager as a cautious hairdresser would. That is the point of
@@ -52,7 +56,7 @@ from pathlib import Path
 from typing import Any
 
 from gaworld.logging_setup import get_logger
-from gaworld.research import game_casting, game_negotiation, game_rules
+from gaworld.research import game_casting, game_classics, game_negotiation, game_rules
 
 _LOG = get_logger("gaworld.research.serious_game")
 
@@ -106,7 +110,7 @@ def _num(value: Any, default: float) -> float:
     try:
         number = float(value)
         return number if math.isfinite(number) else default
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -114,6 +118,15 @@ def parse_json(raw: Any) -> dict[str, Any]:
     from gaworld.llm.parsing import first_json_object
 
     return first_json_object(raw)
+
+
+def _prose(raw: str, limit: int) -> str:
+    """Allow a plain-text reply but never reprint a structured reply with private fields."""
+    return _text(raw, limit) if isinstance(raw, str) and "{" not in raw else ""
+
+
+def _items(value: Any) -> list[dict[str, Any]]:
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
 
 
 # ---------------------------------------------------------------------------
@@ -261,7 +274,7 @@ def normalize_spec(data: dict[str, Any]) -> dict[str, Any]:
                 "title": _text(raw.get("title"), 40) or f"第 {index + 1} 轮",
                 "event": event,
                 "prompt": prompt or "你这一轮怎么做？",
-                "options": _texts(raw.get("options"), limit=6, chars=120),
+                "options": _texts(raw.get("options"), limit=11 if data.get("classic_id") else 6, chars=120),
             }
         )
     rounds = rounds[:MAX_ROUNDS]
@@ -282,7 +295,7 @@ def normalize_spec(data: dict[str, Any]) -> dict[str, Any]:
     if not scoring:
         scoring = [{"criterion": "达成目标", "description": "离自己角色的目标有多近"}]
 
-    result = {
+    result: dict[str, Any] = {
         "title": _text(data.get("title"), 80) or "未命名的严肃游戏",
         "summary": _text(data.get("summary"), 400),
         "learning_objectives": _texts(data.get("learning_objectives"), limit=8),
@@ -314,7 +327,7 @@ def normalize_spec(data: dict[str, Any]) -> dict[str, Any]:
                 role[key] = game_casting.validate_conditions(raw.get(key, []), path=f"{role['id']}.{key}")
             role["required_facts"] = _texts(raw.get("required_facts", []), chars=60)
             role["private_state"] = game_rules.private_state(raw.get("private_state", {}))
-            role["goal_public"] = bool(raw.get("goal_public", False))
+            role["goal_public"] = raw.get("goal_public") is True
             facts = raw.get("private_facts", [])
             if not isinstance(facts, list) or len(facts) > 20:
                 raise ValueError("私密事实须为最多20项的列表")
@@ -322,13 +335,14 @@ def normalize_spec(data: dict[str, Any]) -> dict[str, Any]:
             for fact in facts:
                 if not isinstance(fact, dict) or not fact.get("id") or not fact.get("text"):
                     raise ValueError("私密事实需要id与内容")
-                if fact["id"] in {f["id"] for f in role["private_facts"]}:
-                    raise ValueError("私密事实id重复")
+                fact_id = _text(fact["id"], 40)
+                if not fact_id or fact_id in {f["id"] for f in role["private_facts"]}:
+                    raise ValueError("私密事实id为空或重复")
                 role["private_facts"].append(
                     {
-                        "id": _text(fact["id"], 40),
+                        "id": fact_id,
                         "text": _text(fact["text"], 600),
-                        "disclosable": bool(fact.get("disclosable", False)),
+                        "disclosable": fact.get("disclosable") is True,
                     }
                 )
         ids = [i["id"] for i in indicators]
@@ -350,6 +364,15 @@ def normalize_spec(data: dict[str, Any]) -> dict[str, Any]:
                 game_rules.finite(raw.get(key, ind[key]))
         result["negotiation"] = game_negotiation.normalize_policy(data.get("negotiation", {}), roles)
         result["rules"] = game_rules.normalize_rules(data.get("rules", []), roles, indicators)
+    if "classic_id" in data:
+        result["classic_id"] = str(data["classic_id"])
+        game_classics.validate_spec(result)
+        result["mechanism_version"] = "classic-1.0"
+        result["scoring"] = []
+        for index, rnd in enumerate(rounds):
+            rnd["active_roles"] = game_classics.active_roles(result, index)
+        if matrix := game_classics.payoff_matrix(result["classic_id"]):
+            result["payoff_matrix"] = matrix
     return result
 
 
@@ -390,6 +413,9 @@ def design_game(
                 payload = wrapped[0]
         if "roles" not in payload:
             problem = "顶层缺少 roles 角色列表"
+            continue
+        if "classic_id" in payload:
+            problem = "经典博弈只可从固定模板创建，请省略 classic_id"
             continue
         try:
             spec = normalize_spec({**payload, "schema_version": 2})
@@ -439,6 +465,8 @@ def new_session(
     so tests need no city bundle.
     """
     spec = copy.deepcopy(game["spec"])
+    if spec.get("classic_id"):
+        game_classics.validate_spec(spec)
     by_role = {str(s.get("role_id") or ""): s for s in seats if isinstance(s, dict)}
     matches = {}
     if spec.get("schema_version", 1) >= 2 and persona_fn is None:
@@ -578,6 +606,12 @@ def current_round(session: dict[str, Any]) -> dict[str, Any] | None:
     index = session["round_index"]
     if not 0 <= index < len(rounds):
         return None
+    if session["spec"].get("classic_id"):
+        rnd = {**rounds[index], "options": game_classics.round_options(session)}
+        if index and len(rnd["active_roles"]) == 1:
+            # Responders must see the actual offer on their decision card.
+            rnd["event"] = session["rounds"][index - 1]["narration"]
+        return rnd
     if session.get("schema_version") == 2 and session["spec"].get("game_type") == "negotiation":
         return {
             "title": f"第 {index + 1} 轮 · 议题协商",
@@ -592,10 +626,14 @@ def pending_seats(session: dict[str, Any], kind: str | None = None) -> list[dict
     """Seats that have not acted in the open round."""
     if session["status"] != "acting":
         return []
+    spec = session.get("spec", {})
+    active = game_classics.active_roles(spec, session["round_index"]) if spec.get("classic_id") else None
     return [
         seat
         for seat in session["seats"]
-        if seat["role_id"] not in session["actions"] and (kind is None or seat["kind"] == kind)
+        if (active is None or seat["role_id"] in active)
+        and seat["role_id"] not in session["actions"]
+        and (kind is None or seat["kind"] == kind)
     ]
 
 
@@ -607,6 +645,7 @@ def record_action(
     choice: str = "",
     thought: str = "",
     decision: dict[str, Any] | None = None,
+    skipped: bool = False,
 ) -> None:
     if session["status"] != "acting":
         raise ValueError("这一轮已经结束，等下一轮开始")
@@ -615,9 +654,19 @@ def record_action(
     role_of(session, role_id)
     if role_id not in {seat["role_id"] for seat in session["seats"]}:
         raise ValueError("角色尚未入座")
-    clean_decision = (
-        game_negotiation.decision(decision, session, role_id) if session.get("schema_version") == 2 else None
-    )
+    clean_decision = None
+    if session["spec"].get("classic_id"):
+        rnd = current_round(session) or {}
+        if role_id not in rnd.get("active_roles", []):
+            raise ValueError("本轮无需该角色行动")
+        if not skipped and choice not in rnd["options"]:
+            raise ValueError("请从本轮选项中选择一项")
+        # No side messages or free-form promises in a fixed-choice game.
+        action = "（本轮未行动）" if skipped else ""
+        choice = "" if skipped else choice
+        thought = ""
+    elif not skipped and session.get("schema_version") == 2:
+        clean_decision = game_negotiation.decision(decision, session, role_id)
     action = _text(action, MAX_ACTION_CHARS)
     if not action and not choice:
         raise ValueError("写下你这一轮的行动")
@@ -627,6 +676,8 @@ def record_action(
         "thought": _text(thought, 300),
         "at": time.time(),
     }
+    if skipped:
+        session["actions"][role_id]["skipped"] = True
     if clean_decision is not None:
         session["actions"][role_id]["decision"] = clean_decision
         previous = [r["actions"][role_id]["action"] for r in session["rounds"] if role_id in r["actions"]][
@@ -643,30 +694,118 @@ def record_action(
 # ---------------------------------------------------------------------------
 
 
+def _indicator_sources(spec: dict[str, Any]) -> dict[str, str]:
+    targets = {rule["target"] for rule in spec.get("rules", [])}
+    return {
+        ind["id"]: (
+            "registered_rules"
+            if ind.get("method") == "registered_rules" or f"indicator:{ind['id']}" in targets
+            else "model_estimate"
+        )
+        for ind in spec["indicators"]
+    }
+
+
 def _indicator_lines(session: dict[str, Any]) -> str:
     rows = []
+    sources = _indicator_sources(session["spec"])
     for ind in session["spec"]["indicators"]:
         value = session["indicators"].get(ind["id"], ind["initial"])
-        rows.append(f"- {ind['name']}：{value:g}（{ind['min']:g}–{ind['max']:g}）{ind['description']}")
+        rows.append(
+            f"- {ind['name']}（{ind['id']}，{sources[ind['id']]}）：{value:g} {ind.get('unit', '')}"
+            f"（{ind['min']:g}–{ind['max']:g}）{ind['description']}"
+        )
     return "\n".join(rows) or "（本游戏没有公共指标）"
+
+
+def _choice_counts(session: dict[str, Any]) -> dict[str, int]:
+    """Count exact recorded choices. A non-response or free text is not a vote."""
+    options = (current_round(session) or {}).get("options", [])
+    choices = [move.get("choice") for move in session["actions"].values()]
+    return {option: choices.count(option) for option in options}
+
+
+def _move_text(move: dict[str, Any]) -> str:
+    return (f"【{move['choice']}】" if move.get("choice") else "") + move["action"]
+
+
+def _moves(session: dict[str, Any], actions: dict[str, Any]) -> str:
+    """Share only public action fields, never the model's raw response or private notes."""
+    lines = []
+    for role in session["spec"]["roles"]:
+        move = actions.get(role["id"])
+        if move:
+            text = f"- {role['name']}（role_id={role['id']}）：{_move_text(move)}"
+            if move.get("decision"):
+                text += " · " + json.dumps(move["decision"], ensure_ascii=False)
+            lines.append(text)
+    return "\n".join(lines)
+
+
+def _round_title(record: dict[str, Any]) -> str:
+    number = f"第{record['index'] + 1}轮"
+    title = record["title"]
+    return title if title.replace(" ", "").startswith(number) else f"{number} · {title}"
 
 
 def _history(session: dict[str, Any], *, limit: int = 6) -> str:
     if not session["rounds"]:
         return "（这是第一轮，之前还没有发生什么）"
-    names = {r["id"]: r["name"] for r in session["spec"]["roles"]}
     blocks = []
     for record in session["rounds"][-limit:]:
-        moves = "\n".join(
-            f"  · {names.get(role_id, role_id)}：{move['choice'] + '——' if move.get('choice') else ''}{move['action']}"
-            for role_id, move in record["actions"].items()
-        )
-        blocks.append(f"【{record['title']}】\n{moves}\n  结果：{record['narration']}")
+        moves = _moves(session, record["actions"])
+        blocks.append(f"【{_round_title(record)}】{record['event']}\n{moves}")
+        if record.get("choice_counts"):
+            blocks.append("选项计数：" + json.dumps(record["choice_counts"], ensure_ascii=False))
+        if record.get("decision_errors"):
+            blocks.append("未生效的决定：" + json.dumps(record["decision_errors"], ensure_ascii=False))
+        blocks.append("结果：" + record["narration"])
+        if record.get("indicator_changes"):
+            blocks.append("指标变化：" + json.dumps(record["indicator_changes"], ensure_ascii=False))
     return "\n".join(blocks)
 
 
 def _roster(session: dict[str, Any]) -> str:
-    return "\n".join(f"- {r['name']}：{r['public']}" for r in session["spec"]["roles"])
+    return "\n".join(
+        f"- {r['name']}（role_id={r['id']}）：{r['public']}"
+        + (f"；目标：{r['goal']}" if r.get("goal_public") else "")
+        for r in session["spec"]["roles"]
+    )
+
+
+def _public_context(session: dict[str, Any], *, resolving: bool = False) -> str:
+    """Only public evidence may enter the two calls whose output is shared by all seats."""
+    if session.get("schema_version") != 2:
+        return ""
+    result = game_negotiation.preview(session) if resolving else session
+    events = [
+        {"round": e["applied_round"] + 1, "text": e["text"], "indicator_changes": e["indicator_changes"]}
+        for e in session["interventions"]
+        if e["visibility"] == "public"
+    ]
+    facts = [
+        {"round": f["round"] + 1, "role_id": f["role_id"], "text": f["text"]}
+        for f in result["disclosed_facts"].values()
+    ]
+    lines = [
+        "【已生效的公共干预】" + json.dumps(events, ensure_ascii=False),
+        "【已披露事实】" + json.dumps(facts, ensure_ascii=False),
+        "只根据公开行动与证据叙述。不得代替角色决策，不得虚构私人收益。",
+        "registered_rules 由登记规则计算，model_estimate 是模型估计。指标没有预设的负相关，未受影响的指标保持不变。",
+    ]
+    if session["spec"]["game_type"] == "negotiation":
+        lines.extend(
+            [
+                "【协商规则】" + json.dumps(session["spec"]["negotiation"], ensure_ascii=False),
+                "【提案及签署】" + json.dumps(result["proposals"], ensure_ascii=False),
+                "【未生效的决定】" + json.dumps(result.get("decision_errors", []), ensure_ascii=False),
+                "【代码判定的协商结果】" + json.dumps(result["outcome"], ensure_ascii=False),
+                "以代码判定为准，不得改判。合理拒绝、延期或退出也可能体现良好决策，不以签约率评价优劣。",
+            ]
+        )
+    else:
+        lines.append("这是按情景推进的游戏，请根据实际完成的回合和学习目标评价行动。")
+    return "\n".join(lines) + "\n"
 
 
 def _decision_context(session: dict[str, Any], seat: dict[str, Any]) -> str:
@@ -678,41 +817,46 @@ def _decision_context(session: dict[str, Any], seat: dict[str, Any]) -> str:
     role = role_of(session, rid)
     previous = [r["actions"][rid]["action"] for r in session["rounds"] if rid in r["actions"]][-3:]
     events = visible(session["interventions"], rid)
-    return (
-        "【决策要求】回应具体对象、未解决问题与提案条件，动作描写可省略；不要反复颤巍巍、抹冷汗、指图纸。"
-        "允许维持立场、拒绝、延期、搁置或退出；不要因最后一轮而迎合和解。不要擅自公开私密卡，"
-        "选择披露时列出可披露事实id和理由；受限制的事实不得透露。人格口吻不改变角色职责。\n"
-        + "【你近期的发言】"
-        + json.dumps(previous, ensure_ascii=False)
-        + "\n【上轮未生效的决定】"
-        + json.dumps(session.get("decision_errors", []), ensure_ascii=False)
-        + "\n【当前提案及签署】"
-        + json.dumps(session["proposals"], ensure_ascii=False)
-        + "\n【仅你的收益、风险与事实】"
+    lines = [
+        f"【决策要求】你的 role_id={rid}。回应具体对象和问题，避免重复肢体描写。人格口吻不改变角色职责。",
+        "不要擅自公开私密卡。仅可主动披露 disclosable 为 true 的事实，选择披露时列出相应 id 和理由。",
+        "【你近期的发言】" + json.dumps(previous, ensure_ascii=False),
+        "【仅你的收益、风险与事实】"
         + json.dumps(
             {"state": session["private_state"][rid], "facts": role["private_facts"]}, ensure_ascii=False
-        )
-        + "\n【已披露事实】"
-        + json.dumps(session["disclosed_facts"], ensure_ascii=False)
-        + "\n【你可见的干预】"
+        ),
+        "【已披露事实】" + json.dumps(session["disclosed_facts"], ensure_ascii=False),
+        "【你可见的干预】"
         + json.dumps(
             [{k: v for k, v in e.items() if k not in {"seat", "role"}} for e in events], ensure_ascii=False
+        ),
+    ]
+    if session["spec"]["game_type"] == "negotiation":
+        lines.extend(
+            [
+                "允许维持立场、拒绝、延期、搁置或退出。不要因最后一轮而迎合和解。",
+                "【上轮未生效的决定】" + json.dumps(session.get("decision_errors", []), ensure_ascii=False),
+                "【当前提案及签署】" + json.dumps(session["proposals"], ensure_ascii=False),
+            ]
         )
-    )
+    return "\n".join(lines)
 
 
 def _decision_schema(session: dict[str, Any]) -> str:
     if session["spec"]["game_type"] != "negotiation":
-        return ""
+        return '\n可在同一 JSON 中增加 "decision": {"target_role_id":"回应对象id，可空", "disclose_fact_ids":[]}。'
+    policy = session["spec"]["negotiation"]
     return (
         '\n在同一JSON中增加 "decision": {"intent": "propose|accept|reject|ask|respond|maintain|defer|shelve|withdraw", '
         '"target_role_id": "回应对象id，可空", "proposal_id": "提案id", "proposal_version": 1, '
         '"issue": "议题id", "terms": "具体条款", "disclose_fact_ids": []}。'
-        "提案需id/issue/terms；接受或拒绝需已存在提案的当前版本，不得接受本轮尚未公开的新提案。"
-        + "有效角色id："
-        + json.dumps([r["id"] for r in session["spec"]["roles"]])
-        + "；登记议题："
-        + json.dumps(session["spec"]["negotiation"]["issues"], ensure_ascii=False)
+        "提案需唯一id（1至40个英文字母、数字、下划线或连字符）、issue和terms；只可修改自己的提案。"
+        "接受或拒绝需已公开提案的当前版本，修改条款会清除旧签署。"
+        f"必需签署方为{json.dumps(policy['required_roles'])}，每方都要明确 accept 同一版本，"
+        "包括属于必需签署方的提案人本人。仅提案、口头同意或保持立场不会新增签署。"
+        f"可退出角色为{json.dumps(policy['withdrawal_roles'])}。"
+        f"登记议题为{json.dumps(policy['issues'], ensure_ascii=False)}，各议题都达成才算全部解决。"
+        "没有登记议题时使用 main。"
     )
 
 
@@ -723,8 +867,21 @@ def agent_prompt(session: dict[str, Any], seat: dict[str, Any]) -> str:
     role = role_of(session, seat["role_id"])
     rnd = current_round(session) or {}
     options = rnd.get("options") or []
+    if spec.get("classic_id"):
+        return (
+            f"{persona_block(seat.get('persona') or {})}\n"
+            f"你是「{spec['title']}」中的{role['name']}。{role['public']}\n"
+            f"{spec['setting']}\n{role['goal']}\n"
+            f"【累计收益】\n{_indicator_lines(session)}\n"
+            f"【已结束的轮次】\n{_history(session)}\n"
+            f"【{rnd['title']}】{rnd['event']}\n{rnd['prompt']}\n"
+            f"可选项为 {json.dumps(options, ensure_ascii=False)}。根据你自己的判断，只选一项。"
+            '只输出 JSON 对象 {"choice":"在此原样填写所选项"}。'
+        )
     option_text = (
-        "可选的做法（选一个，也可以在行动里补充细节）：\n" + "\n".join(f"- {o}" for o in options) + "\n"
+        "可选的做法（choice 原样填写一个完整选项，留空不计票，在行动里补充理由）：\n"
+        + "\n".join(f"- {o}" for o in options)
+        + "\n"
         if options
         else ""
     )
@@ -748,16 +905,22 @@ def agent_prompt(session: dict[str, Any], seat: dict[str, Any]) -> str:
     )
 
 
-def parse_agent_action(raw: str, options: list[str]) -> dict[str, str]:
+def parse_agent_action(raw: str, options: list[str], *, exact_choice: bool = False) -> dict[str, Any]:
     payload = parse_json(raw)
-    action = _text(payload.get("action"), MAX_ACTION_CHARS) if payload else ""
-    choice = _text(payload.get("choice"), 120) if payload else ""
+    action = _text(payload["action"], MAX_ACTION_CHARS) if isinstance(payload.get("action"), str) else ""
+    choice = payload["choice"].strip() if isinstance(payload.get("choice"), str) else ""
     thought = _text(payload.get("thought"), 300) if payload else ""
     if options and choice and choice not in options:
-        choice = next((o for o in options if choice in o or o in choice), choice)
+        if exact_choice:
+            # Never turn a partial label or a negation into a vote for that option.
+            action = _text(f"{action} {choice}", MAX_ACTION_CHARS)
+            choice = ""
+        else:
+            choice = next((o for o in options if choice in o or o in choice), choice)
+    choice = choice[:120]
     if not action and not choice:
-        action = _text(raw, MAX_ACTION_CHARS) or "（没有行动）"
-    result = {"action": action, "choice": choice, "thought": thought}
+        action = _prose(raw, MAX_ACTION_CHARS) or "（没有行动）"
+    result: dict[str, Any] = {"action": action, "choice": choice, "thought": thought}
     if isinstance(payload.get("decision"), dict):
         result["decision"] = payload["decision"]
     return result
@@ -766,33 +929,23 @@ def parse_agent_action(raw: str, options: list[str]) -> dict[str, str]:
 def resolve_prompt(session: dict[str, Any]) -> str:
     spec = session["spec"]
     rnd = current_round(session) or {}
-    names = {r["id"]: r["name"] for r in spec["roles"]}
-    moves = "\n".join(
-        f"- {names.get(role_id, role_id)}：{move['choice'] + '——' if move.get('choice') else ''}{move['action']}"
-        for role_id, move in session["actions"].items()
+    moves = _moves(session, session["actions"])
+    if counts := _choice_counts(session):
+        moves += "\n【选项计数】" + json.dumps(counts, ensure_ascii=False) + "，未选项的发言不计票。"
+    sources = _indicator_sources(spec)
+    ind_schema = ", ".join(
+        f'"{key}": 变化量' for key, source in sources.items() if source == "model_estimate"
     )
-    ind_schema = ", ".join(f'"{i["id"]}": 变化量' for i in spec["indicators"])
     role_schema = ", ".join(f'"{r["id"]}": "对该角色的影响"' for r in spec["roles"])
     return (
         f"你是情景推演「{spec['title']}」的主持人，要公正、具体地裁定这一轮的结果。\n\n"
         f"【背景】{spec['setting']}\n\n"
-        f"【角色】\n"
-        + "\n".join(
-            f"- {r['name']}：{r['public']}"
-            + (f"；目标：{r['goal']}" if session.get("schema_version") != 2 or r.get("goal_public") else "")
-            for r in spec["roles"]
-        )
-        + "\n\n"
+        f"【角色】\n{_roster(session)}\n\n"
         f"【当前指标】\n{_indicator_lines(session)}\n\n"
         f"【之前的回合】\n{_history(session)}\n\n"
-        f"【本轮：{rnd.get('title', '')}】{rnd.get('event', '')}\n"
+        f"【本轮：{rnd.get('title', '')}】{rnd.get('event', '')}\n{rnd.get('prompt', '')}\n"
         f"【本轮各角色的行动】（同时发生）\n{moves}\n\n"
-        + (
-            "【主持边界】不得预设冲突—妥协—和解，不代替任何角色接受条款；指标没有默认负相关，未触及保持不变。"
-            "私人收益由登记规则计算，不得虚构。\n"
-            if session.get("schema_version") == 2
-            else ""
-        )
+        + _public_context(session, resolving=True)
         + "根据这些行动的合理后果裁定：发生了什么、各方得失、指标怎么变（变化量为正数或负数，"
         "不要让指标越界；行动没有触及的指标保持 0）。叙述 150 字以内，像新闻简报一样具体。\n"
         "只输出一个 JSON 对象：\n"
@@ -801,26 +954,49 @@ def resolve_prompt(session: dict[str, Any]) -> str:
 
 
 def apply_resolution(session: dict[str, Any], raw: str) -> dict[str, Any]:
-    """Close the open round with the facilitator's ruling; open the next one."""
-    payload = parse_json(raw)
+    """Close the round using the fixed payoff rules or the facilitator's ruling."""
     spec = session["spec"]
     rnd = current_round(session) or {"title": ""}
-    if session.get("schema_version") == 2 and spec.get("game_type") == "negotiation":
-        game_negotiation.settle(session)
     before_values = dict(session["indicators"])
-    rule_audit = game_rules.apply_rules(session) if session.get("schema_version") == 2 else []
-    authoritative = {
-        rule["target"].split(":")[1]
-        for rule in spec.get("rules", [])
-        if rule["target"].startswith("indicator:")
-    }
-    authoritative |= {i["id"] for i in spec["indicators"] if i.get("method") == "registered_rules"}
+    sources = _indicator_sources(spec)
+    rule_audit = []
+    result = None
+    end_early = False
+    if spec.get("classic_id"):
+        if session["status"] not in {"acting", "resolving"} or set(session["actions"]) != set(
+            rnd.get("active_roles", [])
+        ):
+            raise ValueError("本轮行动尚不完整，无法结算")
+        result = game_classics.settle(session)
+        payload = {"narration": result["narration"]}
+        # With no first move there is nothing to respond to. In simultaneous
+        # games an invalid round does not cancel the remaining rounds.
+        end_early = result.get("terminal", False) or (
+            not result["valid"]
+            and session["round_index"] == 0
+            and spec["classic_id"] in {"ultimatum", "trust"}
+        )
+        if end_early or session["round_index"] + 1 == len(spec["rounds"]):
+            incomplete = not result["valid"] or any(
+                not r["classic_result"]["valid"] for r in session["rounds"]
+            )
+            session["outcome"]["kind"] = "partial" if incomplete else "completed"
+    else:
+        payload = parse_json(raw)
+    if result is None and session.get("schema_version") == 2:
+        game_negotiation.settle(session)
+        # Stale signatures and colliding proposals do not trigger registered payoffs.
+        invalid = {error["role_id"] for error in session["decision_errors"]}
+        valid = {rid: move for rid, move in session["actions"].items() if rid not in invalid}
+        rule_audit = game_rules.apply_rules({**session, "actions": valid})
     changes: dict[str, float] = {}
     raw_changes = _dict(payload.get("indicator_changes"))
     for ind in spec["indicators"]:
         delta = _num(raw_changes.get(ind["id"]), 0.0)
         before = before_values.get(ind["id"], ind["initial"])
-        if ind["id"] in authoritative:
+        if result is not None:
+            delta = result["payoffs"][ind["id"]]
+        elif sources[ind["id"]] == "registered_rules":
             delta = session["indicators"][ind["id"]] - before
         after = min(ind["max"], max(ind["min"], before + delta))
         changes[ind["id"]] = round(after - before, 2)
@@ -831,40 +1007,38 @@ def apply_resolution(session: dict[str, Any], raw: str) -> dict[str, Any]:
         "title": rnd["title"],
         "event": rnd.get("event", ""),
         "actions": dict(session["actions"]),
-        "narration": _text(payload.get("narration"), 1200) or _text(raw, 600) or "（主持人没有给出裁定）",
+        "narration": _text(payload.get("narration"), 1200) or _prose(raw, 600) or "（主持人没有给出裁定）",
         "indicator_changes": changes,
         "indicators_after": dict(session["indicators"]),
         "role_outcomes": {r["id"]: _text(outcomes_raw.get(r["id"]), 300) for r in spec["roles"]},
     }
+    if counts := _choice_counts(session):
+        record["choice_counts"] = counts
+    if result is not None:
+        record["classic_result"] = result
     if session.get("schema_version") == 2:
         record["rule_audit"] = rule_audit
         record["decision_errors"] = copy.deepcopy(session.get("decision_errors", []))
         record["outcome"] = copy.deepcopy(session["outcome"])
         record["proposals"] = copy.deepcopy(session["proposals"])
-        record["indicator_sources"] = {
-            i["id"]: "registered_rules" if i["id"] in authoritative else "model_estimate"
-            for i in spec["indicators"]
-        }
+        record["indicator_sources"] = sources
     session["rounds"].append(record)
     session["actions"] = {}
     session["round_index"] += 1
     session["status"] = "acting" if session["round_index"] < len(spec["rounds"]) else "debriefing"
     if session.get("schema_version") == 2:
         kind = session["outcome"]["kind"]
-        if kind in {"agreement", "breakdown", "shelved"}:
+        if end_early or kind in {"agreement", "breakdown", "shelved"}:
             session["status"] = "debriefing"
         elif kind == "deferred":
             session["status"] = "paused"
-        elif session["status"] == "debriefing":
-            if kind != "partial":
-                session["outcome"]["kind"] = "unresolved"
-        elif kind == "deferred" or session["step_mode"] or session["pause_requested"]:
-            session["status"] = "paused"
-        else:
-            from gaworld.research.game_interventions import apply_queued
+        elif session["status"] == "acting":
+            if session["step_mode"] or session["pause_requested"]:
+                session["status"] = "paused"
+            else:
+                from gaworld.research.game_interventions import apply_queued
 
-            apply_queued(session)
-        record["outcome"] = copy.deepcopy(session["outcome"])
+                apply_queued(session)
     session["updated_at"] = time.time()
     return record
 
@@ -873,9 +1047,8 @@ def debrief_prompt(session: dict[str, Any]) -> str:
     spec = session["spec"]
     seats = {s["role_id"]: s for s in session["seats"]}
     players = "\n".join(
-        f"- {r['name']}（{'真人' if seats[r['id']]['kind'] == 'human' else '居民'}·"
-        f"{seats[r['id']]['player_name']}）"
-        + (f"：目标是{r['goal']}" if session.get("schema_version") != 2 or r.get("goal_public") else "")
+        f"- {r['name']}（role_id={r['id']}，{'真人' if seats[r['id']]['kind'] == 'human' else '居民'}·"
+        f"{seats[r['id']]['player_name']}）" + (f"：目标是{r['goal']}" if r.get("goal_public") else "")
         for r in spec["roles"]
     )
     criteria = "\n".join(f"- {c['criterion']}：{c['description']}" for c in spec["scoring"])
@@ -884,16 +1057,11 @@ def debrief_prompt(session: dict[str, Any]) -> str:
         f"情景推演「{spec['title']}」结束了，你是复盘引导师。\n\n"
         f"【背景】{spec['setting']}\n\n【学习目标】\n"
         + "\n".join(f"- {o}" for o in spec["learning_objectives"])
-        + f"\n\n【参与者】\n{players}\n\n【全部回合】\n{_history(session, limit=MAX_ROUNDS)}\n\n"
+        + f"\n\n【参与者】\n{players}\n\n【全部回合】\n{_history(session, limit=len(session['rounds']))}\n\n"
         f"【最终指标】\n{_indicator_lines(session)}\n\n【评分维度】\n{criteria}\n\n"
-        + (
-            "【已由代码判定的结局】"
-            + json.dumps(session.get("outcome"), ensure_ascii=False)
-            + "。不得改判。合理拒绝/延期/退出也可能体现良好决策；不以签约率评价优劣。\n"
-            if session.get("schema_version") == 2
-            else ""
-        )
-        + "请依据各角色在回合中的实际行动做复盘：给每个角色按每个维度打分并说明依据，"
+        + _public_context(session)
+        + "请按参与者的 role_id 每人只列一行，按维度打分并引用具体轮次和公开行动说明依据。"
+        "证据不足的维度填写 null，不能用最低分代替。\n"
         "逐条评估学习目标是否达成，回答复盘问题，最后给出研究者可以带走的洞见。\n"
         "复盘问题：\n" + "\n".join(f"- {q}" for q in spec["debrief_questions"]) + "\n\n"
         "只输出一个 JSON 对象：\n"
@@ -905,23 +1073,50 @@ def debrief_prompt(session: dict[str, Any]) -> str:
     )
 
 
+def _score(value: Any) -> int | None:
+    number = _num(value, math.nan)
+    if isinstance(value, bool) or not math.isfinite(number):
+        return None
+    return min(SCORE_MAX, max(1, round(number)))
+
+
 def apply_debrief(session: dict[str, Any], raw: str) -> dict[str, Any]:
+    if session["spec"].get("classic_id"):
+        debrief = {
+            "scores": [],
+            "insights": [],
+            "answers": [],
+            "objectives": [],
+            **game_classics.debrief(session),
+        }
+    else:
+        debrief = _model_debrief(session, raw)
+    session["debrief"] = debrief
+    session["status"] = "finished"
+    session["updated_at"] = time.time()
+    return debrief
+
+
+def _model_debrief(session: dict[str, Any], raw: str) -> dict[str, Any]:
     payload = parse_json(raw)
     spec = session["spec"]
-    role_ids = {r["id"] for r in spec["roles"]}
     criteria = [c["criterion"] for c in spec["scoring"]]
+    rows: dict[str, dict[str, Any]] = {}
+    for item in _items(payload.get("scores")):
+        if isinstance(item.get("role_id"), str):
+            rows.setdefault(item["role_id"], item)
     scores = []
-    for item in payload.get("scores") or []:
-        if not isinstance(item, dict) or item.get("role_id") not in role_ids:
-            continue
-        raw_scores = _dict(item.get("scores"))
-        values = {c: int(min(SCORE_MAX, max(1, round(_num(raw_scores.get(c), 0) or 1)))) for c in criteria}
+    for role in spec["roles"]:
+        row = rows.get(role["id"], {})
+        raw_scores = _dict(row.get("scores"))
+        values = {c: _score(raw_scores.get(c)) for c in criteria}
+        present = [v for v in values.values() if v is not None]
         scores.append(
             {
-                "role_id": item["role_id"],
+                "role_id": role["id"],
                 "scores": values,
-                "total": sum(values.values()),
-                "comment": _text(item.get("comment"), 400),
+                "total": sum(present) if len(present) == len(criteria) else None,
+                "comment": _text(row.get("comment"), 400),
             }
         )
     objectives = [
@@ -930,25 +1125,21 @@ def apply_debrief(session: dict[str, Any], raw: str) -> dict[str, Any]:
             "met": o.get("met") if o.get("met") in ("yes", "partly", "no") else "partly",
             "evidence": _text(o.get("evidence"), 400),
         }
-        for o in payload.get("objectives") or []
-        if isinstance(o, dict) and _text(o.get("objective"))
+        for o in _items(payload.get("objectives"))
+        if _text(o.get("objective"))
     ]
     answers = [
         {"question": _text(a.get("question"), 200), "answer": _text(a.get("answer"), 800)}
-        for a in payload.get("answers") or []
-        if isinstance(a, dict) and _text(a.get("answer"))
+        for a in _items(payload.get("answers"))
+        if _text(a.get("answer"))
     ]
-    debrief = {
-        "summary": _text(payload.get("summary"), 1500) or _text(raw, 800),
+    return {
+        "summary": _text(payload.get("summary"), 1500) or _prose(raw, 800),
         "scores": scores,
         "objectives": objectives,
         "answers": answers,
         "insights": _texts(payload.get("insights"), limit=8, chars=400),
     }
-    session["debrief"] = debrief
-    session["status"] = "finished"
-    session["updated_at"] = time.time()
-    return debrief
 
 
 # ---------------------------------------------------------------------------
@@ -963,8 +1154,8 @@ def public_view(session: dict[str, Any], *, seat_token: str = "", host: bool = F
     the closed rounds, the indicators, who still has to act. A seat token adds
     that seat's private brief; the host (the researcher's own panel) sees all
     private briefs, the agents' unspoken thoughts and the seat tokens it needs
-    to hand out join links. Nobody sees another player's move in the open
-    round — the round is simultaneous.
+    to hand out join links. Only the host sees all moves in the open round.
+    Players see one another's moves after the round closes.
     """
     spec = session["spec"]
     me = seat_by_token(session, seat_token)
@@ -1044,8 +1235,10 @@ def public_view(session: dict[str, Any], *, seat_token: str = "", host: bool = F
         from gaworld.research.game_interventions import visible
 
         rid = me["role_id"] if me else ""
+        sources = _indicator_sources(spec)
         view.update(
             schema_version=2,
+            indicator_defs=[{**ind, "method": sources[ind["id"]]} for ind in spec["indicators"]],
             game_type=spec["game_type"],
             mechanism_version=session["mechanism_version"],
             casting_mode=session["casting_mode"],
@@ -1078,7 +1271,47 @@ def public_view(session: dict[str, Any], *, seat_token: str = "", host: bool = F
         }
     if host:
         view["open_actions"] = dict(session["actions"])
+    if spec.get("classic_id"):
+        view["classic_id"] = spec["classic_id"]
+        if "payoff_matrix" in spec:
+            view["payoff_matrix"] = copy.deepcopy(spec["payoff_matrix"])
+        active = (view["current_round"] or {}).get("active_roles", [])
+        for entry in seats:
+            entry["active"] = entry["role_id"] in active
+            entry["acted"] = entry["role_id"] in session["actions"]
+        if me:
+            view["me"]["active"] = me["role_id"] in active
+            view["me"]["acted"] = me["role_id"] in session["actions"]
     return view
+
+
+def _decision_note(record: dict[str, Any], role_id: str, names: dict[str, str]) -> str:
+    decision = record["actions"][role_id].get("decision")
+    if not decision:
+        return ""
+    labels = {
+        "maintain": "维持立场",
+        "ask": "提问",
+        "respond": "回应",
+        "propose": "提出方案",
+        "accept": "接受",
+        "reject": "拒绝",
+        "defer": "提议延期",
+        "shelve": "提议搁置",
+        "withdraw": "退出协商",
+    }
+    target = names.get(decision.get("target_role_id", ""))
+    label = labels.get(decision["intent"], "")
+    if target:
+        label += f" · 对象为{target}"
+    if pid := decision.get("proposal_id"):
+        version = decision.get("proposal_version") or record.get("proposals", {}).get(pid, {}).get("version")
+        label += f" {pid}" + (f" v{version}" if version else "")
+        if "terms" in decision:
+            label += f"（{decision['issue']}）{decision['terms']}"
+        if any(e["role_id"] == role_id for e in record.get("decision_errors", [])):
+            label += "（未生效）"
+    return "  " + label
 
 
 def export_markdown(session: dict[str, Any]) -> str:
@@ -1095,6 +1328,7 @@ def export_markdown(session: dict[str, Any]) -> str:
         out.append(f"| {role['name']} | {who} | {role['public']} | {role['goal']} |")
     out.append("")
     if session.get("schema_version") == 2:
+        sources = _indicator_sources(spec)
         out += [
             "## 冻结实验配置",
             "",
@@ -1106,7 +1340,7 @@ def export_markdown(session: dict[str, Any]) -> str:
         ]
         for ind in spec["indicators"]:
             out.append(
-                f"- {ind['name']}（{ind['concept_id']} / {ind['definition_version']}）：{ind['description']}；单位：{ind['unit']}；方法：{ind['method']}；方向：{ind['direction']}"
+                f"- {ind['name']}（{ind['concept_id']} / {ind['definition_version']}）：{ind['description']}；单位：{ind['unit']}；方法：{sources[ind['id']]}；方向：{ind['direction']}"
             )
         out += [
             "",
@@ -1117,22 +1351,73 @@ def export_markdown(session: dict[str, Any]) -> str:
             "```",
             "",
         ]
+    ind_names = {i["id"]: i["name"] for i in spec["indicators"]}
+    negotiating = spec.get("game_type") == "negotiation"
     for record in session["rounds"]:
-        out += [f"## {record['title']}", "", f"> {record['event']}", ""]
+        out += [f"## {_round_title(record)}", "", f"> {record['event']}", ""]
+        for event in session.get("interventions", []):
+            if event["visibility"] == "public" and event["applied_round"] == record["index"]:
+                out.append(f"- 公共干预：{event['text']}")
         for role_id, move in record["actions"].items():
-            choice = f"【{move['choice']}】" if move.get("choice") else ""
-            out.append(f"- **{names.get(role_id, role_id)}**：{choice}{move['action']}")
+            note = _decision_note(record, role_id, names) if negotiating else ""
+            out.append(f"- **{names.get(role_id, role_id)}**：{_move_text(move)}{note}")
+        if counts := record.get("choice_counts"):
+            out.append("- 选项计数：" + "，".join(f"{option} {n} 票" for option, n in counts.items()))
+        for fact in session.get("disclosed_facts", {}).values():
+            if fact["round"] == record["index"]:
+                out.append(f"- {names[fact['role_id']]} 公开了信息：{fact['text']}")
+        for error in record.get("decision_errors", []):
+            out.append(f"- 未生效的决定（{names[error['role_id']]}）：{error['reason']}")
         out += ["", f"**结果**：{record['narration']}", ""]
-        moved = {k: v for k, v in record["indicator_changes"].items() if v}
+        if result := record.get("classic_result"):
+            out += [
+                "| 角色 | 本轮收益 | 累计收益 |",
+                "|---|---:|---:|",
+                *[
+                    f"| {names[rid]} | {points:g} | {record['indicators_after'][rid]:g} |"
+                    for rid, points in result["payoffs"].items()
+                ],
+                "",
+            ]
+            continue
+        moved = []
+        for key, change in record["indicator_changes"].items():
+            if change:
+                registered = record.get("indicator_sources", {}).get(key) == "registered_rules"
+                method = "登记规则" if registered else "模型估计"
+                moved.append(f"{ind_names.get(key, key)} {change:+g}（{method}）")
         if moved:
-            ind_names = {i["id"]: i["name"] for i in spec["indicators"]}
-            out += ["指标变化：" + "，".join(f"{ind_names.get(k, k)} {v:+g}" for k, v in moved.items()), ""]
+            out += ["指标变化：" + "，".join(moved), ""]
+    appendix: list[str] = []
     if session.get("schema_version") == 2:
-        out += [
-            "## 协商结局（代码判定）",
-            "",
-            json.dumps(session["outcome"], ensure_ascii=False),
-            "",
+        if negotiating:
+            outcome = session["outcome"]
+            labels = {
+                "ongoing": "协商中",
+                "agreement": "达成协议",
+                "partial": "部分达成",
+                "breakdown": "协商破裂",
+                "shelved": "搁置",
+                "deferred": "延期",
+                "host_ended": "主持提前结束",
+                "unresolved": "达到轮数上限，仍未解决",
+            }
+            out += ["## 协商结局（代码判定）", "", labels.get(outcome["kind"], outcome["kind"]), ""]
+            for pid in outcome["agreements"]:
+                proposal = session["proposals"][pid]
+                signed = "、".join(names[rid] for rid in proposal["accepted_by"])
+                out.append(f"- {pid} v{proposal['version']}（{signed} 已接受）：{proposal['terms']}")
+            if outcome["unresolved_issues"]:
+                out.append("- 待处理议题：" + "、".join(outcome["unresolved_issues"]))
+            out.append("")
+        else:
+            out += [
+                "## 情景推演进度",
+                "",
+                f"已完成 {len(session['rounds'])} / {len(spec['rounds'])} 轮。",
+                "",
+            ]
+        appendix = [
             "## 规则、干预与完整冻结快照（主持导出）",
             "",
             "```json",
@@ -1147,6 +1432,28 @@ def export_markdown(session: dict[str, Any]) -> str:
                         {k: v for k, v in e.items() if k != "seat"} for e in session["interventions"]
                     ],
                     "proposals": session["proposals"],
+                    "disclosed_facts": session["disclosed_facts"],
+                    "outcome": session["outcome"],
+                    "round_evidence": [
+                        {
+                            "index": r["index"],
+                            "decisions": {rid: move.get("decision") for rid, move in r["actions"].items()},
+                            "choice_counts": r.get("choice_counts", {}),
+                            **(
+                                {
+                                    "choices": {rid: move["choice"] for rid, move in r["actions"].items()},
+                                    "classic_result": r["classic_result"],
+                                    "indicators_after": r["indicators_after"],
+                                }
+                                if "classic_result" in r
+                                else {}
+                            ),
+                            "decision_errors": r.get("decision_errors", []),
+                            "indicator_sources": r.get("indicator_sources", {}),
+                            "outcome": r.get("outcome"),
+                        }
+                        for r in session["rounds"]
+                    ],
                     "audit": [r.get("rule_audit", []) for r in session["rounds"]],
                 },
                 ensure_ascii=False,
@@ -1158,16 +1465,21 @@ def export_markdown(session: dict[str, Any]) -> str:
     debrief = session.get("debrief")
     if debrief:
         out += ["## 复盘", "", debrief["summary"], ""]
+        if debrief.get("questions"):
+            out += ["### 讨论问题", ""] + [f"- {q}" for q in debrief["questions"]] + [""]
         if debrief["scores"]:
             criteria = [c["criterion"] for c in spec["scoring"]]
             out += [
+                f"模型按 1–{SCORE_MAX} 分评价公开行动。— 表示没有有效评分，缺项时不计算总分。",
+                "",
                 "| 角色 | " + " | ".join(criteria) + " | 总分 | 依据 |",
                 "|---" * (len(criteria) + 3) + "|",
             ]
             for row in debrief["scores"]:
-                cells = " | ".join(str(row["scores"].get(c, "")) for c in criteria)
+                cells = " | ".join(str(row["scores"].get(c) or "—") for c in criteria)
+                total = row.get("total") or "—"
                 out.append(
-                    f"| {names.get(row['role_id'], row['role_id'])} | {cells} | {row['total']} | {row['comment']} |"
+                    f"| {names.get(row['role_id'], row['role_id'])} | {cells} | {total} | {row['comment']} |"
                 )
             out.append("")
         if debrief["objectives"]:
@@ -1181,7 +1493,7 @@ def export_markdown(session: dict[str, Any]) -> str:
             out += [f"### {item['question']}", "", item["answer"], ""]
         if debrief["insights"]:
             out += ["### 洞见"] + [f"- {i}" for i in debrief["insights"]] + [""]
-    return "\n".join(out)
+    return "\n".join(out + appendix)
 
 
 # ---------------------------------------------------------------------------

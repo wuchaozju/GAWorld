@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="208" height="26" viewBox="0 0 208 26" shape-rendering="crispEdges">
+  <!-- Eight 26 × 26 tiles, with their backgrounds supplied by the page. -->
+  <defs>
+    <g id="shirt">
+      <path fill="#24303c" d="M2 26v-3h2v-2h4v-1h10v1h4v2h2v3z"/>
+      <path d="M3 26v-2h2v-2h4v-1h8v1h4v2h2v2z"/>
+      <path fill="#fffce2" opacity=".46" d="M5 22h4v1H5zm-2 2h2v1H3z"/>
+      <path fill="#202039" opacity=".3" d="M21 24h2v2h-2zm-4-2h4v1h-4zM6 25h1v1H6zm13 0h1v1h-1z"/>
+    </g>
+    <g id="head">
+      <path fill="#34232e" d="M5 11V6h16v5h2v4h-1v1h-2v2h-2v1h-1v1h-1v2h-1v1h-4v-1h-1v-2H9v-1H8v-1H6v-2H4v-1H3v-4z"/>
+      <path fill="#e88759" d="M11 18h4v4h-4zM4 12h2v3H4zm16 0h2v3h-2z"/>
+      <path d="M6 7h14v9h-1v1h-2v1h-1v1h-1v1h-4v-1h-1v-1H9v-1H7v-1H6z"/>
+      <path fill="#b34637" opacity=".28" d="M6 7h14v9h-1v1h-2v1h-1v1h-1v1h-4v-1h4v-1h1v-1h1v-1h2v-6H6zm0 5h1v4H6zm6 3h2v1h-2z"/>
+      <path fill="#ed644c" opacity=".6" d="M7 15h3v1H7zm9 0h3v1h-3z"/>
+    </g>
+    <g id="eyes">
+      <path fill="#352331" d="M8 12h2v3H8zm8 0h2v3h-2z"/>
+      <path fill="#fffae0" d="M8 12h1v1H8zm8 0h1v1h-1z"/>
+    </g>
+    <path id="smile" fill="#813535" d="M11 16h1v1h2v-1h1v1h-1v1h-2v-1h-1z"/>
+    <g id="hood">
+      <path fill="#242b3b" d="M6 22v-3h4v1h6v-1h4v3h-2v1h-2v1h-6v-1H8v-1z"/>
+      <path d="M7 20h3v1h1v1h2v1h-3v-1H8v-1H7zm12 0h-3v1h-1v1h-2v1h3v-1h2v-1h1z"/>
+      <path fill="#fff6d2" d="M10 23h1v2h-1zm5 0h1v3h-1z"/>
+    </g>
+  </defs>
+
+  <!-- 林夏 · chestnut bob and a daisy -->
+  <g>
+    <path fill="#3d2530" d="M3 20v-2H2v-6h1V7h1V5h2V4h2V3h10v1h2v2h2v3h1v9h-1v2h-3v2H7v-2z"/>
+    <path fill="#7e3833" d="M4 18h1v-8h16v8h1v1H4z"/>
+    <use href="#shirt" fill="#279c82"/>
+    <path fill="#fff1be" d="M8 21h3v1h1v1h-2v-1H8zm10 0h-3v1h-1v1h2v-1h2zM12 24h2v1h-2z"/>
+    <use href="#head" fill="#ffcc94"/>
+    <use href="#eyes"/>
+    <use href="#smile"/>
+    <path fill="#4c2730" d="M3 15V9h1V6h3V4h11v1h2v2h2v8h-1v3h-1v-4h-1v-3h-2v-1h-2V8h-1v1h-2v1H8v1H7v3H6v4H5v-2H4v-1z"/>
+    <path fill="#a44c37" d="M4 14V8h1V6h2V5h2V4h8v1h2v2h2v7h-1v-4h-3V9h-1V7h-3v1h-2v1H7v1H6v3H5v1z"/>
+    <path fill="#de8251" d="M7 6h3V5h5v1h-4v1H8v1H6V7h1zm10 0h1v1h-1zM4 11h1v2H4z"/>
+    <path fill="#fffbd7" d="M19 8h1v1h1v1h-1v1h-1v-1h-1V9h1z"/>
+    <path fill="#f59c2e" d="M19 9h1v1h-1z"/>
+  </g>
+
+  <!-- 陈屿 · tousled hair and a blue hoodie -->
+  <g transform="translate(26)">
+    <use href="#shirt" fill="#4586c9"/>
+    <use href="#head" fill="#f9b16d"/>
+    <use href="#hood" fill="#90d6f4"/>
+    <use href="#eyes"/>
+    <path fill="#1d2332" d="M5 14v-3H3V8H2V7h2V5h2V4H5V3h5V2h2v1h4V2h2v2h2v1h2v2h2v1h-2v4h-1v2h-2v-4h-2V9h-2V8h-1v2h-3V9h-1v1H8v1H7v3z"/>
+    <path fill="#39475e" d="M4 9V8h1V6h2V5h2V4h5v1h3V4h1v1h2v1h1v3h-2V8h-2V7h-4v1h-2V7H9v1H7v1z"/>
+    <path fill="#697794" d="M6 7h2V6h4v1H9v1H6zm9-2h2v1h-2z"/>
+    <path fill="#4b2b29" d="M16 10h2v1h-2zm-5 7h3v-1h1v1h-1v1h-3z"/>
+  </g>
+
+  <!-- 苏晴 · high bun, gold ribbon and drop earrings -->
+  <g transform="translate(52)">
+    <path fill="#532632" d="M8 6V3h1V2h2V1h6v1h2v1h1v4h-2v1H8z"/>
+    <path fill="#bc4b31" d="M10 5V3h2V2h4v1h2v2z"/>
+    <path fill="#f78c4a" d="M11 3h3v1h-3z"/>
+    <path fill="#ffcb52" d="M10 5V4h8v1h1v2h-2V6z"/>
+    <use href="#shirt" fill="#e65343"/>
+    <path fill="#ffba58" d="M10 21h6v2h-2v1h-2v-1h-2zm3 4h2v1h-2z"/>
+    <use href="#head" fill="#ffbf8e"/>
+    <use href="#eyes"/>
+    <path fill="#b23139" d="M11 17h4v1h-1v1h-2v-1h-1z"/>
+    <path fill="#602533" d="M4 11V8h1V7h1V6h2V5h9v1h2v1h2v1h1v3h-1v2h-1v-2h-2v-1h-2V9h-2V8h-1v1h-2v1H8v1H6v3H5v-3z"/>
+    <path fill="#b64331" d="M5 10V9h1V8h1V7h2V6h7v1h2v1h2v2h-2V9h-2V8h-2V7h-2v1h-2v1H7v1z"/>
+    <path fill="#f47a43" d="M7 8h2V7h3v1h-2v1H7zm9-1h1v1h-1z"/>
+    <path fill="#642932" d="M8 10h2v1H8zm8 0h2v1h-2zm-9 2h1v1H7zm11 0h1v1h-1zM4 15h2v3H4zm16 0h2v3h-2z"/>
+    <path fill="#ffdf7c" d="M4 16h2v1H4zm16 0h2v1h-2z"/>
+  </g>
+
+  <!-- 周伯 · silver hair and a cardigan -->
+  <g transform="translate(78)">
+    <use href="#shirt" fill="#b9773c"/>
+    <path fill="#fff2ce" d="M8 21h10v1h-1v1h-2v2h-1v1h-2v-1h-1v-2H9v-1H8z"/>
+    <path fill="#2e606b" d="M12 22h2v4h-2z"/>
+    <use href="#head" fill="#f5b37c"/>
+    <path fill="#464350" d="M4 12V8h1V6h2V5h2V4h3V3h6v2h2v1h1v2h1v4h-2v2h-1V9h-2V8h-2V7h-4v1H9v1H7v5H6v-2z"/>
+    <path fill="#b9babc" d="M5 11V8h1V7h2V6h2V5h3V4h4v2h2v1h1v1h1v3h-1V9h-2V8h-2V7h-1V6h-4v1H9v1H7v1H6v2zm3-1h3v1H8zm7 0h3v1h-3z"/>
+    <path fill="#fff7da" d="M8 6h2V5h3V4h3v1h-2v1h-3v1H8zm-2 2h2v1H6z"/>
+    <path fill="#343040" fill-rule="evenodd" d="M6 11h5v1h1v1h2v-1h1v-1h5v1h2v1h-2v2h-1v1h-4v-1h-1v-1h-2v1h-1v1H7v-1H6v-2H4v-1h2zM7 12h4v3H7zm8 0h4v3h-4z"/>
+    <path fill="#ffe9ba" d="M7 12h4v3H7zm8 0h4v3h-4z"/>
+    <path fill="#432635" d="M8 13h2v1H8zm8 0h2v1h-2zM11 17h4v1h-4z"/>
+    <path fill="#faf0ce" d="M11 16h4v1h1v1h-1v-1h-4v1h-1v-1h1zm0 3h4v1h-4z"/>
+  </g>
+
+  <!-- 叶青 · beret, long hair and lilac blouse -->
+  <g transform="translate(104)">
+    <path fill="#222136" d="M3 23v-5h1V8h17v4h1v5h1v4h-1v2z"/>
+    <path fill="#404060" d="M5 11h2v6H6v3H4v-1h1zm14 3h2v4h1v2h-2v-3h-1z"/>
+    <use href="#shirt" fill="#8a69b1"/>
+    <path fill="#eed9ff" d="M9 21h8v2h-1v1h-6v-1H9z"/>
+    <use href="#head" fill="#ffc586"/>
+    <use href="#eyes"/>
+    <path fill="#a33939" d="M12 17h2v1h-2z"/>
+    <path fill="#242138" d="M4 15V8h17v9h-1v-3h-1v-3h-2v-1h-1V9h-2v1h-2v1H8v1H7v3H6v1H5v-1z"/>
+    <path fill="#504260" d="M5 13V9h7v1H8v1H6v2zm13-4h2v2h-1v-1h-1z"/>
+    <path fill="#123c39" d="M2 10V6h2V5h2V4h3V3h2V2h3v1h3v1h3v1h2v1h1v3h-2V8h-7v1H7v1H5v1H3v-1z"/>
+    <path fill="#14956e" d="M3 9V7h2V6h2V5h3V4h7v1h3v1h1v1h-7v1H7v1z"/>
+    <path fill="#74d9a3" d="M5 7h2V6h4v1H8v1H5z"/>
+    <path fill="#ffd752" d="M18 5h1v1h1v1h-1v1h-1V7h-1V6h1z"/>
+    <path fill="#392734" d="M7 12h1v1H7zm11 0h1v1h-1z"/>
+  </g>
+
+  <!-- 陆川 · baseball cap and saffron hoodie -->
+  <g transform="translate(130)">
+    <use href="#shirt" fill="#f89d26"/>
+    <use href="#head" fill="#de905d"/>
+    <use href="#hood" fill="#ffe479"/>
+    <use href="#eyes"/>
+    <path fill="#312732" d="M4 11V8h18v3h-1v3h-2v-4H7v4H5v-3zm4-1h3v1H8zm7 0h3v1h-3z"/>
+    <use href="#smile"/>
+    <path fill="#182f48" d="M3 10V7h1V6h1V5h2V4h3V3h5V2h2v1h1v1h2v1h1v1h1v2h2v2z"/>
+    <path fill="#2f6e9b" d="M4 9V8h1V7h1V6h2V5h3V4h7v1h2v1h1v2H10v1z"/>
+    <path fill="#64b4cb" d="M6 7h2V6h3V5h2v1h-2v1H9v1H6zM12 8h11v1H12z"/>
+    <path fill="#fff3d7" d="M14 7V5h1V4h2v1h1v2h-1V6h-2v1z"/>
+  </g>
+
+  <!-- 小满 · twin buns and a wink -->
+  <g transform="translate(156)">
+    <path fill="#462537" d="M1 7V4h1V3h2V2h3v1h2v2h8V3h2V2h3v1h2v1h1v3h-1v2h-2v3H4V9H2V7z"/>
+    <path fill="#85373c" d="M2 7V5h1V4h2V3h2v1h1v3H6v1H3V7zm22 0V5h-1V4h-2V3h-2v1h-1v3h2v1h3V7z"/>
+    <path fill="#d8694b" d="M3 5h2V4h2v1H6v1H3zm16-1h3v1h-3z"/>
+    <path fill="#f7868a" d="M5 8h1V6h2v2H7v1H5zm16 0h-1V6h-2v2h1v1h2z"/>
+    <use href="#shirt" fill="#e56384"/>
+    <path fill="#fff2db" d="M8 21h10v2h-1v1h-3v-1h-2v1H9v-1H8zM5 24h1v1H5zm15 0h1v1h-1z"/>
+    <use href="#head" fill="#ffce97"/>
+    <path fill="#472232" d="M5 15V9h1V7h1V6h2V5h8v1h2v1h1v1h1v7h-1v-2h-1v-2h-2V9h-1v2h-5v-1h-1v1H7v3H6v1z"/>
+    <path fill="#84373c" d="M6 12V9h1V8h1V7h2V6h6v1h2v1h1v1h1v3h-1v-2h-1V9h-1V8h-2v2h-3V9H9v1H7v2z"/>
+    <path fill="#ca654a" d="M9 8V7h5v1h-3v1H8V8z"/>
+    <path fill="#392338" d="M7 12h3v3H8v-2H7zm9 0h2v1h-1v1h1v1h-2v-1h-1v-1h1zm-5 5h4v1h-1v1h-2v-1h-1z"/>
+    <path fill="#fff7dd" d="M8 12h1v1H8z"/>
+  </g>
+
+  <!-- 阿哲 · waves, wide frames and a striped sweater -->
+  <g transform="translate(182)">
+    <use href="#shirt" fill="#315364"/>
+    <path fill="#e9e0ca" d="M5 23h16v1H5zm-2 2h20v1H3z"/>
+    <use href="#head" fill="#d98651"/>
+    <path fill="#292237" d="M4 12v-2H3V6h1V5h2V4h3V3h2V2h6v1h2v1h2v1h1v2h1v3h-1v2h-2v-1h-1V9h-1v1h-3V9h-1v1h-3V9h-1v1H8V9H7v2H6v1z"/>
+    <path fill="#52344b" d="M4 9V7h1V6h2V5h3V4h2V3h4v1h2v1h2v1h1v2h1v1h-2V8h-2V7h-2v2h-1V8h-2v1h-1V8h-2V7H9v1H7v1z"/>
+    <path fill="#885665" d="M5 8V7h2V6h2v1H8v1zm6-3h2V4h3v1h-2v1h-3z"/>
+    <path fill="#172539" fill-rule="evenodd" d="M4 11h18v2h-2v2h-1v1h-4v-1h-1v-2h-2v2h-1v1H7v-1H6v-2H4zM7 12h4v3H7zm8 0h4v3h-4z"/>
+    <use href="#eyes"/>
+    <path fill="#462631" d="M11 17h4v1h-4zm1 2h2v1h-2zm-2-1h1v1h-1zm5 0h1v1h-1z"/>
+  </g>
+</svg>

@@ -25,14 +25,24 @@ wholesale. LLM access uses module-attribute dispatch
 from __future__ import annotations
 
 import json
-import re
 import random
-from typing import Any, Callable
+import re
+from collections.abc import Callable
+from typing import Any
 
+from gaworld.behavior.activities import is_rest_activity, is_social_activity, is_task_activity, meal_taken
 from gaworld.cognition.realism import build_context_key
 from gaworld.interests import match_growth_items
 from gaworld.llm import providers as _llm_providers
 from gaworld.logging_setup import get_logger
+from gaworld.memory.store import (
+    _format_memory_hint,
+    _memory_action_bias,
+    load_recent_actions,
+    retrieve_relevant_memories,
+    save_agent_actions,
+    save_agent_location_action_bias,
+)
 from gaworld.moral import (
     cost_gain,
     moral_context,
@@ -42,16 +52,9 @@ from gaworld.moral import (
     wider_repertoire_hint,
 )
 from gaworld.personality import personality_line, style_fit, trait_modifier
-from gaworld.memory.store import (
-    _format_memory_hint,
-    _memory_action_bias,
-    load_recent_actions,
-    retrieve_relevant_memories,
-    save_agent_actions,
-    save_agent_location_action_bias,
-)
 from gaworld.settings import CONFIG
 from gaworld.sim._memory_recall import (
+    BRIEF_ACTION_FALLBACKS,
     NEGATIVE_RECALL_HINTS,
     POSITIVE_RECALL_HINTS,
     _activity_matches_keywords,
@@ -67,14 +70,20 @@ from gaworld.sim._schedule import (
     _action_style_tags,
     _activity_commitment_level,
     _extract_json_block,
+    is_sleep_activity,
     loads_tolerant,
     repair_inner_quotes,
-    is_sleep_activity,
 )
 from gaworld.sim._timefit import (
     BAD as _TIME_BAD,
+)
+from gaworld.sim._timefit import (
     SOFT as _TIME_SOFT,
+)
+from gaworld.sim._timefit import (
     action_time_fit as _action_time_fit,
+)
+from gaworld.sim._timefit import (
     time_fit_config as _time_fit_config,
 )
 from gaworld.sim._utils import _time_str_to_minutes
@@ -200,8 +209,40 @@ def _parse_action_space(text: str, activities: list[str]) -> dict[str, list[str]
     return action_space or _salvage_action_space(text, activities)
 
 
+def _candidate_reply(text: str, activities: list[str]) -> dict[str, list[str]]:
+    """Require complete string lists before admitting long-lived candidates."""
+    raw = loads_tolerant(_extract_json_block(text))
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        name: [item.strip() for item in raw[name]]
+        for name in activities
+        if isinstance(raw.get(name), list)
+        and raw[name]
+        and all(isinstance(item, str) and item.strip() for item in raw[name])
+    }
+
+
+def valid_preference(item: Any, choices: list[str]) -> bool:
+    # Both empty lists are a valid neutral preference. An omitted answer
+    # or an invented choice should be asked for again.
+    return (
+        isinstance(item, dict)
+        and all(
+            isinstance(item.get(k), list)
+            and len(item[k]) <= 5
+            and all(isinstance(a, str) and a in choices for a in item[k])
+            for k in ("prefer", "avoid")
+        )
+        and not set(item["prefer"]).intersection(item["avoid"])
+    )
+
+
 def _parse_location_bias(
-    text: str, activities: list[str]
+    text: str,
+    activities: list[str],
+    *,
+    candidates: dict[str, list[str]] | None = None,
 ) -> dict[str, dict[str, list[str]]]:
     json_blob = _extract_json_block(text)
     if not json_blob:
@@ -213,6 +254,11 @@ def _parse_location_bias(
     for activity in activities:
         item = raw.get(activity, {})
         if not isinstance(item, dict):
+            continue
+        if candidates is not None:
+            if not valid_preference(item, candidates[activity]):
+                continue
+            bias_map[activity] = {k: item[k] for k in ("prefer", "avoid")}
             continue
         prefer = item.get("prefer", [])
         avoid = item.get("avoid", [])
@@ -311,23 +357,46 @@ def _llm_generate_actions(
     return merged
 
 
+class DeferredActions(dict):
+    """Keep activity names visible to economic plugins until the daily plan is ready."""
+
+    def __init__(self, items=()):
+        super().__init__(items)
+        self.namespace = ""
+        self.bias: dict = {}
+
+
+def action_profile(agent: dict[str, Any]) -> str:
+    return "\n".join(
+        [
+            f"姓名：{agent.get('name', '')}",
+            f"年龄：{agent.get('age', '')}",
+            f"职业：{agent.get('job', '')}",
+            personality_line(agent, "action"),
+            *moral_extra(agent, "action"),
+            f"日常生活与习惯：{agent.get('daily_life', '')}",
+            f"价值观与公共事务态度：{agent.get('values', '')}",
+        ]
+    )
+
+
 def _llm_generate_actions_batch(
-    agent: dict[str, Any], activities: list[str],
+    agent: dict[str, Any],
+    activities: list[str],
     seed_actions: dict[str, list[str]] | None = None,
+    *,
+    reusable: bool = False,
+    request: Callable | None = None,
 ) -> dict[str, list[str]]:
     """One generation call plus its top-up retry, for a chunk that should fit."""
-    profile_text = "\n".join([
-        f"姓名：{agent.get('name', '')}",
-        f"年龄：{agent.get('age', '')}",
-        f"职业：{agent.get('job', '')}",
-        personality_line(agent, "action"),
-        *moral_extra(agent, "action"),
-        f"日常生活与习惯：{agent.get('daily_life', '')}",
-        f"价值观与公共事务态度：{agent.get('values', '')}",
-    ])
-    memory_context = " ".join(activities)
-    memory_hits = retrieve_relevant_memories(agent, memory_context, max_items=_vector_db_top_k())
-    memory_hint = _format_memory_hint(memory_hits)
+    profile_text = action_profile(agent)
+    if reusable:
+        # Reusable candidates are stable. Live recall still runs in select_action.
+        memory_hint = "按长期习惯列出日常可选动作，具体经历留到当下选择时考虑。"
+    else:
+        memory_context = " ".join(activities)
+        memory_hits = retrieve_relevant_memories(agent, memory_context, max_items=_vector_db_top_k())
+        memory_hint = _format_memory_hint(memory_hits)
     seed_text = ""
     if seed_actions:
         seed_text = f"\n已有动作参考（可改写、扩展、去重）：\n{json.dumps(seed_actions, ensure_ascii=False, indent=2)}"
@@ -349,10 +418,12 @@ def _llm_generate_actions_batch(
 {moral_hint}
 {seed_text}
 """
-    response = _llm_providers.call_llm(
+    call = request or _llm_providers.call_llm
+    response = call(
         prompt, task="actions", agent_id=agent["id"], on_failure="empty"
     )
-    action_space = _parse_action_space(response, activities)
+    parse = _candidate_reply if reusable else _parse_action_space
+    action_space = parse(response, activities)
     missing = [a for a in activities if a not in action_space]
     if missing:
         retry_prompt = f"""
@@ -362,10 +433,10 @@ def _llm_generate_actions_batch(
 活动列表：{", ".join(missing)}
 每个活动 5-10 个动作，中文短语。
 """
-        retry_response = _llm_providers.call_llm(
+        retry_response = call(
             retry_prompt, task="actions", agent_id=agent["id"], on_failure="empty"
         )
-        retry_actions = _parse_action_space(retry_response, missing)
+        retry_actions = parse(retry_response, missing)
         for activity, acts in retry_actions.items():
             action_space[activity] = acts
     still_missing = [a for a in activities if a not in action_space]
@@ -405,22 +476,22 @@ def save_action_space(agent_id: Any, action_space: dict[str, list[str]]) -> None
 
 
 def _llm_generate_location_bias(
-    agent: dict[str, Any], location: str, city_map_text: str,
+    agent: dict[str, Any],
+    location: str,
+    city_map_text: str,
     action_space: dict[str, list[str]],
+    *,
+    reusable: bool = False,
 ) -> dict[str, dict[str, list[str]]]:
     activities = list(action_space.keys())
     if not activities:
         return {}
-    profile_text = "\n".join([
-        f"姓名：{agent.get('name', '')}",
-        f"年龄：{agent.get('age', '')}",
-        f"职业：{agent.get('job', '')}",
-        personality_line(agent, "action"),
-        *moral_extra(agent, "action"),
-        f"日常生活与习惯：{agent.get('daily_life', '')}",
-        f"价值观与公共事务态度：{agent.get('values', '')}",
-    ])
-    actions_text = json.dumps(action_space, ensure_ascii=False, indent=2)
+    profile_text = action_profile(agent)
+    actions_text = (
+        json.dumps(action_space, ensure_ascii=False, separators=(",", ":"))
+        if reusable
+        else (json.dumps(action_space, ensure_ascii=False, indent=2))
+    )
     prompt = f"""
 你是城市生活模拟器的“地点动作偏好”生成器。请基于角色资料、地点与城市地图，
 为每个活动在该地点给出“偏好动作/避免动作”。
@@ -445,7 +516,7 @@ def _llm_generate_location_bias(
     response = _llm_providers.call_llm(
         prompt, task="location_actions", agent_id=agent["id"], on_failure="empty"
     )
-    return _parse_location_bias(response, activities)
+    return _parse_location_bias(response, activities, candidates=action_space if reusable else None)
 
 
 def get_location_action_bias(
@@ -454,6 +525,15 @@ def get_location_action_bias(
 ) -> dict[str, dict[str, list[str]]]:
     if not city_map_text:
         return {}
+    # A partial, deferred repertoire must never overwrite preferences
+    # belonging to the original eager generator.
+    if isinstance(action_space, DeferredActions):
+        active = {k: v for k, v in action_space.items() if v}
+        cached = action_space.bias.get(location)
+        if cached is None or cached[0] != city_map_text or cached[1] != active:
+            bias = _llm_generate_location_bias(agent, location, city_map_text, active)
+            action_space.bias[location] = (city_map_text, active, bias)
+        return action_space.bias[location][2]
     bias_cache = agent.setdefault("location_action_bias", {})
     cached = bias_cache.get(location)
     if isinstance(cached, dict):
@@ -496,6 +576,8 @@ DEFAULT_ACTIONS = {
 # ---------------------------------------------------------------------------
 
 def fallback_action(activity: str) -> str:
+    if activity in BRIEF_ACTION_FALLBACKS:
+        return BRIEF_ACTION_FALLBACKS[activity][0]
     for k, v in DEFAULT_ACTIONS.items():
         if k in activity:
             return v
@@ -505,6 +587,9 @@ def fallback_action(activity: str) -> str:
 def ensure_action_space_for_activity(
     agent: dict[str, Any], action_space: dict[str, list[str]], activity: str,
 ) -> bool:
+    if isinstance(action_space, DeferredActions):
+        action_space.setdefault(activity, [])
+        return False
     if activity in action_space:
         return False
     generated = _llm_generate_actions(agent, [activity])
@@ -513,6 +598,40 @@ def ensure_action_space_for_activity(
         acts = [fallback_action(activity)]
     action_space[activity] = acts
     return True
+
+
+_ONE_OFF = re.compile(r"确认|提交|发出|发送|签到|打卡|签收|付款|下单|预约成功")
+_ONGOING = re.compile(r"继续|逐[个一项条]|批量|反复|再次|重新|下一|重发|准备|^计划|尚未|还没|尝试|等待")
+_UNSUCCESSFUL = re.compile(r"失败|未能|没能|未成功|退回|被拒")
+_THOUGHT_BONUSES = {
+    "external_trigger", "social_trigger", "task_trigger", "need_trigger", "impulse_pull", "suggested_by_thought",
+}
+
+
+def _recent_completions(
+    agent: dict[str, Any], activity: str, location: str | None, now: int | None,
+) -> set[str]:
+    """Only exact repeats in the same uninterrupted activity within the last hour."""
+    day = agent.get("current_day")
+    completed: set[str] = set()
+    if day is None or now is None:
+        return completed
+    for episode in reversed(agent.get("episodes") or []):
+        if not isinstance(episode, dict) or episode.get("day") != day:
+            break
+        if episode.get("final_activity") != activity or (location and episode.get("location") != location):
+            break
+        previous = _time_str_to_minutes(episode.get("time", ""))
+        if previous is None or not 0 < now - previous <= 60:
+            break
+        action = str(episode.get("action", ""))
+        if (
+            _ONE_OFF.search(action)
+            and not _ONGOING.search(action)
+            and not _UNSUCCESSFUL.search(f"{action} {episode.get('outcome', '')}")
+        ):
+            completed.add(action)
+    return completed
 
 
 def choose_action(
@@ -538,6 +657,7 @@ def choose_action(
             }
         return result
     options = action_space.get(activity, [])
+    contributions: list[str] = []
     if candidate_provider is not None:
         contributions = candidate_provider(agent, activity) or []
         if contributions:
@@ -628,6 +748,14 @@ def choose_action(
         habit_entry = _same_activity_habit_entry(agent, activity)
     preferred_habit_action = str(habit_entry.get("preferred_action", ""))
     habit_strength = float(habit_entry.get("strength", 0.0))
+    completed: set[str] = set()
+    if realism_enabled and len(options) > 1:
+        completed = _recent_completions(agent, activity, location, current_minutes)
+        # Plugin-supplied options and learned habits have independent reasons to recur.
+        completed.difference_update(option for option in contributions if isinstance(option, str))
+        completed.difference_update(refs.get("score_components", {}))
+        if habit_strength > 0:
+            completed.discard(preferred_habit_action)
     energy = float(s.get("energy", 0.75))
     hunger = float(s.get("hunger", 0.25))
     social_need = float(s.get("social_need", 0.4))
@@ -652,6 +780,7 @@ def choose_action(
         "growth_drive": "成长动机",
         "night_reflection": "夜间反思惯性",
         "recent_repeat": "近期惯性",
+        "recent_completion": "刚做过这件事",
         "memory_recall": "记忆牵引",
         "memory_penalty": "负面记忆提醒",
         "memory_support": "正面记忆支撑",
@@ -688,10 +817,17 @@ def choose_action(
     }
     growth_profile = agent.get("growth_profile") if _interests_enabled() else {}
     activity_growth_matches = match_growth_items(growth_profile, activity) if growth_profile else []
+    impulse_pool: list[str] = []
 
     for act in options:
-        components: dict[str, float] = {}
+        components: dict[str, float] = dict(refs.get("score_components", {}).get(act, {}))
         styles = _action_style_tags(act)
+        resting = is_rest_activity(act)
+        if resting:
+            styles.add("restorative")
+        if is_social_activity(act):
+            styles.add("social")
+        eating = (hunger > 0.65 or thought_kind == "hunger") and meal_taken("", act)
         avoidant = "avoidant" in styles
         social = "social" in styles
         progress = "progress" in styles
@@ -763,7 +899,7 @@ def choose_action(
         elif activity_growth_matches and any(k in act for k in ["练习", "学习", "继续", "整理", "完成", "阅读"]):
             components["growth_skill"] = components.get("growth_skill", 0.0) + 0.20
 
-        if act in recent_actions:
+        if act in recent_actions and act not in completed:
             components["recent_repeat"] = 0.4
         components["memory_recall"] = _memory_action_bias(act, memory_hits)
         for hit in memory_hits[:4]:
@@ -782,35 +918,42 @@ def choose_action(
         if act in avoid_set:
             components["location_avoid"] = -0.6
 
-        if transient_thought:
-            act_blob = f"{act} {thought_suggestion}"
-            if thought_suggestion and (thought_suggestion in act or act in thought_suggestion):
+        if transient_thought and thought_intensity > 0:
+            if (
+                thought_suggestion
+                and (thought_suggestion in act or act in thought_suggestion)
+                and (thought_kind != "hunger" or eating)
+            ):
                 components["suggested_by_thought"] = 0.85 * thought_intensity
-            if thought_source in {"external_event", "policy"}:
-                if quick or progress or maintain or any(k in act_blob for k in ["查看", "调整", "确认", "避开", "改线", "通知", "消息"]):
-                    components["external_trigger"] = 0.65 * thought_intensity
-            if thought_source == "social" and (social or any(k in act_blob for k in ["回复", "联系", "消息", "沟通", "确认"])):
+            if thought_source in {"external_event", "environment", "policy"} and (
+                progress or maintain or any(k in act for k in ("查看", "调整", "确认", "避开", "改线", "通知", "消息"))
+            ):
+                components["external_trigger"] = 0.65 * thought_intensity
+            if thought_source == "social" and (social or "回复" in act):
                 components["social_trigger"] = 0.75 * thought_intensity
-            if thought_source == "task" and (quick or progress or maintain or any(k in act_blob for k in ["待办", "处理", "确认", "完成"])):
+            if thought_source == "task" and (progress or is_task_activity(act)):
                 components["task_trigger"] = 0.70 * thought_intensity
-            if thought_kind == "hunger" and any(k in act_blob for k in ["吃", "餐", "饭", "菜", "外卖", "食堂"]):
+            if thought_kind == "hunger" and eating:
                 components["need_trigger"] = 0.80 * thought_intensity
-            if thought_kind == "recovery" and (restorative or any(k in act_blob for k in ["休息", "放松", "缓", "散步", "咖啡"])):
+            if thought_kind == "recovery" and resting:
                 components["need_trigger"] = 0.70 * thought_intensity
             if thought_source == "impulse" and (avoidant or quick or restorative or social):
                 components["impulse_pull"] = 0.65 * thought_intensity
+            # The impulsive draw uses the same matches as the weighted draw.
+            if act not in completed and not _THOUGHT_BONUSES.isdisjoint(components):
+                impulse_pool.append(act)
 
         if realism_enabled:
             if act == preferred_habit_action:
                 components["habit"] = habit_strength * 0.9
             if agent.get("last_activity") == activity:
                 components["activity_inertia"] = inertia_weight
-            if agent.get("last_action") == act:
+            if agent.get("last_action") == act and act not in completed:
                 components["action_inertia"] = inertia_weight * 0.6
 
             if energy < 0.35 and restorative:
                 components["energy_need"] = (0.35 - energy) * 2.4 * energy_w
-            if hunger > 0.65 and any(k in act for k in ["吃", "买菜", "做饭", "餐", "饭"]):
+            if hunger > 0.65 and eating:
                 components["hunger_need"] = (hunger - 0.65) * 2.4 * hunger_w
             if social_need > 0.65 and social:
                 components["social_need"] = (social_need - 0.65) * 2.4 * social_w
@@ -861,6 +1004,9 @@ def choose_action(
             elif verdict == _TIME_SOFT:
                 components["time_fit"] = -soft_penalty
 
+        if act in completed:
+            # Leave a chance to repeat but reduce even a highly scored action.
+            components["recent_completion"] = -0.8 * max(0.0, 1.0 + sum(components.values()))
         total_weight = 1.0 + sum(components.values())
         if realism_enabled and decision_noise > 0:
             total_weight *= random.uniform(max(0.5, 1.0 - decision_noise), 1.0 + decision_noise)
@@ -872,7 +1018,7 @@ def choose_action(
             "styles": sorted(styles),
         }
     impulse_choice = False
-    if transient_thought and _spontaneity_enabled():
+    if impulse_pool and _spontaneity_enabled():
         random_action_chance = _spontaneity_random_chance() + thought_intensity * 0.12
         if thought_source == "impulse":
             random_action_chance += 0.08
@@ -881,20 +1027,7 @@ def choose_action(
         # already tops out at 0.40 and compounds over every step of the day.
         random_action_chance *= trait_modifier(agent, "impulse_gate")
         if random.random() < min(0.40, random_action_chance):
-            impulse_pool: list[str] = []
-            for option in options:
-                option_styles = _action_style_tags(option)
-                if thought_source == "impulse" and option_styles & {"avoidant", "quick", "restorative", "social"}:
-                    impulse_pool.append(option)
-                elif thought_source == "social" and "social" in option_styles:
-                    impulse_pool.append(option)
-                elif thought_kind == "recovery" and "restorative" in option_styles:
-                    impulse_pool.append(option)
-                elif thought_kind == "hunger" and any(k in option for k in ["吃", "餐", "饭", "菜", "外卖", "食堂"]):
-                    impulse_pool.append(option)
-                elif thought_source in {"external_event", "policy", "task"} and option_styles & {"quick", "progress", "maintain"}:
-                    impulse_pool.append(option)
-            pool = impulse_pool or options
+            pool = impulse_pool
             if time_gate:
                 # The impulse branch picks at random and would otherwise
                 # ignore the time penalty. Drop the options that make no
@@ -917,8 +1050,12 @@ def choose_action(
     if impulse_choice:
         if thought_source == "impulse":
             driver = "临时冲动"
-        elif thought_source in {"external_event", "policy"}:
+        elif thought_source in {"external_event", "environment", "policy"}:
             driver = "外界事件触发"
+        elif thought_kind in {"hunger", "recovery"}:
+            driver = "身体需求插队"
+        elif thought_source == "task":
+            driver = "任务压力触发"
         elif thought_source == "social":
             driver = "他人/消息触发"
         else:

@@ -4,9 +4,9 @@ Build terminal variants of every dashboard page.
 
 For each page in /site/dashboard/<name>.html, produce /site/terminal/<name>.html
 that:
-  1. Replaces /site/tokens.css            → /terminal/tokens-terminal.css
-  2. Replaces /site/dashboard/styles.css  → /terminal/terminal-styles.css
-  3. Replaces /site/dashboard/page-shell.css → /terminal/terminal-shell.css
+  1. Replaces /site/tokens.css            → /site/terminal/tokens-terminal.css
+  2. Replaces /site/dashboard/styles.css  → /site/terminal/terminal-styles.css
+  3. Replaces /site/dashboard/page-shell.css → /site/terminal/terminal-shell.css
   4. Leaves page-specific CSS alone (e.g. studio.css) — those still load.
   5. Rewrites /site/dashboard/<x>.{js,css} → /site/dashboard/<x>.{js,css}  (untouched)
   6. Inserts CRT overlays + a topbar (unless the page already is-embedded).
@@ -35,16 +35,16 @@ SKIP = {
 
 # Map: source css → replacement css (relative paths only — absolute URLs handled by str.replace).
 TOKEN_MAP = {
-    "/site/tokens.css":                "/terminal/tokens-terminal.css",
-    "/site/dashboard/styles.css":      "/terminal/terminal-styles.css",
-    "/site/dashboard/page-shell.css":  "/terminal/terminal-shell.css",
+    "/site/tokens.css":                "/site/terminal/tokens-terminal.css",
+    "/site/dashboard/styles.css":      "/site/terminal/terminal-styles.css",
+    "/site/dashboard/page-shell.css":  "/site/terminal/terminal-shell.css",
 }
 
 # Loaded last in every terminal HTML so page-specific CSS that re-declares
 # tokens (games.css, studio.css, …) is overridden back to the terminal
 # palette. CSS custom properties are inherited, so re-declaring at :root
 # in a later-loaded stylesheet always wins.
-TERMINAL_OVERRIDE = "/terminal/terminal-override.css"
+TERMINAL_OVERRIDE = "/site/terminal/terminal-override.css"
 
 CRT_BAR_HTML = """
   <div class="crt crt-scanlines" aria-hidden="true"></div>
@@ -55,6 +55,19 @@ CRT_BAR_HTML = """
 
 
 def transform(html: str, page_name: str) -> str:
+    # A dashboard-relative link keeps its dashboard destination in this sibling directory.
+    html = re.sub(r'href="([\w-]+\.html(?:[?#][^"]*)?)"', r'href="/site/dashboard/\1"', html)
+    if page_name == "worlds.html":
+        return html.replace("/site/dashboard/research.html", "/site/terminal/research.html")
+    if page_name == "research.html":
+        html = html.replace('  <script src="/site/dashboard/research-tool-guide.js"></script>', "")
+        # Open the guide alongside the current draft, as on the original terminal page.
+        html = re.sub(
+            r'<details class="rw-tool-guide".*?</details>',
+            '<p><a href="/site/dashboard/research.html#rwToolGuide" target="_blank" rel="noopener" '
+            'data-i18n="research.guide.terminal">按研究问题选工具（在新标签页打开）</a></p>',
+            html, count=1, flags=re.DOTALL,
+        )
     # 1. Swap css references.
     for old, new in TOKEN_MAP.items():
         html = html.replace(old, new)
@@ -65,23 +78,23 @@ def transform(html: str, page_name: str) -> str:
     #     .panel / .studio-* atoms still apply.
     needs_styles = '<link rel="stylesheet"' in html and (
         "/site/dashboard/styles.css" not in html
-        and "/terminal/terminal-styles.css" not in html
+        and "/site/terminal/terminal-styles.css" not in html
     )
     needs_shell = (
         "/site/dashboard/page-shell.css" not in html
-        and "/terminal/terminal-shell.css" not in html
+        and "/site/terminal/terminal-shell.css" not in html
     )
     inject_before = "</head>"
     if needs_styles:
         html = html.replace(
             inject_before,
-            f'  <link rel="stylesheet" href="/terminal/terminal-styles.css" />\n{inject_before}',
+            f'  <link rel="stylesheet" href="/site/terminal/terminal-styles.css" />\n{inject_before}',
             1,
         )
     if needs_shell:
         html = html.replace(
             inject_before,
-            f'  <link rel="stylesheet" href="/terminal/terminal-shell.css" />\n{inject_before}',
+            f'  <link rel="stylesheet" href="/site/terminal/terminal-shell.css" />\n{inject_before}',
             1,
         )
 
@@ -106,9 +119,10 @@ def transform(html: str, page_name: str) -> str:
     if 'class="crt crt-scanlines"' not in html:
         html = re.sub(r"<body([^>]*)>", r"<body\1>" + CRT_BAR_HTML, html, count=1, flags=re.IGNORECASE)
 
+    html = re.sub(r'<body class="(?!brand-on-dark)([^"]*)"', r'<body class="brand-on-dark \1"', html)
     # 4. Add a tiny back-to-console link in <head> via a meta is just for linking,
     #    but the cream pages don't have a topbar we can re-skin — the studio shell
-    #    is the page shell. We add a link to /terminal/console.html from the
+    #    is the page shell. We add a link to /site/terminal/console.html from the
     #    studio-top header when the page is one of the step-rail pages; if not,
     #    we add a small floating "go back" pill.
     if 'class="studio-top"' in html and 'class="topbar-status"' not in html:
@@ -122,7 +136,7 @@ def transform(html: str, page_name: str) -> str:
         count=1,
     )
 
-    return html
+    return re.sub(r"(?m)^[ \t]+$", "", html)
 
 
 def _inject_terminal_status(html: str) -> str:
@@ -132,7 +146,7 @@ def _inject_terminal_status(html: str) -> str:
         "</header>",
         """<span class="topbar-status">
         <span class="pulse-dot" aria-hidden="true"></span>
-        TERMINAL_VARIANT · <a href="/terminal/console.html" style="color: var(--green); text-decoration: none;">back_to_console</a>
+        TERMINAL_VARIANT · <a href="/site/terminal/console.html" style="color: var(--green); text-decoration: none;">back_to_console</a>
       </span>
     </header>""",
         1,

@@ -1,7 +1,7 @@
 # 章节写作共同规约（所有写作者必读）
 
 
-**项目**：GAWorld —— 生成式多智能体社会仿真平台（仓库根目录 `/Users/cw/dev/GAWorld`）
+**项目**：GAWorld，生成式多智能体社会仿真平台（仓库根目录 `/Users/cw/dev/GAWorld`）
 **读者**：第一次上手 GAWorld 的研究者 / 教师 / 学生，��是社科的本科生。
 **语言**：简体中文（专有名词如 Agent、LLM、Plugin 保留英文原词）。
 **产物**：`docs/handbook/chapters/NN-slug.md`，一个文件一章。
@@ -61,8 +61,8 @@
 - 运行产物统一在 `output/` 下：`memory/`（记忆与成长）、`state/`（状态历史长表）、`logs/`（运行日志）、`records/`（Recorder 事件流）、`environment/`（环境事件与 `timeline.jsonl`）、`parallel_worlds/`、`research/`、`interviews/`。
 - 城市包在 `data/cities/<slug>/`；当前城市写在 `dashboard_config.json` 的 `{"city": slug}`。
 - 产物路径有两条，**不要混**：
-  - **城市层**运行根目录是 `output/cities/<slug>/`（`gaworld/city/bundle.py` 的 `RUNS_DIRNAME = "output/cities"`）——跑某座城市时，日志、记忆、状态都落在这里。
-  - **账号层**的世界目录是 `output/worlds/<id>/`（`gaworld/worlds/__init__.py` 的 `WORLDS_DIR`）——多用户部署时每个用户的那一棵。
+  - **城市层**运行根目录是 `output/cities/<slug>/`（`gaworld/city/bundle.py` 的 `RUNS_DIRNAME = "output/cities"`）：跑某座城市时，日志、记忆、状态都落在这里。
+  - **账号层**的世界目录是 `output/worlds/<id>/`（`gaworld/worlds/__init__.py` 的 `WORLDS_DIR`），多用户部署时每个用户的那一棵。
   - 两者内部用的是同一套 `RUN_PATHS` 布局。
 - 插件开发：`docs/PLUGIN_AUTHORING.md`；钩子三种语义：observe / collect / filter。
 - 标准运行时干预 4 个：`set_agent_state` / `update_config` / `remove_agent` / `inject_life_event`，每次调用自动审计。

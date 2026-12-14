@@ -13,9 +13,9 @@
 | 决策项 | 选择 |
 | --- | --- |
 | 存储与共享 | **混合**：全局库（`data/skills/*.md`，全员共享）+ 私有库（`output/memory/agent_<id>_skills/*.md`，每 agent 一份） |
-| 文件格式 | **Markdown + YAML frontmatter**（`name` / `description` / `triggers` / 其他元数据）—— 不依赖 PyYAML，内置极简解析器 |
+| 文件格式 | **Markdown + YAML frontmatter**（`name` / `description` / `triggers` / 其他元数据），不依赖 PyYAML，内置极简解析器 |
 | 经验 → Skill 触发 | **由仿真主循环周期触发**（`run_daily_memory_lifecycle`），默认 OFF；也开放 API 供脚本手动调用 |
-| 接入深度 | **完整**：cognition 的 `perception` 提示词 + work router 的 brief（`【可用技能】` 块）—— adapter 直接拼 brief，无需改 |
+| 接入深度 | **完整**：cognition 的 `perception` 提示词 + work router 的 brief（`【可用技能】` 块）， adapter 直接拼 brief，无需改 |
 
 ---
 
@@ -59,7 +59,7 @@ created_day: 12             # 可选
 
 约束：
 - **`skill_id` 就是文件名去掉 `.md`**。`slugify_skill_id()` 支持中文（CJK 统一表意区）、字母、数字、连字符、下划线；其他字符折叠成 `-`。
-- **frontmatter 是 flat YAML**：只支持标量和单层 list `[a, b, c]`。不用 PyYAML——`schemas.py` 里有 60 行自带解析器，足够这个格式。
+- **frontmatter 是 flat YAML**：只支持标量和单层 list `[a, b, c]`。不用 PyYAML，`schemas.py` 里有 60 行自带解析器，足够这个格式。
 - **没有 frontmatter 也能用**：解析器降级把第一行当 `name`，剩下作为 `body`。
 
 ---
@@ -173,7 +173,7 @@ CONFIG["memory"]["skill_consolidation"]["enabled"] = True
 居民接单（市场订单）或自驱开工时，`gaworld/work/skill_lookup.py:find_local_skills` 在
 **整个技能库**里找最合适的 ≤3 个（`skills.auto_search`，默认开；可比性版本 11）：
 
-- 候选 = `registry.list_searchable(agent)`：先是自己的（私有 + 已挂载），再是全局库其余的——
+- 候选 = `registry.list_searchable(agent)`：先是自己的（私有 + 已挂载），再是全局库其余的：
   **不需要事先挂载**。全局库 = `global_dir` + `search_dirs` +（联网开着时）市场下载缓存。
 - 打分（`gaworld/skills/search.py`）：任务文本（标题 + 简报 + 动作）里提到技能名 +3，每个 trigger +2；
   任务关键词（产物类型的中英文词，如 `poster_svg` → 海报/排版/设计/poster/svg，加上订单的 `required_skills`）
@@ -192,7 +192,7 @@ brief 末尾追加：
   · 1. 先选一个主色（占面积 ≥ 60%）...
 ```
 
-adapter（如 `CodeAdapter`）原本就把 `brief.brief_text` 整段拼进 LLM prompt——所以**不需要改任何 adapter 代码**，skill 内容会自动出现在工作的指导上下文里。
+adapter（如 `CodeAdapter`）原本就把 `brief.brief_text` 整段拼进 LLM prompt，所以**不需要改任何 adapter 代码**，skill 内容会自动出现在工作的指导上下文里。
 
 ### 6.3 联网技能市场（默认关）
 
@@ -208,13 +208,13 @@ adapter 运行之前（`WorkerPool(brief_hook=…)`，tick 不会等网络）去
    同名的 fork 只取第一个。
 3. 只下载 `SKILL.md` 文本：先试常见布局（`skills/<名>/SKILL.md`、`<名>/SKILL.md`），不中再查一次仓库文件树
    （GitHub API，未登录每小时 60 次）。文本截到 64 KB，存为 `cache_dir/<owner>__<repo>__<名>/SKILL.md`
-   + `source.json`（来源 URL、安装数、时间）。**技能里提到的脚本、文件一概不下载，也不执行**——
+   + `source.json`（来源 URL、安装数、时间）。**技能里提到的脚本、文件一概不下载，也不执行**：
    它只是贴进工作简报的文字指导。
 4. 找到的技能并入全局库（`origin: market`），追加到 brief 的【可用技能】块并记进 `skill_ids`；
    交付成功后同样挂到居民身上。缓存目录被注册表扫描，所以下次本地搜索就能直接搜到。
 
 联网失败、市场挂掉、下载 404 都只是"没找到技能"，工作照常进行。开着它的运行依赖网络与当天市场的内容，
-不可严格复现——做对照实验时建议先跑一遍把缓存填好，或保持关闭。
+不可严格复现，做对照实验时建议先跑一遍把缓存填好，或保持关闭。
 
 ---
 

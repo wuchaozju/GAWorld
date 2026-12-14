@@ -71,6 +71,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     });
     $("#dTask").addEventListener("change", renderTask);
     $("#dRounds").addEventListener("input", renderCost);
+    document.addEventListener("locale-changed", renderCost);
     await Promise.all([loadCities().then(loadAgents), loadCatalogue()]);
     loadHistory();
   }
@@ -106,7 +107,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       state.maxScore = data.max_score || 40;
       sel.innerHTML = gwHTML(state.tasks
         .map((task) => `<option value="${esc(task.id)}">${esc(task.emoji + " " + task.title)}</option>`)
-        .join("") + `<option value="${CUSTOM}">✍️ ${esc(t("duel.custom_option", "自己出一个…"))}</option>`);
+        .join("") + `<option value="${CUSTOM}">✍️ ${esc(t("duel.custom_option", "自定义任务…"))}</option>`);
       $("#dRounds").max = data.max_rounds || 3;
       $("#dRounds").value = data.default_rounds || 2;
       renderTask();
@@ -124,7 +125,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     $("#dCustomBlock").hidden = !custom;
     const task = currentTask();
     $("#dTaskText").textContent = custom
-      ? t("duel.custom_hint", "自己写一个任务，再给两个队各写一条路子。")
+      ? t("duel.custom_hint", "写下共同任务，再为每队指定一种做法。")
       : (task ? task.text + "（" + task.goal + "）" : "");
     // Prefill the method boxes so a built-in task is playable without typing,
     // and an edit starts from something concrete rather than a blank page.
@@ -139,7 +140,14 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const rounds = Math.max(1, parseInt($("#dRounds").value, 10) || 1);
     const members = state.sides.size;
     const calls = rounds * (members + 2) + 1;
-    $("#dCost").textContent = t("duel.cost_prefix", "开销：轮数 ×（人数 + 2）+ 1 次模型调用 = ") + calls;
+    if (new Set(state.sides.values()).size < 2) {
+      $("#dCost").textContent = t("duel.cost_hint", "每队至少选一名居民后，这里会显示预计的模型调用次数。");
+      return;
+    }
+    const estimate = typeof __f === "function" ? __f("duel.cost_estimate", { members, rounds, calls }) : "";
+    $("#dCost").textContent = estimate && estimate !== "duel.cost_estimate"
+      ? estimate
+      : `每轮 ${members} 人各提议一次，两队各汇总一次。共 ${rounds} 轮，加上最后一次评审，预计调用模型 ${calls} 次。`;
   }
 
   async function loadAgents() {
@@ -243,7 +251,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       method_b: { title: $("#dMethodBTitle").value.trim(), text: $("#dMethodBText").value.trim() },
     };
     if (!methods.method_a.text || !methods.method_b.text) {
-      return setStatus(t("duel.need_methods", "两个队各要一个办法，不然没得比。"), true);
+      return setStatus(t("duel.need_methods", "请分别填写甲队和乙队的做法。"), true);
     }
 
     const body = {
@@ -263,7 +271,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       }, methods);
     }
 
-    $("#dRunBtn").disabled = true;
     state.runRelease = setButtonBusy($("#dRunBtn"), "duel.running", "开赛…");
     setProgress(0);
     setStatus(t("duel.running", "开赛…"));
@@ -365,14 +372,14 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const structuralHtml = hasStructured
       ? `<div class="duel-reason-panel">
           <div class="duel-reason-row is-strength">
-            <span class="duel-reason-tag">${esc(t("duel.reason_winner", "赢在"))}</span>
+            <span class="duel-reason-tag">${esc(t("duel.reason_winner", "优势"))}</span>
             <span class="duel-reason-name">${esc(winnerName)}：</span>
-            <span class="duel-reason-text">${esc(strength || t("duel.reason_no_strength", "评审没写出具体赢点，看右侧分数。"))}</span>
+            <span class="duel-reason-text">${esc(strength || t("duel.reason_no_strength", "评审没有说明优势，可查看各项得分。"))}</span>
           </div>
           <div class="duel-reason-row is-risk">
-            <span class="duel-reason-tag">${esc(t("duel.reason_loser", "栽在"))}</span>
+            <span class="duel-reason-tag">${esc(t("duel.reason_loser", "不足"))}</span>
             <span class="duel-reason-name">${esc(loserName)}：</span>
-            <span class="duel-reason-text">${esc(risk || t("duel.reason_no_risk", "评审没指出风险点。"))}</span>
+            <span class="duel-reason-text">${esc(risk || t("duel.reason_no_risk", "评审没有指出具体风险。"))}</span>
           </div>
           ${diffs.length
             ? `<div class="duel-reason-diff">
@@ -385,7 +392,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
     const summaryHtml = summary
       ? `<details class="duel-reason-summary">
-          <summary>${esc(t("duel.reason_summary", "评审的完整一句话"))}</summary>
+          <summary>${esc(t("duel.reason_summary", "评审原话"))}</summary>
           <p>${esc(summary)}</p>
         </details>`
       : "";
@@ -406,9 +413,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       <h4>${esc(label)}</h4>
       ${structuralHtml}
       ${summaryHtml}
-      <p class="duel-blind">${esc(t("duel.blind", "评审看到的是「方案一 / 方案二」，不知道谁是谁。这一场的顺序："))}
+      <p class="duel-blind">${esc(t("duel.blind", "评审时隐藏队名。本场的评审顺序为"))}
         ${esc((verdict.order || []).map((k) => (k === "A" ? teamA.name : teamB.name)).join(" → "))}
-        ${disagreed ? `<b class="duel-flag">${esc(t("duel.disagreed", "评审自己说的赢家是 ") + saidLabel + t("duel.disagreed_tail", "，和分数对不上——两份方案很接近。"))}</b>` : ""}
+        ${disagreed ? `<b class="duel-flag">${esc(t("duel.disagreed", "评审在文字结论中选择了"))} ${esc(saidLabel)}${esc(t("duel.disagreed_tail", "，与总分排名不符。本场以总分为准。"))}</b>` : ""}
       </p>`);
   }
 
@@ -444,13 +451,13 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           <header><span class="name">${esc(m.name)}</span><span class="job">${esc(m.job || "")}</span></header>
           <p class="move">${esc(move.move || "—")}</p>
           <p class="why">${esc(move.why || "")}</p>
-          <footer><span class="conf">${esc(t("duel.confidence", "把握"))} ${move.confidence || 0}</span></footer>
+          <footer><span class="conf">${esc(t("duel.confidence", "提议人把握度"))} ${move.confidence || 0}</span></footer>
         </div>`;
       }).join("");
       const history = earlier.length
         ? `<details class="duel-history-plans">
              <summary>${esc(t("duel.earlier_rounds", "更早几轮的方案"))}（${earlier.length}）</summary>
-             ${earlier.map((p) => `<p><b>${t("duel.round", `第 ${p.round + 1} 轮`)}：</b>${esc(p.headline)}</p>`).join("")}
+             ${earlier.map((p) => `<p><b>${esc(__f("duel.round", { n: p.round + 1 }))}</b> ${esc(p.headline)}</p>`).join("")}
            </details>`
         : "";
       return `<section class="duel-board is-${key.toLowerCase()}">
@@ -461,7 +468,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         <p class="duel-method-text">${esc((team.method || {}).text || "")}</p>
         <p class="duel-headline">${esc(last.headline || "—")}</p>
         <ol class="duel-steps">${steps}</ol>
-        ${last.risk ? `<p class="duel-risk">${esc(t("duel.risk", "最可能栽在："))}${esc(last.risk)}</p>` : ""}
+        ${last.risk ? `<p class="duel-risk"><b>${esc(t("duel.risk", "主要风险"))}</b> ${esc(last.risk)}</p>` : ""}
         ${history}
         <div class="duel-members">${members}</div>
       </section>`;

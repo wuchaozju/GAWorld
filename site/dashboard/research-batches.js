@@ -53,6 +53,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   if (!root || !root.document) return;
   var document = root.document, prefix = "/api/research/batches";
   var source = null, context = null, current = null, selected = new Set(), known = [], request = 0, busy = false;
+  var historyItems = null, contextFailed = false;
   function $(id) { return document.getElementById(id); }
   function api(method, path, body) {
     return fetch(path, { method: method, credentials: "same-origin", headers: { "Content-Type": "application/json" },
@@ -66,29 +67,38 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function preview() {
     if (!source || !$("rbRepeats")) return;
     var c = counts(checked("rbModel").length, checked("rbCity").length, Number($("rbRepeats").value), (source.protocol.conditions || []).length);
+    var invalid = ["rbRepeats", "rbSample", "rbSeed"].some(function (id) { return !$(id).validity.valid; });
+    var over = context.max_cells && c.runs > context.max_cells;
+    $("rbCreate").disabled = busy || !c.runs || invalid || !!over;
+    var hint = !c.runs ? t("choose_matrix", "请至少选择一个模型和一个城市。") :
+      invalid ? t("invalid_numbers", "请检查重复次数、种子和居民数。") :
+      over ? t("max_runs", "单批运行上限") + " " + context.max_cells : "";
+    $("rbValidation").textContent = hint;
     $("rbPreview").textContent = c.runs + " " + t("runs", "次完整实验") + " · " + c.worlds + " " + t("worlds", "条件世界");
   }
   function renderForm() {
     var host = $("rwBatchForm");
+    if (contextFailed) { host.textContent = t("form_error", "暂时无法读取模型和城市列表。"); return; }
     if (!context || !source) { host.innerHTML = gwHTML('<p class="rw-hint">' + esc(t("choose_study", "先打开一份研究协议，即可创建多模型、多城市和重复运行批次。")) + "</p>"); return; }
     var providers = (context.providers || []).filter(function (p) { return p.name; });
     host.innerHTML = gwHTML('<p class="rw-hint">' + esc(t("source", "来源研究") + ": " + source.title) + '</p><div class="rb-grid"><fieldset><legend>' + esc(t("models", "居民仿真模型（可多选）")) + '</legend><div class="rb-choices">' +
       providers.map(function (p, i) { return '<label><input type="checkbox" name="rbModel" value="' + esc(p.name) + '"' + ((source.protocol.sim_provider ? source.protocol.sim_provider === p.name : i === 0) ? " checked" : "") + ' /> <span>' + esc(p.label || p.name) + "</span></label>"; }).join("") +
       '</div></fieldset><fieldset><legend>' + esc(t("cities", "城市（可多选）")) + '</legend><div class="rb-choices"><label><input type="checkbox" name="rbCity" value="" checked /> <span>' + esc(t("current", "当前世界")) + "</span></label>" +
       (context.cities || []).map(function (c) { return '<label><input type="checkbox" name="rbCity" value="' + esc(c.slug) + '" /> <span>' + esc(c.display_name || c.name || c.slug) + "</span></label>"; }).join("") + '</div></fieldset></div><div class="rb-knobs">' +
-      '<label class="rw-field"><span>' + esc(t("repeat", "重复")) + '</span><input id="rbRepeats" type="number" min="1" max="100" value="3" /></label>' +
-      '<label class="rw-field"><span>' + esc(t("seed", "随机起点")) + '</span><input id="rbSeed" type="number" min="0" value="42" /></label>' +
-      '<label class="rw-field"><span>' + esc(t("strategy", "随机起点策略")) + '</span><select id="rbStrategy"><option value="vary">' + esc(t("vary", "换随机起点 · 稳不稳")) + '</option><option value="fixed">' + esc(t("fixed", "固定随机起点 · 输出波动")) + '</option></select></label>' +
-      '<label class="rw-field"><span>' + esc(t("sample", "每城居民数（0 = 全体）")) + '</span><input id="rbSample" type="number" min="0" value="' + esc((source.protocol.sample.agent_ids || []).length) + '" /></label></div>' +
-      '<div class="rw-row"><strong id="rbPreview"></strong>' + button("rbCreate", t("create", "生成批次与预算"), !providers.length, false) + '</div><p class="rw-hint">' + esc(t("create_hint", "生成批次时会把城市和人口定下来，不调用模型。每次运行都会跑协议里的全部对照与处理条件。")) + "</p>");
-    host.querySelectorAll("input,select").forEach(function (el) { el.addEventListener("change", preview); });
+      '<label class="rw-field"><span>' + esc(t("repeat", "重复")) + '</span><input id="rbRepeats" type="number" required min="1" max="' + esc(context.max_repeats || 100) + '" value="3" /></label>' +
+      '<label class="rw-field"><span>' + esc(t("seed", "随机起点")) + '</span><input id="rbSeed" type="number" max="2147483548" required min="0" value="42" /></label>' +
+      '<label class="rw-field"><span>' + esc(t("strategy", "随机起点策略")) + '</span><select id="rbStrategy"><option value="vary">' + esc(t("vary", "更换随机起点，检查结果是否稳定")) + '</option><option value="fixed">' + esc(t("fixed", "固定随机起点，观察模型回答的波动")) + '</option></select></label>' +
+      '<label class="rw-field"><span>' + esc(t("sample", "每城居民数（0 = 全体）")) + '</span><input id="rbSample" type="number" required min="0" value="' + esc(((source.protocol.sample || {}).agent_ids || []).length) + '" /></label></div>' +
+      '<div class="rw-row"><strong id="rbPreview" role="status"></strong>' + button("rbCreate", t("create", "生成批次与预算"), !providers.length, false) + '</div><p class="rw-warn" id="rbValidation" role="status"></p><p class="rw-hint">' + esc(t("create_hint", "创建批次时会确定城市和人口，此步骤不调用模型。批次中的每次实验都包含协议指定的全部对照组和实验组。")) + "</p>");
+    host.querySelectorAll("input,select").forEach(function (el) { el.addEventListener("input", preview); });
     $("rbCreate").addEventListener("click", function () {
       if (busy) return;
       busy = true; this.disabled = true; error(null);
+      var active = root.GAWorldResearchFlow.beginSelection();
       api("POST", prefix, { study_id: source.id, providers: checked("rbModel"), cities: checked("rbCity"),
         repeats: Number($("rbRepeats").value), seed: Number($("rbSeed").value), seed_strategy: $("rbStrategy").value,
-        sample_size: Number($("rbSample").value) }).then(function (batch) { known = []; selected.clear(); current = batch; return openBatch(batch.id); })
-        .then(history).catch(error).finally(function () { busy = false; if ($("rbCreate")) $("rbCreate").disabled = false; renderViewer(); });
+        sample_size: Number($("rbSample").value) }).then(function (batch) { if (active()) return openBatch(batch.id, active); })
+        .then(history).catch(error).finally(function () { busy = false; preview(); renderViewer(); });
     });
     preview();
   }
@@ -107,7 +117,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function action(name, payload) {
     if (busy || !current) return;
     busy = true; error(null); renderViewer();
-    api("POST", prefix + "/" + current.id + "/" + name, payload || {}).then(function () { return openBatch(current.id); })
+    var id = current.id;
+    api("POST", prefix + "/" + id + "/" + name, payload || {}).then(function () {
+      if (root.GAWorldResearchFlow.isBatch(id)) return openBatch(id);
+    })
       .then(history).catch(error).finally(function () { busy = false; renderViewer(); });
   }
   function renderViewer() {
@@ -118,14 +131,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var failed = current.cells.some(function (c) { return ["failed", "interrupted", "stopped"].includes(c.status); });
     var active = document.activeElement, focused = host.contains(active) ? (active.id || active.getAttribute("data-cell")) : null;
     var oldScroll = host.querySelector(".rb-tasks"), scrollLeft = oldScroll ? oldScroll.scrollLeft : 0;
-    host.innerHTML = gwHTML('<div class="rb-batch-head"><div><span class="rw-badge">' + esc(current.status) + '</span><h4>' + esc(current.title) + '</h4><p class="rw-hint">' + esc(current.id) + '</p></div><div class="rw-actions">' +
+    host.innerHTML = gwHTML('<div class="rb-batch-head"><div><span class="rw-badge">' + esc(root.GAWorldResearchHistory.statusLabel(current.status)) + '</span><h4>' + esc(current.title) + '</h4><p class="rw-hint">' + esc(current.id) + '</p></div><div class="rw-actions">' +
       (live ? button("rbPause", current.status === "paused" ? t("resume", "继续") : t("pause", "暂停"), current.status === "stopping", true) + button("rbStop", t("stop", "停止"), current.status === "stopping", true) :
         button("rbRun", current.status === "draft" ? t("approve", "批准并运行批次") : t("continue", "继续剩余任务"), !c.ok || !pending, false) + (failed ? button("rbRetry", t("retry", "重试失败任务"), !c.ok, true) : "")) +
       button("rbPython", t("python", "下载 Python 实验包"), false, true) + button("rbReport", t("report", "下载报告"), false, true) + button("rbJSON", "JSON", false, true) + '</div></div>' +
       '<p class="rw-hint">' + esc(t("budget", "预计调用") + ": " + num(c.estimated_calls) + " / " + num(c.limit) + " · " + t("worlds", "条件世界") + ": " + num(c.worlds)) + '</p>' +
       (c.errors || []).map(function (e) { return '<p class="rw-warn">' + esc(e) + "</p>"; }).join("") +
       (c.warnings || []).map(function (e) { return '<p class="rw-hint rw-warn">' + esc(e) + "</p>"; }).join("") +
-      ((current.protocol.execution_mode === "daily_brief" || current.protocol.purpose === "exploratory") ? '<p class="rw-hint rw-warn">' + esc(t("exploratory", "这只是近似探索。几次重复的结果一致，不等于假设被验证，也不等于在现实里有效。")) + "</p>" : "") +
+      ((current.protocol.execution_mode === "daily_brief" || current.protocol.purpose === "exploratory") ? '<p class="rw-hint rw-warn">' + esc(t("exploratory", "多次结果一致说明本次模拟较稳定。要验证假设或推断现实效果，还需要独立证据。")) + "</p>" : "") +
       '<progress class="rb-progress" max="1" value="' + Number(current.progress || 0) + '"></progress><p class="rw-hint">' +
       esc(t("progress", "进度") + ": " + Math.round(100 * (current.progress || 0)) + "% · " + t("active_time", "运行秒数") + ": " + num(timing.elapsed_seconds) + " · " + t("eta", "预计剩余秒数") + ": " + num(timing.remaining_seconds)) + '</p>' +
       '<div class="rb-tasks rw-table-scroll"><table class="rw-table"><thead><tr><th><input id="rbSelectAll" type="checkbox" aria-label="' + esc(t("select_all", "选择全部运行")) + '"' + (selected.size === current.cells.length ? " checked" : "") + ' /></th>' +
@@ -138,6 +151,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     bind("rbPython", function () { download("export"); }); bind("rbReport", function () { download("report"); }); bind("rbJSON", function () { download("json"); });
     host.querySelectorAll("[data-study]").forEach(function (el) { el.addEventListener("click", function () { document.dispatchEvent(new CustomEvent("research-open-study", { detail: el.getAttribute("data-study") })); }); });
     host.querySelectorAll("[data-cell]").forEach(function (el) { el.addEventListener("change", function () { if (el.checked) selected.add(el.getAttribute("data-cell")); else selected.delete(el.getAttribute("data-cell")); updateComparison(); }); });
+    $("rbSelectAll").indeterminate = selected.size > 0 && selected.size < current.cells.length;
     $("rbSelectAll").addEventListener("change", function () { selected = new Set(this.checked ? current.cells.map(function (c) { return c.id; }) : []); renderViewer(); updateComparison(); });
     host.querySelector(".rb-tasks").scrollLeft = scrollLeft;
     if (focused) { var target = $(focused) || host.querySelector('[data-cell="' + focused + '"]'); if (target) target.focus({ preventScroll: true }); }
@@ -153,30 +167,87 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       if (current && current.id === id && Array.from(selected).join(",") === signature) { current.comparison = data; $("rbComparison").innerHTML = gwHTML(comparisonHTML(data)); }
     }).catch(error);
   }
-  function openBatch(id) {
-    var token = ++request;
-    return api("GET", prefix + "/" + id).then(function (data) {
-      if (token !== request) return;
+  function openBatch(id, active) {
+    // Background polls must not cancel a history selection on a slow connection.
+    var token = active ? ++request : request;
+    return api("GET", prefix + "/" + encodeURIComponent(id)).then(function (data) {
+      if (token !== request || (active ? !active() : !root.GAWorldResearchFlow.isBatch(id))) return;
+      if (!data || data.id !== id || !Array.isArray(data.cells)) throw new Error(t("missing", "无法读取实验批次。"));
       if (!current || current.id !== id) { known = []; selected.clear(); }
       var ids = data.cells.map(function (c) { return c.id; });
       selected = new Set(selection(known, selected, new Set(ids))); known = ids; current = data;
-      renderViewer(); return updateComparison();
+      error(null);
+      renderViewer();
+      if (active) {
+        $("rwBatchForm").hidden = true;
+        root.GAWorldResearchFlow.openBatch(id, data.source_study_id);
+      }
+      if (selected.size !== ids.length) return updateComparison();
+    });
+  }
+  function chooseBatch(id) {
+    var active = root.GAWorldResearchFlow.beginSelection();
+    return openBatch(id, active).catch(function (err) {
+      if (active()) root.GAWorldResearchFlow.error(err);
     });
   }
   function history() {
+    var group = $("rwBatches").closest("[data-history-group]");
     return api("GET", prefix).then(function (data) {
-      var host = $("rwBatches");
-      host.innerHTML = gwHTML((data.batches || []).map(function (b) { return '<button class="rb-history" data-batch="' + esc(b.id) + '"><strong>' + esc(b.title) + '</strong><span>' + esc(b.status + " · " + b.matrix.providers.length + " × " + b.matrix.cities.length + " × " + b.matrix.repeats) + "</span></button>"; }).join("") || '<p class="rw-hint">' + esc(t("empty", "还没有实验批次。")) + "</p>");
-      host.querySelectorAll("[data-batch]").forEach(function (el) { el.addEventListener("click", function () { openBatch(el.getAttribute("data-batch")).then(function () { $("rwBatchViewer").scrollIntoView({ behavior: "smooth", block: "start" }); }).catch(error); }); });
+      delete group.dataset.failed;
+      historyItems = data.batches || [];
+      renderBatchHistory();
+    }).catch(function () {
+      group.dataset.failed = "true";
+      root.GAWorldResearchHistory.feedback();
+    });
+  }
+  function renderBatchHistory() {
+    if (!historyItems) return;
+    var host = $("rwBatches"), finder = root.GAWorldResearchHistory;
+    var items = finder.filter(host, historyItems, function (batch) { return batch.status; });
+    host.innerHTML = gwHTML(items.map(function (b) {
+      var matrix = b.matrix;
+      var active = root.GAWorldResearchFlow.isBatch(b.id);
+      return '<button type="button" class="rb-history' + (active ? ' is-active' : '') + '" data-batch="' + esc(b.id) + '"><strong>' + esc(b.title || b.id) + '</strong>' +
+        (b.title ? '<span class="rw-hist-id">' + esc(b.id) + '</span>' : '') +
+        '<span>' + esc(finder.statusLabel(b.status) + " · " + matrix.providers.length + " × " + matrix.cities.length + " × " + matrix.repeats) + "</span></button>";
+    }).join("") || '<p class="rw-hint">' + esc(t("empty", "还没有实验批次。")) + "</p>");
+    host.querySelectorAll("[data-batch]").forEach(function (el) {
+      el.addEventListener("click", function () { chooseBatch(el.dataset.batch); });
     });
   }
   function init() {
     if (!$("rwBatchPanel")) return;
     document.addEventListener("research-study-selected", function (event) { var changed = !source || !event.detail || source.id !== event.detail.id; source = event.detail; if (changed) renderForm(); });
-    document.addEventListener("research-batch-open", function () { $("rwBatchPanel").scrollIntoView({ behavior: "smooth", block: "start" }); });
-    document.addEventListener("locale-changed", function () { renderForm(); renderViewer(); history().catch(error); });
-    api("GET", prefix + "/context").then(function (data) { context = data; renderForm(); return history(); }).catch(error);
-    setInterval(function () { if (document.hidden || busy) return; if (current && ["running", "paused", "stopping"].includes(current.status)) openBatch(current.id).catch(error); }, 2000);
+    document.addEventListener("research-batch-open", function () {
+      root.GAWorldResearchFlow.beginSelection();
+      ++request;
+      current = null;
+      error(null);
+      renderViewer();
+      $("rwBatchForm").hidden = false;
+      root.GAWorldResearchFlow.openBatch("", source && source.id);
+    });
+    document.addEventListener("research-history-filter", renderBatchHistory);
+    document.addEventListener("locale-changed", function () {
+      var fields = Array.from($("rwBatchForm").querySelectorAll("input,select"));
+      renderForm();
+      var next = $("rwBatchForm").querySelectorAll("input,select");
+      fields.forEach(function (field, i) {
+        if (!next[i]) return;
+        if (field.type === "checkbox") next[i].checked = field.checked;
+        else next[i].value = field.value;
+      });
+      preview();
+      renderViewer();
+      renderBatchHistory();
+    });
+    api("GET", prefix + "/context").then(function (data) { context = data; renderForm(); }).catch(function () { contextFailed = true; renderForm(); });
+    history();
+    var query = new URLSearchParams(location.search);
+    if (query.get("batch_id") && !query.has("study_id") && !query.has("plan_id")) chooseBatch(query.get("batch_id"));
+    setInterval(function () { if (document.hidden || busy) return; if (current && root.GAWorldResearchFlow.isBatch(current.id) && ["running", "paused", "stopping"].includes(current.status)) openBatch(current.id).catch(error); }, 2000);
     setInterval(function () { if (!document.hidden && !busy) history().catch(error); }, 15000);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();

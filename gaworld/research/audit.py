@@ -123,7 +123,7 @@ def _a01_robustness(ctx: Context) -> dict[str, Any]:
         return _detected(
             "A01",
             "重复次数不够，结论不稳",
-            "以下假设只有一次重复的证据，不能当成稳得住的结论",
+            f"假设 {'、'.join(map(str, thin))} 的有效重复不足两次，无法判断结果是否稳定。",
             thin,
         )
     seeds = ctx.evaluation.get("seeds") or []

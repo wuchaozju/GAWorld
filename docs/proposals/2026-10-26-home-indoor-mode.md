@@ -14,7 +14,7 @@
 ## 1. 为什么
 
 仿真工作台（控制台）里，「居家模式」是右边一栏独立面板，讲的是每位居民的**家**：
-户型、家具、整体气质、每次在家的房间与当时的氛围。同一屏上还有「室内模式」——
+户型、家具、整体气质、每次在家的房间与当时的氛围。同一屏上还有「室内模式」：
 地图右上角一个按钮切过去的等距平面图，画的是某栋楼（住宅/公寓/咖啡馆……）的**通用布局**。
 
 两件事因此对不上：
@@ -47,13 +47,13 @@
 
 `gaworld/apps/visualizer.py` 的 `build_agent_step_payload` 多两个字段：
 
-* `home_room`：`{key, name, activity}`——在家时才有，房间来自居家环境插件，不在前端重新推导
+* `home_room`：`{key, name, activity}`，在家时才有，房间来自居家环境插件，不在前端重新推导
   （前后端不会走样，和 `tests/test_rooms.py` 里的做法一致）。
-* `household`：家庭插件的户 id——同住的人共用一套户型，室内视图只画这一家人，不画整栋楼。
+* `household`：家庭插件的户 id，同住的人共用一套户型，室内视图只画这一家人，不画整栋楼。
 
 ### 2.3 室内模式画居民自己的家
 
-`site/dashboard/home-layout.js` 新模块：把 `/api/home/<id>` 的户型编译成渲染器认得的平面图树——
+`site/dashboard/home-layout.js` 新模块：把 `/api/home/<id>` 的户型编译成渲染器认得的平面图树：
 房间按网格排开（房间数决定几行几列），家具按名字匹配成像素渲染器画的种类
 （床 → bed/睡、灶台 → stove/做饭、餐桌 → table/吃饭、马桶 → toilet…），
 匹配不上的（地毯、抱枕、窗帘）不画。每个房间还带上渲染器认识的房间类型（living/bedroom/kitchen/dining…）。
@@ -65,7 +65,7 @@
 
 ### 2.4 视图跟着居民走
 
-`site/dashboard/app.js`：`state.sceneMode` 默认 `auto`——选中的居民在家就切室内模式，不在家就回城市地图；
+`site/dashboard/app.js`：`state.sceneMode` 默认 `auto`，选中的居民在家就切室内模式，不在家就回城市地图；
 手点「城市地图 / 室内模式」压住自动切换，换一位居民又重新跟随。
 
 ### 2.5 居家模式面板并进室内模式
@@ -125,7 +125,7 @@
 3. **别忘了 `latest_frame.json`**。页面把「实时帧」接在轨迹帧后面（`index` 更大的优先），
    只改轨迹不改它，页面照样显示上一次运行的那一帧。
 4. 起服务 `python3 generative_city_sim.py dashboard --port 8799`，打开
-   `/site/dashboard/index.html`，在人物下拉里选一位居民——他/她在家，页面就自动切到室内模式。
+   `/site/dashboard/index.html`，在人物下拉里选一位居民，他/她在家，页面就自动切到室内模式。
 
 > 渲染器的 Phaser 替身在 `tests/indoor-pixel.test.js` 里；它必须实现渲染器链式调用的每个
 > Text 方法（`setOrigin` / `setDepth` / `setStroke` …），少一个就会在 `draw()` 里抛错。

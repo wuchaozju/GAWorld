@@ -23,6 +23,7 @@ from functools import wraps
 
 from gaworld.apps import world_paths as paths
 from gaworld.logging_setup import get_logger
+from gaworld.memory.experience import learned_habits
 from gaworld.population import education as edu
 from gaworld.settings import CONFIG
 
@@ -331,7 +332,7 @@ def _social_snapshot(agent_id):
     tier_counts = {"inner": 0, "close": 0, "acquaintance": 0, "weak": 0}
     relations = []
     for key, item in rels.items():
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or item.get("dormant"):
             continue
         tier = item.get("dunbar_tier") or ""
         if tier in tier_counts:
@@ -502,10 +503,8 @@ def _memory_items(memory):
 def _habit_rows(habits):
     """Flatten the ``{phase}|{scope}|{activity}`` habit map into sorted rows."""
     rows = []
-    for key, item in habits.items() if isinstance(habits, dict) else []:
-        if not isinstance(item, dict):
-            continue
-        parts = str(key).split("|")
+    for key, item in learned_habits(habits):
+        parts = str(key).split("|", 2)
         rows.append(
             {
                 "key": str(key),
@@ -612,6 +611,7 @@ def agent_finance(agent_id):
         payload = {
             "source": "state",
             "editable": True,
+            "job": str(econ.get("job") or "").strip(),
             "currency": str(econ.get("currency") or "CNY"),
             "accounts": {key: _num(accounts.get(key), 0.0) for key in FINANCE_ACCOUNT_KEYS},
             "balance": _num(econ.get("balance"), 0.0),
@@ -1097,7 +1097,7 @@ def agent_detail(agent_id):
     }
     memory_counts = {
         "long_term": _count(memory.get("memory")),
-        "habits": _count(memory.get("habits")),
+        "habits": sum(1 for _ in learned_habits(memory.get("habits"))),
         "intentions": _count(memory.get("intentions")),
         "schedule": _count(memory.get("schedule")),
     }
@@ -1182,7 +1182,7 @@ def create_agent(payload):
     profile_payload = {
         "name": str(payload.get("name") or f"新智能体{agent_id}"),
         "gender": str(payload.get("gender") or "未知"),
-        "age": int(payload.get("age") or 30),
+        "age": int(payload["age"]) if payload.get("age") not in (None, "") else 30,
         "hukou": str(payload.get("hukou") or "未知"),
         "residence": str(payload.get("residence") or "杭州"),
         "job": str(payload.get("job") or "待补充"),

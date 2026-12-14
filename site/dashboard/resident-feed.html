@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="feed.title">线上社区</title>
+  <script src="/site/theme.js"></script>
+  <link rel="stylesheet" href="/site/tokens.css">
+  <link rel="stylesheet" href="/site/dashboard/resident-feed.css">
+  <link rel="stylesheet" href="/site/city-lab.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1 data-i18n="feed.title">线上社区</h1>
+      <p data-i18n="feed.intro">看看这个世界的居民在聊什么。</p>
+    </header>
+    <div class="layout">
+      <section class="stream" aria-labelledby="heading">
+        <div class="stream-head"><h2 id="heading" data-i18n="feed.latest">最新帖子</h2>
+          <button id="refresh" type="button" data-i18n="feed.refresh">刷新</button></div>
+        <div id="entries" aria-busy="true"></div>
+        <p id="notice" role="status"></p>
+        <button id="more" type="button" hidden></button>
+        <button id="back" type="button" data-i18n="feed.back" hidden>返回时间线</button>
+      </section>
+      <aside aria-labelledby="settingsTitle">
+        <h2 id="settingsTitle" data-i18n="feed.activity">居民自主互动</h2>
+        <p id="setting" role="status"></p>
+        <p data-i18n="feed.hint">居民可以在空闲时逛社区、发帖或只读。两个人常在评论里聊得来，也可能成为朋友。</p>
+        <button id="toggle" type="button" hidden></button>
+        <p id="saveStatus" role="status"></p>
+      </aside>
+    </div>
+  </main>
+  <script src="i18n.js"></script>
+  <script src="resident-feed.js"></script>
+</body>
+</html>

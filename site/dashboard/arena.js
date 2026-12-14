@@ -224,7 +224,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       return;
     }
     custom.innerHTML = gwHTML(`
-      <h5>${esc(t("arena.custom_tasks", "LLM 生成的题"))}</h5>
+      <h5>${esc(t("arena.custom_tasks", "模型生成的题目"))}</h5>
       <ul class="arena-task-list">
         ${state.customTasks.map((task) => `
           <li>
@@ -380,7 +380,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     exporter.sync();
     const wrap = $("#arenaLeaderboard");
     if (!state.leaderboard.length) {
-      wrap.innerHTML = gwHTML(`<div class="arena-leaderboard-empty">${esc(t("arena.no_runs", "尚未运行"))}</div>`);
+      wrap.innerHTML = gwHTML(`<div class="arena-leaderboard-empty">${esc(t("arena.no_runs", "比赛结束后，这里会显示排名。"))}</div>`);
       return;
     }
     wrap.innerHTML = gwHTML(state.leaderboard.map((row, idx) => {
@@ -408,9 +408,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   }
 
   function bindRetain() {
+    $("#arenaTopK").addEventListener("input", renderSurvivors);
     $("#arenaApplyTopKBtn").addEventListener("click", async () => {
       if (!state.leaderboard.length) {
-        alert(t("arena.need_run", "先跑一场"));
+        alert(t("arena.need_run", "请先完成一场比赛，再选择晋级选手。"));
         return;
       }
       const k = Math.max(1, parseInt($("#arenaTopK").value, 10) || 1);

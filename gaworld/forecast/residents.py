@@ -225,10 +225,21 @@ def aggregate(answers: list[dict[str, Any]]) -> dict[str, Any]:
 
 def sample_people(city: str, size: int, seed: int) -> list[dict[str, Any]]:
     """A seeded sample of the city's residents."""
-    from gaworld.interview.roster import load_population
+    from gaworld.interview.roster import recruitment_population
     from gaworld.research.policy_sim import sample_residents
 
-    return sample_residents(load_population(city), size, seed)
+    return sample_residents(recruitment_population(city), size, seed)
+
+
+def roster_city(city: str) -> str:
+    """Resolve the empty picker slug the same way as recruitment_population."""
+    from gaworld.settings import CONFIG
+    from gaworld.worlds import paths
+
+    if city:
+        return city
+    config = paths.effective_config() if paths.current_world() else CONFIG
+    return str(config.get("city") or "")
 
 
 def persona_text(city: str, person: dict[str, Any]) -> tuple[str, str]:
@@ -239,12 +250,16 @@ def persona_text(city: str, person: dict[str, Any]) -> tuple[str, str]:
     readable — and "basic" otherwise, where only the persona card exists.
     """
     from gaworld.persona.card import load_persona, persona_block
+    from gaworld.worlds import paths
 
     agent_id = int(person.get("id") or 0)
     card = load_persona(city, agent_id)
     text = persona_block(card)
     depth = "basic"
     try:
+        # Agent IDs repeat across cities. The dossier reads the active world only.
+        if roster_city(city) != (paths.effective_config().get("city") or ""):
+            return text, depth
         from gaworld.apps import resident_dossier
 
         materials = resident_dossier.gather(agent_id)
@@ -335,6 +350,7 @@ __all__ = [
     "label",
     "parse_answer",
     "persona_text",
+    "roster_city",
     "run_rehearsal",
     "sample_people",
 ]

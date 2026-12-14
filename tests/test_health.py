@@ -319,9 +319,8 @@ class TestComparability(unittest.TestCase):
         numbers = [e.number for e in EPOCHS]
         self.assertEqual(numbers, sorted(numbers))
         self.assertEqual(len(numbers), len(set(numbers)))
-        latest = EPOCHS[-1]
-        self.assertEqual(latest.number, 15)
-        self.assertIn("health", latest.affects)
+        self.assertIn(15, numbers)
+        self.assertIn("health", EPOCHS[numbers.index(15)].affects)
 
 
 if __name__ == "__main__":

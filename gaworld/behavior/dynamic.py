@@ -41,11 +41,13 @@ from __future__ import annotations
 
 import math
 import random
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
-# Leaf imports: both are stdlib-only, so this module keeps its "no heavy
-# dependencies" property.
+from gaworld.behavior.activities import is_sleep_activity, redundant_interrupt
 from gaworld.personality.traits import trait_modifier, traits_of
+from gaworld.population.lifecycle import needs_caregiver
+from gaworld.social.friendships import enabled as friendships_enabled
 from gaworld.world.away import is_away_location
 from gaworld.world.spatial_tree import same_room
 
@@ -195,6 +197,8 @@ def evaluate_interrupts(
     best_net = -1.0
 
     for c in candidates:
+        if redundant_interrupt(current_activity, c.activity, c.kind):
+            continue
         net = c.priority - threshold
         # Source-specific adjustments
         if c.source == "environment":
@@ -336,6 +340,8 @@ def generate_spontaneous_urge(
     Returns None if the agent's current state doesn't trigger anything,
     or if personality / self-control suppresses the urge.
     """
+    if is_sleep_activity(current_activity):
+        return None
     state = agent.get("state", {}) if isinstance(agent, dict) else {}
     self_control = _f(state.get("self_control", 0.6), 0.6)
 
@@ -357,9 +363,6 @@ def generate_spontaneous_urge(
     # Filter by time-of-day
     valid = [(act, thought, inten) for act, thought, inten in pool
              if not _is_time_blocked(act, time_min)]
-    if not valid:
-        valid = pool
-
     # Filter out activities identical to current
     valid = [(a, t, i) for a, t, i in valid if a != current_activity]
     if not valid:
@@ -557,12 +560,12 @@ def detect_co_located_agents(
     flat): neighbours at home in one building do not run into each other.
     """
     my_loc = agent.get("locations", {}).get("current", "")
-    if not my_loc or is_away_location(my_loc):
+    if not my_loc or is_away_location(my_loc) or agent.get("locations", {}).get("in_transit"):
         return []
     my_id = agent.get("id")
     co_located = []
     for other in all_agents:
-        if other.get("id") == my_id:
+        if other.get("id") == my_id or other.get("_sleeping"):
             continue
         other_loc = other.get("locations", {}).get("current", "")
         if is_away_location(other_loc):
@@ -586,6 +589,8 @@ def generate_social_interrupts(
     agent: Dict,
     co_located: List[Dict],
     time_str: Optional[str] = None,
+    *,
+    introductions: bool = False,
 ) -> List[InterruptCandidate]:
     """Produce social interrupt candidates from co-located agents."""
     if not co_located:
@@ -603,6 +608,8 @@ def generate_social_interrupts(
     candidates = []
 
     for other in co_located:
+        if introductions and (needs_caregiver(other) or agent.get("locations", {}).get("in_transit")):
+            continue
         other_id = other.get("id")
         other_name = other.get("name", str(other_id))
         closeness = _relationship_closeness(agent, other_id)
@@ -619,9 +626,8 @@ def generate_social_interrupts(
             continue
 
         # What kind of social interaction?
-        other_activity = ""
-        other_schedule = other.get("_current_activity", "")
-        other_activity = other_schedule
+        other_activity = other.get("_current_activity", "")
+        kind = "encounter"
 
         if closeness > 0.65:
             # Close friend: invitation
@@ -642,25 +648,27 @@ def generate_social_interrupts(
                 duration = random.randint(10, 25)
                 priority = 0.45 + closeness * 0.15
         elif closeness > 0.40:
-            # Acquaintance: brief chat
             act = f"和{other_name}打招呼聊几句"
             reason = f"在路上碰到了{other_name}，寒暄了几句。"
             duration = random.randint(5, 15)
             priority = 0.30 + closeness * 0.15
+        elif other_activity and _contains_any(other_activity, ["排队", "围观", "买", "奶茶", "咖啡", "促销"]):
+            kind = "contagion"
+            act = f"跟着{other_name}一起{other_activity}"
+            reason = f"看到{other_name}在{other_activity}，好奇凑了过去。"
+            duration = random.randint(10, 20)
+            priority = 0.25
+        elif introductions:
+            act = f"和{other_name}打招呼聊几句"
+            reason = f"遇到{other_name}，想主动聊几句。"
+            duration = random.randint(5, 15)
+            priority = 0.40 + social_need * 0.15
         else:
-            # Stranger-ish: behaviour contagion
-            if other_activity and _contains_any(other_activity,
-                    ["排队", "围观", "买", "奶茶", "咖啡", "促销"]):
-                act = f"跟着{other_name}一起{other_activity}"
-                reason = f"看到{other_name}在{other_activity}，好奇凑了过去。"
-                duration = random.randint(10, 20)
-                priority = 0.25
-            else:
-                continue
+            continue
 
         candidates.append(InterruptCandidate(
             source="social",
-            kind="encounter" if closeness > 0.40 else "contagion",
+            kind=kind,
             activity=act,
             reason=reason,
             priority=_clip(priority, 0.15, 0.80),
@@ -795,7 +803,7 @@ def _classify_event_type(event: Dict) -> Tuple[str, str]:
         return "emergency", "flood"
 
     # 2. Traffic — structured mobility signal or keywords.
-    if _contains_any(desc, ["拥堵", "堵车", "封路", "施工", "封闭"]) or (
+    if _contains_any(desc, ["拥堵", "堵车", "封路", "施工", "封闭", "交通受天气影响放缓"]) or (
         topic == "traffic" and "mobility" in {str(t).lower() for t in (event.get("impact_tags") or [])}
     ):
         if _contains_any(desc, ["事故"]):
@@ -804,19 +812,22 @@ def _classify_event_type(event: Dict) -> Tuple[str, str]:
             return "traffic", "road_closure"
         return "traffic", "congestion"
 
-    # 3. Weather / natural — prefer structured type/topic over wording.
-    if topic == "weather" or ev_type in ("weather", "natural") or _contains_any(
-        desc, ["雨", "雪", "风", "高温", "暴风", "冰雹", "寒潮", "降温"]
+    # 3. A natural event may just report cloud cover or air quality. Only
+    # propose a physical response when there's evidence for that condition.
+    if re.search(r"暴风|台风|暴雨|雷暴|强降雨|冰雹|\b(?:thunderstorm|storm|typhoon|heavy rain)\b", desc):
+        return "weather", "storm"
+    if re.search(r"降雪|[大中小暴阵]雪|下雪|\bsnow(?:fall|ing|y)?\b", desc):
+        return "weather", "snow"
+    if re.search(r"高温|酷热|热浪|\bheat ?wave\b", desc):
+        return "weather", "hot"
+    if re.search(r"寒潮|寒冷|降温|\bcold (?:front|snap|wave)\b", desc):
+        return "weather", "cold"
+    if re.search(r"降雨|[大中小阵雷]雨|下雨|雨天|\brain(?:fall|ing|y)?\b", desc) and not re.search(
+        r"(?:无|没有|不会|未见|停止)(?:明显)?(?:降|下)雨|雨(?:已)?停|\bno rain\b|\brain (?:has )?stopped\b", desc
     ):
-        if _contains_any(desc, ["暴风", "台风", "暴雨", "雷暴", "强降雨"]):
-            return "weather", "storm"
-        if "雪" in desc:
-            return "weather", "snow"
-        if _contains_any(desc, ["高温", "酷热"]) or "热" in desc:
-            return "weather", "hot"
-        if _contains_any(desc, ["寒", "降温"]) or "冷" in desc:
-            return "weather", "cold"
         return "weather", "rain"
+    if topic == "weather" or ev_type in ("weather", "natural"):
+        return "weather", "other"
 
     # 4. Commercial.
     if ev_type == "commercial" or _contains_any(desc, ["促销", "打折", "开业", "新开", "特价", "优惠"]):
@@ -858,6 +869,7 @@ def generate_environment_interrupts(
     agent: Dict,
     env_events: List[Dict],
     current_location: str = "",
+    current_activity: str = "",
 ) -> List[InterruptCandidate]:
     """Convert environment events into interrupt candidates."""
     if not env_events:
@@ -866,9 +878,20 @@ def generate_environment_interrupts(
     ptype = _classify_personality(agent)
     p_mods = _PERSONALITY_RESPONSE_MODIFIERS.get(ptype, {})
     candidates = []
+    travelling = (agent.get("locations") or {}).get("in_transit") or _contains_any(
+        current_activity, ["通勤", "出行", "出门", "路上", "开车", "骑车", "赶路", "前往", "出游", "回家"]
+    )
+    outside = travelling or _contains_any(
+        current_activity, ["户外", "外出", "散步", "跑步", "遛", "晨练", "露天", "逛街", "爬山"]
+    ) or _contains_any(current_location, ["公园", "广场", "操场", "步道", "露天"])
 
     for event in env_events:
         category, sub_type = _classify_event_type(event)
+        if current_activity:
+            if category == "traffic" and not travelling:
+                continue
+            if category == "weather" and sub_type != "storm" and not outside:
+                continue
         severity = _f(event.get("severity", 0.3), 0.3)
         tags = [str(t).lower() for t in (event.get("impact_tags") or [])]
 
@@ -880,12 +903,7 @@ def generate_environment_interrupts(
                 match = (act, base_pri, dur)
                 break
         if not match:
-            # Use first response in category as fallback
-            if responses:
-                _, act, base_pri, dur = responses[0]
-                match = (act, base_pri, dur)
-            else:
-                continue
+            continue
 
         act, base_pri, dur = match
         # Apply severity scaling
@@ -954,7 +972,7 @@ def generate_local_physical_interrupts(
     candidates: List[InterruptCandidate] = []
 
     # Venue closed: you cannot do the intended thing here → must relocate.
-    if state.get("is_open", True) is False:
+    if state.get("is_open", True) is False and location != (agent.get("locations") or {}).get("home"):
         candidates.append(InterruptCandidate(
             source="environment",
             kind="venue_closed",
@@ -1072,69 +1090,28 @@ def insert_activity_into_schedule(
     resumable: bool = True,
     original_activity: str = "",
 ) -> List[Tuple[str, str]]:
-    """Insert a new activity into the schedule, shifting later items.
+    """Interrupt the current slot, keeping later commitments at their original times.
 
-    If ``resumable`` is True and there's enough room, the original
-    activity is appended after the inserted one.
+    Resume only within the interrupted slot. A meeting starting exactly at
+    the end of a call takes precedence over returning to the previous task.
     """
     insert_min = _time_to_minutes(insert_time)
-    if insert_min is None:
+    if insert_min is None or not 0 <= insert_min < 24 * 60:
         return schedule
 
-    new_schedule = []
-    inserted = False
+    slots = dict(schedule)
+    slots[insert_time] = activity
+    if resumable and original_activity and duration_minutes > 0:
+        resume_min = insert_min + duration_minutes
+        intervening_slot = any(
+            insert_min < minute <= resume_min
+            for t in slots
+            if (minute := _time_to_minutes(t)) is not None
+        )
+        if resume_min < 24 * 60 and not intervening_slot:
+            slots[_minutes_to_time(resume_min)] = original_activity
 
-    for i, (t, act) in enumerate(schedule):
-        t_min = _time_to_minutes(t)
-        if t_min is None:
-            new_schedule.append((t, act))
-            continue
-
-        if not inserted and t_min >= insert_min:
-            # Insert the new activity
-            new_schedule.append((insert_time, activity))
-            inserted = True
-
-            # If resumable, push the current activity to after the interruption
-            if resumable and original_activity:
-                resume_min = insert_min + duration_minutes
-                resume_time = _minutes_to_time(resume_min)
-                # Only add resume if it's before the next scheduled item
-                if i + 1 < len(schedule):
-                    next_min = _time_to_minutes(schedule[i + 1][0])
-                    if next_min and resume_min < next_min:
-                        new_schedule.append((resume_time, original_activity))
-                else:
-                    new_schedule.append((resume_time, original_activity))
-
-            # Shift subsequent items
-            for j in range(i, len(schedule)):
-                sj_time, sj_act = schedule[j]
-                sj_min = _time_to_minutes(sj_time)
-                if sj_min and sj_min < insert_min + duration_minutes:
-                    # This item overlaps with the insertion — skip or shift
-                    shifted_min = insert_min + duration_minutes
-                    if resumable and sj_act == original_activity:
-                        continue  # already added as resume
-                    new_schedule.append((_minutes_to_time(shifted_min), sj_act))
-                else:
-                    new_schedule.append((sj_time, sj_act))
-            break
-        else:
-            new_schedule.append((t, act))
-
-    if not inserted:
-        new_schedule.append((insert_time, activity))
-
-    # Deduplicate and sort
-    seen_times = set()
-    deduped = []
-    for t, act in sorted(new_schedule, key=lambda x: _time_to_minutes(x[0]) or 0):
-        if t not in seen_times:
-            deduped.append((t, act))
-            seen_times.add(t)
-
-    return deduped
+    return sorted(slots.items(), key=lambda slot: _time_to_minutes(slot[0]) or 0)
 
 
 # =========================================================================
@@ -1189,7 +1166,23 @@ def evaluate_step_dynamics(
     env_candidates = generate_environment_interrupts(
         agent, env_events,
         current_location=agent.get("locations", {}).get("current", ""),
+        current_activity=scheduled_activity,
     )
+    if is_sleep_activity(scheduled_activity):
+        # A city-wide anomaly (e.g. congestion) need not wake anyone up.
+        urgent = [
+            c for c in env_candidates
+            if c.extra["event_type"] == "emergency" or (c.kind == "weather_storm" and not c.resumable)
+        ]
+        winner = evaluate_interrupts(urgent, scheduled_activity, agent)
+        result = _no_change_result(scheduled_activity)
+        result["all_candidates"] = len(urgent)
+        if winner:
+            result.update(
+                changed=True, activity=winner.activity, reason=winner.reason,
+                interrupt=winner.to_dict(), mood_delta=winner.mood_delta,
+            )
+        return result
     candidates.extend(env_candidates)
 
     # --- 1b. Event cascades from primary env interrupts ---
@@ -1210,7 +1203,9 @@ def evaluate_step_dynamics(
 
     # --- 2. Social chain (co-location encounters) ---
     co_located = detect_co_located_agents(agent, all_agents, agents_by_id)
-    social_candidates = generate_social_interrupts(agent, co_located, time_str)
+    social_candidates = generate_social_interrupts(
+        agent, co_located, time_str, introductions=friendships_enabled(cfg)
+    )
     candidates.extend(social_candidates)
 
     # --- 3. Inbox / social-message triggers ---
@@ -1255,11 +1250,6 @@ def evaluate_step_dynamics(
             "cascade_events": cascade_events,
         }
 
-    # Cumulative mood delta: winner's direct effect + any cascade mood
-    mood_delta = winner.mood_delta
-    for ce in cascade_events:
-        mood_delta += ce.get("mood_delta", 0.0)
-
     # Build schedule insertion info
     schedule_insert = None
     if winner.resumable:
@@ -1276,7 +1266,8 @@ def evaluate_step_dynamics(
         "reason": winner.reason,
         "interrupt": winner.to_dict(),
         "social_encounters": social_encounters,
-        "mood_delta": mood_delta,
+        # Alternative reactions never performed have no emotional payoff.
+        "mood_delta": winner.mood_delta,
         "schedule_insert": schedule_insert,
         "all_candidates": len(candidates),
         "cascade_events": cascade_events,

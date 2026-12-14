@@ -17,7 +17,7 @@
 
 1. **推荐路径 B+：group 作为一等实体 + 个体按需实体化 + 在线审计回路。** 不推荐"代表性个体统计放大"（有 Kirman 1992 与 Bisbee 2024 两条独立的已知失效结论）。
 2. **技术底座已经存在**：`gaworld/sim/_fastforward.py` 的 `simulate_agent_day()` 已经把"一个 agent 的一天"压成 1 次 LLM 调用。把它的对象从"个体"换成"cohort"是近乎同构的改造，**这是本方案成立的关键前提**。
-3. **有一个立刻可做的独立优化**：tick 数随 agent 数超线性增长（O(N²)），根因是日程时间点被无条件并入 timeline。修掉它需要**把 LLM 生成的日程时间对齐到固定网格**——注意仅仅设置 `CONFIG["time_step_minutes"]` 是**不够的**（见 §1.2）。这与 group 功能无关，建议先做。
+3. **有一个立刻可做的独立优化**：tick 数随 agent 数超线性增长（O(N²)），根因是日程时间点被无条件并入 timeline。修掉它需要**把 LLM 生成的日程时间对齐到固定网格**：注意仅仅设置 `CONFIG["time_step_minutes"]` 是**不够的**（见 §1.2）。这与 group 功能无关，建议先做。
 4. **人口生成不需要改 loader**：生成器产出与 `data/hangzhou_agents_state_init.csv` 同格式的 CSV + 同格式的 profile Markdown，`build_agent` 无需改动。
 5. **面板走委托模块**：新建 `gaworld/apps/population_api.py`，在 `dashboard_server.py` 的路由链各插 3 行委托；前端新增 `site/dashboard/population.html`，与 Agent Studio 对称。
 
@@ -49,11 +49,11 @@ LLM 调用点（稳态）：
 timeline = build_master_timeline(daily_schedules, TIME_STEP_MINUTES)   # generative_city_sim.py:4202
 ```
 
-`TIME_STEP_MINUTES` 默认 `None`（`gaworld/settings/runtime.py:19`），此时 timeline = **全体 agent 日程时间点的并集**（`generative_city_sim.py:2590-2599`）。agent 越多，时间点越密，tick 数越多——于是**总 LLM 调用数是 O(N²) 而非 O(N)**。
+`TIME_STEP_MINUTES` 默认 `None`（`gaworld/settings/runtime.py:19`），此时 timeline = **全体 agent 日程时间点的并集**（`generative_city_sim.py:2590-2599`）。agent 越多，时间点越密，tick 数越多，于是**总 LLM 调用数是 O(N²) 而非 O(N)**。
 
 > ⚠️ **反直觉的关键点（初稿在此处判断错误，已订正）**：设置 `step_minutes` 非空**并不能**消除 O(N²)。实际实现是
-> `times = set(_build_time_grid(step_minutes))` **然后** `for sch in schedules.values(): times.update(...)`（`generative_city_sim.py:2590-2599`）——网格与日程时间**取并集**。而日程时间由 LLM 自由生成 `"HH:MM"`（`generative_city_sim.py:1664-1697`，**无任何 snap/对齐逻辑**）。所以设 `step_minutes=30` 只是给 tick 数加了个**下界**，上界仍随 N 增长。
-> 另注：`_build_time_grid`（`gaworld/sim/_utils.py:126-128`）是 `range(0, 24*60, step)`，**整 24 小时**网格——30 分钟 = **48 tick**，不是"16 小时活跃 = 32 tick"。
+> `times = set(_build_time_grid(step_minutes))` **然后** `for sch in schedules.values(): times.update(...)`（`generative_city_sim.py:2590-2599`），网格与日程时间**取并集**。而日程时间由 LLM 自由生成 `"HH:MM"`（`generative_city_sim.py:1664-1697`，**无任何 snap/对齐逻辑**）。所以设 `step_minutes=30` 只是给 tick 数加了个**下界**，上界仍随 N 增长。
+> 另注：`_build_time_grid`（`gaworld/sim/_utils.py:126-128`）是 `range(0, 24*60, step)`，**整 24 小时**网格，30 分钟 = **48 tick**，不是"16 小时活跃 = 32 tick"。
 
 | 场景 | tick/天 | LLM 调用/仿真日 |
 |---|---|---|
@@ -62,20 +62,20 @@ timeline = build_master_timeline(daily_schedules, TIME_STEP_MINUTES)   # generat
 | N=500，**日程对齐到 30 分钟网格后**（48 tick 上限） | 48 | **~99,000** |
 | N=500，现有 fast-forward（1 次/agent/天） | — | **500** |
 
-> **独立行动项（与 group 功能解耦）**：真正的修法是**让日程时间对齐到网格**——新增 `snap_schedule_to_grid`，或让 `build_master_timeline` 在 `step_minutes` 非空时**只用网格、不并入日程时间**（后者更简单但会改变现有个体模拟的行为，需要 opt-in）。做对之后，500 人规模的成本从 ~100 万降到 ~9.9 万。建议作为 Phase 0 先行合入。
+> **独立行动项（与 group 功能解耦）**：真正的修法是**让日程时间对齐到网格**：新增 `snap_schedule_to_grid`，或让 `build_master_timeline` 在 `step_minutes` 非空时**只用网格、不并入日程时间**（后者更简单但会改变现有个体模拟的行为，需要 opt-in）。做对之后，500 人规模的成本从 ~100 万降到 ~9.9 万。建议作为 Phase 0 先行合入。
 
 ### 1.3 规模瓶颈排序
 
 科学家 A 的结论，按崩溃先后：
 
-1. **LLM 调用数超线性**（上节）——第一杀手。
+1. **LLM 调用数超线性**（上节）：第一杀手。
 2. **tick 循环完全串行**：`for agent in agents:` + `run_step`（`generative_city_sim.py:4310, 4390`）无任何并发；`concurrency.enabled` 默认 `False`（`gaworld/settings/runtime.py:265-268`）。
 3. **记忆检索无索引**：`vector_db_search`（`gaworld/memory/store.py:617-670`）对该 agent 全部行做 Python 循环 + 逐行 `json.loads` 反序列化 embedding。`_VECTOR_DB_CONN` 是进程级单连接全局变量（`store.py:391-398`），并行化会争用。
 4. **磁盘 IO**：`_append_memory_record` 每次都全量重写 JSON（`gaworld/sim/_diary.py:70`）。
 5. **地图占用刷新 O(N)/tick**：`LocalPhysicalPlugin._refresh_map`（定义在 `gaworld/world/plugin.py:100-107`，挂在 `on_time_tick` 上，`:59`）→ 总体 O(N²)。
 6. **事件总线**：每 agent-tick 至少 8 次 dispatch，每次 `sorted()` 一遍 handler（`gaworld/kernel/bus.py:66`）。纯 Python 开销，不是主约束。
 
-**好消息**：社交网络**不是** O(N²)——`build_social_network`（`generative_city_sim.py:847-875`）是分组抽样 avg_degree=6，O(N·d)；`enforce_dunbar` 上限 150（`gaworld/social/network.py:471-485`）。经济结算也只是日终一次的 O(N)（`gaworld/economy/finance.py:1942-1975`）。
+**好消息**：社交网络**不是** O(N²)，`build_social_network`（`generative_city_sim.py:847-875`）是分组抽样 avg_degree=6，O(N·d)；`enforce_dunbar` 上限 150（`gaworld/social/network.py:471-485`）。经济结算也只是日终一次的 O(N)（`gaworld/economy/finance.py:1942-1975`）。
 
 **当前实测规模**：默认 5 个 agent（`gaworld/settings/runtime.py:11`），CSV 上限 51 行。唯一的性能基线是 1 天 × 2 agent（`docs/REFACTOR_BASELINE.md:61-75`）。**没有任何 ≥100 agent 的测试或基准存在。**
 
@@ -98,7 +98,7 @@ timeline = build_master_timeline(daily_schedules, TIME_STEP_MINUTES)   # generat
 
 | 系统 | 规模 | 降本手段 |
 |---|---|---|
-| [Generative Agents (Park et al., UIST 2023)](https://dl.acm.org/doi/fullHtml/10.1145/3586183.3606763) | 25 | 无——全个体，成本即上限（**GAWorld 当前形态同类**） |
+| [Generative Agents (Park et al., UIST 2023)](https://dl.acm.org/doi/fullHtml/10.1145/3586183.3606763) | 25 | 无，全个体，成本即上限（**GAWorld 当前形态同类**） |
 | [Concordia (arXiv 2312.03664)](https://arxiv.org/abs/2312.03664) | 数十 | Game Master 集中裁决环境，个体只出"意图" |
 | [S³ (arXiv 2307.14984)](https://arxiv.org/abs/2307.14984v2) | 千级 | 只建模 emotion/attitude/behavior 三个低维状态 |
 | [OASIS (arXiv 2411.11581)](https://arxiv.org/abs/2411.11581) | 100 万 | 大规模并行 + Time Engine 按时间特征**激活子集**（未激活不调 LLM） |
@@ -108,9 +108,9 @@ timeline = build_master_timeline(daily_schedules, TIME_STEP_MINUTES)   # generat
 
 **经典方法的已知失效条件**（这是排除路径 A 的依据）：
 
-- **Representative agent**：[Kirman 1992, JEP 6(2):117–136](https://www.aeaweb.org/articles?id=10.1257%2Fjep.6.2.117)——异质个体的加总一般**不等于**任何单一最优化个体，代表性 agent 可能与经济中所有个体的判断相反。协调失败、失业这类现象天然不能用它。
+- **Representative agent**：[Kirman 1992, JEP 6(2):117–136](https://www.aeaweb.org/articles?id=10.1257%2Fjep.6.2.117)，异质个体的加总一般**不等于**任何单一最优化个体，代表性 agent 可能与经济中所有个体的判断相反。协调失败、失业这类现象天然不能用它。
 - **Silicon sampling**：[Bisbee et al., *Political Analysis* 2024](https://www.cambridge.org/core/journals/political-analysis/article/synthetic-replacements-for-human-survey-data-the-perils-of-large-language-models/B92267DC26195C7F36E63EA04A47D2FE) 报告**系统性向多数意见过拟合、尾部（极端观点、少数子群、低频人口交叉格）被压扁**。
-- **Super-individual（1 agent = N people，生态学成熟做法）**：[Fritsch et al. 2020, *MEE*](https://besjournals.onlinelibrary.wiley.com/doi/10.1111/2041-210X.13466)——聚合偏差 + 人为压低随机性，稀有事件被系统性低估。
+- **Super-individual（1 agent = N people，生态学成熟做法）**：[Fritsch et al. 2020, *MEE*](https://besjournals.onlinelibrary.wiley.com/doi/10.1111/2041-210X.13466)，聚合偏差 + 人为压低随机性，稀有事件被系统性低估。
 - **Mean-field**：在度分布同质、混合充分时准确；网络异质性高、接近阈值时误差最大。**对 GAWorld 的直接含义：只要研究问题涉及网络结构、少数派引爆、极化，群体平均必然失真。**
 - **Hybrid multiscale 的切换准则**：[JASSS 28(1)5 / arXiv 2407.20993](https://www.jasss.org/28/1/5.html) 给出"当局部密度越过阈值时从 ABM 切到 compartmental"的可操作规则，理由是"局部个体信息的边际价值随规模递减"。**这个"按阈值动态切换粒度"是本方案 §3.3 实体化触发器的理论来源。**
 - **可复用的量化 trade-off**：[Agentic Plan Caching (arXiv 2506.14852)](https://arxiv.org/abs/2506.14852) 报告语义相似任务上复用计划模板，**成本降 46.6%，保留 96.7% 性能**。（⚠️ 该数字被本文当作定量论据使用，评审前请人工核实原文。）
@@ -135,7 +135,7 @@ timeline = build_master_timeline(daily_schedules, TIME_STEP_MINUTES)   # generat
 **推荐 B 作为 v1，并从第一天起植入 D 的 shadow-audit 回路（记作 B+）。**
 
 - **B 匹配产品形态**：需求是"面板调节人群分布 + 500 人小镇"，这本质就是"把人群分成若干可参数化的 group"。B 的交互模型与面板一一对应。
-- **B 匹配现有代码**：`simulate_agent_day()` **整条路径上确实只有 1 处 LLM 调用**（现已抽到共用的 `_run_digest()`，`gaworld/sim/_fastforward.py:669`，失败走 `_fallback_digest`），换成 cohort 是同构改造。而 12 阶段是 `run_simulation` 的闭包（`generative_city_sim.py:2942-3864`），**外部插件根本无法复用**——这反而说明 group 层不该去挤 tick 流水线，应该走 fast-forward 这条平行通道。
+- **B 匹配现有代码**：`simulate_agent_day()` **整条路径上确实只有 1 处 LLM 调用**（现已抽到共用的 `_run_digest()`，`gaworld/sim/_fastforward.py:669`，失败走 `_fallback_digest`），换成 cohort 是同构改造。而 12 阶段是 `run_simulation` 的闭包（`generative_city_sim.py:2942-3864`），**外部插件根本无法复用**，这反而说明 group 层不该去挤 tick 流水线，应该走 fast-forward 这条平行通道。
 - **排除 A**：Kirman 与 Bisbee 是两条独立的、已发表的失效结论，直接命中 GAWorld 关心的极化/政策响应/少数派场景。
 - **排除 C**：GAWorld 的研究价值在于观察涌现；把行为写进规则层等于把结论写进假设。
 - **D 是终态但不是起点**：实现最重。但它的 shadow-audit（保留 1–5% 个体走完整流水线做在线残差估计）应该**在 v1 就装上**，这样 B → D 是连续演进而非重写。
@@ -184,7 +184,7 @@ class Cohort:
 
 **cohort 划分维度**（可配）：默认按 `(年龄段, 行业, 户籍)` 三维交叉，500 人 → 约 20-40 个 cohort。划分粒度是**保真度 vs 成本的主旋钮**：cohort 越细越准越贵。
 
-**cohort 不是"平均人"**：`dispersion` 必须随决策一起传播。cohort 的 LLM prompt 里要写"本群体中约 30% 的人 stress > 0.7"，而不是只给均值——这是对 Kirman 批判的直接防御。
+**cohort 不是"平均人"**：`dispersion` 必须随决策一起传播。cohort 的 LLM prompt 里要写"本群体中约 30% 的人 stress > 0.7"，而不是只给均值，这是对 Kirman 批判的直接防御。
 
 ### 3.3 个体实体化（materialization）
 
@@ -256,7 +256,7 @@ policy_sensitivity,platform_dependence,risk_preference,voice_propensity,mobility
 1,李泽宇,男,24,外省,余杭·未来科技城,0.58,0.62,0.5,0.48,0.45,0.55,0.4,0.2,0.6
 ```
 
-- **9 个 [0,1] 状态变量** = `emotion, stress, econ_security, city_identity, policy_sensitivity, platform_dependence, risk_preference, voice_propensity, mobility_intent`（`README.md:299`；常量重复出现在 `gaworld/apps/dashboard_server.py:45-55` 的 `STATE_VAR_KEYS` 和 `site/dashboard/studio.js:8-18` 的 `STATE_VARS`——**前后端各定义一份，加群体参数时极易漂移**）。
+- **9 个 [0,1] 状态变量** = `emotion, stress, econ_security, city_identity, policy_sensitivity, platform_dependence, risk_preference, voice_propensity, mobility_intent`（`README.md:299`；常量重复出现在 `gaworld/apps/dashboard_server.py:45-55` 的 `STATE_VAR_KEYS` 和 `site/dashboard/studio.js:8-18` 的 `STATE_VARS`，**前后端各定义一份，加群体参数时极易漂移**）。
 - `build_agent` 另补 8 个运行期变量（`fatigue_debt` 0.20、`self_control` 0.60、`time_pressure` 0.25 等，`generative_city_sim.py:816-823`），**合成器只需产出 9 个**。
 - Profile 解析只用 7 个正则字段（`gaworld/sim/agents_loader.py:31-46`）；写入格式 `_format_imported_profile_block`（`:149-169`）有 9 个小节。**收入/教育目前只以自由文本存在，无结构化字段。**
 - 财务由职业文本推出：`JOB_INCOME_BANDS`（`gaworld/economy/finance.py:297-302`）、`JOB_INDUSTRY_MAP`（`:305-312`，tech/finance/medical/education/service/trade）。
@@ -268,7 +268,7 @@ policy_sensitivity,platform_dependence,risk_preference,voice_propensity,mobility
 - **L2 派生（"高级"里只读展示）**：完整户规模分布（由户均规模 + 单人户 + 多代户三约束反解）、婚配年龄差、教育↔行业条件表、lognormal σ（由基尼反解：`gini = 2Φ(σ/√2) − 1`）、职业→时薪、初始账户余额（复用 `finance.py:59-60` 的 `initial_savings_months_min/max`）。
 - **L3 常量**：Dunbar 上限、角色 decay、9 维与人口属性的回归系数矩阵。
 
-**收入分布不要用正态**：对数正态主体 + p95 以上拼 Pareto 尾（α ∈ [1.5, 3]）。面板只暴露"中位收入"和"基尼"，σ 与 α 由这两者反解——这是让"重尾"可被非专家调节的最短路径。
+**收入分布不要用正态**：对数正态主体 + p95 以上拼 Pareto 尾（α ∈ [1.5, 3]）。面板只暴露"中位收入"和"基尼"，σ 与 α 由这两者反解，这是让"重尾"可被非专家调节的最短路径。
 
 ### 4.3 边缘 → 联合：IPF 为主，seed-clone 生成文本
 
@@ -276,14 +276,14 @@ policy_sensitivity,platform_dependence,risk_preference,voice_propensity,mobility
 
 1. **IPF（iterative proportional fitting）** 对 `(age × gender × edu × employment × industry)` 列联表做边缘拟合，收敛后按 cell 概率抽个体。IPF 就是为"我只知道边缘"设计的，500 人规模毫秒级可做实时预览，**且不收敛本身就是冲突信号**。
 2. **条件采样链**处理 IPF 之外的下游属性（`edu,age → income`，`industry,edu → residence`，`income,hukou → 9 维状态`）。
-3. **cell 内连续量**（收入、9 维状态）用固定相关矩阵的高斯 copula 生成。**不推荐 copula 作主方案**——类别变量需大量离散化 hack，用户不可能调相关矩阵。
+3. **cell 内连续量**（收入、9 维状态）用固定相关矩阵的高斯 copula 生成。**不推荐 copula 作主方案**，类别变量需大量离散化 hack，用户不可能调相关矩阵。
 4. **文本走 seed-clone（首选实现路径）**：现有 51 个杭州 profile 是天然的微观样本（`data/hangzhou_profiles_with_names.md`）。IPF 定 cell 权重 → 从最近 cell 克隆种子 profile → 属性替换 + 少量改写。**这避免了 500 次 LLM 调用，同时保住"手写质量"的叙事文本。**
 
 **冲突检测（必须有）**：每次改动跑一次**纯数学可行性预检**（不生成个体）。
 
-- 硬矛盾：中位年龄 62 + 少儿比 25% + 户均规模 1.4；**单人户 60% 但户均 1.2** —— 户规模的可行区间是双侧的：`1·s₁ + 2·(1−s₁) ≤ mean_size ≤ 1·s₁ + M·(1−s₁)`（M = 最大户规模，默认 6）。s₁=0.6 → mean_size ∈ [1.4, 3.0]，所以 1.2 和 3.2 都不可行，而 2.5 可行。**（初稿只写了下界，会漏判上界越界的组合。）**
+- 硬矛盾：中位年龄 62 + 少儿比 25% + 户均规模 1.4；**单人户 60% 但户均 1.2**，户规模的可行区间是双侧的：`1·s₁ + 2·(1−s₁) ≤ mean_size ≤ 1·s₁ + M·(1−s₁)`（M = 最大户规模，默认 6）。s₁=0.6 → mean_size ∈ [1.4, 3.0]，所以 1.2 和 3.2 都不可行，而 2.5 可行。**（初稿只写了下界，会漏判上界越界的组合。）**
 - 软矛盾：IPF 30 次迭代后最大边缘偏差 > 2% → 黄色警告。
-- **UI 行为：不弹错误挡住用户，而是"自动松弛 + 归因"**——标出哪个旋钮被牺牲了多少（"就业率 85% → 实际 71%，因为年龄结构限制了劳动年龄人口"），并给一键"按我的要求反推年龄结构"。
+- **UI 行为：不弹错误挡住用户，而是"自动松弛 + 归因"**，标出哪个旋钮被牺牲了多少（"就业率 85% → 实际 71%，因为年龄结构限制了劳动年龄人口"），并给一键"按我的要求反推年龄结构"。
 - 失败模式排序：条件采样链 = **静默漂移（最危险，用户看不出边缘已不对）**；IPF = 显式不收敛（好）；copula = 相关矩阵非正定（可自动 nearest-PD 修复）；reweight = 稀有 cell 权重爆炸（需权重上限 + "外推"标记）。
 
 ### 4.4 社会结构生成（三阶段，顺序不可反）
@@ -294,7 +294,7 @@ policy_sensitivity,platform_dependence,risk_preference,voice_propensity,mobility
 
 **与现有表示对接（避免改 `gaworld/social/network.py`）**：
 
-- 直接写 `relationships[str(other_id)] = {kind, role, closeness, trust, obligation, friction, last_interaction_day, dunbar_tier}`——符合 `ensure_relationship_schema`（`network.py:125`）。`ROLE_CONFIG` 有 24 种角色（`network.py:49-83`）。
+- 直接写 `relationships[str(other_id)] = {kind, role, closeness, trust, obligation, friction, last_interaction_day, dunbar_tier}`：符合 `ensure_relationship_schema`（`network.py:125`）。`ROLE_CONFIG` 有 24 种角色（`network.py:49-83`）。
 - 生成完调一次 `enforce_dunbar`（`network.py:471`）打 tier 标签；kin 有 `protected: True`（`:51-59`），家庭边不会被裁掉。
 - **群体模式下跳过 `bootstrap_social_roster` 的 LLM 路径**（`network.py:280`，500 人 × 1 次调用太贵），改用确定性 fallback `_heuristic_ghosts`（`:247`）。
 - `build_social_network`（`generative_city_sim.py:847`）**保留签名，替换实现体**，返回同样的 `{id: [ids]}`。
@@ -323,7 +323,7 @@ Preset 差异示意：`aging_community` = 中位年龄 52 / 65+ 占 34% / 户均
 
 ### 4.6 可复现与校验
 
-**种子管理**：一个 master seed → **独立子流**，`sub_seed = SHA256(master_seed, stream_name)`，stream 包括 `age/gender/edu/employ/income/household/geo/state/network/ghost/text`。这样调"网络"旋钮**不会导致年龄重抽**——这是用户最容易困惑的点。`finance.py:34` 已有 `_seed_rng` 模式可复用。
+**种子管理**：一个 master seed → **独立子流**，`sub_seed = SHA256(master_seed, stream_name)`，stream 包括 `age/gender/edu/employ/income/household/geo/state/network/ghost/text`。这样调"网络"旋钮**不会导致年龄重抽**：这是用户最容易困惑的点。`finance.py:34` 已有 `_seed_rng` 模式可复用。
 
 产出必须附 `manifest.json`：完整 spec、代码 commit、每条流的 sub_seed、IPF 收敛报告、**达成 vs 目标边缘对照表**。
 
@@ -344,12 +344,12 @@ Preset 差异示意：`aging_community` = 中位年龄 52 / 65+ 占 34% / 户均
 | 层 | 内容 | 判定门槛 |
 |---|---|---|
 | **L0 同规模双跑（金标准）** | 在 N=100 上**同时**跑 full-individual 与 group 近似，同种子、同初始人口 | 这是唯一能给出"近似误差"而非"绝对误差"的实验 |
-| **L1 分布级** | 关键连续量（收入、消费、情绪、需求满足度）的边际分布距离（KS / Wasserstein / JS）+ 分组均值 | Wasserstein 相对误差 < 10%，且**必须先测出 full-individual 自身的跨种子方差做基线**——近似误差应落在种子间方差同量级内 |
+| **L1 分布级** | 关键连续量（收入、消费、情绪、需求满足度）的边际分布距离（KS / Wasserstein / JS）+ 分组均值 | Wasserstein 相对误差 < 10%，且**必须先测出 full-individual 自身的跨种子方差做基线**，近似误差应落在种子间方差同量级内 |
 | **L2 网络/结构级**（近似最容易崩） | 度分布与幂律指数、聚类系数、社群划分 NMI vs full、信息扩散级联的**深度与规模分布**（不是均值）、极化指标 | 分水岭之一 |
-| **L3 尾部与稀有事件** | 少数派引爆概率、极端个体（破产、孤立、极端观点）占比、事件首达时间分布 | **必须单列，不能混入总体统计**——这正是 super-individual 与 silicon sampling 已知失真处 |
+| **L3 尾部与稀有事件** | 少数派引爆概率、极端个体（破产、孤立、极端观点）占比、事件首达时间分布 | **必须单列，不能混入总体统计**，这正是 super-individual 与 silicon sampling 已知失真处 |
 | **L4 因果响应一致性**（最关键） | 对同一政策/冲击，比较 full 与 group 的**处理效应方向、量级、按子群切分的异质处理效应** | 分水岭之二。**哪怕基线分布对齐，若 ATE 符号翻转或子群异质性消失，近似即不可用于政策研究** |
 
-**持续护栏**：生产运行中始终保留 1–5% 的 agent 走完整个体流水线作为**在线审计样本**，实时估计残差；残差超阈值则自动提高该区域的实体化比例。这条既是验证机制也是自适应控制机制——就是 §3.3 的 audit 类别。
+**持续护栏**：生产运行中始终保留 1–5% 的 agent 走完整个体流水线作为**在线审计样本**，实时估计残差；残差超阈值则自动提高该区域的实体化比例。这条既是验证机制也是自适应控制机制，就是 §3.3 的 audit 类别。
 
 **上线门槛：L0 / L2 / L4 三关必过。** L2、L4 是分水岭；只过 L1 不足以宣称近似可用。
 
@@ -361,9 +361,9 @@ Preset 差异示意：`aging_community` = 中位年龄 52 / 65+ 占 34% / 户均
 
 - **框架：零依赖标准库。** `gaworld/apps/dashboard_server.py:11` 用 `http.server.SimpleHTTPRequestHandler` + `ThreadingHTTPServer`，**没有 Flask/FastAPI**。路由是 `do_GET`/`do_POST` 里的 if-elif 字符串前缀链（`:1166-1245` / `:1247-1325`）。入口 `run_server()` 在 `:1375`，默认 `127.0.0.1:8766`。文件 **1397 行**，61 个模块级函数。
 - **前端是静态文件不是内嵌 HTML**：Handler 以 `REPO_ROOT` 挂载整个仓库（`:1139-1140`），`/console` → `site/console/index.html`，`/dashboard` → `site/dashboard/index.html`（`:1342-1345`）。
-- **更正一处常见误解**：`site/` 并非全部被 gitignore。`.gitignore:148-154` 明确反向豁免了 `site/dashboard/**` 和 `site/console/**`——**这两个目录受版本控制**。被忽略的只有 `site/simviz`、`site/citymap`、`site/assets`、`site/vendor`。
+- **更正一处常见误解**：`site/` 并非全部被 gitignore。`.gitignore:148-154` 明确反向豁免了 `site/dashboard/**` 和 `site/console/**`，**这两个目录受版本控制**。被忽略的只有 `site/simviz`、`site/citymap`、`site/assets`、`site/vendor`。
 - **无现代前端工程、无构建工具、无图表库**。`site/dashboard/` 是 vanilla JS + `<script src>`，靠 URL query 做 cache-bust。所有图表都是**手写 SVG 字符串**。
-- **`website/` 与 dashboard 完全无关**——独立的 Next.js 营销站，有自己的 `.git`。不要考虑接入。
+- **`website/` 与 dashboard 完全无关**，独立的 Next.js 营销站，有自己的 `.git`。不要考虑接入。
 
 ### 6.2 Agent Studio 是最佳参照物
 
@@ -373,10 +373,10 @@ Preset 差异示意：`aging_community` = 中位年龄 52 / 65+ 占 34% / 户均
 
 **可直接复用的组件**：
 
-- `radarSVG(stateObj, withLabels)`（`studio.js:68-91`）——纯字符串拼 SVG、零依赖，可直接用于**群体均值雷达 + 分位数包络**（叠 P25/P75 两层多边形）。
+- `radarSVG(stateObj, withLabels)`（`studio.js:68-91`）：纯字符串拼 SVG、零依赖，可直接用于**群体均值雷达 + 分位数包络**（叠 P25/P75 两层多边形）。
 - `site/dashboard/analytics.js` 的手写 SVG 图表：`lineChart():85`、`barChart():156`、`radarChart():197`。**`barChart` 稍作改造即可画人口金字塔。**（注：`:541` 附近的社交网络图是内联的 SVG 字符串拼接，不是可复用函数。）
 - 写回原语：`_atomic_write_state()`（`dashboard_server.py:517-524`，写 `.tmp` 再 `os.replace`）、`_save_agent_profile()`（`:446-459`）、`_sync_profile_state_lines()`（`:552-572`）。
-- **schema 校验的正确模式**：`normalize_goals` 委托给领域模块（`dashboard_server.py:930-944`）——这是 population schema 最该模仿的模式。
+- **schema 校验的正确模式**：`normalize_goals` 委托给领域模块（`dashboard_server.py:930-944`），这是 population schema 最该模仿的模式。
 
 ### 6.3 接入方案（推荐 b）
 
@@ -399,26 +399,26 @@ if path.startswith("/api/population"):
 1. **子进程 + 日志轮询**：`_start_simulation()`（`:961-998`）用 `subprocess.Popen`，状态存全局 `RUN_STATE`（`:57-61`），前端轮询 `/api/run/status` 拿 `log_tail`。最省事。
 2. **后台线程 + 事件游标**：`CollaborationService`（`:120-155`）+ `/api/collaboration/sessions/{id}/events?after=N` 增量拉取。适合"已生成 320/500"的进度条，体验更好。
 
-建议：`POST /api/population/generate` 立即返回 `job_id`，`GET /api/population/jobs/{id}` 轮询。**切勿做成同步**——虽然 `ThreadingHTTPServer` 不会全局阻塞，但浏览器会超时。
+建议：`POST /api/population/generate` 立即返回 `job_id`，`GET /api/population/jobs/{id}` 轮询。**切勿做成同步**：虽然 `ThreadingHTTPServer` 不会全局阻塞，但浏览器会超时。
 
 ### 6.4 Population Studio 信息架构（5 步，与 Agent Studio 对称）
 
-1. **群体定义** —— 名称、规模、地理/城市、preset、随机种子
-2. **人口结构** —— 年龄金字塔（改造 `barChart`）、性别比、户籍/居住地、职业/教育/收入；每项"目标分布 + 实际采样"双色对比 + **被松弛旋钮的归因提示**
-3. **状态分布** —— 9 维 mean/std 旋钮，右侧实时**群体均值雷达 + 分位数包络**
-4. **社交结构** —— Dunbar 参数、网络生成模型、度分布直方图预览
-5. **复核 · 生成** —— 摘要卡 + **成本预警**（cohort 数 × 天数 × 单价）+ 异步进度条 + 生成后人口清单表格
+1. **群体定义**，名称、规模、地理/城市、preset、随机种子
+2. **人口结构**：年龄金字塔（改造 `barChart`）、性别比、户籍/居住地、职业/教育/收入；每项"目标分布 + 实际采样"双色对比 + **被松弛旋钮的归因提示**
+3. **状态分布**，9 维 mean/std 旋钮，右侧实时**群体均值雷达 + 分位数包络**
+4. **社交结构**，Dunbar 参数、网络生成模型、度分布直方图预览
+5. **复核 · 生成**，摘要卡 + **成本预警**（cohort 数 × 天数 × 单价）+ 异步进度条 + 生成后人口清单表格
 
-**与 Agent Studio 衔接**：第 5 步表格每行一个"细调 ↗"链接跳到 studio。因为 console 是 iframe + hash 路由（`site/console/console.js:9-13, 54-69`），跨 tab 跳转需要 `postMessage` 桥，或让 `studio.js` 支持 `?agent_id=N` 初始化——**目前 `studio.js:707 init()` 只读 `store.currentId`，不解析 URL 参数，这是必须补的一小段代码**。反向：Agent Studio 加"回到群体"面包屑。
+**与 Agent Studio 衔接**：第 5 步表格每行一个"细调 ↗"链接跳到 studio。因为 console 是 iframe + hash 路由（`site/console/console.js:9-13, 54-69`），跨 tab 跳转需要 `postMessage` 桥，或让 `studio.js` 支持 `?agent_id=N` 初始化：**目前 `studio.js:707 init()` 只读 `store.currentId`，不解析 URL 参数，这是必须补的一小段代码**。反向：Agent Studio 加"回到群体"面包屑。
 
 ### 6.5 面板改动的具体雷区
 
 测试覆盖不错（共 1519 行，5 个文件），**全部直接 import `dashboard_server` 调 helper、不起 HTTP server**，靠 monkeypatch 模块级路径常量（`tests/test_dashboard_studio.py:22-32`）。**含义：改路由链不会被测试捕获，改 helper 会。**
 
-1. **`tests/test_dashboard_agents_unique.py` 会因批量新增 agent 直接变红**——它断言 profile MD 里 id 不重复且每块符合当前 schema（`:26-27`）。**这是好事，它是安全网。**
+1. **`tests/test_dashboard_agents_unique.py` 会因批量新增 agent 直接变红**，它断言 profile MD 里 id 不重复且每块符合当前 schema（`:26-27`）。**这是好事，它是安全网。**
 2. **`_next_agent_id()`（`:833-838`）无并发保护**，且每次 `_create_agent()` 都全量重读 CSV + MD。循环调 500 次 = O(n²)。**批量生成必须一次性分配 id 区间 + 单次写盘。**
 3. **`_agents_summary()`（`:425-435`）每次 GET `/api/agents` 都全文正则扫描 profile MD**（现在 1615 行，500 人后约 16000 行）。**Population Studio 需要独立的分页/摘要端点，不能复用 `/api/agents`。**
-4. **9 维 schema 前后端各一份**（`studio.js:8` vs `dashboard_server.py:45`）——加群体参数时极易漂移。建议新 schema 只在 `gaworld/population/schema.py` 定义一份，通过 `GET /api/population/schema` 下发给前端。
+4. **9 维 schema 前后端各一份**（`studio.js:8` vs `dashboard_server.py:45`）：加群体参数时极易漂移。建议新 schema 只在 `gaworld/population/schema.py` 定义一份，通过 `GET /api/population/schema` 下发给前端。
 5. **CSV 带 UTF-8 BOM**（`encoding="utf-8-sig"`，`:472` 读 `:519` 写）。用别的工具生成 CSV 会破坏它。
 6. `_sync_profile_state_lines()` 用正则改 Markdown（`:568-570`），profile 中出现意外的 `**核心状态变量**` 字样会误伤。
 7. `SimpleHTTPRequestHandler` 以 `REPO_ROOT` 为根（`:1140`），**新端点若接受用户指定输出路径，必须照抄 collaboration 的 `relative_to` 路径逃逸防护**（`:180-200`）。
@@ -454,7 +454,7 @@ if path.startswith("/api/population"):
 
 | 步骤 | 验证 |
 |---|---|
-| 让日程时间**对齐到网格**：新增 `snap_schedule_to_grid`，或在 `build_master_timeline`（`generative_city_sim.py:2590-2599`）中当 `step_minutes` 非空时只用网格、不 `update` 日程时间（后者需 opt-in，会改变现有个体模拟行为） | **N=5 / 20 / 50 三档下 tick 数恒等于 `1440/step`**（这是验收的硬指标——初稿误以为设 `step_minutes` 就够，实测不成立） |
+| 让日程时间**对齐到网格**：新增 `snap_schedule_to_grid`，或在 `build_master_timeline`（`generative_city_sim.py:2590-2599`）中当 `step_minutes` 非空时只用网格、不 `update` 日程时间（后者需 opt-in，会改变现有个体模拟行为） | **N=5 / 20 / 50 三档下 tick 数恒等于 `1440/step`**（这是验收的硬指标：初稿误以为设 `step_minutes` 就够，实测不成立） |
 | 建立 N=50 / N=100 的性能基线（mock LLM），补进 `docs/REFACTOR_BASELINE.md` | 产出 wall time + LLM 调用计数表；**这是后续所有成本声明的基准**（§1.2、§3.4 的数字目前全是推断） |
 
 > 这一步单独交付，因为它对现有个体模拟就是净收益，且不依赖任何 group 设计决策。
@@ -526,7 +526,7 @@ if path.startswith("/api/population"):
   `CONFIG["time_grid_snap"]`（默认 **关**，`gaworld/settings/runtime.py`），在
   `_compute_daily_routine` 里对日程做网格对齐（`generative_city_sim.py`，4 处最小改动）。
 - 验收达成：`tests/test_time_grid_snap.py` 证明**开启后 N=5/20/50/100 的 tick 数恒等于
-  `1440/step`**，关闭时随人口增长——即初稿误判的那一条。
+  `1440/step`**，关闭时随人口增长：即初稿误判的那一条。
 - **仍欠**：mock-LLM 的 wall-time 性能基线（§1.2 / §3.4 的成本数字目前仍是推断，未实测）。
 
 ### ✅ Phase 1 — 已完成
@@ -554,7 +554,7 @@ if path.startswith("/api/population"):
 
 **落地形态说明（与 §3.5 的偏差，有意为之）**：Phase 2 **完全没有改动
 `generative_city_sim.py`**。group 模式是一个平行驱动器（`gaworld/group/driver.py`），不是对
-tick 循环的改造——因此个体模式按构造逐字节不变，无需回归证明。`CONFIG["simulation_mode"]`
+tick 循环的改造，因此个体模式按构造逐字节不变，无需回归证明。`CONFIG["simulation_mode"]`
 开关留到 Phase 3 之后再接：在 L0/L2/L4 验证之前把未经检验的近似放到默认路径上是不负责任的。
 `GroupPlugin` 目前是**观测型**的（发布 cohort 统计到 recorder），可在个体运行中安全开启。
 
@@ -571,17 +571,17 @@ tick 循环的改造——因此个体模式按构造逐字节不变，无需回
 
 **这张表回答了 §9 开放问题 4**：cohort 层几乎免费（38 个群体 × 30 天 = 1,140 次），
 **成本几乎完全由实体化预算决定**。§3.4 预测 budget=20 时约 25× 省，实测 25×，预测成立。
-含义是：调 cohort 粒度对成本影响很小，真正的旋钮是实体化预算——所以 Phase 3 应该测的是
+含义是：调 cohort 粒度对成本影响很小，真正的旋钮是实体化预算，所以 Phase 3 应该测的是
 "要过 L2/L4 最少需要多少实体化"，而不是"cohort 分得多细"。
 
 实现中发现并修正的问题：
 
 | 问题 | 处理 |
 |---|---|
-| 审计残差在"什么都没发生"时仍报 0.9–1.3——它在测**抽样误差**而非近似误差 | 残差改为定义在**变化量**上：`mean(after−before) − 预测delta`；空跑now恒等于 0，且与抽到谁无关 |
+| 审计残差在"什么都没发生"时仍报 0.9–1.3，它在测**抽样误差**而非近似误差 | 残差改为定义在**变化量**上：`mean(after−before) − 预测delta`；空跑now恒等于 0，且与抽到谁无关 |
 | `axes=()` 被 `axes or DEFAULT` 静默当成默认三轴 | `None`=默认，空序列=`ValueError`（通常是 `"".split(",")` 的调用方 bug） |
 | cohort 把成员状态设为群体均值会让离散度一天内塌成 0 | 群体 delta 作为**共同平移**施加：均值动、离散度不变（有专门测试锁住） |
-| 个体 fast-forward 的 `LONG_RUN_STATE_KEYS` 缺 `voice_propensity`/`risk_preference` | cohort 层用全部 9 维——group 模式的研究对象就包含极化与集体表达，冻结这两维等于自废武功 |
+| 个体 fast-forward 的 `LONG_RUN_STATE_KEYS` 缺 `voice_propensity`/`risk_preference` | cohort 层用全部 9 维，group 模式的研究对象就包含极化与集体表达，冻结这两维等于自废武功 |
 
 ### ✅ Phase 3 — 已完成，**关口未通过**（这是结论，不是待办）
 
@@ -606,7 +606,7 @@ L2 的失败是**结构性的，不是调参问题**。实体化预算扫描：
 | L2 最差比值 | −0.56 | −0.31 | 0.41 | 0.92 | 0.84 |
 | 关口 | ❌ | ❌ | ❌ | ✅ | ✅ |
 
-要让 L2 通过，需要把 **80% 以上的人口实体化**——那已经基本等于全个体模拟，cohort 层的成本
+要让 L2 通过，需要把 **80% 以上的人口实体化**，那已经基本等于全个体模拟，cohort 层的成本
 优势荡然无存。根因很直接：cohort delta 在群内是**均匀平移**，而社交图与 cohort 划分是两种
 不同的分组，所以邻居间的共变在群体层**无法表达**（群体层甚至产生了轻微的负自相关）。
 这正对应 §2.2 路径 B 风险栏里"群间交互被均场化"和"不适合：网络扩散"。
@@ -616,7 +616,7 @@ L2 的失败是**结构性的，不是调参问题**。实体化预算扫描：
 | 问题 | 处理 |
 |---|---|
 | 参照层的社会影响写成了向邻居均值回归（`peer_mean − own_value`），导致邻居的**变化量**反相关，Moran's I 恒在 0 附近；L2 于是在拿两个接近 0 的数相除，报出 −75.91 这种"精确的噪声" | 改成**变化量上的传染**（今天的移动 = 部分邻居昨天移动的均值），参照层这才产生真实的正自相关 |
-| 参照信号弱时 L2 仍然给出 pass/fail | 新增 `inconclusive` 状态 + 噪声地板（0.05）；分水岭层 inconclusive **不计为通过**——"近似坏了"和"这个实验测不出来"是两种不同的发现 |
+| 参照信号弱时 L2 仍然给出 pass/fail | 新增 `inconclusive` 状态 + 噪声地板（0.05）；分水岭层 inconclusive **不计为通过**，"近似坏了"和"这个实验测不出来"是两种不同的发现 |
 
 **这个门验证了什么、没验证什么**（重要）：参照层是**逐个体**跑同一个透明的传染过程，
 所以测的是"把个体聚合成 cohort"这一步的误差，**不是** group 模式对 12 阶段 tick 流水线的复现度。
@@ -629,13 +629,13 @@ L2 的失败是**结构性的，不是调参问题**。实体化预算扫描：
 **机制（`NetworkCoupling`，`gaworld/group/cohort.py`）**：在群内均匀平移之上，给每个成员再加
 一个**图耦合项** = `weight × (该成员邻居昨日平均变化 − 本群该量的平均)`。
 
-关键是那个"减去本群平均"——耦合项在群内**零均值**，于是：
+关键是那个"减去本群平均"，耦合项在群内**零均值**，于是：
 
 - **cohort 层仍然拥有均值**：群体 digest 预测的总量变化，一分不差地就是实际发生的总量变化；
 - **社交图拥有群内结构**：谁比谁动得多，由邻居决定，而不再是所有人一样。
 
 这个所有权切分是它安全的原因。如果直接加原始邻居项（不减群均值），图就会悄悄覆盖 cohort 的
-预测——那等于拿已经通过的 L1/L4 去赌一个 L2。**额外 LLM 成本为零**，纯粹是已有图上的算术。
+预测，那等于拿已经通过的 L1/L4 去赌一个 L2。**额外 LLM 成本为零**，纯粹是已有图上的算术。
 
 **实测（N=100，14 天，预算 20，3 种子）**：
 
@@ -645,15 +645,15 @@ L2 的失败是**结构性的，不是调参问题**。实体化预算扫描：
 | 关口 | ❌ | ❌ | **✅** | ❌ |
 
 `coupling=0.7` 时四层全过（L1 ✓ / L2 ✓ / L3 ✓ / L4 ✓），且在 3 组独立种子上稳定
-（z = 0.88 / 1.61 / 1.60）。**原本通过的 L1、L3、L4 没有被牺牲**——L4 的 ATE 相对误差还从
+（z = 0.88 / 1.61 / 1.60）。**原本通过的 L1、L3、L4 没有被牺牲**，L4 的 ATE 相对误差还从
 3.8% 降到 2.0%，子群异质性保留从 0.77 升到 1.13。
 
 **过程中改掉了验证门本身的两个方法学问题**（比耦合项本身更重要）：
 
 | 问题 | 处理 |
 |---|---|
-| 单种子判定不可靠：同一配置下 L2 比值在不同种子间从 0.32 摆到 2.66，`coupling=0.8` 在 5 组种子里只有 1 组通过——我第一次读成"0.8 修好了 L2"，其实是抽到了好签 | **四层全部改为跨种子聚合**（默认 3 个种子）。改完扫描立刻变单调（z: 3.87→2.26→0.88→4.14），说明之前是噪声盖住了真实的剂量-反应关系 |
-| L2 原判定是比值带 `[0.5, 2.0]`——这正是本模块 docstring 自己批评的"拍脑袋的绝对常数"，而且在 N=100 下比值估计量的噪声与带宽同量级，判定随种子翻转 | 改为**基线相对**判定（与 L1 同一逻辑）：`\|群体 I − 参照 I\| ≤ 2 × 参照层跨种子标准差`。量难测时容差自动放宽，好测时自动收紧。比值仍然报出来，但只作为可读诊断，不再是判据 |
+| 单种子判定不可靠：同一配置下 L2 比值在不同种子间从 0.32 摆到 2.66，`coupling=0.8` 在 5 组种子里只有 1 组通过，我第一次读成"0.8 修好了 L2"，其实是抽到了好签 | **四层全部改为跨种子聚合**（默认 3 个种子）。改完扫描立刻变单调（z: 3.87→2.26→0.88→4.14），说明之前是噪声盖住了真实的剂量-反应关系 |
+| L2 原判定是比值带 `[0.5, 2.0]`，这正是本模块 docstring 自己批评的"拍脑袋的绝对常数"，而且在 N=100 下比值估计量的噪声与带宽同量级，判定随种子翻转 | 改为**基线相对**判定（与 L1 同一逻辑）：`\|群体 I − 参照 I\| ≤ 2 × 参照层跨种子标准差`。量难测时容差自动放宽，好测时自动收紧。比值仍然报出来，但只作为可读诊断，不再是判据 |
 
 **遗留**：耦合强度 0.7 是在这个参照过程（传染权重 0.6）下拟合出来的，**不是普适常数**。
 换成真实 LLM 驱动的个体层后需要重新标定；`network_coupling` 默认 **0.0**（关），
@@ -699,7 +699,7 @@ L2 的失败是**结构性的，不是调参问题**。实体化预算扫描：
 202、要等轮询才知道失败。改为**在请求阶段就解析并校验**（越界返回 400）。dashboard 以 `REPO_ROOT`
 为根提供静态文件且这个值来自浏览器，不校验就是一个任意写入口。
 
-**未做的验证**：面板没有在真实浏览器里点过——dashboard server 跑在沙箱里，浏览器扩展在本机，
+**未做的验证**：面板没有在真实浏览器里点过，dashboard server 跑在沙箱里，浏览器扩展在本机，
 两者网络不通。已用 node 无头渲染测试覆盖「渲染不炸、元素 id 没打错、schema 真的驱动了 UI」，
 但**交互路径（点生成、看进度条、跑验证门）需要你本地起 `python -m gaworld.apps.dashboard_server`
 自己点一遍**。
@@ -714,7 +714,7 @@ L2 的失败是**结构性的，不是调参问题**。实体化预算扫描：
   `on_day_end`（priority 100，早于经济等日边界子系统）回流 + 审计 + 自适应。
   主循环快进分支多了 10 行：过滤钩子、不出简报的居民只记状态历史、记忆生命周期只给出简报的人。
 - **个体层不再是占位**：实体化与审计样本跑的就是普通快进简报。所以主运行里的审计残差是对**真实个体层**的
-  在线度量——这是验证门（对着合成参照过程）给不了的。
+  在线度量，这是验证门（对着合成参照过程）给不了的。
 - **两层同一组量**：群体变化限制在快进简报能动的 `LONG_RUN_STATE_KEYS`（7 个）。否则群体动了
   `voice_propensity` 而个体层永远不动，审计会因定义差异而不是近似误差告警。
 - **自适应**（`materialize.adapt_audit_boost`）：残差 > `group.residual_alarm` → 该群体次日审计 ×2（上限 ×8）；
@@ -737,7 +737,7 @@ L2 的失败是**结构性的，不是调参问题**。实体化预算扫描：
    总成本 ≈ 实体化预算 × 198。所以 M 是唯一重要的成本旋钮，且成本与保真度在这一个参数上直接
    对冲。剩下的问题变成纯经验问题：**过 L2/L4 最少需要多少 M**，由 Phase 3 测。
 5. **两篇待核验论文**（Light Society、APS）是否真实存在。若 APS 属实，路径 D 的实现成本会显著下降，可能值得直接跳过 B 做 D。
-6. **500 人是不是真的目标？** 如果实际需求是 5000 人，cohort 数不变但实体化预算的相对占比会大变，且人口合成的 seed-clone 会因 51 个种子样本不足而失真——需要更大的种子库。
+6. **500 人是不是真的目标？** 如果实际需求是 5000 人，cohort 数不变但实体化预算的相对占比会大变，且人口合成的 seed-clone 会因 51 个种子样本不足而失真：需要更大的种子库。
 
 ---
 
@@ -757,7 +757,7 @@ L2 的失败是**结构性的，不是调参问题**。实体化预算扫描：
 
 **v0.1 → v0.2 的订正（均由审稿发现）**：
 
-1. 🔴 **§1.2 / Phase 0 结论性错误**：初稿称"设 `time_step_minutes` 即可把 O(N²) 降回 O(N)"。实测 `build_master_timeline` 是"网格 ∪ 日程时间"，且日程时间无对齐逻辑——**设了也没用**。已改为"必须对齐日程到网格"，Phase 0 的动作与验收标准同步重写。
+1. 🔴 **§1.2 / Phase 0 结论性错误**：初稿称"设 `time_step_minutes` 即可把 O(N²) 降回 O(N)"。实测 `build_master_timeline` 是"网格 ∪ 日程时间"，且日程时间无对齐逻辑：**设了也没用**。已改为"必须对齐日程到网格"，Phase 0 的动作与验收标准同步重写。
 2. 🔴 **§4.3 户规模不等式方向错**：初稿用单边下界判"单人户 60% + 户均 3.2 不可行"，但 3.2 满足下界。已改为双侧约束并换例子。
 3. 🟡 tick 数 32 → **48**（`_build_time_grid` 是整 24 小时网格），§1.2 与 §3.4 全部成本表按 198 次/个体/天重算。
 4. 🟡 12 阶段闭包范围 2903-3670 → **2903-3823**；`_refresh_map` 定义在 `world/plugin.py:100-107` 而非 `:59`；`analytics.js:541` 不是可复用函数。
@@ -769,7 +769,7 @@ L2 的失败是**结构性的，不是调参问题**。实体化预算扫描：
 
 ### 7.x 行号漂移说明（2026-08-29 补记）
 
-上面那份「审稿核实」是**当时那次评审的快照**，不是长期承诺——所以本节的数字**原样保留**，
+上面那份「审稿核实」是**当时那次评审的快照**，不是长期承诺，所以本节的数字**原样保留**，
 不追改。它记录的是"评审时核对过什么"，改掉等于篡改记录。
 
 自那以后代码动过，以下引用已在正文里按当前代码复核并更新：
@@ -786,9 +786,9 @@ L2 的失败是**结构性的，不是调参问题**。实体化预算扫描：
 | §2.3 | 12 阶段闭包 `2903-3823` | `2942-3864` |
 
 **结论没有变**：`simulate_agent_day()` 整条路径上仍然只有 1 处 LLM 调用，
-12 阶段仍然是 `run_simulation` 的闭包、外部插件仍然无法复用——
+12 阶段仍然是 `run_simulation` 的闭包、外部插件仍然无法复用，
 所以「group 层走 fast-forward 平行通道而不是挤 tick 流水线」这个判断依旧成立。
 
 §7 里其余的行号（`dashboard_server.py` 行数、`studio.js` 七步、测试文件行数、
-`AGENTS.md` 三条约定的行号等）随其他功能一起漂了，本次**未逐条复核**——
+`AGENTS.md` 三条约定的行号等）随其他功能一起漂了，本次**未逐条复核**：
 要引用请以当前代码为准。

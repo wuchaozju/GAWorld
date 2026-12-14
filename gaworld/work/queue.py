@@ -88,11 +88,17 @@ class WorkQueue:
             if task_id and task_id in self._briefs:
                 self._status[task_id] = "running"
                 self._claimed_at[task_id] = float(event.get("claimed_at", 0.0))
+        elif kind == "cancel":
+            for task_id in event.get("tasks", ()):
+                if self._status.get(task_id) in ("pending", "running"):
+                    self._status[task_id] = "cancelled"
         elif kind == "result":
             data = event.get("result") or {}
             try:
                 result = WorkResult.from_dict(data)
             except (KeyError, ValueError, TypeError):
+                return
+            if self._status.get(result.task_id) == "cancelled":
                 return
             self._results[result.task_id] = result
             self._status[result.task_id] = "done" if result.status == "ok" else "failed"
@@ -120,9 +126,24 @@ class WorkQueue:
 
     def record_result(self, result: WorkResult) -> None:
         with self._lock:
+            if self._status.get(result.task_id) == "cancelled":
+                return
             self._results[result.task_id] = result
             self._status[result.task_id] = "done" if result.status == "ok" else "failed"
             self._append({"event": "result", "result": result.to_dict()})
+
+    def cancel_unfinished_for(self, agent_id: int) -> None:
+        """Freeze unfinished tasks at the death boundary, including concurrent adapter replies."""
+        with self._lock:
+            tasks = [
+                tid
+                for tid, brief in self._briefs.items()
+                if brief.agent_id == agent_id and self._status.get(tid) in ("pending", "running")
+            ]
+            if tasks:
+                event = {"event": "cancel", "tasks": tasks}
+                self._append(event)
+                self._apply(event)
 
     # --- introspection ---
     def pending_count(self) -> int:
@@ -160,6 +181,18 @@ class WorkQueue:
     def all_briefs(self) -> Iterable[WorkBrief]:
         with self._lock:
             return list(self._briefs.values())
+
+    def skill_results_for(self, agent_id: int) -> list[tuple[WorkBrief, WorkResult]]:
+        """Join executed skills to their submission time without draining the queue."""
+        with self._lock:
+            return [
+                (brief, result)
+                for task_id, result in self._results.items()
+                if result.skill_ids
+                and result.agent_id == agent_id
+                and (brief := self._briefs.get(task_id)) is not None
+                and brief.agent_id == agent_id
+            ]
 
     def status_of(self, task_id: str) -> str:
         with self._lock:

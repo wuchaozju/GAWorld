@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="warzone.page_title">GAWorld · 这是我的战争</title>
-  <meta name="description" data-i18n-content="warzone.meta_description" content="GAWorld 这是我的战争 — 选一批居民、一段围困，每天按他们的处境分配仓库，看 7 天里道德如何崩溃。" />
+  <meta name="description" data-i18n-content="warzone.meta_description" content="选择围困情境和居民，查看每日物资分配提议、投票结果、库存和存活人数。" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/games.css" />
@@ -21,11 +21,8 @@
         <div class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></div>
         <div class="brand-copy">
           <p class="kicker" data-i18n="warzone.kicker">GAWorld Playground · This War of Mine</p>
-          <h1 data-i18n="warzone.headline">这是我的战争：围起来，仓库在一天天变空</h1>
-          <p class="sub" data-i18n="warzone.sub">
-            选一批居民 → 选一个围困剧本 → 每天他们按自己的处境投票决定怎么分仓库，
-            7 天看完道德如何崩盘。
-          </p>
+          <h1 data-i18n="warzone.headline">围困期间，居民怎样分配有限的物资？</h1>
+          <p class="sub" data-i18n="warzone.sub">选一个围困情境和 1–8 位居民。每天，存活的居民各提一份物资分配方案，再投票决定采用哪一份。最多模拟 7 天，你可以逐日查看票数、剩余物资和存活人数。</p>
         </div>
       </div>
       <div class="top-actions">
@@ -56,7 +53,7 @@
             <input id="wCustomName" type="text" data-i18n-placeholder="warzone.custom_name_placeholder" placeholder="比如：化工厂泄漏" />
           </label>
           <label class="field">
-            <span data-i18n="warzone.custom_days_label">情境（每行一天）</span>
+            <span data-i18n="warzone.custom_days_label">每日情境（每行一天，填写 1–7 行）</span>
             <textarea id="wCustomDays" data-i18n-placeholder="warzone.custom_days_placeholder" placeholder="第 1 天：…&#10;第 2 天：…"></textarea>
           </label>
           <div class="warzone-stock-inputs">
@@ -84,13 +81,12 @@
           <input id="wDays" type="number" min="1" max="7" value="7" />
         </label>
         <p class="warzone-hint" data-i18n="warzone.days_hint">
-          一天 = 每人一次提议 + 一次投票 + 仓库结算 + 饥饱衰减。
-          总开销 ≈ 8 人 × 7 天 × 2 + 1。
+          按填写的顺序逐日推演，最多 7 天。若只提供 3 天的情境，就只会推演这 3 天或更少。
         </p>
 
         <div class="warzone-block">
           <h4><span data-i18n="warzone.agents_title">围困居民</span> <b id="wPicked">0</b></h4>
-          <p class="warzone-hint" data-i18n="warzone.agents_hint">最多 8 人。人越少，每人每天的份额越大。</p>
+          <p class="warzone-hint" data-i18n="warzone.agents_hint">选择 1–8 位居民共同分配物资。</p>
           <div class="warzone-toolbar">
             <button class="button" id="wPickRandom" data-i18n="warzone.pick_random">🎲 随机 5 人</button>
             <button class="button" id="wPickNone" data-i18n="warzone.pick_none">清空</button>
@@ -123,16 +119,17 @@
 
         <div id="wResult" hidden>
           <section id="wEssayBox" class="warzone-summary" hidden>
-            <h4 data-i18n="warzone.essay_title">战后总结</h4>
+            <h4 data-i18n="warzone.essay_title">模型对分配结果的总结</h4>
             <p id="wEssay"></p>
           </section>
 
           <div id="wOverall" class="warzone-overall"></div>
+          <p class="warzone-hint" data-i18n="warzone.metrics_note">食物统计汇总所有提案中指定给个人的食物份额，实际分配请看每天的获胜方案。分配差距越接近 1，份额越不均。食物缺口按每人 5 份计算，少于 5 份的部分计入缺口，再取所有人的平均值。</p>
           <div id="wStock" class="warzone-stock-trail"></div>
           <div id="wLog" class="warzone-log"></div>
         </div>
 
-        <p id="wIdle" class="warzone-idle" data-i18n="warzone.idle_hint">左侧选城市、剧本、几位居民，点「开始围困」。</p>
+        <p id="wIdle" class="warzone-idle" data-i18n="warzone.idle_hint">选好情境和居民，设置天数，再点“开始围困”。</p>
       </section>
     </section>
   </main>

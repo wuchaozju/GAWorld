@@ -35,6 +35,41 @@ def write_text(path: Path, text: str) -> None:
         handle.write(text)
 
 
+def run_report(
+    result: dict, manifest: dict, provider: str, routing: dict | None, community: dict | None
+) -> str:
+    metrics = result["metrics"]
+    status = "已完成" if manifest["status"] == "completed" else "验证未通过"
+    model = "无模型运行" if provider == "none" else f"配置的模型提供方为 {provider}"
+    lines = [
+        "# HBE 合成居民运行报告",
+        "",
+        f"{status}。{metrics['agents']} 名居民运行 {metrics['days']} 个模拟日，实际活动片段 {metrics['episode_count']} 段。",
+        f"硬约束违规 {len(result['violations'])} 项，合成质量检查失败 {len(result['quality_failures'])} 项。",
+        "",
+        "## 行动与决策",
+        "",
+        "逐人的实际起止时间见 `episodes.jsonl`。所选行动、拒绝和决策依据见 `decisions.jsonl`。",
+        f"{model}。运行记录模型请求 {manifest['model_requests']} 次。",
+    ]
+    if manifest.get("response_mode") == "recorded":
+        lines.append("本次使用已记录的响应重演，请求计数沿用记录。")
+    if routing is not None:
+        lines.append(
+            f"共记录 {routing['routing_decisions']} 次路由决策，"
+            f"其中使用回退策略 {routing['decision_modes'].get('fallback', 0)} 次。"
+        )
+    if community is not None:
+        lines.append(
+            f"共同活动共提出 {community['proposals']} 场，各版本累计承诺 {community['commitments']} 人次，"
+            f"实际出席 {community['attendances']} 人次。"
+        )
+    lines.extend(
+        ["", "## 证据范围", "", "尚未实证验证。以上计数来自本次合成运行，现实人群行为与干预效果仍待验证。"]
+    )
+    return "\n".join(lines) + "\n"
+
+
 def write_exports(
     store: Store,
     directory: Path,

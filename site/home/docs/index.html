@@ -317,11 +317,28 @@
         <article role="main" id="furo-main-content">
           <section id="gaworld">
 <h1>GAWorld 文档<a class="headerlink" href="#gaworld" title="链接到此标题。">¶</a></h1>
-<p>GAWorld 是生成式多智能体社会仿真平台。你可以创建城市与居民，让居民在环境中行动、工作和建立关系，再通过事件、政策与对照实验研究个体和群体的变化。</p>
-<p><img alt="版本 0.2.1" src="_images/version.svg" /> <img alt="Python 3.11 或更高版本" src="_images/python.svg" /> <a class="reference external" href="https://github.com/wuchaozju/GAWorld"><img alt="GitHub 源码" src="_images/source.svg" /></a></p>
+<div class="guide-cover docutils container">
+<p><img alt="翻开的书页上有一座城市" src="_images/docs-city.svg" /></p>
+<p><strong>先让 50 位居民过一天</strong></p>
+<p>用一条命令试跑，无需模型密钥。再创建教学城市，跟踪三位居民的行动，读懂第一份运行记录。</p>
+<p><a class="reference internal" href="quickstart.html"><span class="std std-doc">开始第一次仿真 →</span></a>　<a class="reference internal" href="installation.html"><span class="std std-doc">安装指南</span></a></p>
+</div>
+<form class="guide-finder" action="search.html" method="get" role="search" aria-label="查找文档">
+  <label for="guide-query">查找文档</label>
+  <input id="guide-query" type="search" name="q" placeholder="试试建城、访谈、压力…" required autocomplete="off" maxlength="100">
+  <button type="submit">搜索全文</button>
+</form>
+<div class="guide-routes docutils container">
+<ul class="simple">
+<li><p><a class="reference internal" href="cities.html"><span class="std std-doc">创建城市</span></a> 核对地图和人口</p></li>
+<li><p><a class="reference internal" href="interviews.html"><span class="std std-doc">采访居民</span></a> 提问、追问并导出答卷</p></li>
+<li><p><a class="reference internal" href="results.html"><span class="std std-doc">分析结果</span></a> 用示例数据查看压力变化</p></li>
+<li><p><a class="reference internal" href="parallel-worlds.html"><span class="std std-doc">对照实验</span></a> 比较不同通告的影响</p></li>
+</ul>
+</div>
 <section id="id1">
 <h2>三分钟了解 GAWorld<a class="headerlink" href="#id1" title="链接到此标题。">¶</a></h2>
-<p>通过真实系统录屏与截图，了解城市与居民构建、社会仿真、群体采访、研究工作台和回放分析。</p>
+<p>GAWorld 用模拟居民研究城市中的行为变化。视频从建立城市开始，演示如何运行仿真、采访居民、设计实验和回看结果。</p>
 <figure class="intro-video">
   <video controls playsinline preload="none" poster="_static/media/gaworld-introduction-zh.jpg" aria-label="GAWorld 平台介绍视频，中文旁白与字幕">
     <source src="_static/media/gaworld-introduction-zh.mp4" type="video/mp4">
@@ -329,30 +346,30 @@
   </video>
   <figcaption>3 分 9 秒 · 1080p · 中文合成旁白 · 画面内含中文字幕</figcaption>
 </figure>
-<p><a class="reference download internal" download="" href="_downloads/f5c43c5baa2ceead38719d48eea8bae7/gaworld-introduction-zh.mp4"><span class="xref download myst">下载视频（MP4，约 11 MB）</span></a> · <a class="reference download internal" download="" href="_downloads/6930bfec0db9fd8c639949fb0e0f9437/gaworld-introduction-zh.srt"><span class="xref download myst">下载字幕（SRT）</span></a></p>
-<p>多人章节采用真实入口与功能示意图，拍摄环境未启用多人账号；其余章节使用系统实拍。</p>
+<p><a href="_static/media/gaworld-introduction-zh.mp4" download>下载视频（MP4，约 11 MB）</a> · <a href="_static/media/gaworld-introduction-zh.srt" download>下载字幕（SRT）</a></p>
+<p>多人章节使用实际入口和功能示意图，录制时未启用多人账号。其余章节为系统实拍。</p>
 </section>
 <section id="id2">
 <h2>从一次仿真开始<a class="headerlink" href="#id2" title="链接到此标题。">¶</a></h2>
-<p><a class="reference internal" href="installation.html"><span class="std std-doc">安装 GAWorld</span></a>，创建工作区并启动控制台：</p>
+<p>在装有 Python 3.11 或更高版本和 Git 的电脑上，先按<a class="reference internal" href="installation.html"><span class="std std-doc">安装指南</span></a>激活虚拟环境。以下命令会安装 GAWorld，创建一个新工作区并启动控制台。已有工作区时，进入该目录并运行最后一行即可。</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"git+https://github.com/wuchaozju/GAWorld.git@main"</span>
 gaworld<span class="w"> </span>init<span class="w"> </span>./my-world
 <span class="nb">cd</span><span class="w"> </span>my-world
 gaworld<span class="w"> </span>dashboard
 </pre></div>
 </div>
-<p>打开 <a class="reference external" href="http://127.0.0.1:8766">http://127.0.0.1:8766</a>，依次完成模型配置、城市与居民选择、运行和结果查看。<a class="reference internal" href="quickstart.html"><span class="std std-doc">第一次仿真</span></a> 给出完整操作步骤。</p>
+<p>打开终端显示的地址，默认是<a class="reference external" href="http://127.0.0.1:8766/console">本地控制台</a>。按<a class="reference internal" href="quickstart.html"><span class="std std-doc">第一次仿真</span></a>核对运行输出。若只想练习读图，可跳到<a class="reference internal" href="results.html"><span class="std std-doc">回放与分析</span></a>，下载合成教学数据。</p>
 </section>
 <section id="id3">
-<h2>按照你选择你需要阅读的内容<a class="headerlink" href="#id3" title="链接到此标题。">¶</a></h2>
+<h2>按任务找指南<a class="headerlink" href="#id3" title="链接到此标题。">¶</a></h2>
 <section id="id4">
 <h3>入门指南<a class="headerlink" href="#id4" title="链接到此标题。">¶</a></h3>
-<p>安装 GAWorld，理解工作区、城市与世界，完成第一次仿真。</p>
+<p>先检查安装，再跟踪一名居民的一天。运行前确认当前世界，避免把练习数据写进已有实验。</p>
 <p><a class="reference internal" href="installation.html"><span class="std std-doc">安装</span></a> · <a class="reference internal" href="quickstart.html"><span class="std std-doc">第一次仿真</span></a> · <a class="reference internal" href="concepts.html"><span class="std std-doc">核心概念</span></a></p>
 </section>
 <section id="id5">
 <h3>用户指南<a class="headerlink" href="#id5" title="链接到此标题。">¶</a></h3>
-<p>按任务学习配置模型、创建城市与居民、运行仿真和分析结果，再开展访谈、对照实验与政策推演。各章说明用途、操作步骤和对应的代码结构。</p>
+<p>要比较补贴通告发布前后居民压力的变化，可从<a class="reference internal" href="cases/index.html"><span class="std std-doc">教学案例</span></a>开始。先看<a class="reference internal" href="research.html"><span class="std std-doc">研究工作台</span></a>如何确定对照组和指标，再看<a class="reference internal" href="prompts/index.html"><span class="std std-doc">提示词</span></a>中居民能读到哪些信息。模拟差异只描述所设情境，现实政策效果还需用独立数据验证。</p>
 <ul class="simple">
 <li><p><strong>准备仿真</strong>：<a class="reference internal" href="models.html"><span class="std std-doc">模型配置</span></a> · <a class="reference internal" href="cities.html"><span class="std std-doc">城市与地图</span></a> · <a class="reference internal" href="residents.html"><span class="std std-doc">居民与 Agent Studio</span></a> · <a class="reference internal" href="skills-work.html"><span class="std std-doc">技能与真实工作</span></a></p></li>
 <li><p><strong>运行与观察</strong>：<a class="reference internal" href="simulation.html"><span class="std std-doc">仿真运行</span></a> · <a class="reference internal" href="results.html"><span class="std std-doc">回放与分析</span></a> · <a class="reference internal" href="interviews.html"><span class="std std-doc">访谈与群体采访</span></a></p></li>
@@ -441,7 +458,7 @@ gaworld<span class="w"> </span>dashboard
 <li><a class="reference internal" href="#">GAWorld 文档</a><ul>
 <li><a class="reference internal" href="#id1">三分钟了解 GAWorld</a></li>
 <li><a class="reference internal" href="#id2">从一次仿真开始</a></li>
-<li><a class="reference internal" href="#id3">按照你选择你需要阅读的内容</a><ul>
+<li><a class="reference internal" href="#id3">按任务找指南</a><ul>
 <li><a class="reference internal" href="#id4">入门指南</a></li>
 <li><a class="reference internal" href="#id5">用户指南</a></li>
 <li><a class="reference internal" href="#id6">开发者指南</a></li>

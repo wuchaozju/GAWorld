@@ -5,9 +5,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>GAWorld Console</title>
-  <meta name="description" data-i18n-content="console.shell_description" content="GAWorld 一体化控制台：控制台 · 仿真回放 · 智能体工作台" />
+  <meta name="description" data-i18n-content="console.shell_description" content="选择城市和居民，运行仿真，查看结果或开展研究。" />
   <link rel="stylesheet" href="/site/console/console.css" />
   <link rel="stylesheet" href="/site/brand.css" />
+  <link rel="stylesheet" href="/site/dashboard/run-recap.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
@@ -27,9 +28,24 @@
     </div>
     <span class="world-chip" id="worldChip" hidden>
       <select id="worldSelect" data-i18n-aria="world.label" aria-label="世界"></select>
-      <button type="button" class="open-new" id="worldManageBtn" data-i18n="world.manage">管理世界</button>
+      <button type="button" class="open-new" id="worldManageBtn">
+        <span data-i18n="world.manage">管理世界</span>
+        <span data-i18n="world.switching">切换中…</span>
+      </button>
+      <span id="worldSwitchError" class="world-switch-error" hidden>
+        <span role="alert" id="worldSwitchMessage">
+          <strong data-i18n="world.switch_failed">无法切换世界，请重试。</strong>
+          <span id="worldSwitchReason"></span>
+        </span>
+        <button type="button" data-i18n-aria="world.close" aria-label="关闭">×</button>
+      </span>
     </span>
     <div class="bar-right">
+      <button type="button" class="quick-switch-btn" id="quickSwitchBtn" aria-haspopup="dialog" aria-controls="quickSwitch" data-i18n-aria="console.search" aria-label="搜索功能">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+        <span data-i18n="console.search">搜索功能</span>
+        <kbd aria-hidden="true">Ctrl K</kbd>
+      </button>
       <details class="console-tools" id="consoleTools">
         <summary data-i18n-aria="console.tools" aria-label="工具与账号">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg>
@@ -65,10 +81,7 @@
     <!-- The views, grouped by the stage of a study they belong to. The same
          five groups, in the same order, are the landing page's 功能入口. -->
     <nav class="sidebar" id="sidebar" data-i18n-aria="console.navigation" aria-label="功能导航">
-      <div class="sidebar-heading">
-        <p class="sidebar-title" data-i18n="console.navigation">功能导航</p>
-        <button type="button" id="navClose" class="nav-close" data-i18n-aria="console.close_nav" aria-label="关闭导航">×</button>
-      </div>
+      <button type="button" id="navClose" class="nav-close" data-i18n-aria="console.close_nav" aria-label="关闭导航">×</button>
       <div class="tabs" id="tabs" role="tablist" aria-orientation="vertical">
         <section class="nav-group" id="workspaceNav">
           <h2 class="nav-group-label"><span data-i18n="nav.group_workspace">我的工作空间</span><span class="en">Workspace</span></h2>
@@ -90,11 +103,11 @@
           <h2 class="nav-group-label"><span data-i18n="nav.group_build">构建</span><span class="en">Build</span></h2>
           <button class="tab" role="tab" data-tab="city">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M6 21V7h5v14M11 21V11h5v10M16 21v-6h3v6M8 10h1M8 13h1M8 16h1"/></svg>
-            <span class="tab-text"><span data-i18n="nav.city">城市</span><span class="en">Cities</span></span>
+            <span class="tab-text"><span data-i18n="nav.city">城市与人口</span><span class="en">Cities &amp; population</span></span>
           </button>
-          <button class="tab" role="tab" data-tab="population">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2a5 5 0 0 1 6 4.8"/></svg>
-            <span class="tab-text"><span data-i18n="nav.population">人口与群体</span><span class="en">Population</span></span>
+          <button class="tab" role="tab" data-tab="background">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="14" rx="3"/><path d="M4 11h16M8 18v2m8-2v2M7 14h2m6 0h2"/></svg>
+            <span class="tab-text"><span data-i18n="nav.background">背景居民</span><span class="en">Background residents</span></span>
           </button>
           <button class="tab" role="tab" data-tab="organizations">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V7l9-4 9 4v14M8 21v-7h8v7M7 9h2m6 0h2"/></svg>
@@ -112,13 +125,21 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
             <span class="tab-text"><span data-i18n="nav.dashboard">控制台</span><span class="en">Dashboard</span></span>
           </button>
+          <button class="tab" role="tab" data-tab="resident-feed">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14a3 3 0 0 1-3 3H9l-5 4v-4H3V5h18zM7 9h10M7 13h6"/></svg>
+            <span class="tab-text"><span data-i18n="feed.title">线上社区</span><span class="en">Online Community</span></span>
+          </button>
+          <button class="tab" role="tab" data-tab="job-board">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 12a27 27 0 0 0 20 0M12 13v3"/></svg>
+            <span class="tab-text"><span data-i18n="nav.job_board">工作介绍所</span><span class="en">Job Board</span></span>
+          </button>
         </section>
 
         <section class="nav-group">
           <h2 class="nav-group-label"><span data-i18n="nav.group_experiment">实验</span><span class="en">Experiment</span></h2>
           <button class="tab" role="tab" data-tab="fos">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M12 7v6M9.5 10h5"/></svg>
-            <span class="tab-text"><span data-i18n="nav.fos">FOS</span><span class="en">FOS</span></span>
+            <span class="tab-text"><span data-i18n="nav.fos">FOS 研究助手</span><span class="en">FOS</span></span>
           </button>
           <button class="tab" role="tab" data-tab="collaboration">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/><path d="M14 11a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></svg>
@@ -212,14 +233,72 @@
     <main class="frames" id="frames">
       <div class="frame-loading" id="frameLoading" hidden>
         <span class="spinner" aria-hidden="true"></span>
-        <span data-i18n="console.loading_view">正在载入视图…</span>
+        <span data-i18n="console.loading_view">正在打开页面…</span>
       </div>
     </main>
   </div>
 
-  <dialog class="world-dialog" id="worldDialog">
+  <dialog class="quick-switch" id="quickSwitch" data-i18n-aria="console.search" aria-label="搜索功能">
+    <div class="quick-search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+      <input id="quickSearch" type="text" inputmode="search" role="combobox" autocomplete="off" spellcheck="false" autofocus
+             aria-autocomplete="list" aria-expanded="false" aria-controls="quickResults" data-i18n-aria="console.search" aria-label="搜索功能"
+             data-i18n-placeholder="console.search_hint" placeholder="搜索城市、采访、回放…" />
+      <button class="quick-close" type="button" data-i18n-aria="console.search_close" aria-label="关闭搜索">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div id="quickResults" class="quick-results" role="listbox" data-i18n-aria="console.search_results" aria-label="搜索结果"></div>
+    <p class="quick-empty" role="status" data-i18n="console.search_empty" hidden>未找到相关功能，请换个关键词。</p>
+    <div class="quick-hints" aria-hidden="true">
+      <span><kbd>↑</kbd> <kbd>↓</kbd> <span data-i18n="console.search_move">选择</span></span>
+      <span><kbd>Enter</kbd> <span data-i18n="console.search_open">打开</span></span>
+      <span><kbd>Esc</kbd> <span data-i18n="console.search_exit">关闭</span></span>
+    </div>
+  </dialog>
+  <template id="quickOption">
+    <div class="quick-option" role="option" aria-selected="false">
+      <span class="quick-name"></span>
+      <span class="quick-group"></span>
+      <svg class="quick-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v10H4m5-5-5 5 5 5"/></svg>
+    </div>
+  </template>
+
+  <template id="worldNodeRow">
+    <li>
+      <div class="node-heading">
+        <div class="node-identity"><strong></strong><small class="node-allocation"></small></div>
+        <div class="node-actions">
+          <button type="button" class="node-edit" aria-expanded="false" data-i18n="world.node_edit">调整分配</button>
+          <button type="button" class="node-remove" data-i18n="world.node_remove">移除</button>
+        </div>
+      </div>
+      <span class="node-progress"></span>
+      <small class="node-roster"></small>
+      <small class="node-issue"></small>
+      <form hidden>
+        <label><span data-i18n="world.node_allocation">分配方式</span>
+          <select class="node-allocation-select">
+            <option value="manual" data-i18n="world.node_manual">手动指定</option>
+            <option value="auto" data-i18n="world.node_auto">自动均分</option>
+          </select>
+        </label>
+        <label><span data-i18n="world.node_edit_label">下轮分配的居民编号</span>
+          <input required autocomplete="off" data-i18n-placeholder="world.node_agents_ph" placeholder="例如：11-20, 25">
+        </label>
+        <small class="node-issue" role="alert"></small>
+        <div class="node-actions">
+          <button type="submit" data-i18n="world.node_save">保存分配</button>
+          <button type="button" class="node-cancel" data-i18n="world.node_cancel">取消</button>
+        </div>
+      </form>
+      <small role="status"></small>
+    </li>
+  </template>
+
+  <dialog class="world-dialog" id="worldDialog" aria-labelledby="worldCurrentTitle">
     <section id="worldCurrent">
-      <h2 data-i18n="world.current_title">当前世界</h2>
+      <h2 id="worldCurrentTitle" data-i18n="world.current_title">当前世界</h2>
       <p class="world-note" id="worldCurrentNote"></p>
       <div id="worldOwnerControls" hidden>
         <label for="worldVisibility" data-i18n="world.visibility">可见性</label>
@@ -228,25 +307,34 @@
           <option value="class" data-i18n="world.vis_class">班级：大家只读</option>
           <option value="open" data-i18n="world.vis_open">开放：大家可进入查看</option>
         </select>
-        <label for="worldWait" data-i18n="world.wait_label">每个 tick 等玩家（秒，0 = 不等）</label>
+        <label for="worldWait" data-i18n="world.wait_label">每一步等玩家多久（秒，填 0 不等待）</label>
         <input id="worldWait" type="number" min="0" max="300" step="5" value="0">
         <div class="world-cluster">
           <h3 data-i18n="world.share_title">手机 / 其他设备进入</h3>
-          <p class="world-note" data-i18n="world.share_note">把这个链接（或它的二维码）发给大家：登录后直接进入这个世界的「多人共玩」。世界要设为「开放」别人才能进。</p>
+          <p class="world-note" data-i18n="world.share_note">请先把世界设为「开放」，再分享链接或二维码。其他人登录后可直接进入这个世界的「多人共玩」。</p>
           <input id="worldShareLink" readonly>
           <h3 data-i18n="world.nodes_title">分布式节点</h3>
-          <p class="world-note" data-i18n="world.nodes_note">把一部分居民交给别的电脑运行（用那台电脑自己的模型密钥）。分配在下次运行时生效；没分出去的居民留在本服务器。</p>
-          <label for="worldSyncTimeout" data-i18n="world.sync_label">每个 tick 最多等慢节点（秒，0 = 不等）</label>
+          <p class="world-note" data-i18n="world.nodes_note">可让多台电脑分担仿真，每台电脑使用自己的模型密钥。每轮开始时先分配手动指定的居民，其余居民由本服务器和已连接的自动节点均分。</p>
+          <p class="world-note" data-i18n="world.nodes_timing">每轮开始后分工固定。设备掉线时，其他设备不会接手。新设备从下一轮开始参与。记忆留在原设备上，继续上次仿真时建议保留原分工。</p>
+          <label for="worldSyncTimeout" data-i18n="world.sync_label">每一步最多等其他设备多久（秒，填 0 不等待）</label>
           <input id="worldSyncTimeout" type="number" min="0" max="600" step="10" value="60">
-          <p class="world-note" id="worldHubLine"></p>
+          <p class="world-note" id="worldHubLine" hidden></p>
+          <p class="world-note cluster-warning" id="worldClusterWarning" role="status" hidden></p>
+          <p class="world-note cluster-warning" id="worldClusterStale" role="alert" data-i18n="world.cluster_stale" hidden>节点状态刷新失败，正在重试。</p>
           <ul class="world-nodes" id="worldNodes"></ul>
           <label for="worldNodeName" data-i18n="world.node_name">节点名称</label>
           <input id="worldNodeName" maxlength="64" data-i18n-placeholder="world.node_name_ph" placeholder="例如：302 机房 7 号机">
-          <label for="worldNodeAgents" data-i18n="world.node_agents">它负责的居民编号</label>
-          <input id="worldNodeAgents" data-i18n-placeholder="world.node_agents_ph" placeholder="例如：11-20, 25">
+          <label for="worldNodeAllocation" data-i18n="world.node_allocation">分配方式</label>
+          <select id="worldNodeAllocation">
+            <option value="manual" data-i18n="world.node_manual">手动指定</option>
+            <option value="auto" data-i18n="world.node_auto">自动均分</option>
+          </select>
+          <label for="worldNodeAgents"><span data-i18n="world.node_agents">它负责的居民编号</span>
+            <input id="worldNodeAgents" required data-i18n-placeholder="world.node_agents_ph" placeholder="例如：11-20, 25">
+          </label>
           <button type="button" class="secondary" id="worldNodeAdd" data-i18n="world.node_add">添加节点</button>
           <div id="worldNodeCommand" hidden>
-            <p class="world-note" data-i18n="world.node_command">在那台电脑的 GAWorld 目录里运行（令牌只显示这一次）：</p>
+            <p class="world-note" data-i18n="world.node_command">请在另一台电脑的 GAWorld 目录中执行以下命令。请现在复制，连接令牌只显示一次。</p>
             <pre id="worldNodeCommandText"></pre>
           </div>
         </div>
@@ -266,6 +354,8 @@
   </dialog>
   <script src="/site/dashboard/i18n.js"></script>
   <script src="/site/community/navigation.js"></script>
+  <script src="/site/console/quick-switch.js"></script>
+  <script src="/site/dashboard/run-recap.js"></script>
   <script src="/site/console/console.js"></script>
 </body>
 </html>

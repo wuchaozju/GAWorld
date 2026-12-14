@@ -131,6 +131,19 @@ def records_dir() -> str:
     return world_file("records") if current_world() else _run_path("records", RECORDS_DIR)
 
 
+def life_event_queue_config() -> dict[str, Any]:
+    """Absolute queue directory shared by dashboard reads, injections and broadcasts."""
+    cfg = effective_config()
+    life = dict(cfg.get("life_events") or {})
+    life["event_dir"] = os.path.join(REPO_ROOT, life.get("event_dir") or "output/life_events")
+    return {"life_events": life, "resident_lifecycle": cfg.get("resident_lifecycle") or {}}
+
+
+def knowledge_history_path():
+    """Cross-population dispatch journal, outside resettable resident memories."""
+    return os.path.join(REPO_ROOT, "output", "dashboard", "knowledge_history.sqlite")
+
+
 def run_log_path() -> str:
     return world_file("run.log") if current_world() else RUN_LOG_PATH
 
@@ -177,7 +190,7 @@ def dashboard_config(root: str | None = None) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
-def effective_config(root: str | None = None) -> dict[str, Any]:
+def effective_config(root: str | None = None, *, city: str | None = None) -> dict[str, Any]:
     """The configuration a fresh process would load, as of right now.
 
     Deliberately *not* ``deepcopy(CONFIG)``. ``CONFIG`` is assembled once at
@@ -196,19 +209,29 @@ def effective_config(root: str | None = None) -> dict[str, Any]:
 
     *root* moves where the machine-local files are read from: the dashboard
     passes nothing and gets its own repository, an exported experiment
-    package passes the workspace it resolved.
+    package passes the workspace it resolved. Pass *city* to preview a toolbar
+    city selection before saving it.
     """
     from gaworld.city.config import apply_city
     from gaworld.settings.defaults import build_default_config
-    from gaworld.settings.overrides import load_env_override, load_environment_config
+    from gaworld.settings.overrides import (
+        apply_agent_concurrency,
+        load_env_override,
+        load_environment_config,
+        scoped_dashboard_config,
+    )
 
     base = root or REPO_ROOT
     cfg = build_default_config()
     env_override = load_env_override()
     world = current_world()
-    deep_update(cfg, dashboard_config(root))
-    if world:
-        deep_update(cfg, worlds.read_config(REPO_ROOT, world["id"]))
+    scope = env_override if city is None else {"city": city, **env_override}
+    dashboard = scoped_dashboard_config(dashboard_config(root), scope, world=bool(world))
+    world_layer = worlds.read_config(REPO_ROOT, world["id"]) if world else {}
+    deep_update(cfg, dashboard)
+    deep_update(cfg, world_layer)
+    if city is not None:
+        cfg["city"] = city
     deep_update(cfg, env_override)
     deep_update(cfg, load_environment_config(cfg.get("environment_config_path")))
     apply_city(cfg, root=base)
@@ -216,6 +239,7 @@ def effective_config(root: str | None = None) -> dict[str, Any]:
         # Last but the environment: a world's paths beat the city's run root.
         deep_update(cfg, worlds.overrides(world["id"]))
     deep_update(cfg, env_override)
+    apply_agent_concurrency(cfg, dashboard, world_layer, env_override)
     return cfg
 
 

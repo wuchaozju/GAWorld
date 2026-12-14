@@ -24,6 +24,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from gaworld.accounts import ownership
 from gaworld.interview import report as report_mod
 from gaworld.interview import store
 from gaworld.interview.aggregate import aggregate
@@ -72,7 +73,16 @@ def _child_env(slug: str) -> dict[str, str]:
         existing = {}
     if not isinstance(existing, dict):
         existing = {}
+    from gaworld import worlds
+    from gaworld.worlds import paths
+
+    world = paths.current_world()
     existing["city"] = slug
+    if world and (not slug or slug == paths.effective_config().get("city")):
+        # The recruitment picker for the current city uses the world's seed copy.
+        # Its interview must use the same residents and private recall store.
+        existing["city"] = paths.effective_config().get("city") or ""
+        paths.deep_update(existing, worlds.overrides(world["id"]))
     env["GAWORLD_CONFIG_OVERRIDES"] = json.dumps(existing, ensure_ascii=False)
     # The child's model calls count against whoever started the interview.
     from gaworld.accounts import usage
@@ -227,6 +237,8 @@ def _stored_questions(session_id: str, round_no: int, questions: list[Any]) -> l
 def _new_session(payload: dict[str, Any], respondents: list[Respondent]) -> dict[str, Any]:
     return {
         "id": store.new_session_id(),
+        **ownership.stamp(),
+        "world_id": store.current_world_id(),
         "title": str(payload.get("title") or "").strip() or "群体采访",
         "context": str(payload.get("context") or "").strip(),
         "provider": str(payload.get("provider") or "").strip(),
@@ -241,18 +253,25 @@ def _new_session(payload: dict[str, Any], respondents: list[Respondent]) -> dict
     }
 
 
+def _followup_session(session_id: str) -> dict[str, Any] | None:
+    if not session_id:
+        return None
+    session = store.load_session(session_id)
+    if session is None or not ownership.visible(session):
+        raise InterviewSpecError(f"找不到会话 {session_id}")
+    if not store.same_world(session):
+        raise InterviewSpecError("请切回这次采访所在的世界，再向原受访者追问。")
+    return session
+
+
 def plan_round(payload: dict[str, Any]) -> dict[str, Any]:
     """Validate a round without running it: what it will ask, and of whom.
 
-    The panel calls this before spending anything, because "我要问 80 个人 5 个
-    问题" is a 400-call commitment and the user should see that number first.
+    The panel estimates answer calls as the user types. The run endpoint
+    validates that same plan before dispatch. Summaries and retries are extra.
     """
-    session = None
     session_id = str(payload.get("session_id") or "").strip()
-    if session_id:
-        session = store.load_session(session_id)
-        if session is None:
-            raise InterviewSpecError(f"找不到会话 {session_id}")
+    session = _followup_session(session_id)
     if session:
         respondents = store.session_respondents(session)
         offset = len(session.get("questions") or [])
@@ -285,19 +304,19 @@ def run_round(payload: dict[str, Any], *, report: ReportFn | None = None) -> dic
             report(max(0.0, min(1.0, fraction)), message)
 
     session_id = str(payload.get("session_id") or "").strip()
-    session = store.load_session(session_id) if session_id else None
-    if session_id and session is None:
-        raise InterviewSpecError(f"找不到会话 {session_id}")
+    session = _followup_session(session_id)
 
     if session is None:
         respondents = normalize_respondents(payload.get("respondents"))
         session = _new_session(payload, respondents)
     else:
         respondents = store.session_respondents(session)
+        # Omitted settings carry forward. An empty string from the editor
+        # deliberately removes the background or restores default routing.
         for key in ("title", "context", "provider"):
-            value = str(payload.get(key) or "").strip()
-            if value:
-                session[key] = value
+            if payload.get(key) is not None:
+                value = str(payload[key]).strip()
+                session[key] = value or ("群体采访" if key == "title" else "")
 
     prior_questions = store.session_questions(session)
     round_no = len(session.get("rounds") or []) + 1

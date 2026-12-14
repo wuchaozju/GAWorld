@@ -29,17 +29,19 @@ MAX_ARMS = 4
 #: The id of the control arm. It never changes: the protocols frozen before
 #: the arms existed use the same id, so their cells stay readable.
 CONTROL_ID = "baseline"
+CONTROL_SEED_OFFSET = 1
 
 #: The mechanisms a comparison may hold equal or let differ, one factor each.
 #: ``roles`` is the role *wording* two teams both work under; ``topology`` is
 #: who talks to whom; ``rounds`` is how long they talk; ``review`` covers
 #: cross-review and the revisions that follow; ``decision`` is how the final
 #: answer is produced; ``prior_vote`` is whether the members answer and vote
-#: once before the discussion starts.
-FACTORS = ("roles", "topology", "rounds", "review", "decision", "prior_vote")
+#: once before the discussion starts; ``rules`` covers the additional text
+#: sent to members, excluding source material and citation metadata.
+FACTORS = ("roles", "topology", "rounds", "review", "decision", "prior_vote", "rules")
 
-#: By default only the communication structure differs. Every other mechanism
-#: is held equal, so a result can be attributed instead of being a bundle.
+#: Before rules became an explicit factor, each arm always used its own
+#: written instructions. Preserve those prompts when an old client submits.
 DEFAULT_FACTORS = {
     "roles": "same",
     "topology": "candidate",
@@ -47,6 +49,7 @@ DEFAULT_FACTORS = {
     "review": "same",
     "decision": "same",
     "prior_vote": "same",
+    "rules": "candidate",
 }
 
 #: What an arm's own rules ask for about the order of the vote and the
@@ -109,13 +112,12 @@ def resolve_factors(payload) -> dict:
         return dict(DEFAULT_FACTORS)
     if not isinstance(incoming, dict) or set(incoming) - set(FACTORS):
         raise ValueError("对比因子不合法")
-    factors = {name: incoming.get(name, "same") for name in FACTORS}
-    for value in factors.values():
-        if value not in {"same", "candidate"}:
+    for value in incoming.values():
+        if value not in ("same", "candidate"):
             raise ValueError("对比因子只能是 same 或 candidate")
-    if all(value == "same" for value in factors.values()):
+    if "candidate" not in incoming.values():
         raise ValueError("至少要有一个因子允许不同，否则没有可比较的差异")
-    return factors
+    return {name: incoming.get(name, "candidate" if name == "rules" else "same") for name in FACTORS}
 
 
 def apply_factors(candidate, control, factors, *, align_roles=True):
@@ -139,15 +141,26 @@ def apply_factors(candidate, control, factors, *, align_roles=True):
         result["decision"] = candidate["decision"]
     if factors["prior_vote"] == "same":
         result["prior_vote"] = candidate["prior_vote"]
+    if factors.get("rules") == "same":
+        result["rules"] = [dict(rule) for rule in candidate.get("rules") or []]
     return result
 
 
-def differing_factors(candidate, control):
+def _rule_texts(method):
+    """Match the ordered, nonempty instructions that reach the model."""
+    texts = (str(rule.get("text", "")).strip() for rule in method.get("rules") or [])
+    return [text for text in texts if text]
+
+
+def differing_factors(candidate, control, *, separate_graphs=False):
     """The factors that actually differ once the control has been aligned."""
     changed = []
     if list(candidate["roles"]) != list(control["roles"]):
         changed.append("roles")
-    if digest(candidate["topology"]) != digest(control["topology"]):
+    topology = control["topology"]
+    if digest(candidate["topology"]) != digest(topology) or (
+        separate_graphs and topology["kind"] == "random" and 0 < topology.get("probability", 0.5) < 1
+    ):
         changed.append("topology")
     if candidate["rounds"] != control["rounds"]:
         changed.append("rounds")
@@ -159,6 +172,8 @@ def differing_factors(candidate, control):
         changed.append("decision")
     if bool(candidate.get("prior_vote")) != bool(control.get("prior_vote")):
         changed.append("prior_vote")
+    if _rule_texts(candidate) != _rule_texts(control):
+        changed.append("rules")
     return changed
 
 
@@ -170,9 +185,10 @@ def candidate_id(index):
 def seed_offset(index):
     """The seed offset of the candidate at ``index``.
 
-    The primary candidate keeps offset 0 and the control keeps offset 1, so
+    The primary candidate starts at offset 0 and the control at offset 1, so
     a two-arm study draws exactly the seeds it drew before the arms existed.
-    The extra candidates follow with 2, 3, ...
+    The extra candidates follow with 2, 3, ... New paired rule comparisons
+    share a draw with the control when the graph is held fixed.
     """
     return 0 if index == 0 else index + 1
 
@@ -202,7 +218,7 @@ def arms_of(spec):
             "label": (spec.get("baseline") or {}).get("name") or "对照",
             "method": spec["baseline"],
             "factors": factors,
-            "seed_offset": 1,
+            "seed_offset": CONTROL_SEED_OFFSET,
             "is_control": True,
         },
     ]
@@ -251,7 +267,18 @@ def code_fingerprint():
     return digest({p.name: digest(p.read_text()) for p in sorted(files)})
 
 
-def _candidates(payload, members, primary, primary_factors, custom):
+def _comparison_method(payload):
+    """Reject lossy truncation before freezing rules and their provenance."""
+    method = normalize_method(payload)
+    for raw, rule in zip(payload.get("rules", []), method["rules"], strict=True):
+        if any(str(raw.get(key, "")) != rule[key] for key in ("text", "quote")):
+            raise ValueError("每条治理规则和引文分别不能超过 4000 字")
+    if any(str(payload.get("source", {}).get(key, "")) != method["source"][key] for key in ("title", "text")):
+        raise ValueError("规则来源标题不能超过 500 字，正文不能超过 60000 字")
+    return method
+
+
+def _candidates(payload, members, primary, primary_factors, control):
     """The candidates of a comparison: the primary one and the extra ones.
 
     Every candidate carries its own factor table. The table says which
@@ -279,7 +306,7 @@ def _candidates(payload, members, primary, primary_factors, custom):
     for position, item in enumerate(extra, start=1):
         if not isinstance(item, dict):
             raise ValueError("候选组织不合法")
-        method = normalize_method(item.get("method"))
+        method = _comparison_method(item.get("method"))
         if len(method["roles"]) != len(members):
             raise ValueError(f"候选组织「{method['name']}」的角色数量必须与居民数量一致")
         label = str(item.get("label") or "").strip()
@@ -300,6 +327,15 @@ def _candidates(payload, members, primary, primary_factors, custom):
     labels = [item["label"] for item in candidates]
     if len(set(labels)) != len(labels):
         raise ValueError("候选组织的名称不能重复，请给每个候选起一个能区分的名称")
+    for arm, request in zip(candidates, [payload, *extra], strict=True):
+        if arm["factors"]["rules"] == "same":
+            arm["method"]["rules"] = [dict(rule) for rule in control["rules"]]
+        # Equal random-graph parameters alone do not give paired members
+        # equal neighbours. Share the control's draw when the new factor
+        # table fixes the graph. Preserve all legacy per-arm seeds.
+        requested = request.get("factors") or payload.get("factors") or {}
+        if "rules" in requested and arm["factors"]["topology"] == "same":
+            arm["seed_offset"] = CONTROL_SEED_OFFSET
     return candidates
 
 
@@ -310,12 +346,12 @@ def prepare(payload, members):
     (cells, calls, wall clock, whether the declared limits fit) before the
     study is saved.
     """
-    candidate = normalize_method(payload["candidate"])
+    candidate = _comparison_method(payload.get("candidate"))
     if len(members) != len(candidate["roles"]) or len({m["id"] for m in members}) != len(members):
         raise ValueError("请选择与角色数量相同、编号唯一的居民")
     custom = payload.get("baseline") == "custom"
     control_raw = (
-        normalize_method(payload.get("baseline_method"))
+        _comparison_method(payload.get("baseline_method"))
         if custom
         else baseline(payload.get("baseline", "random"), len(members))
     )
@@ -323,9 +359,7 @@ def prepare(payload, members):
         raise ValueError("对照组织的角色数量必须与候选组织一致")
     factors = resolve_factors(payload)
     control = apply_factors(candidate, control_raw, factors, align_roles=not custom)
-    changed = differing_factors(candidate, control)
-    scope = "topology" if changed == ["topology"] else "whole_method"
-    candidates = _candidates(payload, members, candidate, factors, custom)
+    candidates = _candidates(payload, members, candidate, factors, control)
     arms = list(candidates)
     arms.append(
         {
@@ -333,13 +367,23 @@ def prepare(payload, members):
             "label": control["name"],
             "method": control,
             "factors": factors,
-            "seed_offset": 1,
+            "seed_offset": CONTROL_SEED_OFFSET,
             "is_control": True,
         }
     )
     changed_by_arm = {
-        arm["id"]: ([] if arm["is_control"] else differing_factors(arm["method"], control)) for arm in arms
+        arm["id"]: differing_factors(
+            arm["method"], control, separate_graphs=arm["seed_offset"] != CONTROL_SEED_OFFSET
+        )
+        for arm in arms
     }
+    changed = changed_by_arm[candidate_id(0)]
+    combined = {key for differences in changed_by_arm.values() for key in differences}
+    scope = "whole_method"
+    if changed in (["topology"], ["rules"]) and combined == set(changed):
+        scope = changed[0]
+    if {k for k, v in factors.items() if v == "candidate"} == {"rules"} and "rules" not in changed:
+        raise ValueError("单独比较治理规则时，候选和对照必须使用不同的规则文本")
     for arm in arms:
         arm["fidelity"] = fidelity(arm["method"])
     bank = payload.get("benchmark")

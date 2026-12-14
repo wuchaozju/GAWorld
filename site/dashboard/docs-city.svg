@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 284">
+  <defs>
+    <linearGradient id="paper"><stop stop-color="#fffcdf"/><stop offset=".42" stop-color="#fffef3"/><stop offset=".5" stop-color="#c5ddc3"/><stop offset=".57" stop-color="#ffffed"/><stop offset="1" stop-color="#fbf8d7"/></linearGradient>
+    <pattern id="windows" width="10" height="12" patternUnits="userSpaceOnUse"><path d="M1 2h5v7H1z" fill="#29715e"/></pattern>
+    <pattern id="glass" width="7" height="9" patternUnits="userSpaceOnUse"><path d="M1 1h4v6H1z" fill="#b9e0be"/></pattern>
+    <g id="poplar" stroke="#235d4a" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6">
+      <path d="M-1 0v-21"/><path d="M0-9c-15 0-6-36 0-40 5 4 16 40 0 40Z" fill="#73b683"/>
+      <path d="M0-10c5 1 13-3 0-38 2 13 0 29-5 36Z" fill="#2e8864" stroke="none"/>
+    </g>
+    <g id="tree" stroke="#225b48" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6">
+      <path d="M0 0v-18"/><path d="M-1-7c-13 0-17-12-11-20 1-18 24-18 24 1 7 8 0 19-13 19Z" fill="#b7d877"/>
+      <path d="M6-35Q12-19-9-11Q3-5 10-13Q17-19 11-26Q11-33 6-35" fill="#7eb459" stroke="none"/>
+      <path d="M0-5v-16m0 7-4-4" fill="none"/>
+    </g>
+    <g id="house" stroke="#245e4d" stroke-width="1.6" stroke-linejoin="round">
+      <path fill="#97c3a1" d="m0 0-19-6v-29l19 7z"/>
+      <path fill="#fff1c8" d="M0 0v-28l15-20 15 11v28Z"/>
+      <path fill="#d87a40" d="m-23-34 15-20 23 6L0-27z"/>
+      <path fill="none" d="m-1-26 16-22 18 13"/>
+      <path fill="#296552" stroke="none" d="M6-14v-10l5-1v9zm11-4v-9l6-1v9zM-14-17v-10l5 2v10z"/>
+    </g>
+    <path id="cloud" d="M0 0h74m-64-5c3-7 9-9 15-7 7-20 30-16 32 1 7-2 12 0 14 6Z" stroke="#76aa96" stroke-width="1.4" fill="#fafbee"/>
+  </defs>
+  <!-- The skyline behind the book. -->
+  <circle cx="349" cy="97" r="65" fill="#f8cb6e"/>
+  <use href="#cloud" x="63" y="98"/><use href="#cloud" x="402" y="81"/>
+  <path fill="#91c5ae" opacity=".58" d="M23 177q48-96 107-45l27-42q31-36 75 32l38 15q56-78 99-33l33 19q43-49 115 52Z"/>
+  <g fill="none" stroke="#46816f" stroke-linecap="round" stroke-width="1.5">
+    <path d="M35 170q24-34 60-32m313-13q46-42 92 30M114 69q7 0 10 5 4-7 12-8m-4-9q5 0 8 4 1-5 8-6m163-17q5 0 8 4 1-5 8-6M433 36q8 1 12 7 3-6 12-8"/>
+    <path stroke-dasharray="3 6" d="M44 142C14 43 204 7 307 70s152 41 174 12"/>
+    <circle cx="71" cy="80" r="4" fill="#fffced"/><circle cx="298" cy="65" r="4" fill="#fffced"/>
+  </g>
+  <g stroke="#1b5646" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Binding, page edges and a ribbon bookmark. -->
+    <path d="M28 200q90-61 196-44h106q94-11 180 44l-3 7-204 52q-24 21-55 2L30 208Z" fill="#1c6353"/>
+    <path d="M41 179v19l208 54q23 19 50 0l198-53v-19l-220 48Z" fill="#f6edc9"/>
+    <path fill="none" stroke-width="1" stroke="#829a77" d="m43 192 201 53q26 8 27 12m224-71-192 51-24 11M46 186l174 45m273-39-140 37"/>
+    <path fill="#e28a43" d="m365 223 40-11 36 30-25-3-8 13Z"/>
+    <path d="M40 179q99-79 232-38 117-50 227 38l-140 37q-68 7-85 31-14-14-77-26Z" fill="url(#paper)"/>
+    <path fill="none" stroke="#72a289" stroke-width="1.2" d="M61 176q91 15 154 35 28 5 47 21m27-1q25-19 73-22l114-31m-229 32q13 5 18 12m31-5q9-10 39-13"/>
+    <path fill="#b8d99e" stroke="none" d="m83 168 99 28 57-11q37 1 62 12l55-1 104-28q-18-53-186-27Q163 117 83 168Z"/>
+    <path fill="#64b8ab" stroke="#498f80" stroke-width="1.2" d="M112 161q38 3 78 20c43 18 114-13 145-10-6 15-45 13-55 29q-10 10-6 40-17-48-58-43c-60 7-42-15-104-36Z"/>
+    <path fill="none" stroke="#d6f1de" stroke-width="1.3" d="m232 189 25-2m-46 4-18 1m74 6 19-11m-16 18 3-4"/>
+    <!-- Office towers and roof terraces. -->
+    <path fill="#fff7d4" d="M199 157V52l40-12 23 9v109Z"/>
+    <path fill="#519479" d="m239 40 23 9v105l-23 2Z"/>
+    <path fill="#b7d4ad" d="m199 52 40-12 23 9-40 13Z"/>
+    <path fill="#fff7d4" d="M199 52l23 10v95l-23-3Z"/>
+    <path d="M222 62l40-13v108l-40 3Z" fill="#39816e"/>
+    <path d="M228 69v77m8-80v80m8-82v82m8-84v84" stroke="#bde1b8" stroke-width="3.8"/>
+    <path d="M205 65v69m8-66v71" stroke="#54896a" stroke-width="3.5"/>
+    <path d="M229 43V20m7 21V31M216 49l16-5 10 4-17 5Z" fill="#317062"/>
+    <path d="M153 145V91l32-9 21 8v68Z" fill="#d8e6be"/>
+    <path d="m153 91 21 8 32-9m-32 9v53" fill="none"/>
+    <path d="m177 103 26-8v55l-26-4Z" fill="url(#windows)" stroke="none"/>
+    <path d="m157 99 13 5v35l-13-4Z" fill="#559779" stroke="none"/>
+    <path d="M276 130V81l27-9 14 6v66Z" fill="#f4f0cc"/>
+    <path d="m276 81 14 6 27-9v58l-27 7V87" fill="#57977c"/>
+    <path d="M294 89l19-6v50l-19 6Z" fill="url(#glass)" stroke="none"/>
+    <use href="#poplar" transform="translate(143 150) scale(1.22)"/><use href="#tree" x="123" y="157"/>
+    <use href="#house" x="180" y="171"/><use href="#tree" x="208" y="170"/>
+    <use href="#poplar" transform="translate(227 163) scale(1.27)"/>
+    <use href="#house" transform="translate(246 169) scale(.86)"/>
+    <use href="#tree" transform="translate(273 162) scale(.7)"/>
+    <use href="#poplar" transform="translate(424 157) scale(1.14)"/>
+    <use href="#tree" x="445" y="162"/>
+    <!-- Civic hall. -->
+    <path d="m316 165 55-15 27 10-54 16Z" fill="#e1dcbc"/>
+    <path fill="#9fc7a3" d="M308 151v-33l51-15 34 12v37l-50 14Z"/>
+    <path fill="#fff7d6" d="M343 166v-35l50-16v37Z"/>
+    <path fill="#569278" d="m301 118 20-32 37-11 10 18-27 39Z"/>
+    <path fill="#ffefc3" d="m340 132 28-39 31 22Z"/>
+    <path d="m342 137 52-16m-52 40 52-15m-45-10v19m11-22v19m11-22v19m11-22v19" fill="none" stroke-width="3.5"/>
+    <path d="M316 128v17m10-13v17m9-14v17" stroke-width="4"/>
+    <circle cx="369" cy="113" r="4.5" fill="#da8449"/>
+    <path d="M341 79V57l17 5-17 6" fill="#e08144"/>
+    <use href="#tree" x="307" y="167"/><use href="#tree" x="400" y="164"/>
+    <use href="#poplar" transform="translate(412 172) scale(.8)"/>
+    <use href="#tree" transform="translate(125 176) scale(.76)"/>
+    <use href="#poplar" x="101" y="173"/>
+    <path d="M236 177q28-20 73 10l-10 4q-26-12-32-3l-15 1-16-6Z" fill="#fff8d9"/>
+    <path d="M236 177q22-7 64 13m-42-3v-10m35 10v-9" fill="none"/>
+    <use href="#tree" transform="translate(347 188) scale(.76)"/><use href="#tree" transform="translate(362 183) scale(.49)"/>
+    <path fill="none" stroke="#729461" stroke-width="1.4" d="m152 173-10 2m48 23 27 5m204-22-32 9m-60-3-12 3m-104-16 8 1m-61-1-6 2"/>
+    <!-- Map pin above the station. -->
+    <path d="M180 79c-2-4-16-17-16-28a16 16 0 0 1 32 0c0 11-14 24-16 28Z" fill="#ef9051"/>
+    <circle cx="180" cy="51" r="6.5" fill="#fff8d9"/>
+  </g>
+</svg>

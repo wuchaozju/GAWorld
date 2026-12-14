@@ -160,6 +160,7 @@ def run_round(
             return transcript
 
         history = _history_pairs(spec, respondent)
+        total_questions = len(history) + len(spec.questions)
         for index, question in enumerate(spec.questions, start=1):
             prompt = build_turn_prompt(
                 persona=persona,
@@ -168,7 +169,7 @@ def run_round(
                 material=material.get(question.id),
                 history=history,
                 turn_no=len(history) + 1,
-                total=len(history) + len(spec.questions),
+                total=total_questions,
             )
             try:
                 raw, note = _ask_one(ask_fn, respondent, question, prompt, material.get(question.id))
@@ -189,8 +190,9 @@ def run_round(
         return []
     workers = max(1, min(spec.concurrency, len(spec.respondents)))
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="interview") as pool:
-        futures = [pool.submit(contextvars.copy_context().run, work, respondent)
-                   for respondent in spec.respondents]
+        futures = [
+            pool.submit(contextvars.copy_context().run, work, respondent) for respondent in spec.respondents
+        ]
         transcripts = [future.result() for future in futures]
     return transcripts
 

@@ -1,5 +1,7 @@
 import copy
 import importlib.util
+import json
+import threading
 
 import pytest
 
@@ -123,6 +125,71 @@ def test_context_selects_configured_default_model(env, monkeypatch):
     monkeypatch.setattr(api, "providers", lambda: [{"name": "test", "model": "fixture"}])
     value, status = api.handle_get(api.PREFIX + "/context")
     assert status == 200 and value["default_provider"] == "test"
+    assert "rules" in value["factors"]
+
+
+def test_governance_only_comparison_pairs_prompts_and_reuses_the_exact_method(env, tmp_path):
+    from tests.test_organization_cooperation import service
+
+    api, methods, _ = env
+    rule = "先各自列出依据，再核对遗漏。"
+    candidate = {
+        **baseline("random", 3),
+        "rules": [{"text": rule, "quote": "private citation", "origin": "source"}],
+        "source": {"title": "governance", "text": "private source"},
+        "description": "private description",
+        "review": True,
+        "revisions": 1,
+        "decision": "synthesis",
+    }
+    payload = {
+        "candidate": candidate,
+        "factors": {"rules": "candidate"},
+        "agent_ids": [1, 2, 3],
+        "count": 1,
+        "repeats": 1,
+        "provider": "test",
+    }
+    plan, status = api.handle_post(api.PREFIX + "/plan", payload)
+    assert status == 200 and plan["scope_factors"] == ["rules"]
+    draft, status = api.handle_post(api.PREFIX, payload)
+    assert status == 201, draft
+    spec = draft["protocol"]
+    assert spec["scope"] == "rules"
+    assert spec["baseline"]["rules"] == []
+    assert spec["baseline"]["source"] == {"title": "", "text": ""}
+    assert spec["baseline"]["description"] == ""
+    assert spec["candidate"] == candidate
+    url = api.PREFIX + "/" + draft["id"]
+    assert api.handle_post(url + "/run", {})[1] == 202
+    record = api.database().audit(draft["id"])
+    assert record["status"] == "completed"
+    assert record["rows"][0]["edges"] == record["rows"][1]["edges"]
+    calls = record["states"]["0:0:candidate"]["calls"]
+    controls = record["states"]["0:0:baseline"]["calls"]
+    assert calls and controls
+    for left, right in zip(calls, controls, strict=True):
+        assert "private " not in left["prompt"] and "private " not in right["prompt"]
+        assert rule not in right["prompt"]
+        actual = json.loads(left["prompt"])
+        assert actual["instructions"].pop() == rule
+        assert actual == json.loads(right["prompt"])
+    assert "比较范围：治理规则" in api.handle_get(url + "/export")[0]["markdown"]
+    saved, status = api.handle_post(url + "/save-method", {})
+    assert status == 201, saved
+    chosen = methods.resolve(saved["id"], 1)
+    assert chosen["method"] == candidate
+    prompts = []
+
+    def answer(prompt, **kwargs):
+        prompts.append(prompt)
+        return '{"answer":"done"}'
+
+    svc = service(tmp_path, answer)
+    session = svc.create_cooperation([1, 2, 3], task="prepare report", organization_method=chosen)
+    svc.run_session(session.id)
+    assert svc.get_session(session.id)["status"] == "completed"
+    assert prompts and all(rule in prompt and "private " not in prompt for prompt in prompts)
 
 
 def test_cooldown_blocks_model_calls_and_recovery_only_saves_settings(env, monkeypatch):
@@ -220,10 +287,13 @@ def test_pause_after_inflight_answer_then_resume_reuses_answer(env, monkeypatch)
     assert code == 201, value
     url = api.PREFIX + "/" + value["id"]
     submitted = []
+    dispatch = threading.Lock()
 
     def call(prompt, **kw):
-        submitted.append(prompt)
-        if len(submitted) == 1:
+        with dispatch:
+            first = not submitted
+            submitted.append(prompt)
+        if first:
             paused, code = api.handle_post(url + "/pause", {})
             assert code == 200 and paused["control"] == "pause"
         return '{"answer":"A"}'
@@ -232,17 +302,24 @@ def test_pause_after_inflight_answer_then_resume_reuses_answer(env, monkeypatch)
     assert api.handle_post(url + "/run", {})[1] == 202
     paused = api.database().get(value["id"])
     assert paused["status"] == "paused"
-    cell = next(iter(paused["states"]))
-    assert len(api.database().load_state(value["id"], cell)["calls"]) == 1
+    # Parallel lanes can checkpoint in a different order from request dispatch.
+    paid = {
+        cell: [c["prompt"] for c in api.database().load_state(value["id"], cell)["calls"]]
+        for cell in paused["states"]
+    }
+    assert sorted(p for prompts in paid.values() for p in prompts) == sorted(submitted)
+    assert submitted
     before = len(submitted)
     assert api.handle_post(url + "/resume", {})[1] == 202
     complete = api.database().get(value["id"])
     assert complete["status"] == "completed"
     assert len(complete["rows"]) == 4
     # The answer that was already paid for is not asked for twice.
-    evidence = api.database().load_state(value["id"], cell)
-    assert evidence["calls"][0]["prompt"] == submitted[0]
-    assert sum(a["prompt"] == submitted[0] for a in evidence["attempts"]) == 1
+    for cell, prompts in paid.items():
+        evidence = api.database().load_state(value["id"], cell)
+        assert [c["prompt"] for c in evidence["calls"][: len(prompts)]] == prompts
+        for prompt in set(prompts):
+            assert sum(a["prompt"] == prompt for a in evidence["attempts"]) == prompts.count(prompt)
     assert len(submitted) > before
 
 

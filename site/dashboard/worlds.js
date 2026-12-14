@@ -145,10 +145,15 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   function applyPreset(preset) {
     state.spec.name = preset.name;
+    state.spec.execution_mode = preset.execution_mode || "";
     state.spec.worlds = preset.worlds.map(function (world) {
       return newWorld(world.label, world.events, world);
     });
     state.spec.baseline = state.spec.worlds[0].key;
+    if (preset.sim_days) state.spec.sim_days = preset.sim_days;
+    if (preset.sample_size) {
+      state.spec.agent_ids = state.overview.agents.slice(0, preset.sample_size).map(function (r) { return r.id; }).join(",");
+    }
     if (preset.replicates) state.spec.replicates = preset.replicates;
     renderDesign();
   }
@@ -167,6 +172,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       seeds: seeds,
       agent_ids: agents,
       llm_provider: state.spec.llm_provider || null,
+      execution_mode: state.spec.execution_mode || "",
       fast: !!state.spec.fast,
       max_parallel: Number(state.spec.max_parallel) || 2,
       baseline_id: state.spec.baseline,
@@ -252,7 +258,16 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         "  <label class=\"pw-baseline-pick\"><input type=\"radio\" name=\"pwBaseline\" data-baseline=\"" +
              world.key + "\"" + (isBaseline ? " checked" : "") + " /> " + esc(__("pw.as_baseline")) + "</label>",
         isBaseline ? "" : worldMeta(world),
-        configLines(world),
+        technologyDateField(world),
+        spec.execution_mode === "civic_window" && world.config.civic_window
+          ? world.config.civic_window.opening_hours
+            ? "<p>" + esc(world.config.civic_window.opening_hours.map(function (pair) {
+                return civicTime(pair[0] * 60) + "–" + civicTime(pair[1] * 60);
+              }).join(" / ")) + "</p>"
+            : field("", civicLabel("opening"), '<input type="number" min="0" max="16" step="1" data-world="' +
+              esc(world.key) + '" data-field="opening_hour" value="' + esc(world.config.civic_window.opening_hour) + '" />')
+          : spec.execution_mode === "wage_relief" ? "<p>" + esc(wageText(world.config.wage_relief.direct_link ? "direct" : "directory")) + " · " +
+              esc(wageText(world.config.wage_relief.accepted_first ? "accepted_first" : "debt_order")) + "</p>" : configLines(world),
         "  <div class=\"pw-events\">" + events + "</div>",
         "  <button type=\"button\" class=\"pw-addevent\" data-addevent=\"" + world.key + "\">" + esc(__("pw.add_event")) + "</button>",
         "</div>",
@@ -290,8 +305,18 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return out;
   }
 
+  function technologyDateField(world) {
+    var tech = world.config.work_technology;
+    if (!tech || tech.launch_day == null) return "";
+    return field("", __("pw.technology_launch_day"),
+      '<input type="number" min="1" step="1" data-world="' + esc(world.key) +
+      '" data-field="launch_day" value="' + esc(tech.launch_day) + '" />');
+  }
+
   function configLines(world) {
-    var lines = flattenConfig(world.config, "");
+    var lines = flattenConfig(world.config, "").filter(function (line) {
+      return line.indexOf("work_technology.launch_day = ") !== 0;
+    });
     if (!lines.length) return "";
     return "  <p class=\"pw-config\"><span>" + esc(__("pw.config_label")) + "</span>" +
       lines.map(esc).join("<br>") + "</p>";
@@ -314,6 +339,8 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   }
 
   function renderDesign() {
+    el("pwDesign").classList.toggle("pw-civic-design", ["civic_window", "wage_relief"].includes(state.spec.execution_mode));
+    el("pwDesign").classList.toggle("pw-wage-design", state.spec.execution_mode === "wage_relief");
     renderShared();
     renderPresets();
     renderSweep();
@@ -361,6 +388,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   }
 
   function applySweep(result) {
+    state.spec.execution_mode = "";
     state.spec.name = __f("pw.sweep_name", { label: result.label || result.path });
     state.spec.worlds = (result.worlds || []).map(function (world) {
       return newWorld(world.label, world.events, world);
@@ -884,7 +912,187 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       (lines.length ? "<div style=\"margin-top:4px\">" + lines.join("<br/>") + "</div>" : ""));
   }
 
+  function civicTime(minute) {
+    return [Math.floor(minute / 60), minute % 60].map(function (v) { return String(v).padStart(2, "0"); }).join(":");
+  }
+
+  function civicLabel(key) { return __("pw.civic." + key); }
+
+  function renderCivicTimeline() {
+    var pick = el("pwCivicPick");
+    var worlds = state.report.civic_window.worlds;
+    var selected = Number(pick.value || pick.dataset.initial);
+    el("pwCivicTimeline").innerHTML = gwHTML(worlds.map(function (world) {
+      var r = world.residents.find(function (person) { return person.id === selected; });
+      if (!r) return "";
+      var entries = r.events.map(function (e) {
+        return "<li><time>" + esc(__f("pw.civic.clock", {day: e.day, time: civicTime(e.minute)})) +
+          "</time> " + esc(civicLabel(e.kind)) + "</li>";
+      });
+      return "<section><h3>" + esc(world.label) + " · " + esc(civicLabel(r.status)) + "</h3>" +
+        "<p class='pw-hint'>" + esc(__f("pw.civic.constraints", {start: civicTime(r.free), end: civicTime(r.until),
+          trip: r.trip, patience: r.patience})) + "</p><ol>" + entries.join("") + "</ol></section>";
+    }).join(""));
+  }
+
+  function renderCivicReplication(group) {
+    var panel = el("pwCivicSeeds");
+    panel.hidden = !group;
+    if (!group) return;
+    function table(rows, withSeed) {
+      var headings = (withSeed ? ["seed"] : []).concat(["scheme", "day", "evening", "floor", "overall"]);
+      return "<div class='pw-table'><table><thead><tr>" + headings.map(function (key) {
+        return "<th>" + esc(civicLabel(key)) + "</th>";
+      }).join("") + "</tr></thead><tbody>" + rows.map(function (r) {
+        return "<tr>" + (withSeed ? "<td>" + esc(r.seed) + "</td>" : "") + "<th>" + esc(r.label) + "</th>" +
+          ["day", "evening", "floor", "overall"].map(function (key) {
+            return "<td>" + fmt(100 * r[key], 1) + "%</td>";
+          }).join("") + "</tr>";
+      }).join("") + "</tbody></table></div>";
+    }
+    panel.innerHTML = gwHTML("<h3>" + esc(civicLabel("across")) + "</h3><p class='pw-hint'>" +
+      esc(__f("pw.civic.seed_method", {seeds: group.seeds.join(", ") || "—"})) + "</p>" +
+      (group.excluded.length ? "<p>" + esc(__f("pw.civic.excluded", {seeds: group.excluded.join(", ")})) + "</p>" : "") +
+      table(group.averages, false) + "<details><summary>" + esc(civicLabel("per_seed")) + "</summary>" +
+      table(group.rows, true) + "</details>");
+  }
+
+  function renderCivicWindow() {
+    var study = state.report && state.report.civic_window;
+    el("pwCivicCard").hidden = !study;
+    el("pwCivicCard").parentElement?.classList.toggle("pw-civic-only", state.report?.spec?.execution_mode === "civic_window" && !!study);
+    if (!study) return;
+    renderCivicReplication(state.report.civic_replication);
+    el("pwCivicSeedTitle").hidden = !state.report.civic_replication;
+    if (state.report.civic_replication) el("pwCivicSeedTitle").textContent = __f("pw.civic.single_seed", {seed: state.report.seed});
+    var worlds = study.worlds;
+    function row(label, cells) {
+      return "<tr><th scope='row'>" + esc(label) + "</th>" +
+        cells.map(function (cell) { return "<td>" + esc(cell) + "</td>"; }).join("") + "</tr>";
+    }
+    var lines = ["days", "need", "completed", "not_arrived", "left_queue", "visits", "total_minutes", "minutes_per_completion"].map(function (key) {
+      return row(civicLabel(key === "completed" ? "completed_count" : key), worlds.map(function (w) {
+        if (key === "minutes_per_completion") return w[key] == null ? "—" : fmt(w[key], 1);
+        if (key === "completed" && w.rate != null) return w.completed + " (" + fmt(w.rate * 100, 1) + "%)";
+        return w[key];
+      }));
+    });
+    ["day", "evening", "flex"].forEach(function (shift) {
+      lines.push(row(civicLabel(shift) + " · " + civicLabel("by_shift"), worlds.map(function (w) {
+        var group = w.shifts[shift];
+        return group.need ? group.completed + " / " + group.need : "—";
+      })));
+    });
+    el("pwCivicMetrics").innerHTML = gwHTML("<table><thead><tr><th>" + esc(civicLabel("measure")) + "</th>" +
+      worlds.map(function (w) { return "<th scope='col'>" + esc(w.label) + "<br>" + (w.periods || [[w.opening, w.opening + 480]]).map(function (pair) {
+          return civicTime(pair[0]) + "–" + civicTime(pair[1]);
+        }).join(" / ") + "</th>"; }).join("") + "</tr></thead><tbody>" + lines.join("") + "</tbody></table>");
+    var base = worlds.find(function (w) { return w.id === state.report.baseline_id; }) || worlds[0];
+    var others = worlds.filter(function (w) { return w.id !== base.id; });
+    el("pwCivicComparison").textContent = study.paired ? others.map(function (w) {
+      return __f("pw.civic.delta", {world: w.label, base: base.label, count: signed(w.completed - base.completed, 0),
+        pp: signed((w.rate - base.rate) * 100, 1)});
+    }).join(" ") : civicLabel("incomplete");
+    var pick = el("pwCivicPick");
+    pick.hidden = !study.paired;
+    if (!study.paired) { el("pwCivicTimeline").innerHTML = gwHTML(""); return; }
+    var previous = Number(state.civicResident || pick.value);
+    state.civicResident = null;
+    var statuses = others.map(function (w) { return new Map(w.residents.map(function (r) { return [r.id, r.status]; })); });
+    function different(r) { return statuses.some(function (m) { return m.get(r.id) !== r.status; }); }
+    var residents = base.residents.slice().sort(function (a, b) { return Number(different(b)) - Number(different(a)) || a.id - b.id; });
+    var chosen = residents.find(function (r) { return r.id === previous; }) || residents[0];
+    pick.dataset.initial = String(chosen.id);
+    pick.innerHTML = gwHTML(residents.map(function (r) {
+      return "<option value='" + esc(r.id) + "'" + (chosen.id === r.id ? " selected" : "") + ">" +
+        esc(r.name + " (#" + r.id + ") · " + civicLabel(r.shift) + (different(r) ? " · " + civicLabel("changed") : "")) + "</option>";
+    }).join(""));
+    renderCivicTimeline();
+  }
+
+  function wageText(key) { return __("pw.wage." + key); }
+
+  function wageAmount(cents) {
+    return (cents / 100).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  }
+
+  function renderWageEvents() {
+    var pick = el("pwWagePick");
+    var id = Number(pick.value || pick.dataset.initial);
+    var data = state.report.wage_relief;
+    el("pwWageEvents").innerHTML = gwHTML(data.worlds.map(function (world) {
+      var r = world.residents.find(function (person) { return person.id === id; });
+      if (!r) return "";
+      var timeline = r.events.map(function (e) {
+        var detail = wageText(e.kind);
+        if (e.kind === "notice") detail += " · " + wageText(world.direct_link ? "direct" : "directory");
+        if (e.kind === "submitted") detail += " · " + wageText(r.channel);
+        if (e.kind === "verified") detail += " · " + wageAmount(e.remaining_cents);
+        if (e.kind === "credited") detail += " · " + wageAmount(e.cents);
+        return "<li>" + esc(__f("pw.wage.event", {day:e.day, detail:detail})) + "</li>";
+      }).join("");
+      return "<section><h3>" + esc(world.label) + "</h3><p>" +
+        esc(__f("pw.wage.notice_amounts", {due:wageAmount(r.notice.due_cents), paid:wageAmount(r.notice.paid_cents),
+          recovered:wageAmount(r.recovered_cents), balance:wageAmount(r.remaining_cents)})) + "</p><ol>" + timeline + "</ol></section>";
+    }).join(""));
+  }
+
+  function renderWageRelief() {
+    var card = el("pwWageCard");
+    var data = state.report && state.report.wage_relief;
+    card.hidden = !data;
+    card.parentElement?.classList.toggle("pw-wage-only", !!data);
+    if (!data) return;
+    var pick = el("pwWagePick");
+    pick.disabled = !data.paired;
+    if (!data.paired) {
+      el("pwWageMetrics").textContent = wageText("incomplete");
+      pick.innerHTML = gwHTML("");
+      el("pwWageEvents").innerHTML = gwHTML("");
+      return;
+    }
+    var keys = ["cohort","original_cents","submitted","application_pct","accepted","pending","recovered_cents",
+      "remaining_cents","wait_to_apply","queue_wait","wait_to_credit","no_credit","wait_to_full","not_fully_paid"];
+    el("pwWageMetrics").innerHTML = gwHTML("<table><thead><tr><th>" + esc(civicLabel("measure")) + "</th>" +
+      data.worlds.map(w=>"<th>" + esc(w.label) + "</th>").join("") + "</tr></thead><tbody>" +
+      keys.map(key => "<tr><th>" + esc(wageText(key)) + "</th>" +
+        data.worlds.map(function (w) {
+          var value = w.metrics[key];
+          return "<td>" + esc(value == null ? "—" : key.endsWith("_cents") ? wageAmount(value) :
+            value.toLocaleString(undefined, {maximumFractionDigits:2})) + "</td>";
+        }).join("") + "</tr>").join("") + "</tbody></table>");
+    var priority = data.priority_metrics;
+    if (priority) {
+      var first = priority.both_filed.first_credit;
+      var nonfilers = priority.neither_filed;
+      var note = document.createElement("p");
+      note.textContent = __f("pw.wage.priority_result", {
+        count: priority.both_filed.count, paired: first.both_observed,
+        days: first.mean_days_earlier == null ? "—" : first.mean_days_earlier.toFixed(2),
+        gain: first.priority_only, loss: first.ordinary_only,
+        nonfilers: nonfilers.count, amount: wageAmount((nonfilers.ordinary_cents - nonfilers.priority_cents)),
+        cutoff: data.worlds[0].days
+      });
+      el("pwWageMetrics").appendChild(note);
+    }
+    var other = new Map(data.worlds[1].residents.map(r => [r.id,r]));
+    var rows = data.worlds[0].residents.slice();
+    function changed(r) {
+      var peer = other.get(r.id);
+      return priority ? peer.recovered_cents !== r.recovered_cents || peer.first_credit !== r.first_credit :
+        (peer.submitted == null) !== (r.submitted == null);
+    }
+    rows.sort((a,b) => Number(changed(b)) - Number(changed(a)) || a.id-b.id);
+    var selected = rows.find(r=>r.id === Number(pick.value)) || rows[0];
+    pick.dataset.initial = String(selected.id);
+    pick.innerHTML = gwHTML(rows.map(r=>"<option value='" + esc(r.id) + "'" + (r.id===selected.id ? " selected" : "") +
+      ">" + esc(r.name + " (#" + r.id + ")") + "</option>").join(""));
+    renderWageEvents();
+  }
+
   function renderObserve() {
+    renderCivicWindow();
+    renderWageRelief();
     renderLegend();
     renderMetricSelect();
     renderBranch();
@@ -1441,6 +1649,13 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     renderHistory();
     renderRunBar();
     if (!state.report) {
+      var requestedRoot = new URLSearchParams(globalThis.location?.search || "").get("experiment");
+      var listed = (state.overview.experiments || []).find(function (item) { return item.root === requestedRoot; });
+      if (listed) {
+        state.civicResident = new URLSearchParams(globalThis.location?.search || "").get("resident");
+        await loadExperiment(listed.root);
+        return;
+      }
       // Newest experiment that actually produced state data: `output/` keeps
       // the shells of runs that died before writing any, and opening on one of
       // those shows an empty page for no reason.
@@ -1539,6 +1754,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     var fieldName = target.getAttribute("data-field");
     var eventIndex = target.getAttribute("data-event");
     if (eventIndex == null) {
+      if (fieldName === "opening_hour" && world.config.civic_window) {
+        world.config.civic_window.opening_hour = target.value === "" ? null : Number(target.value);
+      }
+      if (fieldName === "launch_day" && world.config.work_technology) {
+        world.config.work_technology.launch_day = Number(target.value);
+      }
       if (fieldName === "label" || fieldName === "role" || fieldName === "dose") world[fieldName] = target.value;
       return;
     }
@@ -1607,6 +1828,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   }
 
   function bind() {
+    el("pwWagePick").addEventListener("change", renderWageEvents);
+    el("pwCivicPick").addEventListener("change", function (event) {
+      window.GAWorldResearchLinks?.update({experiment: state.experiment, resident: event.target.value});
+      renderCivicTimeline();
+    });
     var design = el("pwDesign");
     design.addEventListener("input", onDesignInput);
     design.addEventListener("change", onDesignChange);
@@ -1662,7 +1888,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       renderHte();
     });
     el("pwHistory").addEventListener("change", function (event) {
-      if (event.target.value) loadExperiment(event.target.value).catch(function (error) {
+      var root = event.target.value;
+      if (root) loadExperiment(root).then(function () {
+        if (root === state.experiment) window.GAWorldResearchLinks?.update({experiment: root, resident: null});
+      }).catch(function (error) {
         state.error = error.message;
         renderRunBar();
       });

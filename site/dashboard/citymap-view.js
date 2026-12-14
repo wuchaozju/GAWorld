@@ -173,10 +173,15 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   }
   function nodeLngLat(node) {
     if (!node) return null;
-    if (typeof node.lng === "number" && typeof node.lat === "number") {
+    if (Number.isFinite(node.lng) && Number.isFinite(node.lat)) {
       return [node.lng, node.lat];
     }
     return null;
+  }
+  function tripProgress(agent) {
+    const travel = agent.travel || {};
+    if (travel.status === "arrived" || travel.status === "stationary") return 1;
+    return Number(travel.progress ?? agent.travel_progress);
   }
   // Project (lng, lat) → screen (x, y) inside a container at the current
   // zoom. Returns null when the basemap is not yet ready.
@@ -200,14 +205,18 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   /* ---- legend stylesheet (injected once per page) --------------------- */
   const LEGEND_CSS = `
 .cmv-legend{position:absolute;left:12px;bottom:12px;z-index:7;width:208px;box-sizing:border-box;
+  display:flex;flex-direction:column;max-height:calc(100% - 24px);max-width:calc(100% - 24px);
   background:rgba(14,18,25,.9);border:1px solid rgba(255,255,255,.14);border-radius:10px;
   padding:7px 9px 8px;color:#e7ecf3;
   font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
   font-size:11px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.42);}
-.cmv-legend-head{display:flex;align-items:center;justify-content:space-between;width:100%;
+.cmv-legend.is-collapsed{width:auto;min-width:90px;}
+.cmv-legend-body{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;}
+.cmv-legend-head{display:flex;flex:none;align-items:center;justify-content:space-between;width:100%;min-height:24px;
   background:none;border:0;color:#e7ecf3;font-family:inherit;font-size:11px;font-weight:600;
   line-height:1.4;cursor:pointer;padding:0 0 5px;}
 .cmv-legend-caret{opacity:.6;}
+.cmv-legend.is-collapsed .cmv-legend-head{padding-bottom:0;}
 .cmv-legend-title{flex:1;text-align:left;}
 .cmv-legend-sub{margin:7px 0 3px;font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:#9aa7b8;}
 .cmv-legend-live{margin-top:4px;}
@@ -226,6 +235,21 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 .cmv-swatch-mini{width:7px;height:7px;border-radius:50%;}
 .cmv-swatch-line{width:16px;height:3px;border-radius:2px;}
 .cmv-legend-note{color:#9aa7b8;font-size:10px;margin-top:2px;}
+.cmv-replay-marker{position:absolute;display:flex;align-items:center;gap:6px;padding:4px 7px 4px 4px;
+  box-sizing:border-box;height:46px;border-radius:11px;background:var(--paper,#fffef9);color:var(--ink,#17211d);
+  box-shadow:0 1px 3px #192d2840,0 3px 10px #192d2829;pointer-events:auto;cursor:pointer;}
+.cmv-replay-marker[aria-pressed=true]{background:#0d483f;color:white;box-shadow:0 0 0 2px white,0 2px 10px #192d2855;}
+.cmv-replay-marker:is(:hover,:focus-visible){outline:3px solid #e0913c;outline-offset:1px;}
+.cmv-replay-marker img{border-radius:50%;background:#fbfaf4;box-sizing:border-box;border:2.5px solid var(--state);width:34px;height:34px;}
+.cmv-replay-marker .cmv-name{min-width:0;font:650 14px/19px var(--font-sans,sans-serif);}
+.cmv-replay-marker .cmv-name span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.cmv-replay-place{font-size:12px;font-weight:500;line-height:17px;opacity:.87;}
+.cmv-replay-dot{position:absolute;width:12px;height:12px;box-sizing:border-box;pointer-events:auto;cursor:pointer;
+  background:var(--state);border:2px solid white;border-radius:50%;box-shadow:0 0 0 1px #192d2880;}
+.cmv-replay-marker .cmv-thought{position:absolute;bottom:calc(100% + 8px);border-radius:9px;color:var(--ink,#17211d);
+  background:var(--paper,#fffef9);box-shadow:0 2px 10px #192d2844;box-sizing:border-box;padding:6px 10px;
+  font:500 13px/18px var(--font-sans,sans-serif);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;pointer-events:none;}
 `;
   function ensureLegendStyles() {
     if (typeof document === "undefined") return;
@@ -243,11 +267,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     constructor(canvas, opts) {
       opts = opts || {};
       this.canvas = canvas;
+      this.readableReplay = opts.readableReplay === true;
       // Backwards-compatible: callers do `new CityMapView(canvas, ...)`
       // expecting canvas to be the host. We replace it in-place with a
       // div container that holds the basemap + overlay.
       this._buildHost();
-      this._buildLegend();
+      this._buildLegend(opts.legendCollapsed === true);
       // Public, mutable knobs (legacy callers may set avatarBase after).
       this.avatarBase = opts.avatarBase || "/output/visualization/";
       this.getSelectedAgentId = opts.getSelectedAgentId || (() => null);
@@ -256,6 +281,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       this.trailFrames = opts.trailFrames || 96;
       this.showThoughts = opts.showThoughts !== false;
       this.onSelectAgent = opts.onSelectAgent || null;
+      this.onMapReady = opts.onMapReady || null;
       // Colour mode: "state" (colour = what the resident is doing, the
       // default) or "agent" (colour = who they are). Trail scope: "all" or
       // "selected" (only the picked resident's trail).
@@ -361,7 +387,19 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     }
 
     /* ---- public API (legacy-compatible) ------------------------------ */
-    setTrace(trace) { this.trace = trace; this._refreshLayers(); }
+    setTrace(trace) {
+      this.trace = trace;
+      this.framesUpTo = [];
+      this.legendSignature = "";
+      // Location lookup follows the selected trace even before the basemap loads.
+      this.nodesByName = new Map();
+      this.routePaths = new WeakMap();
+      for (const node of trace?.map?.nodes || []) {
+        if (node.id != null) this.nodesByName.set(String(node.id), node);
+        if (node.label) this.nodesByName.set(String(node.label), node);
+      }
+      this._refreshLayers();
+    }
     get selectedAgentId() { return this.getSelectedAgentId(); }
     /** "state" — colour says what the resident is doing; "agent" — colour says who they are. */
     setColorMode(mode) {
@@ -405,7 +443,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     }
     resetView() {
       if (!this.map || !this.hasMap()) return;
-      const nodes = this.trace.map.nodes.filter(nodeLngLat);
+      this._fitCity(this.trace.map.nodes.filter(nodeLngLat), 600);
+    }
+    _fitCity(nodes, duration) {
       if (!nodes.length) return;
       let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
       for (const n of nodes) {
@@ -414,8 +454,13 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         if (n.lng > maxLng) maxLng = n.lng;
         if (n.lat > maxLat) maxLat = n.lat;
       }
-      this.map.fitBounds([[minLng - 0.01, minLat - 0.01], [maxLng + 0.01, maxLat + 0.01]],
-                         { padding: 60, duration: 600 });
+      // Pixel padding keeps smaller towns visible without the large fixed
+      // geographic margin. Keep the fit stable while playing or scrubbing.
+      const margin = this.readableReplay ? 0 : 0.01;
+      const options = this.readableReplay
+        ? { padding: {top:26, bottom:this.host.clientWidth < 480 ? 62 : 40, left:38, right:54}, maxZoom:16, duration }
+        : { padding:duration ? 60 : 50, duration };
+      this.map.fitBounds([[minLng - margin, minLat - margin], [maxLng + margin, maxLat + margin]], options);
     }
 
     /* ---- interactions ------------------------------------------------ */
@@ -445,6 +490,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       const wrap = document.createElement("div");
       wrap.className = "cmv-zoom";
       wrap.style.cssText = "position:absolute;right:16px;bottom:18px;display:flex;flex-direction:column;gap:6px;z-index:6;";
+      if (this.readableReplay) { wrap.style.top = "12px"; wrap.style.bottom = "auto"; }
       const mk = (label, title, fn) => {
         const b = document.createElement("button");
         b.type = "button"; b.textContent = label; b.title = title;
@@ -456,11 +502,13 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       };
       wrap.appendChild(mk("+", t("map.zoom_in", "放大"), () => {
         if (!this.map) return;
-        this.map.zoomTo(this.map.getZoom() * 1.25, { duration: 200 });
+        const zoom = this.map.getZoom();
+        this.map.zoomTo(this.readableReplay ? zoom + 1 : zoom * 1.25, { duration: 200 });
       }));
       wrap.appendChild(mk("−", t("map.zoom_out", "缩小"), () => {
         if (!this.map) return;
-        this.map.zoomTo(this.map.getZoom() / 1.25, { duration: 200 });
+        const zoom = this.map.getZoom();
+        this.map.zoomTo(this.readableReplay ? zoom - 1 : zoom / 1.25, { duration: 200 });
       }));
       wrap.appendChild(mk("↻", t("map.reset_view", "复位"), () => this.resetView()));
       parent.appendChild(wrap);
@@ -477,7 +525,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
      * a button that was pressed as the frame changed — and the map replays
      * every few hundred milliseconds.
      */
-    _buildLegend() {
+    _buildLegend(collapsed) {
       if (this.legendEl || !this.host) return;
       ensureLegendStyles();
       const box = document.createElement("div");
@@ -488,9 +536,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       head.setAttribute("data-legend", "collapse");
       const headTitle = document.createElement("span");
       headTitle.className = "cmv-legend-title";
+      headTitle.textContent = t("map.legend.title", "图例");
       const caret = document.createElement("span");
       caret.className = "cmv-legend-caret";
-      caret.textContent = "▾";
+      caret.setAttribute("aria-hidden", "true");
       head.appendChild(headTitle);
       head.appendChild(caret);
       const body = document.createElement("div");
@@ -512,16 +561,20 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       ].join(""));
       box.appendChild(head);
       box.appendChild(body);
+      const expand = open => {
+        head.setAttribute("aria-expanded", String(open));
+        box.classList.toggle("is-collapsed", !open);
+        body.style.display = open ? "" : "none";
+        caret.textContent = open ? "▾" : "▸";
+      };
+      expand(!collapsed);
       box.addEventListener("click", (ev) => {
         const btn = ev.target && ev.target.closest ? ev.target.closest("[data-legend]") : null;
         if (!btn) return;
         ev.preventDefault(); ev.stopPropagation();
         const action = btn.getAttribute("data-legend");
         if (action === "collapse") {
-          const open = body.style.display !== "none";
-          body.style.display = open ? "none" : "";
-          const caret = head.querySelector(".cmv-legend-caret");
-          if (caret) caret.textContent = open ? "▸" : "▾";
+          expand(body.style.display === "none");
           return;
         }
         if (action === "mode-state") this.setColorMode("state");
@@ -560,6 +613,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       if (!btn) return;
       if (btn.textContent !== label) btn.textContent = label;
       btn.classList.toggle("is-on", !!on);
+      btn.setAttribute("aria-pressed", String(!!on));
     }
 
     _updateLegend(frame) {
@@ -646,7 +700,11 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           kind = "maplibre";
         }
         this.map = map; this.engine = kind;
-        map.on("load", () => this._refreshLayers());
+        map.on("load", () => {
+          this.basemapReady = true;
+          this._refreshLayers();
+          this.onMapReady?.();
+        });
         map.on("move", () => this._drawOverlay());
       } catch (err) {
         // If Mapbox/MapLibre fails to load (offline, CSP, etc.), show a
@@ -658,11 +716,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
     /* ---- basemap layers --------------------------------------------- */
     _refreshLayers() {
-      if (!this.map || !this.map.isStyleLoaded()) {
-        // try again after style is
-        if (this.map) this.map.once("load", () => this._refreshLayers());
-        return;
-      }
+      // The initial load callback uses the latest trace. After that, pending
+      // source tiles may make isStyleLoaded() false without another load event.
+      if (!this.map || !this.basemapReady) return;
       // Remove any prior gaworld-* sources we own, then reinstall.
       const style = this.map.getStyle();
       const existing = (style.layers || []).filter((l) => l.id.startsWith("cmv-"));
@@ -673,11 +729,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       }
       const m = (this.trace || {}).map || {};
       const nodesArr = Array.isArray(m.nodes) ? m.nodes.filter(nodeLngLat) : [];
-      this.nodesByName = new Map();
-      for (const n of m.nodes || []) {
-        const key = n.label || n.id || "";
-        if (key) this.nodesByName.set(String(key), n);
-      }
       // Sources
       this.map.addSource("cmv-edges", {
         type: "geojson",
@@ -736,19 +787,9 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       this.layersInstalled = true;
       // Frame the map on the current trace's bounds every time, not just
       // on first install: a user switching between cities in the console
-      // city panel expects the basemap to follow. The ``isStyleLoaded``
-      // guard above means we only run this after the basemap is ready,
-      // which is the only timing constraint here. ``duration: 0`` makes
+      // city panel expects the basemap to follow. ``duration: 0`` makes
       // the snap feel instant when the user picks a city.
-      if (nodesArr.length) {
-        let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
-        for (const n of nodesArr) {
-          if (n.lng < minLng) minLng = n.lng; if (n.lat < minLat) minLat = n.lat;
-          if (n.lng > maxLng) maxLng = n.lng; if (n.lat > maxLat) maxLat = n.lat;
-        }
-        this.map.fitBounds([[minLng - 0.01, minLat - 0.01], [maxLng + 0.01, maxLat + 0.01]],
-                           { padding: 50, duration: 0 });
-      }
+      this._fitCity(nodesArr, 0);
       this._drawOverlay();
     }
     _buildEdgesFC(m) {
@@ -832,16 +873,27 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       const homeId = this.getSelectedAgentHome ? this.getSelectedAgentHome() : null;
       // Trail: up to N frames
       const trailByAgent = new Map();
+      const previous = new Map();
       const slice = this.framesUpTo.slice(-this.trailFrames);
       for (const fr of slice) {
         for (const a of (fr.agents || [])) {
           const k = Number(a.agent_id);
           if (!trailByAgent.has(k)) trailByAgent.set(k, []);
           const arr = trailByAgent.get(k);
-          const last = arr[arr.length - 1];
-          const p = this._agentLngLat(a);
-          if (!p) continue;
-          if (!last || last[0] !== p[0] || last[1] !== p[1]) arr.push(p);
+          const travel = a.travel || {};
+          if (travel.completed_street_path) {
+            const lastLeg = {travel:{street_path: travel.completed_street_path, progress: 1}};
+            for (const p of this._trailPoints(lastLeg, previous.get(k) || 0)) arr.push(p);
+          }
+          // Short abstract trips can start and finish in a single "arrived" frame.
+          const startsTrip = travel.status === "departed" || travel.status === "arrived";
+          const from = startsTrip ? 0 : previous.get(k) || 0;
+          for (const p of this._trailPoints(a, from)) {
+            const last = arr[arr.length - 1];
+            if (!last || last[0] !== p[0] || last[1] !== p[1]) arr.push(p);
+          }
+          const progress = tripProgress(a);
+          previous.set(k, progress > 0 && progress < 1 ? progress : 0);
         }
       }
       // The current frame decides each resident's colour (state mode) — the
@@ -864,7 +916,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       // Trails (SVG polyline per agent). The picked resident's trail is drawn
       // last so it sits on top; the rest stay faint so the map does not turn
       // into a hairball.
-      const selectedId = Number(this.selectedAgentId);
+      const selectedId = Number(this.selectedAgentId ?? NaN);
       const trailEntries = this._visibleTrails(trailByAgent, selectedId);
       for (const [agentId, pts] of trailEntries) {
         if (pts.length < 2) continue;
@@ -890,7 +942,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
             stroke-linecap="round" stroke-linejoin="round"/>
         </svg>`);
       }
-      // Avatars + name pills
+      html.push(...(this.readableReplay ? this._replayMarkers(agents, selectedId) : this._avatarMarkers(agents, selectedId)));
+      this.overlay.innerHTML = gwHTML(html.join(""));
+      this._updateLegend(frame);
+    }
+    _avatarMarkers(agents, selectedId) {
+      const html = [];
       for (const a of agents) {
         const p = this._agentLngLat(a);
         if (!p) continue;
@@ -921,14 +978,79 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
             ${homeBadge}
           </div>
         </div>
-        <div style="position:absolute;left:${pt[0]}px;top:${pt[1] + r + 6}px;transform:translateX(-50%);
+        <div class="cmv-name" style="position:absolute;left:${pt[0]}px;top:${pt[1] + r + 6}px;transform:translateX(-50%);
           background:rgba(23,33,29,.85);color:#fffef9;font:600 11px -apple-system,PingFang SC,sans-serif;
           padding:2px 7px;border-radius:5px;white-space:nowrap;max-width:160px;overflow:hidden;
           text-overflow:ellipsis;">${stateLabel ? `${name} · ${escapeHtml(stateLabel)}` : name}</div>`);
       }
       if (this.showThoughts) html.push(...this._thoughtBubbles(agents, selectedId));
-      this.overlay.innerHTML = gwHTML(html.join(""));
-      this._updateLegend(frame);
+      return html;
+    }
+    // Move only the labels. The dots and trail endpoints stay at projected
+    // coordinates. Reserve the selected resident's space first, then use
+    // nearby free slots. On crowded maps the remaining residents stay dots.
+    _replayMarkers(agents, selectedId) {
+      const width = this.host.clientWidth, height = this.host.clientHeight;
+      const w = width < 480 ? 126 : 144, h = 46;
+      const bottom = height - (width < 480 ? 58 : 38);
+      const placed = [{x:width - 57, y:0, w:57, h:138}];
+      const legend = this.legendEl;
+      if (legend) placed.push({x:legend.offsetLeft,y:legend.offsetTop,w:legend.offsetWidth,h:legend.offsetHeight});
+      const free = b => b.x >= 6 && b.x + b.w <= width - 6 && b.y >= 6 && b.y + b.h <= bottom &&
+        !placed.some(o => b.x < o.x + o.w + 7 && b.x + b.w + 7 > o.x &&
+          b.y < o.y + o.h + 7 && b.y + b.h + 7 > o.y);
+      const ordered = agents.filter(a => Number(a.agent_id) !== selectedId);
+      const focus = agents.find(a => Number(a.agent_id) === selectedId);
+      if (focus) ordered.unshift(focus);
+      const visible = [];
+      for (const a of ordered) {
+        const p = this._agentLngLat(a);
+        const pt = p && projectToScreen(this.map, p[0], p[1]);
+        if (!pt || pt[0] < 0 || pt[1] < 0 || pt[0] > width || pt[1] > height) continue;
+        visible.push({a, x:pt[0], y:pt[1]});
+        if (visible.length <= 4) placed.push({x:pt[0]-5, y:pt[1]-5, w:10, h:10});
+      }
+      const lines = [], dots = [], labels = [];
+      for (const {a,x,y} of visible) {
+        const selected = Number(a.agent_id) === selectedId;
+        const color = this.agentColor(a);
+        const name = escapeHtml(a.name || a.agent_id);
+        const place = escapeHtml(agentStateOf(a) === 'transit' && a.target_location
+          ? '→ ' + a.target_location : a.resolved_location || a.location || stateLabelOf(a));
+        const title = `${name} · ${escapeHtml(stateLabelOf(a))} · ${place}`;
+        const attrs = `data-map-agent="${Number(a.agent_id)}" role="button" tabindex="0" title="${title}" aria-label="${title}" aria-pressed="${selected}"`;
+        let box;
+        for (const dy of [0, -58, 58, -94, 94]) {
+          const top = Math.max(6, Math.min(bottom - h, y + dy - h/2));
+          const xs = x < width/2 ? [x - 22 - w, x + 22] : [x + 22, x - 22 - w];
+          if (dy) xs.push(Math.max(6, Math.min(width - w - 6, x - w/2)));
+          if (dy && width < 480) xs.push(6, width - w - 6);
+          box = xs.map(left => ({x:left,y:top,w,h})).find(free);
+          if (box) break;
+        }
+        dots.push(`<div class="cmv-replay-dot" ${box ? 'aria-hidden="true"' : attrs}
+          style="--state:${color};left:${x-6}px;top:${y-6}px;${box ? 'pointer-events:none' : ''}"></div>`);
+        if (!box) continue;
+        placed.push(box);
+        lines.push(`<line x1="${x}" y1="${y}" x2="${box.x+w/2}" y2="${box.y+h/2}"/>`);
+        let bubble = "";
+        const text = this.showThoughts && (selected || (!focus && !labels.length)) && global.AgentThought?.thoughtOf(a, 45);
+        if (text) {
+          const bw = Math.min(235, width < 480 ? width-174 : width-12);
+          const b = [box.x+(w-bw)/2, box.x+w-bw, box.x].map(left =>
+            ({x:Math.max(6, Math.min(width-bw-64,left)), y:box.y-56, w:bw, h:48})).find(free);
+          if (b) {
+            placed.push(b);
+            bubble = `<span class="cmv-thought" style="width:${bw}px;left:${b.x-box.x}px">💭 ${escapeHtml(text)}</span>`;
+          }
+        }
+        const avatar = escapeHtml(this._avatarPath(a.agent_id));
+        labels.push(`<div class="cmv-replay-marker" ${attrs} style="--state:${color};left:${box.x}px;top:${box.y}px;width:${w}px">
+          <img src="${avatar}" alt="" crossorigin="anonymous" onerror="this.style.display='none'">
+          <span class="cmv-name"><span>${name}</span><span class="cmv-replay-place">${place}</span></span>${bubble}</div>`);
+      }
+      return [`<svg aria-hidden="true" width="100%" height="100%" style="position:absolute;inset:0" stroke="#385866" stroke-width="1.5">${lines.join('')}</svg>`,
+        ...dots, ...labels];
     }
     // Speech bubbles with each resident's main thought, above the avatar.
     // The selected resident goes first; a bubble that would overlap one
@@ -939,6 +1061,13 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       const ordered = agents.slice().sort((a, b) =>
         (Number(b.agent_id) === selectedId) - (Number(a.agent_id) === selectedId));
       const placed = [];
+      // Keep other residents' bubbles off the selected avatar and name pill.
+      const focus = ordered[0];
+      if (focus && Number(focus.agent_id) === selectedId) {
+        const p = this._agentLngLat(focus);
+        const pt = p && projectToScreen(this.map, p[0], p[1]);
+        if (pt) placed.push({ x: pt[0] - 80, y: pt[1] - 25, w: 160, h: 74 });
+      }
       const out = [];
       for (const a of ordered) {
         const isSelected = Number(a.agent_id) === selectedId;
@@ -948,15 +1077,17 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         const pt = p && projectToScreen(this.map, p[0], p[1]);
         if (!pt) continue;
         const r = isSelected ? 22 : 16;
-        const w = Math.min(isSelected ? 260 : 200, Array.from(text).length * 12 + 20);
-        const h = w >= (isSelected ? 260 : 200) ? 46 : 28;
+        // Allow for the icon and reserve both lines even when font fallback
+        // makes a short thought wrap. Anchor the visible bubble to its tail.
+        const w = Math.min(isSelected ? 260 : 200, Array.from(text).length * 12 + 42);
+        const h = 46;
         const box = { x: pt[0] - w / 2, y: pt[1] - r - 12 - h, w, h };
         if (placed.some((b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h)) {
           continue;
         }
         placed.push(box);
         out.push(`<div class="cmv-thought" title="${escapeHtml(a.plan || text)}" style="position:absolute;
-          left:${box.x}px;top:${box.y}px;width:${w}px;box-sizing:border-box;
+          left:${box.x}px;top:${box.y + h}px;transform:translateY(-100%);width:${w}px;box-sizing:border-box;
           background:#fffef9;color:#17211d;border:1px solid rgba(23,33,29,.18);border-radius:10px;
           padding:5px 9px;font:500 12px/1.4 -apple-system,PingFang SC,sans-serif;
           box-shadow:0 3px 10px rgba(0,0,0,.25);${isSelected ? "z-index:2;" : "opacity:.93;"}
@@ -968,23 +1099,63 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       }
       return out;
     }
-    _agentLngLat(agent) {
-      // Try to find a node by resolved/target name; if both exist and
-      // travel_progress is in (0,1), interpolate the lng/lat so the agent
-      // slides between two nodes mid-travel (matches the legacy renderer's
-      // behaviour).
-      const cur = getNodeByName(this.nodesByName, agent.resolved_location || agent.location);
-      const tgt = getNodeByName(this.nodesByName, agent.target_location);
-      const p = Number(agent.travel_progress);
-      if (cur && tgt && cur !== tgt && Number.isFinite(p) && p >= 0 && p <= 1) {
-        const ca = nodeLngLat(cur), ta = nodeLngLat(tgt);
-        if (ca && ta) {
-          return [ca[0] + (ta[0] - ca[0]) * p, ca[1] + (ta[1] - ca[1]) * p];
+    _travelPath(agent) {
+      const travel = agent.travel || {};
+      if (travel.status === "unreachable") return null;
+      if (travel.street_path?.length) return travel.street_path;
+      const route = travel.route;
+      if (!Array.isArray(route) || route.length < 2 || travel.status === "stationary") return null;
+      if (this.routePaths?.has(route)) return this.routePaths.get(route);
+      // Abstract routes record stop names, not street vertices. Estimate distance
+      // along those stops in the city's km grid, or locally from lon/lat on old maps.
+      const path = [];
+      let previous, metres = 0;
+      for (const name of route) {
+        const node = getNodeByName(this.nodesByName, name);
+        if (!nodeLngLat(node)) return null;
+        if (previous) {
+          const inGrid = [node.x_km, node.y_km, previous.x_km, previous.y_km].every(Number.isFinite);
+          const cos = Math.cos((node.lat + previous.lat) * Math.PI / 360);
+          metres += inGrid
+            ? 1000 * Math.hypot(node.x_km - previous.x_km, node.y_km - previous.y_km)
+            : 111195 * Math.hypot((node.lng - previous.lng) * cos, node.lat - previous.lat);
         }
+        path.push([node.lng, node.lat, metres]);
+        previous = node;
       }
-      const node = tgt || cur;
-      const ll = nodeLngLat(node);
-      return ll ? [ll[0], ll[1]] : null;
+      const result = metres > 0 ? path : null;
+      this.routePaths?.set(route, result);
+      return result;
+    }
+    _trailPoints(agent, from) {
+      const path = this._travelPath(agent);
+      const to = tripProgress(agent);
+      if (!path || !Number.isFinite(to)) {
+        const p = this._agentLngLat(agent);
+        return p ? [p] : [];
+      }
+      const total = path[path.length - 1][2];
+      const points = [global.GAStreet.position(path, from)];
+      for (const [lng, lat, metres] of path) {
+        if (metres > total * from && metres < total * to) points.push([lng, lat]);
+      }
+      points.push(global.GAStreet.position(path, to));
+      return points;
+    }
+    _agentLngLat(agent) {
+      const travel = agent.travel || {};
+      const cur = nodeLngLat(getNodeByName(this.nodesByName, agent.resolved_location || agent.location));
+      if (travel.status === "unreachable") return cur;
+      const p = tripProgress(agent);
+      const path = this._travelPath(agent);
+      if (path && Number.isFinite(p)) return global.GAStreet.position(path, p);
+      if (travel.status === "stationary" && cur) return cur;
+      // Missing waypoints and legacy traces can still supply both endpoints.
+      const tgt = nodeLngLat(getNodeByName(this.nodesByName, agent.target_location));
+      if (cur && tgt && p >= 0 && p < 1) {
+        return [cur[0] + (tgt[0] - cur[0]) * p, cur[1] + (tgt[1] - cur[1]) * p];
+      }
+      return p >= 1 ? tgt || cur : cur || tgt;
     }
     _nodeById(idOrLabel) {
       // Match either node.id or node.label — the trace stores names.

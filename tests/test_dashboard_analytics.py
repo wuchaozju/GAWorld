@@ -881,9 +881,14 @@ class AnalyticsFrontendTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_system_panel_node_suite(self):
+    def test_system_and_topic_node_suites(self):
         result = subprocess.run(
-            ["node", "--test", str(DASHBOARD / "analytics-system.test.js")],
+            [
+                "node",
+                "--test",
+                str(DASHBOARD / "analytics-system.test.js"),
+                str(DASHBOARD / "analytics-topics.test.js"),
+            ],
             cwd=ROOT,
             capture_output=True,
             text=True,

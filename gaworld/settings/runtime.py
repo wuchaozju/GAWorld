@@ -10,6 +10,16 @@ def simulation_settings() -> dict[str, Any]:
         # Simulation
         "agent_ids": [1, 2, 3, 4, 5],
         "sim_days": 2,
+        "resident_lifecycle": {
+            # 运行中登记出生、年龄与自然死亡；死亡风险是可调整的仿真假设。
+            "enabled": False,
+            # 健康居民在 30 岁及以下的基准年死亡概率。
+            "annual_mortality": 0.0005,
+            # 30 岁以后，死亡风险率每隔多少岁翻倍。
+            "age_doubling_years": 8.0,
+            # 身体健康从 1 降至 0 时，基准风险率的额外倍数。
+            "frailty_multiplier": 2.0,
+        },
         "seconds_per_day": 10,
         # When False, simulation runs as fast as the CPU/LLM backend allows.
         "simulate_realtime": False,
@@ -71,6 +81,14 @@ def simulation_settings() -> dict[str, Any]:
         # needs day-step fast-forward (long_run.enabled, unit "day") and is not
         # for network-diffusion questions. See gaworld/group/plugin.py.
         "simulation_mode": "individual",
+        "background_population": {
+            "enabled": False,
+            "size": 50_000,
+            "seed": 42,
+            "closure_line": 1,
+            "closure_start": 8,
+            "closure_end": 12,
+        },
         # The cohort tier. ``enabled`` alone, in an individual run, only
         # records cohort statistics each day and changes nothing.
         "group": {
@@ -166,6 +184,7 @@ def simulation_settings() -> dict[str, Any]:
         # (generate it with `python3 scripts/dev/fetch_hangzhou_osm.py`).
         #"map_mode": "virtual",
         "map_mode": "real",
+        "real_routes": False,
         "real_map_path": "data/hangzhou_real.geojson",
         # Mobile digital twin. The twin server is a SEPARATE process from the
         # dashboard (see gaworld/apps/twin_server.py) because the dashboard
@@ -396,6 +415,18 @@ def simulation_settings() -> dict[str, Any]:
         # Inclusive stage/model/search timings, emitted by PerformancePlugin.
         # Percentiles cover the most recent sample_limit calls per operation.
         "performance": {"enabled": True, "sample_limit": 512},
+        # Reusing a resident's effect assessment within a simulation day
+        # skips a fresh model sample and can change the subsequent trajectory.
+        "cognition_cache": {
+            "enabled": False,
+            "event_effect": True,
+            "policy_effect": True,
+            # Stable daily candidates and per-activity location preferences
+            # change generation prompts. Existing effect-only runs opt in separately.
+            "action_space": False,
+            "location_bias": False,
+            "max_entries": 50_000,
+        },
         # Structured run manifest + HTML report (S4).
         # A cheap end-of-run summary that fixes what the JSON logs alone
         # cannot: git commit, dependency versions, seed, effective config,

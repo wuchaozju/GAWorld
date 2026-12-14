@@ -8,6 +8,7 @@ from typing import Any
 from gaworld import worlds
 from gaworld.accounts.context import USER
 from gaworld.apps import world_paths
+from gaworld.llm.chatgpt_subscription import selectable_providers
 
 
 def can_edit() -> bool:
@@ -16,7 +17,7 @@ def can_edit() -> bool:
     return bool(user and world and (user.get("role") == "admin" or world.get("owner_id") == user.get("id")))
 
 
-def _validated(payload: Any, providers: dict[str, Any]) -> dict[str, Any]:
+def validate_patch(payload: Any, providers: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(payload, dict) or set(payload) != {"routing"}:
         raise ValueError("Only routing is accepted; select the world using the world picker.")
     patch = payload["routing"]
@@ -46,10 +47,45 @@ def _validated(payload: Any, providers: dict[str, Any]) -> dict[str, Any]:
                 or (key == "agents" and not identifier.isascii())
             ):
                 raise ValueError("Invalid routing identifier.")
-            if key == "agents" and not identifier.isdecimal():
+            if key == "agents" and (
+                not identifier.isdecimal() or (len(identifier) > 1 and identifier[0] == "0")
+            ):
                 raise ValueError("Resident identifiers must be non-negative integers.")
             check(name)
     return deepcopy(patch)
+
+
+def merge_run_config(current: dict, patch: dict) -> None:
+    """The run form submits all pins for its roster. An omitted ID inherits again.
+
+    Preserve residents outside this run, and preserve structured model pins
+    when the operator only edited an unrelated field on the form.
+    """
+    from gaworld.settings.overrides import switch_agent_city
+
+    if "city" in patch:
+        switch_agent_city(current, patch["city"])
+    edits = patch.get("llm", {}).get("routing", {})
+    old = current.get("llm", {}).get("routing", {})
+    if "agents" in edits:
+        previous = old.get("agents", {})
+        selected = {str(aid) for aid in patch.get("agent_ids", [])}
+        if "agent_ids" in patch:
+            if unknown := set(edits["agents"]) - selected:
+                raise ValueError(f"Resident {min(unknown)} is not selected for this run.")
+        else:
+            selected = set(previous)
+        old["agents"] = {key: value for key, value in previous.items() if key not in selected}
+        for key, name in edits["agents"].items():
+            entry = previous.get(key)
+            if isinstance(entry, dict) and entry.get("provider") == name:
+                edits["agents"][key] = entry
+    for section, saved in ((edits, old), (edits.get("tasks", {}), old.get("tasks", {}))):
+        for key, name in section.items():
+            entry = saved.get(key)
+            if isinstance(name, str) and isinstance(entry, dict) and entry.get("provider") == name:
+                section[key] = entry
+    world_paths.deep_update(current, patch)
 
 
 def save(payload: Any) -> dict[str, Any]:
@@ -58,7 +94,7 @@ def save(payload: Any) -> dict[str, Any]:
         raise PermissionError("Select a world you own before changing its model routing.")
     effective = world_paths.effective_config()
     llm = effective.get("llm") or {}
-    patch = _validated(payload, llm.get("providers") or {})
+    patch = validate_patch(payload, selectable_providers(llm.get("providers") or {}))
     old = llm.get("routing") or {}
     if "default" in patch and patch["default"] != old.get("default"):
         # Existing tasks using the old default should follow the new selection;

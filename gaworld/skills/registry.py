@@ -21,13 +21,15 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from gaworld.logging_setup import get_logger
 from gaworld.settings import CONFIG
+from gaworld.skills import history
 from gaworld.skills.schemas import (
     Skill,
-    dump_skill_markdown,
+    SkillSource,
     parse_skill_markdown,
     slugify_skill_id,
 )
@@ -45,9 +47,8 @@ def _memory_dir() -> str:
     return str(CONFIG.get("memory_dir", "output/memory"))
 
 
-def _extra_dirs() -> list[tuple[str, str]]:
+def _extra_dirs(cfg: dict[str, Any]) -> list[tuple[str, str]]:
     """``(directory, origin)`` pairs that widen the global library."""
-    cfg = _skills_config()
     out = [(str(d), "external") for d in (cfg.get("search_dirs") or []) if str(d).strip()]
     online = cfg.get("online")
     if isinstance(online, dict) and online.get("enabled"):
@@ -68,16 +69,26 @@ class SkillRegistry:
         cfg = _skills_config()
         self.global_dir: str = global_dir or str(cfg.get("global_dir") or _DEFAULT_GLOBAL_DIR)
         self.memory_dir: str = memory_dir or _memory_dir()
-        self.extra_dirs: list[tuple[str, str]] = _extra_dirs() if extra_dirs is None else list(extra_dirs)
+        self.extra_dirs: list[tuple[str, str]] = _extra_dirs(cfg) if extra_dirs is None else list(extra_dirs)
         self._global: dict[str, Skill] = {}
         self._private: dict[int, dict[str, Skill]] = {}
         self._loaded_global = False
         self._loaded_private: set[int] = set()
 
+    @classmethod
+    def from_config(cls, config: dict[str, Any], root: str) -> SkillRegistry:
+        """An uncached view of a specific world, independent of process defaults."""
+        cfg = config.get("skills") or {}
+        return cls(
+            memory_dir=os.path.join(root, config.get("memory_dir") or "output/memory"),
+            global_dir=os.path.join(root, cfg.get("global_dir") or _DEFAULT_GLOBAL_DIR),
+            extra_dirs=[(os.path.join(root, path), origin) for path, origin in _extra_dirs(cfg)],
+        )
+
     # ------------------------------------------------------------------
     # Internal loaders
     # ------------------------------------------------------------------
-    def _load_dir(self, directory: str, *, source: str, owner: int | None) -> dict[str, Skill]:
+    def _load_dir(self, directory: str, *, source: SkillSource, owner: int | None) -> dict[str, Skill]:
         out: dict[str, Skill] = {}
         if not directory or not os.path.isdir(directory):
             return out
@@ -100,7 +111,7 @@ class SkillRegistry:
             try:
                 with open(path, encoding="utf-8") as f:
                     raw = f.read()
-            except OSError as exc:
+            except (OSError, UnicodeError) as exc:
                 _LOG.warning("skill unreadable %s: %s", path, exc)
                 continue
             try:
@@ -110,7 +121,7 @@ class SkillRegistry:
                 continue
             # Frontmatter source/owner override what the directory implies,
             # but we backfill from context when the file is silent.
-            skill.source = skill.source or source  # type: ignore[assignment]
+            skill.source = skill.source or source
             if owner is not None and skill.owner_agent_id is None:
                 skill.owner_agent_id = owner
             out[skill.skill_id] = skill
@@ -157,6 +168,11 @@ class SkillRegistry:
         self._ensure_private(int(agent_id))
         return list(self._private.get(int(agent_id), {}).values())
 
+    def private_versions(self, agent_id: int, skill_id: str) -> list[dict[str, Any]]:
+        self._ensure_private(agent_id)
+        skill = self._private[agent_id].get(skill_id)
+        return history.versions(Path(self._private_dir(agent_id)), skill) if skill else []
+
     def list_for_agent(self, agent: dict[str, Any] | int) -> list[Skill]:
         """All skills available to one agent: attached global + private.
 
@@ -183,9 +199,9 @@ class SkillRegistry:
             for skill_id in attached_ids:
                 if skill_id in seen:
                     continue
-                skill = self._global.get(skill_id)
-                if skill is not None:
-                    out.append(skill)
+                shared = self._global.get(skill_id)
+                if shared is not None:
+                    out.append(shared)
                     seen.add(skill_id)
         return out
 
@@ -214,12 +230,14 @@ class SkillRegistry:
     # ------------------------------------------------------------------
     # Public write API (private only — we never overwrite curated globals).
     # ------------------------------------------------------------------
-    def save_private(self, agent_id: int, skill: Skill) -> Skill:
+    def save_private(
+        self, agent_id: int, skill: Skill, *, episodes: list[dict[str, Any]] | None = None
+    ) -> Skill:
         """Persist a private skill and return the stored copy.
 
         The id is normalised through :func:`slugify_skill_id`; if a
         skill with that id already exists for this agent, the body and
-        metadata are overwritten in place.
+        metadata become its current version. Prior content stays in the journal.
         """
         agent_id = int(agent_id)
         if not skill.skill_id:
@@ -227,12 +245,7 @@ class SkillRegistry:
         skill.source = "private"
         skill.owner_agent_id = agent_id
 
-        directory = self._private_dir(agent_id)
-        os.makedirs(directory, exist_ok=True)
-        path = os.path.join(directory, f"{skill.skill_id}.md")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(dump_skill_markdown(skill))
-
+        history.save_version(Path(self._private_dir(agent_id)), skill, episodes)
         self._ensure_private(agent_id)
         self._private.setdefault(agent_id, {})[skill.skill_id] = skill
         return skill

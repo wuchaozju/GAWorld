@@ -1,0 +1,103 @@
+/* The masthead and the municipal street belong to all three desks. */
+.org-cover { display: block; }
+.org-cover .org-heading { position: relative; max-width: 56%; }
+.org-cover img { pointer-events: none; }
+.org-tabs { display: flex; position: relative; gap: 4px; padding-left: clamp(15px, 2.8vw, 42px); }
+.org-tabs button {
+  padding: 12px clamp(18px, 2.5vw, 34px);
+  border: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: transparent;
+  color: var(--org-leaf);
+  font: 650 15px/1.4 var(--font-sans);
+  cursor: pointer;
+}
+.org-tabs button:is(:hover, :focus-visible) { color: var(--org-title); text-decoration: underline; text-underline-offset: 5px; }
+.org-tabs button[aria-selected=true] { background: var(--paper); color: var(--green-deep); text-decoration: none; }
+.org-tabs button:focus-visible { outline: solid 2px var(--org-sun); outline-offset: -3px; }
+#instStatus::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 8px 2px 0; border-radius: 50%; background: var(--muted); }
+#instStatus.is-live::before { background: var(--green); }
+#instStatus.org-error::before { background: var(--red); }
+#instEnable { border-bottom: 1px solid currentColor; }
+#instEnable:disabled { opacity: .6; }
+#instReceipts, .org-feedback { font-size: 13px; margin: 0 0 12px; overflow-wrap: anywhere; }
+#instReceipts { max-height: 200px; overflow: auto; padding: 7px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+#instReceipts summary, .uni-courses summary { color: var(--green-deep); font-size: 13px; font-weight: 650; cursor: pointer; }
+.inst-receipt { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 14px; padding: 5px 0; }
+.inst-receipt small { color: var(--muted); font-size: 12px; }
+.inst-receipt .org-error { flex-basis: 100%; }
+#orgInstitutions .org-main { scroll-margin-top: 12px; }
+#orgInstitutions .org-identity { flex-wrap: wrap; align-items: start; }
+#orgInstitutions .org-identity h2 { font: 720 26px/1.35 var(--font-serif); margin-top: 5px; }
+#orgInstitutions .org-table-wrap { margin-top: 13px; }
+#orgInstitutions :is(button,summary):focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+#uniList h3 { font-weight: 650; margin: 6px 3px 0; color: var(--muted); font-size: 13px; }
+.uni-degree { font: 650 12px/1.2 var(--font-sans); color: var(--green-deep); background: var(--green-soft); border-radius: 6px; padding: 7px; }
+[aria-current=true] .uni-degree { color: var(--on-accent); background: var(--green); }
+.uni-barriers { padding: 10px 12px; font-size: 13px; color: var(--amber); background: var(--amber-soft); border-radius: var(--radius-sm); }
+.uni-courses { margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--line); }
+#uniRoster { margin-top: 12px; }
+.uni-people { margin: 0; padding: 0; list-style: none; max-height: 330px; overflow-y: auto; }
+.uni-people li { display: flex; align-items: baseline; gap: 5px 14px; flex-wrap: wrap; padding-block: 10px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); }
+.uni-people .org-link { text-align: left; overflow-wrap: anywhere; }
+#uniLookup { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px; }
+#uniLookup > .button { margin-top: 26px; }
+#uniStudent, #tvChannel { background: var(--green-pale); border-radius: var(--radius); margin: 0 0 16px; padding: 13px; color: var(--green-deep); font-size: 14px; overflow-wrap: anywhere; }
+#uniStudent p { margin: 5px 0 0; font-size: 13px; color: var(--ink-soft); }
+.org-institution-dialog .org-error { font-size: 13px; overflow-wrap: anywhere; }
+.org-institution-dialog :is(p,.org-error,#uniStudent):empty { display: none; }
+.org-institution-dialog .field input[type=checkbox], .org-shell .tv-broadcast input[type=checkbox] { min-height: 0; width: 17px; height: 17px; margin: 0; accent-color: var(--green); }
+.tv-broadcast { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 12px 0 4px; }
+#tvProfile .org-ledger { grid-template-columns: repeat(2,minmax(0,1fr)); margin: 12px 0; }
+#tvProfile .org-ledger dd { font-size: 21px; }
+#tvProfile > .org-note:first-child { margin-top: 16px; }
+#tvProfile > .org-note:last-child { margin-bottom: 0; }
+.tv-mode, #tvFilter { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+#tvMain .org-section-head { flex-wrap: wrap; }
+#tvFilter input { width: 100px; padding: 6px 9px; border: 1px solid var(--line-strong); background: var(--card); color: var(--ink); border-radius: var(--radius-sm); font: inherit; }
+#tvFilter .button { padding: 0 11px; font-size: 13px; }
+.tv-item { border-top: 1px solid var(--line); }
+.tv-item summary { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 14px; align-items: center; cursor: pointer; padding: 17px 0; }
+.tv-item summary::-webkit-details-marker { display: none; }
+.tv-item summary:hover strong, .tv-item[open] summary strong { color: var(--green-deep); }
+.tv-item small { color: var(--muted); font-size: 12px; }
+.tv-item strong { display: block; font: 700 19px/1.5 var(--font-serif); }
+.tv-rate { text-align: right; }
+.tv-rate strong { color: var(--green); font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+.tv-rate small::after { content: " ⌄"; }
+.tv-item[open] .tv-rate small::after { content: " ⌃"; }
+.tv-body { white-space: pre-wrap; line-height: 1.8; color: var(--ink-soft); margin: 0; }
+.tv-readers { margin-bottom: 16px; font-size: 13px; }
+#tvMore { padding: 9px 0; }
+@media (max-width: 760px) {
+  .org-cover .org-heading { max-width: 70%; }
+  .org-cover img { bottom: 28px; }
+  .org-tabs button { padding: 11px 16px; font-size: 14px; }
+  #tvProfile .org-ledger { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  #tvProfile .org-ledger dd { font-size: 17px; }
+  #tvFilter input { font-size: 16px; }
+  .tv-broadcast { padding: 0 0 12px; }
+}
+@media (max-width: 540px) {
+  .org-cover .org-heading { max-width: 73%; padding: 17px 12px 15px 15px; }
+  .org-cover img { width: 56%; right: -8%; bottom: 40px; }
+  .org-cover .org-links { margin-top: 10px; align-items: start; flex-direction: column; }
+  .org-tabs { padding-inline: 7px; }
+  .org-tabs button { flex: 1 1 auto; padding-inline: 6px; font-size: 13px; }
+  #tvProfile .org-ledger { gap: 5px; }
+  #tvProfile .org-ledger dt { font-size: 12px; }
+  #tvProfile .org-ledger dd { font-size: 16px; }
+  .tv-item strong { font-size: 16px; }
+  .tv-rate { max-width: 94px; }
+  .tv-item summary { gap: 6px; }
+  .uni-people li { gap: 3px 8px; }
+  #orgInstitutions .org-bar { display: flex; align-items: start; gap: 8px; }
+  #orgInstitutions .org-tools { flex-direction: row; }
+}
+@media (max-width: 760px) {
+  #tvForm .org-form-row { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; }
+  #tvForm .tv-broadcast { align-self: end; padding: 0 0 22px; }
+  #tvForm .org-note { margin: 4px 0 10px; }
+  #tvForm textarea { height: 85px; }
+  #tvChannel { padding: 8px 10px; margin-bottom: 8px; }
+}

@@ -72,6 +72,53 @@ _STUDY_SEED_RE = re.compile(r"^(study_.+)_s(-?\d+)$")
 #: press instead of an empty event form.
 PRESETS: list[dict[str, Any]] = [
     {
+        "id": "civic_window",
+        "name": "政务窗口延时开放",
+        "note": "同一批居民申办一份证明，跟踪三天。三组均为一个窗口，每天八小时，比较日班与晚班办成率。",
+        "sim_days": 3,
+        "sample_size": 24,
+        "replicates": 6,
+        "execution_mode": "civic_window",
+        "worlds": [
+            {"id": key, "label": label, "events": [], "config": {"civic_window": {"enabled": True, **hours}}}
+            for key, label, hours in [
+                ("regular", "常规窗口", {"opening_hour": 9}),
+                ("later", "延时窗口", {"opening_hour": 12}),
+                ("split", "上午和晚间分段窗口", {"opening_hours": [[8, 12], [16, 20]]}),
+            ]
+        ],
+    },
+    {
+        "id": "wage_relief",
+        "name": "欠薪救济：工资通知直达申请",
+        "note": "同一批欠薪居民，两组都可查服务目录申请，仅一组工资通知附直达入口。按到账回执比较。",
+        "sim_days": 14, "sample_size": 24, "replicates": 1, "execution_mode": "wage_relief",
+        "worlds": [
+            {"id": key, "label": label, "events": [], "config": {"wage_relief": {"direct_link": direct}}}
+            for key, label, direct in [("directory", "服务目录", False), ("notice", "目录＋通知直达", True)]
+        ],
+    },
+    {
+        "id": "wage_priority",
+        "name": "欠薪救济：已受理优先清偿",
+        "note": "两组工资通知均有直达入口。用同一笔资金按原债务顺序或已受理优先补发，比较逐人到账时间与实收。",
+        "sim_days": 14, "sample_size": 24, "replicates": 6, "execution_mode": "wage_relief",
+        "worlds": [
+            {"id": key, "label": label, "events": [],
+             "config": {"wage_relief": {"direct_link": True, "accepted_first": priority}}}
+            for key, label, priority in [("debt_order", "原债务顺序", False), ("accepted_first", "已受理优先", True)]
+        ],
+    },
+    {
+        "id": "office_technology",
+        "name": "AI 办公工具上线",
+        "note": "同一批居民和任务计时规则，对比工具第 2 天上线与延迟上线。",
+        "worlds": [
+            {"label": label, "events": [], "config": {"work_technology": {"enabled": True, "launch_day": day}}}
+            for label, day in [("延迟上线", 30), ("提前上线", 2)]
+        ],
+    },
+    {
         "id": "layoff",
         "name": "裁员冲击",
         "note": "同一批居民，一个世界里工厂裁员，另一个照常。",
@@ -346,6 +393,15 @@ def _has_data(repo_root: str, manifest: dict[str, Any]) -> bool:
     runs that died before writing anything, and without this flag the panel
     opens on the newest one and shows an empty chart.
     """
+    mode = manifest.get("spec", {}).get("execution_mode")
+    if mode in ("civic_window", "wage_relief"):
+        if mode == "wage_relief":
+            from gaworld.legal.wage_relief import FILENAME
+        else:
+            from gaworld.public_sector.civic_window import FILENAME
+
+        return all(os.path.isfile(os.path.join(repo_root, w["dir"], "records", FILENAME))
+                   for w in manifest["worlds"].values()) and bool(manifest["worlds"])
     found = sum(
         1
         for entry in manifest.get("worlds", {}).values()
@@ -512,7 +568,19 @@ def experiment_report(root_rel: str, baseline: str | None = None) -> dict[str, A
     report["status"] = manifest.get("status", "done")
     report["spec"] = manifest.get("spec", {})
     report["group"] = group_of(manifest)
-    report["replication"] = None if manifest.get("legacy") else replication(manifest, baseline)
+    if report["spec"].get("execution_mode") == "civic_window":
+        from gaworld.parallel.civic_window import compare_seeds
+
+        report["replication"] = None
+        if report["group"]:
+            siblings = (m for m in _siblings(report["group"]) if m.get("status") == "done"
+                        and m.get("comparability_epoch") == manifest.get("comparability_epoch"))
+            saved = (_saved_report(_repo_root(), m["root"]) for m in siblings)
+            report["civic_replication"] = compare_seeds(report.get("civic_window"), (r for r in saved if r))
+    elif report["spec"].get("execution_mode") == "wage_relief":
+        report["replication"] = None
+    else:
+        report["replication"] = None if manifest.get("legacy") else replication(manifest, baseline)
     status_map = manifest.get("world_status", {})
     for world in report.get("worlds", []):
         world.setdefault("status", status_map.get(world["id"], "done"))

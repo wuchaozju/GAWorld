@@ -20,10 +20,8 @@
         <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <div class="brand-copy">
           <p class="kicker" data-i18n="rumor.kicker">GAWorld Playground · Rumor</p>
-          <h1 data-i18n="rumor.headline">谣言扩散局：一条传闻能走多远</h1>
-          <p class="sub" data-i18n="rumor.sub">
-            写一条传闻，交给两个人，看它沿着熟人关系往外走。谁转发、谁去求证、谁站出来辟谣——网络图会告诉你它在哪里被挡住了。
-          </p>
+          <h1 data-i18n="rumor.headline">一条传闻能传到多少人？</h1>
+          <p class="sub" data-i18n="rumor.sub">选一条传闻和至少两位居民，可以指定谁先听到，也可以让系统挑选。每一轮，新听到传闻的人都会决定如何回应。看传播图就能追踪谁转发、谁求证、谁辟谣。</p>
         </div>
       </div>
       <div class="top-actions">
@@ -64,13 +62,13 @@
           <input id="rRounds" type="number" min="1" max="5" value="3" />
         </label>
         <p class="disaster-hint" data-i18n="rumor.rounds_hint">
-          这里是上限——实际通常 1–2 轮就跑完。每一轮处理上一波新触达的人，没人愿意再传就停。每个人的开销封顶 1 次发言（被辟谣说动的信谣者 +1），所以总调用数 ＝ 人数 × 2 + 1，不随轮数变。
+          每轮由新听到传闻的人决定是否转述。无人继续转述时会提前结束。
         </p>
 
         <div class="disaster-block">
           <h4><span data-i18n="rumor.agents_title">参演居民</span> <b id="rPicked">0</b></h4>
           <p class="disaster-hint" data-i18n="rumor.agents_hint">
-            关系图是按档案推导的：同小区＝邻居，同小区同姓＝亲属，同行、同学、同龄各算一种。挑同一个小区的人，图才连得起来。
+            先选至少两位居民。页面会根据居民档案估计熟人关系，供你检查传闻能传到哪些人。
           </p>
           <div class="disaster-toolbar">
             <button class="button" id="rPickBlock" data-i18n="rumor.pick_block">🎲 随机两个小区</button>
@@ -84,7 +82,7 @@
           <span data-i18n="rumor.seeds_label">最先听到的人</span>
           <select id="rSeeds" multiple size="4"></select>
         </label>
-        <p class="disaster-hint" data-i18n="rumor.seeds_hint">不选＝自动挑关系最多的两个人。按住 ⌘/Ctrl 多选。</p>
+        <p class="disaster-hint" data-i18n="rumor.seeds_hint">从上方已选居民中指定最先听到传闻的人，可多选。留空时系统会自动选人，并尽量从不同的熟人圈开始。</p>
 
         <div class="disaster-actions">
           <button id="rRunBtn" class="button primary" data-i18n="rumor.run">放出这条传闻</button>
@@ -115,10 +113,7 @@
             <div id="rRoundTabs" class="rumor-round-tabs"></div>
           </div>
           <div id="rGraph" class="rumor-graph"></div>
-          <p class="rumor-legend" data-i18n="rumor.legend">
-            灰线＝熟人关系（粗细＝亲疏）｜实线箭头＝转发｜虚线箭头＝私下求证｜绿色箭头＝辟谣｜
-            节点：空心＝没听说，红＝信了，绿＝不信
-          </p>
+          <p class="rumor-legend" data-i18n="rumor.legend">灰线越粗，关系越近。实线箭头表示转发，虚线箭头表示私下求证，绿色箭头表示辟谣。空心圆表示没听说，红色表示相信，绿色表示不信。</p>
         </section>
 
         <div id="rResult" hidden>
@@ -128,12 +123,12 @@
           </section>
 
           <div id="rOverall" class="disaster-overall"></div>
-          <p class="disaster-hint" data-i18n="rumor.mechanism_note">相信与转发分别统计，娱乐玩梗也可传播。动机指标按至少一次行为去重，可重叠；网络只传递实际转述，熟人提示来自相邻节点上一轮行为。</p>
+          <p class="disaster-hint" data-i18n="rumor.mechanism_note">转发不一定代表相信，有些人只为娱乐而转发。每种转发动机按人数统计，同一人可能有多种动机。传闻只随实际转述传播，居民也会看到熟人上一轮的反应。</p>
           <div id="rRoundBars" class="rumor-rounds"></div>
           <div id="rCards" class="disaster-cards"></div>
         </div>
 
-        <p id="rIdle" class="disaster-idle" data-i18n="rumor.idle_hint">左边挑一个小区的几个人，选一条传闻，点「放出这条传闻」。</p>
+        <p id="rIdle" class="disaster-idle" data-i18n="rumor.idle_hint">选好传闻和至少两位居民，再点“放出这条传闻”。</p>
       </section>
     </section>
   </main>

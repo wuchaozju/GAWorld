@@ -722,9 +722,12 @@ class TestPromptWiring(unittest.TestCase):
     #: data so that adding a prompt without wiring it fails a test rather than
     #: quietly shipping the old label.
     WIRED = {
-        "gaworld.sim._action": ("action", 2),
+        "gaworld.sim._action": ("action", 1),
+        "gaworld.events.appraisal_llm": ("action", 1),
         "gaworld.sim._step": ("action", 1),
         "gaworld.sim._news": ("news", 3),
+        "gaworld.sim.event_effect": ("news", 1),
+        "gaworld.social.feed_plugin": ("social", 1),
         "gaworld.sim._rag": ("news", 1),
         # The RAG web-item summariser moved here from ``gaworld.sim._rag``.
         "gaworld.memory.ingest": ("news", 1),
@@ -734,7 +737,7 @@ class TestPromptWiring(unittest.TestCase):
 
     #: The legacy top-level module is not a package and holds several prompts
     #: of its own; two of them were missed by a grep scoped to ``gaworld/``.
-    LEGACY = {"routine": 3, "news": 1}
+    LEGACY = {"routine": 3}
 
     def test_no_prompt_still_renders_the_old_label(self):
         import inspect
@@ -773,11 +776,7 @@ class TestPromptWiring(unittest.TestCase):
                 f"generative_city_sim should wire {count} {scene!r} prompt(s)",
             )
 
-    def test_scene_table_has_no_dead_entries_except_the_known_one(self):
-        # ``social`` is defined but unwired: the simulator has no LLM prompt
-        # for a social decision yet. Recorded here rather than deleted, so the
-        # day one appears the table is already right -- and so this test fails
-        # if a *second* scene quietly goes dark.
+    def test_scene_table_has_no_dead_entries(self):
         import inspect
 
         from gaworld.personality.anchors import SCENES
@@ -789,7 +788,7 @@ class TestPromptWiring(unittest.TestCase):
                 if f'personality_line(agent, "{scene}")' in source:
                     wired.add(scene)
         wired.add("diary")  # rendered via anchor_block in sim/_diary.py
-        self.assertEqual(set(SCENES) - wired, {"social"})
+        self.assertEqual(set(SCENES), wired)
 
 
 class TestPromptKnobsAreLive(unittest.TestCase):

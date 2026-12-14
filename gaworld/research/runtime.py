@@ -41,6 +41,8 @@ from gaworld.logging_setup import get_logger
 from gaworld.research import jobs as job_store
 from gaworld.research import workspaces
 from gaworld.research.progress import RunTiming
+from gaworld.research.review_artifacts import ReviewFiles
+from gaworld.research.study import INTERRUPTED_MESSAGE
 from gaworld.research.study_access import StudyNotFound, load_visible_study
 from gaworld.worlds import paths as world_paths
 
@@ -62,13 +64,22 @@ MAX_UPLOAD_B64 = 30_000_000
 # ---------------------------------------------------------------------------
 
 
-def _new_job(kind: str, request_id: str = "") -> str:
+class JobStorageError(RuntimeError):
+    """The job could not be reserved before any work started."""
+
+
+class SubmissionConflict(ValueError):
+    """A client reused the same submission id for different inputs."""
+
+
+def _new_job(kind: str, request_id: str = "", request_hash: str = "") -> str:
     job_id = f"{kind}-{uuid.uuid4().hex[:8]}"
     with _JOBS_LOCK:
-        _JOBS[job_id] = {
+        record = {
             "id": job_id,
             "kind": kind,
             "request_id": request_id,
+            "_request_hash": request_hash,
             "status": "running",
             "progress": 0.0,
             "message": "启动中…",
@@ -83,7 +94,11 @@ def _new_job(kind: str, request_id: str = "") -> str:
             "_events": [],
             **workspaces.stamp(),
         }
-        job_store.save(_JOBS[job_id])
+        try:
+            job_store.save(record)
+        except OSError as exc:
+            raise JobStorageError("暂时无法保存任务，尚未启动。请稍后重试。") from exc
+        _JOBS[job_id] = record
         finished = [
             (record["started_at"], key) for key, record in _JOBS.items() if record["status"] != "running"
         ]
@@ -94,16 +109,20 @@ def _new_job(kind: str, request_id: str = "") -> str:
     return job_id
 
 
-def _claim_job(kind: str, payload: dict[str, Any]) -> tuple[str, bool]:
+def _claim_job(kind: str, payload: dict[str, Any], inputs: dict[str, Any] | None = None) -> tuple[str, bool]:
     """Reserve a submission once, including when its POST reply was lost."""
     request_id = str(payload.get("request_id") or "")
     if request_id and not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", request_id):
         raise ValueError("非法的提交标识，请刷新页面后重试")
+    if not request_id:
+        return _new_job(kind), True
+    from gaworld.research.batches import digest
+
+    signature = digest(inputs if inputs is not None else payload)
+    stamp = workspaces.stamp()
     with _JOBS_LOCK:
-        if request_id:
-            stamp = workspaces.stamp()
-            records = [*_JOBS.values(), *job_store.recent()]
-            for record in records:
+        for records in (_JOBS.values, job_store.recent):
+            for record in records():
                 if (
                     record.get("kind") == kind
                     and record.get("request_id") == request_id
@@ -111,8 +130,10 @@ def _claim_job(kind: str, payload: dict[str, Any]) -> tuple[str, bool]:
                     and record.get("world_id") == stamp.get("world_id")
                     and workspaces.visible(record)
                 ):
+                    if record.get("_request_hash") and record["_request_hash"] != signature:
+                        raise SubmissionConflict("request_id 已用于其他内容，请使用新的提交编号")
                     return record["id"], False
-        return _new_job(kind, request_id), True
+        return _new_job(kind, request_id, signature), True
 
 
 def _update_job(job_id: str, **fields: Any) -> None:
@@ -130,11 +151,16 @@ def _update_job(job_id: str, **fields: Any) -> None:
                 record["_events"] = [*(record.get("_events") or []), event][-100:]
             event_path = fields.get("_event_log") or record.get("_event_log")
             if event_path and (event or "_event_log" in fields):
-                Path(event_path).parent.mkdir(parents=True, exist_ok=True)
-                pending = record.get("_events", []) if "_event_log" in fields else [event]
-                with open(event_path, "a", encoding="utf-8") as handle:
-                    for item in pending:
-                        handle.write(json.dumps(item, ensure_ascii=False) + "\n")
+                try:
+                    Path(event_path).parent.mkdir(parents=True, exist_ok=True)
+                    pending = record.get("_events", []) if "_event_log" in fields else [event]
+                    with open(event_path, "a", encoding="utf-8") as handle:
+                        for item in pending:
+                            handle.write(json.dumps(item, ensure_ascii=False) + "\n")
+                except OSError:
+                    # A missing auxiliary log must not prevent status publication.
+                    _LOG.warning("cannot append research event log for %s", job_id)
+                    fields.update(event_log_unavailable=True, _event_log=None)
             # A control request may have captured its handle just before the
             # worker completed. Terminal records must stay terminal in the UI.
             if record["status"] != "running":
@@ -175,24 +201,34 @@ def _run_in_background(job_id: str, work: Any) -> None:
                 finished_at=time.time(),
             )
         except Exception as exc:
-            from gaworld.llm.diagnostics import classify_error
+            _fail_job(job_id, exc)
 
-            record = _JOBS.get(job_id) or {}
-            diagnostic = classify_error(exc, stage=str(record.get("kind") or "research"))
-            diagnostic.update(task_id=job_id, last_activity=record.get("updated_at"))
-            _LOG.error("research job %s failed: %s", job_id, diagnostic["code"])
-            _update_job(
-                job_id,
-                status="error",
-                message=diagnostic["message"],
-                error={"type": type(exc).__name__, "detail": diagnostic["message"]},
-                diagnostic=diagnostic,
-                paused=False,
-                stopping=False,
-                finished_at=time.time(),
-            )
+    try:
+        ownership.spawn(runner, name=f"research-{job_id}")
+    except RuntimeError as exc:
+        # A failed thread start has no runner to publish the terminal state.
+        _fail_job(job_id, exc)
 
-    ownership.spawn(runner, name=f"research-{job_id}")
+
+def _fail_job(job_id: str, exc: Exception) -> None:
+    from gaworld.llm.diagnostics import classify_error
+
+    record = _JOBS.get(job_id) or {}
+    diagnostic = classify_error(exc, stage=str(record.get("kind") or "research"))
+    diagnostic.update(task_id=job_id, last_activity=record.get("updated_at"))
+    _LOG.error("research job %s failed: %s", job_id, diagnostic["code"])
+    if record.get("kind") == "run":
+        _release_failed_run(record, diagnostic)
+    _update_job(
+        job_id,
+        status="error",
+        message=diagnostic["message"],
+        error={"type": type(exc).__name__, "detail": diagnostic["message"]},
+        diagnostic=diagnostic,
+        paused=False,
+        stopping=False,
+        finished_at=time.time(),
+    )
 
 
 def job_status(job_id: str) -> dict[str, Any] | None:
@@ -251,17 +287,34 @@ def _providers() -> list[dict[str, Any]]:
     return providers()
 
 
+def _planning_jobs(request_id: str) -> list[dict[str, Any]]:
+    keys = ("id", "kind", "status", "request_id", "message", "started_at")
+    jobs = []
+    for record in job_store.recent():
+        if request_id and record.get("request_id") != request_id:
+            continue
+        if not workspaces.visible(record):
+            continue
+        # Only an unfinished job can require restart reconciliation.
+        if record["status"] == "running":
+            record = job_status(record["id"])
+            if record is None:
+                continue
+        jobs.append({key: record.get(key) for key in keys})
+        if len(jobs) == 10:
+            break
+    return jobs
+
+
 def context(request_id: str = "") -> dict[str, Any]:
     """Everything the panel needs before its first render, in one request."""
     from gaworld import accounts
     from gaworld.accounts.context import USER
     from gaworld.research import measures, workbench
-    from gaworld.research import study as study_mod
 
     catalogue = workbench.load_catalogue()
     user = USER.get() or {}
     budget_policy = _budget_policy(_base_config(), {})
-    _heal_all()
     return {
         "providers": _providers(),
         "catalogue": {
@@ -276,8 +329,7 @@ def context(request_id: str = "") -> dict[str, Any]:
             "max_call_budget": budget_policy["maximum"],
         },
         "plans": workspaces.owned(workbench.list_plans()),
-        # Only admins start studies, so only they see them.
-        "studies": workspaces.owned(study_mod.list_studies()),
+        "studies": studies()["studies"],
         "measures": len(measures.registry()),
         "workspace": {
             "mode": "multi_user" if user or accounts.enabled_store(_repo_root()) else "single_user",
@@ -285,13 +337,7 @@ def context(request_id: str = "") -> dict[str, Any]:
             "owner_id": user.get("id"),
             "world_id": workspaces.stamp()["world_id"],
         },
-        "jobs": [
-            {key: job.get(key) for key in ("id", "kind", "status", "request_id", "message", "started_at")}
-            for record in job_store.recent()
-            if workspaces.visible(record)
-            and (job := job_status(record["id"]))
-            and (not request_id or record.get("request_id") == request_id)
-        ][:10],
+        "jobs": _planning_jobs(request_id),
     }
 
 
@@ -351,7 +397,7 @@ def start_analysis(payload: dict[str, Any]) -> dict[str, Any]:
     # Validate before returning a job id: an empty textarea should come back
     # as a 400 the user can fix, not as a job that fails a second later.
     request = workbench.normalize_request(payload)
-    job_id, created = _claim_job("plan", payload)
+    job_id, created = _claim_job("plan", payload, request)
     if not created:
         return {"job_id": job_id, "kind": request["kind"], "truncated": request["truncated"]}
 
@@ -386,7 +432,7 @@ def start_digest(payload: dict[str, Any]) -> dict[str, Any]:
     from gaworld.research import workbench
 
     request = workbench.normalize_request({**payload, "kind": "paper"})
-    job_id, created = _claim_job("digest", payload)
+    job_id, created = _claim_job("digest", payload, request)
     if not created:
         return {"job_id": job_id, "truncated": request["truncated"]}
 
@@ -496,14 +542,10 @@ def update_plan(plan_id: str, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 class StudyBusy(Exception):
-    """Another study is running. One at a time, for the parallel panel's
-    reason: a study is several full simulations, and two would thrash."""
+    """A study or batch cannot acquire the resources it needs to start."""
 
 
-#: The one study allowed to run at a time, plus the handles that stop and
-#: pause it. All of it is in memory, which is why a study found at
-#: ``running`` without a live job here has been interrupted — see
-#: :func:`_heal_interrupted`.
+# Handles are process-local. A running study without its handle needs recovery.
 _ACTIVE_STUDIES: dict[str, dict[str, Any]] = {}
 _ACTIVE_LOCK = threading.RLock()
 # Redaction-only cache survives run completion, never serialized to artifacts.
@@ -522,9 +564,6 @@ def _mutation(function: Any) -> Any:
 
     return locked
 
-
-#: What a study's record says after the process that was running it died.
-INTERRUPTED_MESSAGE = "运行已中断（服务重启或进程退出）。重置后可以重新运行。"
 
 _OVERRIDE_KEYS = (
     "seeds",
@@ -644,6 +683,7 @@ def quick_study(study_id: str, payload: dict[str, Any] | None = None) -> dict[st
     from gaworld.research import protocol as protocols
     from gaworld.research import study as store
     from gaworld.research.quick import original_sample, quick_protocol
+    from gaworld.research.revision_compare import snapshot
 
     parent = _load_study(study_id)
     config = _base_config()
@@ -674,6 +714,7 @@ def quick_study(study_id: str, payload: dict[str, Any] | None = None) -> dict[st
         provider=parent.provider,
     )
     child.parent_study_id = parent.id
+    child.revision_baseline = snapshot(parent.to_dict())
     child.protocol_changes = changes
     child.source_plan = parent.source_plan or plan_detail(parent.plan_id) or {}
     _stamp_study(child)
@@ -856,9 +897,18 @@ def _heal_interrupted(study: Any) -> Any:
     ``approved``, and the panel offers no way out. Saying "interrupted" is
     both true and the thing that makes 停止 / 重置运行 work again.
     """
+    if study.stage != "running" or _is_live(study.id):
+        return study
+    return _recover_running_study(study.id)
+
+
+@_mutation
+def _recover_running_study(study_id: str) -> Any:
     from gaworld.research import study as study_mod
 
-    if study.stage != "running" or _is_live(study.id):
+    # A worker may have finished between the caller's disk read and this lock.
+    study = _load_study(study_id)
+    if study.stage != "running" or _is_live(study_id):
         return study
     from gaworld.llm.diagnostics import classify_error
 
@@ -867,19 +917,6 @@ def _heal_interrupted(study: Any) -> Any:
     study_mod.save_study(study)
     _LOG.info("study %s was left running by a dead process; marked interrupted", study.id)
     return study
-
-
-def _heal_all() -> None:
-    """Same, for every study on disk — the panel lists before it opens."""
-    from gaworld.research import study as study_mod
-
-    for item in workspaces.owned(study_mod.list_studies()):
-        study_id = str(item.get("id") or "")
-        if item.get("stage") != "running" or _is_live(study_id):
-            continue
-        found = study_mod.load_study(study_id)
-        if found is not None:
-            _heal_interrupted(found)
 
 
 def _llm(provider: str, max_tokens: int) -> Any:
@@ -895,15 +932,33 @@ def _llm(provider: str, max_tokens: int) -> Any:
     return call
 
 
+def _heal_all(items: list[dict[str, Any]]) -> None:
+    """Reconcile visible history rows in place without scanning the store again."""
+    from gaworld.research import study as study_mod
+
+    for item in items.copy():
+        if item.get("stage") != "running" or _is_live(item["id"]):
+            continue
+        try:
+            item.update(study_mod._summary(_recover_running_study(item["id"])))
+        except StudyNotFound:
+            items.remove(item)
+
+
 def studies() -> dict[str, Any]:
     from gaworld.research import study as study_mod
 
-    _heal_all()
     items = workspaces.owned(study_mod.list_studies())
+    _heal_all(items)
     for item in items:
         item["live"] = _is_live(item["id"])
-        pause = _active(item["id"]).get("pause")
+        active = _active(item["id"])
+        pause, stop = active.get("pause"), active.get("stop")
         item["paused"] = bool(item["live"] and pause is not None and pause.is_set())
+        if item["live"] and stop is not None and stop.is_set():
+            item["history_status"] = "stopping"
+        elif item["paused"]:
+            item["history_status"] = "paused"
     return {"studies": items}
 
 
@@ -922,27 +977,44 @@ def study_detail(study_id: str) -> dict[str, Any]:
     job_id = detail["active_job_id"]
     if not job_id and study.stage not in {"approved", "protocol"}:
         with _JOBS_LOCK:
-            matching = [job for job in _JOBS.values() if job.get("study_id") == study_id]
+            matching = [
+                job
+                for job in _JOBS.values()
+                if job.get("kind") == "run"
+                and job.get("study_id") == study_id
+                and job.get("attempt", 1) == study.attempt
+            ]
             job_id = max(matching, key=lambda job: job["started_at"])["id"] if matching else None
     detail["run_status"] = job_status(job_id) if job_id else None
     detail["runtime"]["telemetry"] = _telemetry(study)
     from gaworld.research.reading import study_summary
+    from gaworld.research.revision_compare import comparison
 
     detail["reading"] = study_summary(detail)
+    if study.parent_study_id:
+        detail["reading"]["revision"] = comparison(study)
     return detail
 
 
 def export_study_report(study_id: str) -> dict[str, Any]:
     from gaworld.research.report import render_study_markdown
+    from gaworld.research.revision_compare import comparison
 
     study = _load_study(study_id)
-    markdown = render_study_markdown(study.to_dict())
+    markdown = render_study_markdown(study.to_dict(), revision=comparison(study))
     safe = "".join(char if char.isalnum() or char in "-_（）()" else "_" for char in study.title)[:40]
     return {
         "filename": f"{safe or 'study'}-{study.id}.md",
         "markdown": markdown,
         "bytes": len(markdown.encode("utf-8")),
     }
+
+
+def _flag(payload: dict[str, Any], key: str) -> bool:
+    value = payload.get(key, False)
+    if not isinstance(value, bool):
+        raise ValueError(f"{key} 必须是布尔值 true 或 false")
+    return value
 
 
 def start_study(payload: dict[str, Any]) -> dict[str, Any]:
@@ -954,19 +1026,32 @@ def start_study(payload: dict[str, Any]) -> dict[str, Any]:
     if plan is None:
         raise ValueError(f"找不到方案 {plan_id}")
     designs = plan.get("designs") or []
-    if payload.get("design_index") is not None and designs:
-        # Compile one of the alternatives instead of the recommended design.
-        try:
-            index = int(payload["design_index"])
-        except (TypeError, ValueError) as exc:
-            raise ValueError("design_index 必须是整数") from exc
-        if not 0 <= index < len(designs):
-            raise ValueError(f"方案只有 {len(designs)} 个实验设计，没有第 {index + 1} 个")
-        plan = {**plan, "design": designs[index]}
+    index = payload.get("design_index")
+    if index is not None:
+        if isinstance(index, str) and index.isascii() and index.isdecimal():
+            index = int(index)
+        if type(index) is not int:
+            raise ValueError("design_index 必须是整数")
+        choices = designs or [plan.get("design")]
+        if not 0 <= index < len(choices) or not choices[index]:
+            raise ValueError(f"方案只有 {len(choices)} 个实验设计，没有第 {index + 1} 个")
+        plan = {**plan, "design": choices[index]}
     provider = str(payload.get("provider") or "").strip()[:64]
-    autopilot = bool(payload.get("autopilot"))
+    autopilot = _flag(payload, "autopilot")
     overrides = {key: payload[key] for key in _OVERRIDE_KEYS if key in payload}
-    job_id, created = _claim_job("study", payload)
+    if overrides:
+        # Validate with the same rules used after compilation, before paying for a model call.
+        from gaworld.research.protocol import Protocol, apply_overrides
+
+        apply_overrides(Protocol(title=""), overrides)
+    inputs = {
+        "plan_id": plan_id,
+        "design_index": index,
+        "provider": provider,
+        "autopilot": autopilot,
+        "overrides": overrides,
+    }
+    job_id, created = _claim_job("study", payload, inputs)
     if not created:
         return {"job_id": job_id, "plan_id": plan_id}
 
@@ -1081,12 +1166,29 @@ def update_study(study_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def revise_study(study_id: str) -> dict[str, Any]:
+@_mutation
+def revise_study(study_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    from gaworld.research import follow_up
     from gaworld.research import protocol as protocols
     from gaworld.research import study as store
+    from gaworld.research.revision_compare import snapshot
 
     parent = _load_study(study_id)
-    protocol = protocols.Protocol.from_dict(parent.protocol)
+    protocol = protocols.Protocol.from_dict(copy.deepcopy(parent.protocol))
+    changes: dict[str, Any] = {"revision_of": parent.id}
+    draft_id = None
+    if payload and "follow_up" in payload:
+        protocol, changes["follow_up"] = follow_up.revise(protocol, parent.evaluation, payload["follow_up"])
+        if "request_id" in payload:
+            token = payload["request_id"]
+            if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", token):
+                raise ValueError("修订请求编号无效")
+            scope = workspaces.stamp()
+            key = [parent.id, scope.get("owner_id"), scope["world_id"], token, payload["follow_up"]]
+            draft_id = "S-" + uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(key, sort_keys=True)).hex
+            if store.load_study(draft_id):
+                existing = _load_study(draft_id)
+                return {"study_id": existing.id, "stage": existing.stage}
     protocol.title += " · 修订"
     check = _preflight(protocol)
     child = store.new_study(
@@ -1096,8 +1198,11 @@ def revise_study(study_id: str) -> dict[str, Any]:
         provider=parent.provider,
     )
     child.parent_study_id = parent.id
-    child.source_plan = parent.source_plan or plan_detail(parent.plan_id) or {}
-    child.protocol_changes = {"revision_of": parent.id}
+    child.revision_baseline = snapshot(parent.to_dict())
+    if draft_id:
+        child.id = draft_id
+    child.source_plan = parent.source_plan or (plan_detail(parent.plan_id) if parent.plan_id else {}) or {}
+    child.protocol_changes = changes
     _stamp_study(child)
     store.save_study(child)
     return {"study_id": child.id, "stage": child.stage}
@@ -1109,6 +1214,7 @@ def approve_study(study_id: str, payload: dict[str, Any]) -> dict[str, Any]:
 
     study = _load_study(study_id)
     _check_scope(study)
+    run = _flag(payload, "run")
     if study.stage not in ("protocol", "error"):
         raise ValueError(f"研究处于 {study.stage} 阶段，不需要批准")
     if _member() and payload.get("force"):
@@ -1117,7 +1223,7 @@ def approve_study(study_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     study.set_stage("approved")
     study_mod.save_study(study)
     result: dict[str, Any] = {"study_id": study.id, "stage": study.stage}
-    if payload.get("run"):
+    if run:
         result["run_job_id"] = _launch_run(study.id)
     return result
 
@@ -1127,6 +1233,36 @@ def _check_runtime_compatibility(study: Any, config: dict[str, Any]) -> dict[str
     from gaworld.research.protocol import Protocol
 
     return pf.check_runtime_compatibility(Protocol.from_dict(study.protocol), config, _repo_root())
+
+
+@_mutation
+def _release_failed_run(record: dict[str, Any], diagnostic: dict[str, Any]) -> None:
+    """Also release slots on errors before the worker's try/finally or during finalization."""
+    from gaworld.research import study as study_mod
+
+    study_id = record.get("study_id")
+    if not study_id or _active(study_id).get("job_id") != record["id"]:
+        return
+    _ACTIVE_STUDIES.pop(study_id, None)
+    try:
+        saved = _load_study(study_id)
+        if saved.stage == "running" and saved.attempt == record.get("attempt"):
+            saved.diagnostic = diagnostic
+            saved.set_stage("error", error=diagnostic["message"])
+            study_mod.save_study(saved)
+    except (StudyNotFound, OSError):
+        _LOG.warning("could not persist failed research run %s", record["id"])
+
+
+def _check_capacity(config: dict[str, Any]) -> None:
+    """Called under the admission lock, before any model probe or snapshot."""
+    limits = config.get("research_workbench") or {}
+    maximum = max(1, int(limits.get("max_concurrent_studies", 4)))
+    per_user = max(1, int(limits.get("max_studies_per_user", 2)))
+    user = USER.get()
+    mine = sum(a.get("owner_id") == (user or {}).get("id") for a in _ACTIVE_STUDIES.values())
+    if len(_ACTIVE_STUDIES) >= maximum or (user and user.get("role") != "admin" and mine >= per_user):
+        raise StudyBusy("研究并发上限已达到，请等待或停止一项研究后再运行")
 
 
 @_mutation
@@ -1144,6 +1280,7 @@ def _launch_run(study_id: str, *, base_config: dict[str, Any] | None = None) -> 
     from gaworld.research.provider_check import inspect_provider
 
     config = copy.deepcopy(_base_config() if base_config is None else base_config)
+    _check_capacity(config)
     refreshed = _preflight(Protocol.from_dict(study.protocol), base_config=config)
     fingerprint = approval_fingerprint(study.protocol, config, refreshed["policy"], _repo_root())
     if not study.approval or fingerprint != study.approval.get("fingerprint"):
@@ -1195,39 +1332,38 @@ def _launch_run(study_id: str, *, base_config: dict[str, Any] | None = None) -> 
         ),
         "started_at_epoch": time.time(),
     }
-    with _ACTIVE_LOCK:
-        fresh = _load_study(study_id)
-        if fresh.stage != "approved":
-            raise ValueError(f"研究处于 {fresh.stage} 阶段，只有 approved 的研究能运行")
-        limits = config.get("research_workbench") or {}
-        maximum = max(1, int(limits.get("max_concurrent_studies", 4)))
-        per_user = max(1, int(limits.get("max_studies_per_user", 2)))
-        from gaworld.accounts.context import USER
+    from gaworld.research.run_logs import configured_secrets
 
-        user = USER.get()
-        mine = sum(a.get("owner_id") == (user or {}).get("id") for a in _ACTIVE_STUDIES.values())
-        if len(_ACTIVE_STUDIES) >= maximum or (user and user.get("role") != "admin" and mine >= per_user):
-            raise StudyBusy("研究并发上限已达到，请等待或停止一项研究后再运行")
-        from gaworld.research.run_logs import configured_secrets
-
-        _ATTEMPT_LOG_SECRETS[(study.id, study.attempt)] = configured_secrets(frozen_config)
-        job_id = _new_job("run")
-        _update_job(job_id, study_id=study_id)
-        _ACTIVE_STUDIES[study_id] = {
-            "owner_id": study.owner_id,
-            "study_id": study_id,
-            "job_id": job_id,
-            "runner": None,
-            "stop": threading.Event(),
-            "pause": threading.Event(),
-            "ledger": ledger,
-            "actual_provider": check["primary"],
-            "base_config": frozen_config,
-            "frozen_batch": base_config is not None,
-        }
-        _update_job(job_id, _event_log=str(directory / "events.log"), _ledger_path=ledger)
+    secrets = configured_secrets(frozen_config)
+    job_id = _new_job("run")
+    try:
+        _update_job(
+            job_id,
+            study_id=study_id,
+            attempt=study.attempt,
+            _event_log=str(directory / "events.log"),
+            _ledger_path=ledger,
+        )
         study.set_stage("running")
         study_mod.save_study(study)
+    except OSError as exc:
+        # The admission lock is still held. No worker has observed this job.
+        with _JOBS_LOCK:
+            _JOBS.pop(job_id, None)
+        raise ValueError("无法保存研究启动记录，请检查可用空间与目录权限后重试") from exc
+    _ATTEMPT_LOG_SECRETS[(study.id, study.attempt)] = secrets
+    _ACTIVE_STUDIES[study_id] = {
+        "owner_id": study.owner_id,
+        "study_id": study_id,
+        "job_id": job_id,
+        "runner": None,
+        "stop": threading.Event(),
+        "pause": threading.Event(),
+        "ledger": ledger,
+        "actual_provider": check["primary"],
+        "base_config": frozen_config,
+        "frozen_batch": base_config is not None,
+    }
     _run_in_background(job_id, lambda report: _run_study(study_id, report))
     return job_id
 
@@ -1444,6 +1580,7 @@ def reset_study(study_id: str, payload: dict[str, Any]) -> dict[str, Any]:
 
     study = _load_study(study_id)
     _check_scope(study)
+    run = _flag(payload, "run")
     if _is_live(study_id):
         raise ValueError("研究正在运行，先停止再重置")
     study = _heal_interrupted(_load_study(study_id))
@@ -1455,15 +1592,21 @@ def reset_study(study_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     study.report_markdown = ""
     study.runtime = {}
     study.diagnostic = {}
-    approved = bool((study.preflight or {}).get("ok"))
+    approved = bool((study.preflight or {}).get("ok") and study.approval.get("fingerprint"))
+    if not approved:
+        study.approval = {}
     study.set_stage("approved" if approved else "protocol")
     study_mod.save_study(study)
     result: dict[str, Any] = {"study_id": study.id, "stage": study.stage, "attempt": study.attempt}
-    if payload.get("run"):
+    if run:
         if approved:
             result["run_job_id"] = _launch_run(study.id)
         else:
-            result["note"] = "跑前检查没有通过，协议回到待批准，修正后再运行。"
+            result["note"] = (
+                "跑前检查没有通过，协议回到待批准，修正后再运行。"
+                if not study.preflight.get("ok")
+                else "协议尚未批准，请确认后再运行。"
+            )
     return result
 
 
@@ -1514,12 +1657,6 @@ def _critic_provider(study: Any) -> str:
     return str(study.protocol.get("sim_provider") or "")
 
 
-def _study_dir(study_id: str) -> Path:
-    from gaworld.research import study as study_mod
-
-    return study_mod.study_dir(study_id)
-
-
 def _audit_context(study: Any) -> Any:
     """Everything the critique of one study is allowed to look at."""
     from gaworld.research import audit
@@ -1534,12 +1671,18 @@ def _audit_context(study: Any) -> Any:
     )
 
 
-def _write_audit(study_id: str, result: dict[str, Any]) -> None:
-    """The critique on disk: the machine-readable one and the readable one."""
-    directory = _study_dir(study_id)
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "audit.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    (directory / "audit.md").write_text(str(result.get("markdown") or ""), encoding="utf-8")
+@_mutation
+def _save_review(study: Any, result: dict[str, Any], paper: dict[str, Any] | None = None) -> None:
+    files = ReviewFiles.study(study)
+    files.check_current(ReviewFiles.study(_load_study(study.id)))
+    files.save(result, paper)
+
+
+def _review_source(study_id: str) -> Any:
+    study = _load_study(study_id)
+    if not study.evaluation.get("hypotheses"):
+        raise ValueError("研究尚未产生假设判定，请先完成实验")
+    return study
 
 
 def _manuscript_audit(audit_result: dict[str, Any]) -> dict[str, Any]:
@@ -1576,7 +1719,7 @@ def study_audit(study_id: str) -> dict[str, Any]:
         "severity_counts": counts,
         "markdown": audit.markdown(checks, critique_result, verdict=verdict, counts=counts),
     }
-    _write_audit(study_id, result)
+    _save_review(study, result)
     return result
 
 
@@ -1607,7 +1750,6 @@ def _run_audit_sync(study: Any, report: Any = None) -> dict[str, Any]:
         "critic_provider": provider,
         "markdown": audit.markdown(checks, critique_result, verdict=verdict, counts=counts),
     }
-    _write_audit(study.id, result)
     if report is not None:
         report(0.95, "完成")
     return result
@@ -1615,12 +1757,14 @@ def _run_audit_sync(study: Any, report: Any = None) -> dict[str, Any]:
 
 def _launch_audit(study_id: str) -> str:
     """Run the critique as a job: the model layer is the slow part."""
-    study = _load_study(study_id)
+    study = _review_source(study_id)
     job_id = _new_job("audit")
     _update_job(job_id, study_id=study_id)
 
     def work(report: Any) -> dict[str, Any]:
-        return _run_audit_sync(study, report)
+        result = _run_audit_sync(study, report)
+        _save_review(study, result)
+        return result
 
     _run_in_background(job_id, work)
     return job_id
@@ -1630,12 +1774,29 @@ def _launch_manuscript(study_id: str) -> str:
     """Write the manuscript as a job: the critique first, then the prose."""
     from gaworld.research import manuscript
 
-    study = _load_study(study_id)
-    job_id = _new_job("manuscript")
-    _update_job(job_id, study_id=study_id)
+    study = _review_source(study_id)
+    if _is_live(study_id):
+        raise StudyBusy("研究还在运行，请等待研究结束后再生成粗稿")
+    # Two tabs can both find no draft before the first writer finishes.
+    # Reuse only this account's running job for this exact study attempt.
+    evidence = ReviewFiles.study(study).evidence_hash
+    owner_id = workspaces.stamp().get("owner_id")
+    with _JOBS_LOCK:
+        for job in _JOBS.values():
+            if (
+                job.get("kind") == "manuscript"
+                and job.get("status") == "running"
+                and job.get("study_id") == study_id
+                and job.get("_evidence_hash") == evidence
+                and job.get("owner_id") == owner_id
+                and workspaces.visible(job)
+            ):
+                return str(job["id"])
+        job_id = _new_job("manuscript")
+        _update_job(job_id, study_id=study_id, _evidence_hash=evidence)
 
     def work(report: Any) -> dict[str, Any]:
-        report(0.1, "正在整理审计…")
+        report(0.1, "正在核对研究结果并生成评审意见…")
         audit_result = _run_audit_sync(study)
         report(0.5, "正在写摘要与讨论…")
         slots = manuscript.build_slots(study.protocol, study.evaluation or {}, None, audit_result)
@@ -1653,21 +1814,7 @@ def _launch_manuscript(study_id: str) -> str:
             _manuscript_audit(audit_result),
             prose=prose,
         )
-        directory = _study_dir(study_id)
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / "manuscript.md").write_text(str(result["markdown"]), encoding="utf-8")
-        (directory / "manuscript.json").write_text(
-            json.dumps(
-                {
-                    "sections": result["sections"],
-                    "verdict": result["verdict"],
-                    "warnings": result["warnings"],
-                },
-                ensure_ascii=False,
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
+        _save_review(study, audit_result, result)
         report(0.95, "完成")
         return result
 
@@ -1675,38 +1822,19 @@ def _launch_manuscript(study_id: str) -> str:
     return job_id
 
 
+@_mutation
 def study_audit_result(study_id: str) -> dict[str, Any]:
-    """The critique the last run left behind. It is read, never recomputed."""
-    _load_study(study_id)
-    path = _study_dir(study_id) / "audit.json"
-    if not path.is_file():
-        raise LookupError("还没有审计结果，请先运行审计")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return ReviewFiles.study(_load_study(study_id)).audit()
 
 
+@_mutation
 def study_manuscript_result(study_id: str) -> dict[str, Any]:
-    """The manuscript the last run left behind. It is read, never recomputed."""
-    _load_study(study_id)
-    path = _study_dir(study_id) / "manuscript.md"
-    if not path.is_file():
-        raise LookupError("还没有论文，请先生成论文")
-    return {"study_id": study_id, "markdown": path.read_text(encoding="utf-8")}
+    return ReviewFiles.study(_load_study(study_id)).manuscript()
 
 
+@_mutation
 def study_submission(study_id: str) -> dict[str, Any]:
-    """The submission draft. A study its own critique blocked cannot ship."""
-    result = study_manuscript_result(study_id)
-    audit_result = study_audit_result(study_id)
-    verdict = str(audit_result.get("verdict") or "")
-    if verdict == "not_publishable":
-        raise ValueError("评审判定为不建议发表，不能导出投稿稿；请先处理评审提出的问题")
-    banner = ""
-    if verdict == "major_revision":
-        banner = "> **本稿的评审判定为「需大修」。** 这是未经修订的初稿，请勿直接投稿。\n\n"
-    return {
-        "filename": f"{study_id}-submission.md",
-        "markdown": banner + str(result.get("markdown") or ""),
-    }
+    return ReviewFiles.study(_load_study(study_id)).submission()
 
 
 __all__ = [

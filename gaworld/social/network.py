@@ -248,7 +248,7 @@ def apply_closeness_delta(
         return None
     key = str(neighbor_key)
     item = relationships.get(key)
-    if not isinstance(item, dict):
+    if not isinstance(item, dict) or item.get("dormant"):
         return None
     ensure_relationship_schema(item, current_day=current_day)
     before = float(item.get("closeness", 0.5))
@@ -593,7 +593,7 @@ def decay_relationships(
         return {"touched": 0}
     touched = 0
     for _key, item in relationships.items():
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or item.get("dormant"):
             continue
         ensure_relationship_schema(item, current_day=current_day)
         raw_last = item.get("last_contact_day")
@@ -641,7 +641,7 @@ def enforce_dunbar(
 
     items: list[tuple[str, dict[str, Any], float, bool]] = []
     for key, item in relationships.items():
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or item.get("dormant"):
             continue
         ensure_relationship_schema(item)
         cfg = role_config(item.get("role", ""))

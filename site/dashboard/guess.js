@@ -10,8 +10,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 //        same dilemma — the consistency check.
 //   GET  /api/games/guess/scoreboard → accuracy, streak, stability.
 //
-// Unlike the other games there is no polling: one round is one call and the
-// wait is a couple of seconds, so every action is a plain request/response.
+// No polling. Only answering and asking again use the model.
 
 (function () {
   "use strict";
@@ -61,7 +60,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return !value || value === key ? fallback : value;
   };
 
-  const state = { city: null, round: null, board: null, busy: false, maxSamples: 3 };
+  const state = { round: null, board: null, busy: false, maxSamples: 3, scoreRequest: 0 };
 
   const exporter = GAWorldGameExport.attach(() => state.round && state.round.settled && {
     game: "guess",
@@ -69,44 +68,46 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     markdown: GAWorldGameExport.guess(state.round, state.board),
   });
 
-  async function init() {
+  function init() {
     $("#gDealBtn").addEventListener("click", () => deal());
     $("#gNextBtn").addEventListener("click", () => deal());
     $("#gAgainBtn").addEventListener("click", askAgain);
-    $("#gCity").addEventListener("change", () => {
-      state.city = $("#gCity").value;
-      deal();
+    $("#gCity").addEventListener("change", () => deal());
+    // The terminal variant also uses this controller, with random draws only.
+    $("#gTopic")?.addEventListener("change", () => deal());
+    $("#gSameBtn")?.addEventListener("click", () => deal(state.round.dilemma.id));
+    document.addEventListener("locale-changed", () => {
+      if (state.round) render();
+      if (state.board) renderScore(state.board);
     });
-    await Promise.all([loadCities(), loadCatalogue()]);
-    await deal();
+    state.catalogue = loadCatalogue();
     loadScore();
+    deal();
   }
 
   async function loadCities() {
     const sel = $("#gCity");
-    try {
-      const resp = await fetch("/api/city/catalogue");
-      const data = await resp.json();
-      const cities = data.cities || [];
-      sel.innerHTML = gwHTML(cities
-        .map((c) => `<option value="${esc(c.slug)}">${esc(c.display_name || c.name || c.slug)}</option>`)
-        .join(""));
-      const preferred = data.selected != null ? data.selected : (cities[0] && cities[0].slug);
-      if (preferred != null) sel.value = preferred;
-      state.city = sel.value;
-    } catch (err) {
-      sel.innerHTML = gwHTML(`<option value="">${esc(String(err))}</option>`);
-      state.city = "";
-    }
+    const resp = await fetch("/api/city/catalogue");
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    const data = await resp.json();
+    const cities = data.cities || [];
+    if (!cities.length) throw new Error(t("guess.empty", "暂无可选城市，请添加居民后重新发牌。"));
+    sel.replaceChildren(...cities.map((city) => new Option(city.display_name || city.name || city.slug, city.slug)));
+    if (cities.some((city) => city.slug === data.selected)) sel.value = data.selected;
   }
 
   async function loadCatalogue() {
     try {
       const resp = await fetch("/api/games/guess/catalogue");
+      if (!resp.ok) return;
       const data = await resp.json();
       state.maxSamples = data.max_samples || 3;
-    } catch (err) {
-      /* the cap is a nicety; the server enforces it either way */
+      const topics = $("#gTopic");
+      if (topics) {
+        for (const topic of data.dilemmas || []) topics.add(new Option(topic.title, topic.id));
+      }
+    } catch (_) {
+      // Random deals still work without the catalogue. The server enforces the cap.
     }
   }
 
@@ -116,54 +117,71 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.error || "HTTP " + resp.status);
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data?.id) throw new Error(data?.error || "HTTP " + resp.status);
     return data;
   }
 
   // -- the game -----------------------------------------------------------
-  async function deal() {
-    if (state.city === null) return;
-    setBusy(true, t("guess.dealing", "正在发牌…"));
+  async function deal(topic = $("#gTopic")?.value) {
+    if (state.busy) return;
+    const wasPlaying = !!state.round;
+    state.round = null;
+    exporter.sync();
+    $(".guess-grid").hidden = true;
+    setBusy(true, "guess.dealing", "正在发牌…", $("#gDealBtn"));
     try {
-      state.round = await post("/api/games/guess/deal", { city: state.city });
+      if (!$("#gCity").options.length) await Promise.all([loadCities(), state.catalogue]);
+      const body = { city: $("#gCity").value };
+      if (topic) body.dilemma_id = topic;
+      state.round = await post("/api/games/guess/deal", body);
       render();
-      setStatus(t("guess.your_move", "读档案，猜他会怎么选"));
+      setStatus("guess.your_move", "读档案，猜居民会怎么选");
+      if (wasPlaying) $("#gFile").focus();
     } catch (err) {
-      setStatus(String(err.message || err), true);
+      setStatus(null, String(err.message || err));
     } finally {
       setBusy(false);
     }
   }
 
-  async function guess(key) {
+  async function guess(button) {
     if (!state.round || state.round.settled || state.busy) return;
-    setBusy(true, t("guess.asking", "正在问他…"));
+    setBusy(true, "guess.asking", "正在询问居民…");
+    // Keep the selected option and its key visible while the model replies.
+    button.classList.add("is-busy");
+    button.setAttribute("aria-busy", "true");
     try {
       state.round = await post("/api/games/guess/answer", {
         round_id: state.round.id,
-        guess: key,
+        guess: button.dataset.key,
       });
       render();
-      setStatus(state.round.correct ? t("guess.hit", "猜中了") : t("guess.miss", "没猜中"));
+      if (!state.round.choice) setStatus("guess.missing", "有未识别的回答");
+      else if (state.round.correct) setStatus("guess.hit", "猜中了");
+      else setStatus("guess.miss", "没猜中");
+      $("#gReveal").focus();
       loadScore();
     } catch (err) {
-      setStatus(String(err.message || err), true);
+      setStatus(null, String(err.message || err));
     } finally {
+      button.classList.remove("is-busy");
+      button.removeAttribute("aria-busy");
       setBusy(false);
     }
   }
 
   async function askAgain() {
-    if (!state.round || !state.round.settled || state.busy) return;
-    setBusy(true, t("guess.asking_again", "再问一次…"));
+    if (!state.round?.settled || state.busy || exhausted()) return;
+    setBusy(true, "guess.asking_again", "再问一次…", $("#gAgainBtn"));
     try {
       state.round = await post("/api/games/guess/again", { round_id: state.round.id });
       render();
-      setStatus(t("guess.sampled", "又问了一次"));
+      setStatus("guess.sampled", "又问了一次");
+      $("#gReveal").focus();
       loadScore();
     } catch (err) {
-      setStatus(String(err.message || err), true);
+      setStatus(null, String(err.message || err));
     } finally {
       setBusy(false);
     }
@@ -174,15 +192,16 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const round = state.round;
     exporter.sync();
     if (!round) return;
+    $(".guess-grid").hidden = false;
     const agent = round.agent || {};
-    const meta = [agent.age ? agent.age + "岁" : "", agent.gender || "", agent.job || "", agent.residence || ""]
+    const meta = [agent.age ? agent.age + t("guess.age", "岁") : "", agent.gender || "", agent.job || "", agent.residence || ""]
       .filter(Boolean)
       .join(" · ");
 
     $("#gFile").innerHTML = gwHTML(`
-      <h4>#${agent.agent_id} ${esc(agent.name)}</h4>
+      <h3>#${esc(agent.agent_id)} ${esc(agent.name)}</h3>
       <p class="meta">${esc(meta)}</p>
-      <div class="file-body md-body">${agent.file ? renderMarkdown(agent.file) : `<p class="muted-line">${esc(t("guess.no_file", "（这个人没有档案，只有一行身份信息——猜起来全靠运气）"))}</p>`}</div>
+      <div class="file-body md-body">${agent.file ? renderMarkdown(agent.file) : `<p class="muted-line">${esc(t("guess.no_file", "暂无详细档案，可根据身份信息猜测。"))}</p>`}</div>
     `);
 
     $("#gDilemma").textContent = round.dilemma.text;
@@ -193,15 +212,15 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         const classes = ["guess-option"];
         if (settled && o.key === round.choice) classes.push("is-theirs");
         if (settled && o.key === round.guess) classes.push("is-yours");
-        return `<button type="button" class="${classes.join(" ")}" data-key="${esc(o.key)}" ${settled ? "disabled" : ""}>
-          <b>${esc(o.key)}</b> ${esc(o.text)}
+        return `<button type="button" class="${classes.join(" ")}" data-key="${esc(o.key)}" ${settled || state.busy ? "disabled" : ""}>
+          <b>${esc(o.key)}</b> <span class="guess-choice">${esc(o.text)}</span>
           ${settled && o.key === round.guess ? `<span class="pill">${esc(t("guess.you_said", "你猜"))}</span>` : ""}
-          ${settled && o.key === round.choice ? `<span class="pill is-theirs">${esc(t("guess.they_said", "他选"))}</span>` : ""}
+          ${settled && o.key === round.choice ? `<span class="pill is-theirs">${esc(t("guess.they_said", "居民选"))}</span>` : ""}
         </button>`;
       })
       .join(""));
     Array.from($("#gOptions").querySelectorAll("button[data-key]")).forEach((btn) => {
-      btn.addEventListener("click", () => guess(btn.getAttribute("data-key")));
+      btn.addEventListener("click", () => guess(btn));
     });
 
     const reveal = $("#gReveal");
@@ -210,99 +229,99 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     if (settled) {
       const samples = round.samples || [];
       const spread = new Set(samples.map((s) => s.choice));
+      const verdict = !round.choice ? t("guess.missing", "有未识别的回答")
+        : round.correct ? t("guess.win", "🎯 猜中了") : t("guess.lose", "🙈 没猜中");
+      const consistency = samples.some((s) => !s.choice) ? t("guess.missing", "有未识别的回答")
+        : spread.size === 1 ? t("guess.stable", "这几次选择相同") : t("guess.unstable", "这几次选择有变化");
       reveal.className = "guess-reveal " + (round.correct ? "is-hit" : "is-miss");
       const why = (round.why || "").trim();
       reveal.innerHTML = gwHTML(`
-        <h4>${round.correct ? esc(t("guess.win", "🎯 猜中了")) : esc(t("guess.lose", "🙈 没猜中"))}</h4>
-        <div class="duel-reason-panel">
-          <div class="duel-reason-row ${round.correct ? "is-strength" : "is-risk"}">
-            <span class="duel-reason-tag">${esc(t("guess.why_tag", "他的理由"))}</span>
-            <span class="duel-reason-text">${esc(why || t("guess.no_reason", "（他没说理由）"))}</span>
-          </div>
-        </div>
+        <h3>${esc(verdict)}</h3>
+        <p><strong>${esc(t("guess.why_tag", "首次回答的理由"))}</strong> ${esc(why || t("guess.no_reason", "未给出理由"))}</p>
         ${samples.length > 1
-          ? `<p class="samples"><b>${esc(t("guess.asked_n", "问了"))} ${samples.length} ${esc(t("guess.times", "次"))}：</b>
-             ${samples.map((s) => esc(s.choice || "?")).join(" / ")} —
-             ${spread.size === 1
-               ? esc(t("guess.stable", "每次都一样，这份档案很稳"))
-               : esc(t("guess.unstable", "答案不一致，这份档案撑不住这道题"))}</p>`
+          ? `<p class="samples"><b>${esc(t("guess.samples", "历次选择"))}</b>
+             ${samples.map((s) => esc(s.choice || "?")).join(" / ")} · ${esc(consistency)}</p>`
           : ""}
       `);
-      $("#gAgainBtn").disabled = exhausted();
+      // With a fixed topic, "next" would be identical to redrawing a resident.
+      $("#gNextBtn").hidden = !!$("#gTopic")?.value;
+      $("#gSameBtn")?.classList.toggle("primary", $("#gNextBtn").hidden);
     }
   }
 
-  /** Out of re-asks. Checked in both render() and setBusy(), because
-   *  setBusy runs last and would otherwise re-enable the button. */
   function exhausted() {
     const samples = (state.round && state.round.samples) || [];
     return samples.length >= state.maxSamples;
   }
 
-  function setStatus(message, isError) {
+  function setStatus(key, fallback) {
     const el = $("#gStatus");
-    el.className = "disaster-status" + (isError ? " is-error" : "");
-    el.textContent = message;
+    el.classList.toggle("is-error", !key);
+    if (key) el.dataset.i18n = key;
+    else delete el.dataset.i18n;
+    el.textContent = key ? t(key, fallback) : fallback;
   }
 
-  function setBusy(busy, message) {
+  function setBusy(busy, key, fallback, trigger) {
     state.busy = busy;
-    // Primary action buttons flip into a busy state with the calling
-    // message as the visible label so they don't silently grey out. The
-    // option buttons stay labelled the same (they are quick picks, not
-    // the run trigger) but are still disabled while a request is in flight.
     if (busy) {
-      if (typeof setButtonBusy === "function") {
-        state._dealRelease = setButtonBusy($("#gDealBtn"), "guess.dealing", "正在发牌…");
-        state._nextRelease = setButtonBusy($("#gNextBtn"), "guess.asking", "正在问他…");
-        state._againRelease = setButtonBusy($("#gAgainBtn"), "guess.asking_again", "再问一次…");
-      } else {
-        $("#gDealBtn").disabled = true;
-        $("#gNextBtn").disabled = true;
-        $("#gAgainBtn").disabled = true;
+      setStatus(key, fallback);
+      if (trigger && typeof setButtonBusy === "function") {
+        state.release = setButtonBusy(trigger, key, fallback);
       }
     } else {
-      if (state._dealRelease) { state._dealRelease(); state._dealRelease = null; }
-      if (state._nextRelease) { state._nextRelease(); state._nextRelease = null; }
-      if (state._againRelease) { state._againRelease(); state._againRelease = null; }
-      $("#gDealBtn").disabled = busy;
-      $("#gNextBtn").disabled = busy;
+      state.release?.();
+      state.release = null;
     }
-    $("#gAgainBtn").disabled = busy || !(state.round && state.round.settled) || exhausted();
-    Array.from($("#gOptions").querySelectorAll("button")).forEach((btn) => {
-      btn.disabled = busy || (state.round && state.round.settled);
+    $("#gCity").disabled = busy || !$("#gCity").options.length;
+    const topics = $("#gTopic");
+    if (topics) topics.disabled = busy || topics.options.length === 1;
+    $("#gDealBtn").disabled = busy;
+    $("#gNextBtn").disabled = busy;
+    if ($("#gSameBtn")) $("#gSameBtn").disabled = busy;
+    $("#gAgainBtn").disabled = busy || !state.round?.settled || exhausted();
+    $("#gOptions").querySelectorAll("button").forEach((btn) => {
+      btn.disabled = busy || !state.round || state.round.settled;
     });
-    if (busy && message) setStatus(message);
   }
 
   async function loadScore() {
+    const request = ++state.scoreRequest;
     try {
       const resp = await fetch("/api/games/guess/scoreboard");
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
       const board = await resp.json();
+      if (request !== state.scoreRequest) return;
       state.board = board;
-      $("#gScore").innerHTML = gwHTML([
-        metric(t("guess.m_accuracy", "命中率"), board.played ? Math.round(board.accuracy * 100) + "%" : "—",
-          board.played ? `${board.correct}/${board.played}` : ""),
-        metric(t("guess.m_streak", "连胜"), board.streak, `${t("guess.m_best", "最佳")} ${board.best_streak}`),
-        metric(t("guess.m_stable", "档案稳定"), board.resampled ? `${board.stable}/${board.resampled}` : "—",
-          t("guess.m_stable_suffix", "复问一致")),
-      ].join(""));
-
-      const ul = $("#gHistory");
-      if (!board.history.length) {
-        ul.innerHTML = gwHTML(`<li class="disaster-empty">${esc(t("guess.no_history", "还没玩过"))}</li>`);
-        return;
-      }
-      ul.innerHTML = gwHTML(board.history
-        .map((h) => `<li class="${h.correct ? "is-hit" : "is-miss"}">
-          <span class="mark">${h.correct ? "✅" : "❌"}</span>
-          <span class="who">${esc(h.name)}</span>
-          <span class="meta">${esc(h.dilemma)} · ${esc(t("guess.you_said", "你猜"))} ${esc(h.guess)} · ${esc(t("guess.they_said", "他选"))} ${esc(h.choice || "?")}</span>
-        </li>`)
-        .join(""));
+      renderScore(board);
     } catch (err) {
+      if (request !== state.scoreRequest) return;
+      state.board = null;
       $("#gScore").innerHTML = gwHTML(`<p class="disaster-empty is-error">${esc(String(err))}</p>`);
     }
+  }
+
+  function renderScore(board) {
+    $("#gScore").innerHTML = gwHTML([
+      metric(t("guess.m_accuracy", "命中率"), board.played ? Math.round(board.accuracy * 100) + "%" : "—",
+        board.played ? `${board.correct}/${board.played}` : ""),
+      metric(t("guess.m_streak", "连胜"), board.streak, `${t("guess.m_best", "最佳")} ${board.best_streak}`),
+      metric(t("guess.m_stable", "复问一致"), board.resampled ? `${board.stable}/${board.resampled}` : "—",
+        board.resampled ? t("guess.m_stable_suffix", "局") : ""),
+    ].join(""));
+
+    const ul = $("#gHistory");
+    if (!board.history.length) {
+      ul.innerHTML = gwHTML(`<li class="disaster-empty">${esc(t("guess.no_history", "还没玩过"))}</li>`);
+      return;
+    }
+    ul.innerHTML = gwHTML(board.history
+      .map((h) => `<li class="${h.correct ? "is-hit" : "is-miss"}">
+        <span class="mark">${h.correct ? "✅" : "❌"}</span>
+        <span class="who">${esc(h.name)}</span>
+        <span class="meta">${esc(h.dilemma)} · ${esc(t("guess.you_said", "你猜"))} ${esc(h.guess)} · ${esc(t("guess.they_said", "居民选"))} ${esc(h.choice || "?")}</span>
+      </li>`)
+      .join(""));
   }
 
   function metric(label, value, suffix) {

@@ -4,6 +4,7 @@ import random
 import re
 import shutil
 from collections import defaultdict
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -11,13 +12,26 @@ import requests
 
 from gaworld.core.performance import isolate_timings
 from gaworld.core.run_manifest import start_manifest
-from gaworld.core.runner import parallel_map, resolve_max_workers
 
 # Growth-profile lifecycle moved to gaworld.interests_plugin (K3d); only
 # the inline read-side consumers remain (schedule prompt context + matching).
 from gaworld.interests import format_growth_context, match_growth_items
 from gaworld.logging_setup import LOG_MODE, get_logger
+from gaworld.population.lifecycle import enabled as lifecycle_enabled
+from gaworld.population.lifecycle import needs_caregiver
 from gaworld.settings import CONFIG
+from gaworld.sim.resident_calls import map_residents
+from gaworld.sim.resident_roster import (
+    apply_development,
+    initialize_schedule,
+    load_roster,
+    open_roster,
+    reporting_steps,
+    resident_period,
+    restore_run_state,
+    roster_snapshot,
+    routine_stage,
+)
 
 _LOG = get_logger("gaworld.sim")
 
@@ -34,6 +48,7 @@ from gaworld.cognition.realism import (
     build_daily_intentions,
     consolidate_day,
     intention_text,
+    relax_needs,
     update_needs,  # noqa: F401 — re-exported: tests call sim.update_needs
 )
 from gaworld.distributed.comm import (
@@ -161,13 +176,10 @@ from gaworld.world.city_map import (
     all_locations as city_all_locations,
 )
 from gaworld.world.city_map import (
-    load_city_map as load_structured_city_map,
+    load_city_map_for_mode as load_city_map,
 )
 from gaworld.world.city_map import (
     load_city_map_text as load_structured_city_map_text,
-)
-from gaworld.world.city_map import (
-    load_real_city_map as load_real_structured_city_map,
 )
 from gaworld.world.city_map import (
     real_city_map_text as real_structured_city_map_text,
@@ -196,7 +208,7 @@ def reset_simulation():
         VISUALIZATION_OUTPUT_DIR,
         INTERVENTION_OUTPUT_DIR,
         life_event_dir(CONFIG),
-        # Recorder rows carry only _day/_time and the next run restarts at Day 1.
+        os.path.join(CONFIG.get("output_root", "output"), "media"),
         CONFIG.get("records", {}).get("output_dir", "output/records"),
         CONFIG.get("organizations", {}).get("output_dir", "output/organizations"),
     ]:
@@ -239,11 +251,12 @@ def _resume_start_day(agent_day_cursor, agent_ids):
     return max(days) + 1 if days else 1
 
 
-def _persist_sim_day(day, agent_day_cursor, agent_ids):
+def _persist_sim_day(day, agent_day_cursor, agent_ids, registry=None, extension_state=None):
     """Record ``day`` as lived by ``agent_ids``, then write the sim state."""
     for aid in agent_ids:
         agent_day_cursor[str(aid)] = day
     save_sim_state({
+        **({"resident_roster": roster_snapshot(registry, AGENT_IDS, extension_state=extension_state)} if registry is not None else {}),
         "last_day": day,
         "agent_last_day": agent_day_cursor,
         "memory_model_version": MEMORY_MODEL_VERSION,
@@ -298,7 +311,7 @@ def _checkpoint_carrier(agents, sim_ctx, env_system, agent_day_cursor, extension
         except Exception:  # noqa: BLE001 — env payload is optional
             env_state = None
     return {
-        "agents": agents,
+        "agents": list(sim_ctx.resident_registry.residents.values()) if getattr(sim_ctx, "resident_registry", None) is not None else agents,
         "plugin_state": _pickleable_plugin_state(getattr(sim_ctx, "_plugin_state", {})),
         "extension_state": _pickleable_plugin_state(extension_state),
         "clock": sim_ctx.clock.snapshot(),
@@ -353,7 +366,7 @@ def _save_day_checkpoint(manager, day, carrier):
             extra_manifest={
                 "memory_model_version": MEMORY_MODEL_VERSION,
                 "city": str(CONFIG.get("city", "") or ""),
-                "agent_ids": list(AGENT_IDS or []),
+                "agent_ids": [a["id"] for a in carrier["agents"]] if lifecycle_enabled(CONFIG) else list(AGENT_IDS or []),
                 "llm_routing": CONFIG.get("llm", {}).get("routing", {}),
                 "sim_config_snapshot": {
                     k: CONFIG.get(k)
@@ -442,7 +455,6 @@ MD_PATH = CONFIG["md_path"]
 STATEFUL = CONFIG["stateful"]
 MAP_PATH = CONFIG.get("map_path", "data/citymap.md")
 MAP_MODE = str(CONFIG.get("map_mode", "virtual")).lower()
-REAL_MAP_PATH = CONFIG.get("real_map_path", "data/hangzhou_real.geojson")
 PRINT_AGENT_PROFILE = CONFIG.get("print_agent_profile", False)
 BACKGROUND = CONFIG.get("background", "")
 
@@ -917,16 +929,6 @@ def build_social_network(agents, avg_degree=6, p_cross=0.15):
 # =========================================================
 # Map & Location
 # =========================================================
-def load_city_map(map_path):
-    """Load the world map for the configured mode.
-
-    ``map_mode="real"`` builds the map from the real Hangzhou OSM bundle
-    (``real_map_path``); otherwise the procedural grid map from ``map_path``.
-    All call sites route through here, so switching modes is config-only."""
-    if MAP_MODE == "real":
-        return load_real_structured_city_map(REAL_MAP_PATH)
-    return load_structured_city_map(map_path)
-
 def load_city_map_text(map_path):
     """Human-readable map context for prompts, matching the active mode."""
     if MAP_MODE == "real":
@@ -1654,6 +1656,7 @@ def generate_schedule(agent):
 # --------------------------------------------------------------------
 from gaworld.sim._action import (  # noqa: E402, F401
     DEFAULT_ACTIONS,
+    DeferredActions,
     _llm_generate_actions,
     _llm_generate_location_bias,
     _parse_action_space,
@@ -1697,38 +1700,16 @@ from gaworld.sim._step import (  # noqa: E402, F401
     maybe_generate_transient_thought,
 )
 
-
 # =========================================================
 # Policy effect inference
 # =========================================================
-def infer_event_effect(agent, event_desc, event_type="event"):
-    profile_text = "\n".join([
-        f"姓名：{agent.get('name', '')}",
-        f"年龄：{agent.get('age', '')}",
-        f"职业：{agent.get('job', '')}",
-        personality_line(agent, "news"),
-        f"日常生活与习惯：{agent.get('daily_life', '')}",
-        f"价值观与公共事务态度：{agent.get('values', '')}",
-    ])
-    prompt = f"""
-你是城市生活模拟器的影响评估器。请基于事件描述与角色资料，推断该事件对角色状态的短期影响。
-角色资料：
-{profile_text}
-事件类型：{event_type}
-事件描述：{event_desc}
-要求：
-1) 仅输出 JSON 对象，键为 emotion、stress、econ_security、city_identity、policy_sensitivity、
-   platform_dependence、risk_preference、voice_propensity、mobility_intent 的子集。
-2) 值为 -0.2 到 0.2 的小幅浮点数，正值为提升，负值为下降。
-3) 不要输出其他文字。
-"""
-    response = call_llm(prompt, task="event_effect", agent_id=agent["id"], on_failure="empty")
-    effect = _parse_policy_effect(response)
-    if not effect:
-        return {}
-    for k in effect:
-        effect[k] = float(np.clip(effect[k], -0.2, 0.2))
-    return effect
+from gaworld.sim.action_cache import prepare_daily_actions  # noqa: E402
+from gaworld.sim.event_effect import infer_event_effect as _infer_event_effect  # noqa: E402
+
+
+def infer_event_effect(agent, event_desc, event_type="event", **kwargs):
+    return _infer_event_effect(agent, event_desc, event_type, llm=call_llm, **kwargs)
+
 
 # =========================================================
 # A. 认知模块（使用社交网络）
@@ -1799,10 +1780,9 @@ def planning(agent, perception_text, recall_context=None, decision_refs=None):
   "expected_outcome": "..."
 }}
 要求：
-1) 每个字段 8-30 字，中文。
-2) constraint 必须是现实约束，urge 必须是内心冲动或偷懒/回避/社交/恢复倾向之一。
-3) plan 要体现妥协，而不是完美理性答案。
-4) 仅输出 JSON，不要其他文字。
+1) plan 用自己的话说眼下具体要做什么。顺手的事可以照常做，被打断后可以接着做或暂时放下。
+2) 只有真有顾虑、冲动或取舍时才写出来。分清已经做过的事和还在打算的事。
+3) 每项用中文短句，没想到的填空字符串。仅输出 JSON。
 """
     response = call_llm(prompt, task="planning", agent_id=agent["id"], on_failure="empty")
     parsed = _parse_structured_json(
@@ -1821,6 +1801,7 @@ def reflection(agent, outcome, recall_context=None):
     prompt = f"""
 你是{agent['name']}。
 刚刚发生的事情是：{outcome}
+{recall_context.get("expectation_hint", "")}
 你的相关记忆：{memory_hint}
 你此刻想起了：{recollection}
 
@@ -1832,18 +1813,17 @@ def reflection(agent, outcome, recall_context=None):
   "next_bias": "..."
 }}
 要求：
-1) 每个字段 8-30 字，中文。
-2) feeling 要体现真实情绪，不要只写“平静”。
-3) lesson 要体现模式或代价，不要重复流水账。
-4) next_bias 要体现接下来会更偏向什么做法。
-5) 仅输出 JSON，不要其他文字。
+1) result 只记这次实际发生的事。做了一个动作不等于达成目的，不补写他人的反应。
+2) feeling 写当时的感受。日常小事可以只写 result，其他项填空字符串。
+3) 只有出现值得记住的结果或落差才写 lesson，确实改变了下一步打算才写 next_bias。
+4) 每项用中文短句，仅输出 JSON。
 """
     response = call_llm(prompt, task="reflection", agent_id=agent["id"], on_failure="empty")
     parsed = _parse_structured_json(
         response,
         ["result", "feeling", "lesson", "next_bias"],
     )
-    return parsed or _fallback_reflection_struct(response)
+    return parsed if parsed.get("result") else _fallback_reflection_struct(outcome)
 
 # _parse_interview moved to gaworld.sim._schedule (joins _parse_schedule
 # as another LLM-JSON list parser) during the S3 refactor.
@@ -1861,33 +1841,19 @@ def interview_agent(agent, questions, context=None, max_questions=6):
         return []
     questions = questions[:max_questions]
 
-    context_text = context if context else "无"
-    question_text = "\n".join(f"- {q}" for q in questions)
-    recall_context = evoke_memory(agent, "interview", context_text, questions)
-    memory_hint = recall_context.get("hint", "暂无重要经验")
-    recollection = recall_context.get("recollection", "").strip() or "无明显回忆"
-    goals_hint = _goals_hint(agent)
-    prompt = f"""
-你是{agent['name']}。
-这是一次访谈，回答要真实且基于角色经历。
-背景：{context_text}
-你的近期经验：{memory_hint}
-你的目标与追求：{goals_hint}
-这些问题勾起的回忆：{recollection}
+    from gaworld.interview.resident_voice import ResidentInterview, plain_answer
 
-请逐题回答以下问题，每题1-3句。
-要求：
-1) 输出 JSON 数组，每项为 {{"question":"...","answer":"..."}} 或 ["question","answer"]。
-2) 仅输出 JSON，不要其他文字。
-3) 回答前先在心里调动与你问题最相关的经历，而不是泛泛而谈。
-问题列表：
-{question_text}
-"""
+    interview = ResidentInterview.from_context(context)
+    recall = evoke_memory(agent, "interview", interview.recall_cue(), questions)
+    prompt = interview.prompt(
+        agent, questions, recall, _goals_hint(agent),
+        realism=HUMAN_REALISM_ENABLED, personality=CONFIG.get("personality") or {},
+    )
     response = call_llm(prompt, task="interview", agent_id=agent["id"], on_failure="empty")
     parsed = _parse_interview(response, questions)
     if parsed:
         return parsed
-    fallback = response.strip()
+    fallback = plain_answer(response)
     if not fallback:
         return []
     return [{"question": q, "answer": fallback} for q in questions]
@@ -1910,7 +1876,7 @@ def _apply_state_tendency(state, key, target, rate, noise_lo, noise_hi):
     state[key] = current + rate * (target - current) + random.uniform(noise_lo, noise_hi)
 
 
-def update_state(agent):
+def update_state(agent, *, needs_settled=False):
     s = agent["state"]
     s.setdefault("policy_sensitivity", 0.5)
     s.setdefault("platform_dependence", 0.5)
@@ -2014,13 +1980,8 @@ def update_state(agent):
     _apply_state_tendency(s, "risk_preference", risk_target, 0.12, -0.008, 0.008)
     _apply_state_tendency(s, "voice_propensity", voice_target, 0.12, -0.008, 0.008)
     _apply_state_tendency(s, "mobility_intent", mobility_target, 0.14, -0.008, 0.008)
-    if HUMAN_REALISM_ENABLED:
-        _apply_state_tendency(s, "energy", 0.72, 0.08, -0.004, 0.004)
-        _apply_state_tendency(s, "hunger", 0.35, 0.10, -0.003, 0.003)
-        _apply_state_tendency(s, "social_need", 0.45, 0.08, -0.004, 0.004)
-        _apply_state_tendency(s, "fatigue_debt", 0.24, 0.08, -0.004, 0.004)
-        _apply_state_tendency(s, "self_control", 0.60, 0.10, -0.004, 0.004)
-        _apply_state_tendency(s, "time_pressure", 0.28, 0.08, -0.004, 0.004)
+    if HUMAN_REALISM_ENABLED and not needs_settled:
+        relax_needs(s)
 
     for k in s:
         s[k] = float(np.clip(s[k], 0, 1))
@@ -2093,6 +2054,8 @@ def validate_action_space(schedules, action_space):
         return ((agent_id, action_space) for agent_id in schedules.keys())
 
     for agent_id, space in iter_action_spaces():
+        if isinstance(space, DeferredActions):
+            continue
         sch = schedules.get(agent_id, [])
         for _, activity in sch:
             if activity not in space:
@@ -2231,14 +2194,15 @@ def run_simulation():
     if active_plugins:
         print(f"🧩 已装配插件：{', '.join(active_plugins)}")
     hook_bus.emit("agents.built", agents=agents, config=CONFIG)
+    registry = getattr(sim_ctx, "resident_registry", None)
+    restored_roster = None
     # Dashboard → simulator intervention channel (`/api/interventions`).
     kernel_remote.publish(sim_ctx)
     if PRINT_AGENT_PROFILE:
         print_agent_profiles([a["id"] for a in agents])
     start_day = 1
     agent_day_cursor = {}
-    _resume_completed_day = None
-    _resume_env_state = None
+    _resume_completed_day = _resume_env_state = None
     _ckpt_mgr = None
     if CONFIG.get("resume_from_checkpoint"):
         # Phase 5: restore from a durable day-boundary checkpoint instead of
@@ -2262,36 +2226,35 @@ def run_simulation():
         # have never run start the calendar at Day 1 rather than inheriting
         # someone else's elapsed years.
         agent_day_cursor = _agent_last_day_map(sim_state)
-        start_day = _resume_start_day(agent_day_cursor, AGENT_IDS)
-    if STATEFUL and _resume_completed_day is None:
+        start_day = _resume_start_day(agent_day_cursor, hook_bus.filter("run.resume_ids", AGENT_IDS))
+        if registry is not None:
+            restored_roster = load_roster(sim_state.get("resident_roster"), AGENT_IDS)
+            if restored_roster is not None:
+                agents[:] = restored_roster
+                start_day = sim_state["last_day"] + 1
+                restore_run_state(extension_state, sim_state["resident_roster"])
+    start_day = hook_bus.filter("run.start_day", start_day)
+    if registry is not None:
+        registry.bind(agents)
+        agents, _ = open_roster(sim_ctx, agents, start_day, set())
+        if (saved_seed := getattr(registry, "seed", None)) is not None:
+            CONFIG["random_seed"] = saved_seed
+            if _manifest_builder and (restored_roster is not None or _resume_completed_day is not None):
+                _manifest_builder.config = dict(_manifest_builder.config, random_seed=saved_seed)
+                _manifest_builder.seed_source = "restored"
+    if _resume_completed_day is None and restored_roster is None:
         for agent in agents:
-            agent["memory"] = load_agent_memory(agent["id"])
-            seed_vector_db_from_memory(agent)
-            # K3i: learned location-aversion loading rides `agents.built`
-            # (SpatialPreferencesPlugin).
+            if STATEFUL:
+                agent["memory"] = load_agent_memory(agent["id"])
+                seed_vector_db_from_memory(agent)
+            else:
+                agent["memory"] = []
+                reset_agent_memory(agent["id"])
             if HUMAN_REALISM_ENABLED:
-                agent["episodes"] = load_agent_episodes(agent["id"])
-                agent["habits"] = load_agent_habits(agent["id"])
-                agent["intentions"] = load_agent_intentions(agent["id"])
-                agent["relationships"] = load_agent_relationships(agent["id"])
-                state = agent.setdefault("state", {})
-                state.setdefault("energy", 0.75)
-                state.setdefault("hunger", 0.25)
-                state.setdefault("social_need", 0.40)
-                state.setdefault("fatigue_debt", 0.20)
-                state.setdefault("self_control", 0.60)
-                state.setdefault("time_pressure", 0.25)
-                agent.setdefault("last_activity", "")
-                agent.setdefault("last_action", "")
-    else:
-        for agent in agents:
-            agent["memory"] = []
-            reset_agent_memory(agent["id"])
-            if HUMAN_REALISM_ENABLED:
-                agent["episodes"] = []
-                agent["habits"] = {}
-                agent["intentions"] = {}
-                agent["relationships"] = {}
+                agent["episodes"] = load_agent_episodes(agent["id"]) if STATEFUL else []
+                agent["habits"] = load_agent_habits(agent["id"]) if STATEFUL else {}
+                agent["intentions"] = load_agent_intentions(agent["id"]) if STATEFUL else {}
+                agent["relationships"] = load_agent_relationships(agent["id"]) if STATEFUL else {}
                 state = agent.setdefault("state", {})
                 state.setdefault("energy", 0.75)
                 state.setdefault("hunger", 0.25)
@@ -2319,7 +2282,7 @@ def run_simulation():
     state_metrics = list(agents[0]["state"].keys()) if agents else []
     state_history = {
         a["id"]: {
-            metric: [] for metric in state_metrics
+            metric: [] for metric in state_metrics if registry is None or metric in a["state"]
         }
         for a in agents
     }
@@ -2376,6 +2339,8 @@ def run_simulation():
     # knowing what your own city does for a living is not optional enrichment.
     _city_chunks = _city_context.rag_chunks()
     for agent in agents:
+        if needs_caregiver(agent):
+            continue
         for chunk in _city_chunks:
             _store_external_info_for_agent(
                 agent, chunk, timestamp=None, source="city_knowledge", persist=STATEFUL
@@ -2391,10 +2356,11 @@ def run_simulation():
         print(f"🏙️ 城市知识已写入 {len(agents)} 位居民的 RAG：{len(_city_chunks)} 条/人")
 
     # ----- PHASE 2: Build social network + initialise per-agent edges and weights -----
-    social_net = build_social_network(agents)
+    social_net = build_social_network(agents) if restored_roster is None and _resume_completed_day is None else None
     for a in agents:
-        a["social_neighbors"] = social_net[a["id"]]
-        if HUMAN_REALISM_ENABLED:
+        if social_net is not None:
+            a["social_neighbors"] = social_net[a["id"]]
+        if HUMAN_REALISM_ENABLED and not needs_caregiver(a):
             rel = a.setdefault("relationships", {})
             for n in a["social_neighbors"]:
                 key = str(n)
@@ -2432,10 +2398,11 @@ def run_simulation():
                     exc,
                 )
 
+    action_cache = sim_ctx.extras.get("action_cache")
     for a in agents:
         if not a.get("locations"):
             init_agent_locations(a, city_map)
-        a["location_action_bias"] = load_agent_location_action_bias(a["id"])
+        a["location_action_bias"] = {} if action_cache else load_agent_location_action_bias(a["id"])
         locs = a.get("locations", {})
         init_loc_line = (
             f"[InitLocation] {a.get('name', a['id'])}: "
@@ -2466,32 +2433,12 @@ def run_simulation():
 
     schedules = {}
     actions = {}
+    routine_stages = {}
+    def prepare_schedule(a):
+        initialize_schedule(a, schedules, actions, stateful=STATEFUL, generate_schedule=generate_schedule, cache=action_cache)
+        routine_stages[a["id"]] = routine_stage(a)
     for a in agents:
-        agent_id = a["id"]
-        cached_schedule = load_agent_schedule(agent_id)
-        if cached_schedule:
-            ensured = ensure_sleep_in_schedule(a, cached_schedule)
-            schedules[agent_id] = ensured
-            if ensured != cached_schedule and STATEFUL:
-                save_agent_schedule(agent_id, ensured)
-        else:
-            # Generate schedule once per agent unless cache exists.
-            schedules[agent_id] = generate_schedule(a)
-            save_agent_schedule(agent_id, schedules[agent_id])
-
-        # Legacy caches may hold fallback-only entries written before those
-        # were kept out of the cache; drop them so they get regenerated.
-        cached_actions = strip_fallback_only_activities(load_agent_actions(agent_id))
-        if cached_actions:
-            actions[agent_id] = {
-                activity: _ensure_behavioral_action_balance(activity, acts)
-                for activity, acts in cached_actions.items()
-            }
-        else:
-            # Action space is expensive; cache for reuse across runs.
-            base_actions = generate_actions(a, schedules[agent_id])
-            actions[agent_id] = build_action_space_for_agent(a, base_actions)
-        save_action_space(agent_id, actions[agent_id])
+        prepare_schedule(a)
 
     # Print each agent's base routine at the beginning of the simulation.
     for agent in agents:
@@ -2513,10 +2460,11 @@ def run_simulation():
         a["id"]: take_initial_snapshot(a, schedule=schedules.get(a["id"]))
         for a in agents
     }
-    # K3h: the real-work runtime (capabilities + queue + market + workers)
-    # is created and started by RealWorkPlugin on `on_simulation_start`.
+    # Plugins may publish day-end observations into the selected run’s replay.
     hook_bus.emit(
         "on_simulation_start",
+        resident_roster_restored=registry is not None and (restored_roster is not None or _resume_completed_day is not None),
+        visualizer=visualizer,
         config=CONFIG,
         agents=agents,
         agents_by_id=agents_by_id,
@@ -2548,7 +2496,7 @@ def run_simulation():
         log_simple=_LOG_SIMPLE,
         planning=planning,
         reflection=reflection,
-        update_state=update_state,
+        update_state=partial(update_state, needs_settled=True),
         infer_event_effect=infer_event_effect,
         resolve_location=resolve_location,
         persist_agent_locations_if_changed=persist_agent_locations_if_changed,
@@ -2559,7 +2507,7 @@ def run_simulation():
         print(f"🧠 认知管线：{' → '.join(step_pipeline.stage_names)}")
 
     def _run_fast_forward_step(
-        period, day_context, day_desc, daily_logs, day_env_events, day_env_context
+        step, period, day_context, day_desc, daily_logs, day_env_events, day_env_context
     ):
         """Long-horizon fast-forward: compress the whole step into one brief
         per agent (one LLM call/agent/step) instead of the tick megaloop.
@@ -2580,7 +2528,9 @@ def run_simulation():
         chunk.
         """
         schedule_map = base_schedule_map
-        day = period.end_day
+        day = step.end_day
+        reporting = period is not None
+        period = period or step
         # ``coarse`` means "this step ran no intra-day ticks", which is true of
         # every fast-forward step including the day unit. A month/year step
         # replays the day-boundary hooks in chunks of at most
@@ -2588,7 +2538,7 @@ def run_simulation():
         # than once, so a year books a year of rent and twelve monthly
         # settlements instead of one day's worth. ``period_end`` marks the last
         # chunk so per-step LLM work (goal reviews) fires once per step.
-        chunks = _ff_plan_hook_chunks(period, _ff_hook_chunk_days(CONFIG))
+        chunks = _ff_plan_hook_chunks(step, _ff_hook_chunk_days(CONFIG))
         for agent in agents:
             agent["current_day"] = day
 
@@ -2632,7 +2582,7 @@ def run_simulation():
             )
 
         first_end, first_days = chunks[0]
-        _emit_chunk_start(first_end, first_days, len(chunks) == 1)
+        _emit_chunk_start(first_end, first_days, reporting and len(chunks) == 1)
 
         def _compute_digest(agent):
             _candidate_actions = hook_bus.collect(
@@ -2643,7 +2593,7 @@ def run_simulation():
             )
             digest = _ff_simulate_agent_period(
                 agent,
-                period=period,
+                period=resident_period(agent, period),
                 base_schedule=base_schedule_map.get(agent["id"]),
                 day_desc=day_desc,
                 goals_context=_goals_hint(agent),
@@ -2659,26 +2609,25 @@ def run_simulation():
 
         # Group mode (gaworld/group/plugin.py) narrows this to the day's
         # materialised residents; their cohorts already moved everyone else.
-        digest_agents = hook_bus.filter("fast_forward.digest_agents", agents, day=day)
+        digest_agents = hook_bus.filter("fast_forward.digest_agents", agents, day=day) if reporting else []
+        if registry is not None:
+            digest_agents = [a for a in digest_agents if not needs_caregiver(a)]
         digest_ids = {agent["id"] for agent in digest_agents}
 
         # Digests are one independent LLM call per agent (like routine
         # generation), so they ride the same concurrency knob.
-        _digest_workers = resolve_max_workers(
-            CONFIG, key="day_routine_workers", default=1
-        )
         _digest_results = dict(
-            parallel_map(
+            map_residents(
                 _compute_digest,
                 digest_agents,
-                max_workers=_digest_workers,
+                CONFIG,
+                task="fast_forward_day" if period.unit == "day" else "fast_forward_period",
                 label=f"fast_forward_{period.unit}",
             )
         )
 
         _ff_fallbacks = []
         _ff_empty_brief = "（平稳的一天）" if period.unit == "day" else "（这段时间平稳度过）"
-        span_desc = period.describe(day_desc)
         agent_briefs = []
         for agent in agents:
             agent_id = agent["id"]
@@ -2688,6 +2637,7 @@ def run_simulation():
                         state_history[agent_id][metric].append(agent["state"][metric])
                 continue
             digest = _digest_results.get(agent_id) or {}
+            span_desc = resident_period(agent, period).describe(day_desc)
             if digest.get("selected_action"):
                 hook_bus.emit(
                     "action.executed", agent=agent, action=digest["selected_action"],
@@ -2711,12 +2661,12 @@ def run_simulation():
             settled = settle_digest(
                 agent,
                 digest,
-                boundary=DayBoundary.coarse_period(period),
+                boundary=DayBoundary.coarse_period(resident_period(agent, period)),
                 unit=period.unit,
                 config=CONFIG,
                 realism_cfg=HUMAN_REALISM_CONFIG,
                 goals_cfg=GOALS_CONFIG if GOALS_ENABLED else None,
-                tie_origin="fast_forward",
+                agents_by_id=agents_by_id,
                 memory_time="fast_forward",
                 decay=HUMAN_REALISM_ENABLED,
                 stateful=STATEFUL,
@@ -2781,7 +2731,8 @@ def run_simulation():
         brief_block = _ff_render_brief(
             period, agent_briefs, world_line=world_line, day_desc=day_desc
         )
-        print(brief_block)
+        if reporting:
+            print(brief_block)
 
         # Life events for the step. Fast-forward runs no ticks, so the
         # tick-scoped life-event path never fires; this is where queued events
@@ -2790,8 +2741,8 @@ def run_simulation():
         hook_bus.emit(
             "life.step",
             day=day,
-            start_day=period.start_day,
-            period_days=period.days,
+            start_day=step.start_day,
+            period_days=step.days,
             time_str="fast_forward",
             agents=agents,
             daily_logs=daily_logs,
@@ -2802,17 +2753,9 @@ def run_simulation():
         )
         # Individual development: practice normally accrues per tick, so
         # without this a fast-forward run can only *lose* skill.
-        hook_bus.emit(
-            "growth.step",
-            day=day,
-            period_days=period.days,
-            agents=agents,
-            daily_logs=daily_logs,
-            development_by_agent={
-                aid: (digest or {}).get("development") or []
-                for aid, digest in _digest_results.items()
-            },
-        )
+        if reporting:
+            growth_agents = digest_agents if registry is not None else agents
+            apply_development(hook_bus, day, growth_agents, period, _digest_results, daily_logs)
 
         # Step-boundary memory work: once per step, whatever the unit.
         for agent in digest_agents:
@@ -2826,7 +2769,7 @@ def run_simulation():
 
         # Day-boundary evolution hooks (growth decay / interests / economy),
         # replayed chunk by chunk so the economy advances a full period.
-        _emit_chunk_end(first_end, first_days, len(chunks) == 1)
+        _emit_chunk_end(first_end, first_days, reporting and len(chunks) == 1)
         for position, (chunk_end, chunk_days) in enumerate(chunks[1:], start=2):
             is_last = position == len(chunks)
             _emit_chunk_start(chunk_end, chunk_days, is_last)
@@ -2851,10 +2794,18 @@ def run_simulation():
     # coarse unit forces LONG_RUN_ENABLED on above rather than being dropped
     # here; the `else` is now only reachable if someone sets the global by hand.
     step_unit = LONG_RUN_UNIT if LONG_RUN_ENABLED else "day"
-    horizon = _ff_plan_horizon(
-        start_day, SIM_DAYS, step_unit, start_date=SIM_START_DATE
-    )
-    for period in horizon:
+    calendar = extension_state.setdefault("lifecycle_calendar", {}) if registry is not None else None
+    def save_boundary(day):
+        if STATEFUL:
+            ids = agents_by_id if registry is not None else AGENT_IDS
+            _persist_sim_day(day, agent_day_cursor, ids, registry, extension_state)
+        if _ckpt_mgr is not None:
+            carrier = _checkpoint_carrier(agents, sim_ctx, env_system, agent_day_cursor, extension_state)
+            _save_day_checkpoint(_ckpt_mgr, day, carrier)
+
+    if registry is not None and STATEFUL and restored_roster is None and _resume_completed_day is None:
+        _persist_sim_day(start_day - 1, agent_day_cursor, agents_by_id, registry, extension_state)
+    for period, report in reporting_steps(start_day, SIM_DAYS, step_unit, SIM_START_DATE, calendar=calendar):
         day = period.end_day
         sim_ctx.clock.start_day(day)
         # Apply `/api/interventions` requests first, so a `remove_agent`
@@ -2865,18 +2816,20 @@ def run_simulation():
         # mid-tick removal would corrupt the step pipeline. Removed ids are
         # also scrubbed from every remaining agent's social_neighbors so
         # social stages don't dereference a gone agent.
-        _pending_removals = sim_ctx.plugin_state("population").pop("remove", [])
-        if _pending_removals:
-            _removed_ids = {int(x) for x in _pending_removals}
-            agents[:] = [a for a in agents if int(a["id"]) not in _removed_ids]
-            for _a in agents:
-                if isinstance(_a.get("social_neighbors"), list):
-                    _a["social_neighbors"] = [
-                        n for n in _a["social_neighbors"] if int(n) not in _removed_ids
-                    ]
-            sim_ctx.set_agents(agents)
-            agents_by_id = sim_ctx.agents_by_id
-            print(f"👋 已移除 agent：{sorted(_removed_ids)}（自 Day {day} 起）")
+        removed = {int(i) for i in sim_ctx.plugin_state("population").pop("remove", [])}
+        if registry is not None or removed:
+            agents, agents_by_id = open_roster(sim_ctx, agents, day, removed)
+            for a in agents:
+                aid = a["id"]
+                if aid not in schedules or routine_stage(a) != routine_stages[aid]:
+                    prepare_schedule(a)
+                    base_schedule_map.update(build_schedule_map({aid: schedules[aid]}))
+                    agent_names[aid] = a["name"]
+                    state_history.setdefault(aid, {key: [] for key in state_metrics if key in a["state"]})
+                    if aid not in initial_snapshots:
+                        initial_snapshots[aid] = take_initial_snapshot(a, schedule=schedules[aid])
+        if removed:
+            print(f"👋 已移除 agent：{sorted(removed)}（自 Day {day} 起）")
         # ----- PHASE 3a: Per-day setup (day context, schedule/routine generation, action space) -----
         # K3h: the real-work market day tick rides `on_day_start`.
         day_context = _resolve_day_context(
@@ -2944,19 +2897,11 @@ def run_simulation():
         # year, depending on ``long_run.unit`` (see _fastforward.py).
         if LONG_RUN_ENABLED:
             _run_fast_forward_step(
-                period, day_context, day_desc, daily_logs, day_env_events, day_env_context
+                period, report, day_context, day_desc, daily_logs, day_env_events, day_env_context
             )
-            if STATEFUL:
-                _persist_sim_day(day, agent_day_cursor, AGENT_IDS)
-                if _ckpt_mgr is not None:
-                    # day N completed successfully → durable checkpoint before
-                    # day N+1 (a failed day never reaches this line)
-                    _save_day_checkpoint(
-                        _ckpt_mgr,
-                        day,
-                        _checkpoint_carrier(agents, sim_ctx, env_system, agent_day_cursor, extension_state),
-                    )
+            save_boundary(day)
             continue
+        independent = [a for a in agents if not needs_caregiver(a)] if registry is not None else agents
         llm_budget_by_agent = {}
         daily_schedules = {}
         daily_routine_texts = {}
@@ -2966,7 +2911,7 @@ def run_simulation():
             max_extra = int(
                 HUMAN_REALISM_CONFIG.get("llm", {}).get("max_extra_calls_per_agent_day", 2)
             )
-            for agent in agents:
+            for agent in independent:
                 agent["current_day"] = day
                 budget = {"remaining": max(0, max_extra)}
                 llm_budget_by_agent[agent["id"]] = budget
@@ -2989,17 +2934,15 @@ def run_simulation():
         # Daily routine generation is one LLM call per agent and the
         # only cross-agent state it touches is `actions[agent_id]`,
         # which is keyed by id (no aliasing across agents). It is the
-        # safest concurrency point in the main loop, so we route it
-        # through gaworld.core.runner.parallel_map. Default is serial:
-        # set CONFIG["concurrency"]["day_routine_workers"] > 1 to opt in.
-        # Per-agent IO (save_agent_actions, log writes) is left in the
-        # serial merge phase below to keep the SQLite + log file
-        # writers single-writer for now.
+        # safest concurrency point in the main loop. Mixed backends
+        # can work independently, just like the fast-forward digests.
         def _compute_daily_routine(agent):
             agent_id = agent["id"]
             # Kernel extension point: a plugin may keep the base schedule for
             # an agent whose day it will replace anyway (a day out of town),
             # instead of paying an LLM call for a routine nobody follows.
+            if needs_caregiver(agent):
+                return agent_id, list(schedules[agent_id]), False
             if hook_bus.filter("day.routine.skip", False, agent=agent, day=day):
                 daily_schedule = list(base_schedule_map[agent_id])
             else:
@@ -3015,20 +2958,11 @@ def run_simulation():
                 # schedule map, master timeline) reads it, so all of them stay
                 # consistent and the timeline cannot grow with the population.
                 daily_schedule = snap_schedule_to_grid(daily_schedule, TIME_STEP_MINUTES)
-            updated = False
-            new_actions = actions[agent_id]
-            for _, activity in daily_schedule:
-                updated = ensure_action_space_for_activity(agent, new_actions, activity) or updated
+            updated = prepare_daily_actions(agent, actions[agent_id], daily_schedule, action_cache)
             return agent_id, daily_schedule, updated
 
-        _routine_workers = resolve_max_workers(
-            CONFIG, key="day_routine_workers", default=1
-        )
-        _routine_results = parallel_map(
-            _compute_daily_routine,
-            agents,
-            max_workers=_routine_workers,
-            label="day_routine",
+        _routine_results = map_residents(
+            _compute_daily_routine, agents, CONFIG, task="daily_routine", label="day_routine"
         )
 
         # Serial merge phase: ordering matters for log files / save calls.
@@ -3057,9 +2991,9 @@ def run_simulation():
 
         schedule_map = build_schedule_map(daily_schedules)
         timeline = build_master_timeline(daily_schedules, TIME_STEP_MINUTES)
+        timeline = hook_bus.filter("day.timeline", timeline, day=day)
         sleep_step = SECONDS_PER_DAY / (SIM_DAYS * max(len(timeline), 1))
-        info_schedule = {}
-        curiosity_budget = {}
+        info_schedule, curiosity_budget = {}, {}
         daily_info_seen = defaultdict(set)
         daily_query_seen = defaultdict(set)
         preferred_sites_map = {}
@@ -3163,7 +3097,7 @@ def run_simulation():
             daily_routine_logged=daily_routine_logged,
         ).run_day()
         # ----- PHASE 3c: Day-end consolidation (memory review, daily summary, diary, episode persist) -----
-        for agent in agents:
+        for agent in independent:
             day_consolidation_text = ""
             if HUMAN_REALISM_ENABLED:
                 agent_id = agent["id"]
@@ -3245,7 +3179,7 @@ def run_simulation():
         # default config this loop just checks three flags per agent
         # and returns. ``web_fetch_fn=None`` means runtime absorption
         # is skipped — the user can wire a search adapter later.
-        for agent in agents:
+        for agent in independent:
             try:
                 run_daily_memory_lifecycle(
                     agent,
@@ -3276,16 +3210,10 @@ def run_simulation():
             state_history=state_history,
             extension_state=extension_state,
         )
-        if STATEFUL:
-            _persist_sim_day(day, agent_day_cursor, AGENT_IDS)
-            if _ckpt_mgr is not None:
-                # day N completed successfully → durable checkpoint before day N+1
-                _save_day_checkpoint(
-                    _ckpt_mgr,
-                    day,
-                    _checkpoint_carrier(agents, sim_ctx, env_system, agent_day_cursor, extension_state),
-                )
+        save_boundary(day)
 
+    if registry is not None:
+        agents, agents_by_id = open_roster(sim_ctx, agents, start_day + SIM_DAYS, set())
     print("\n✅ 模拟完成")
     if visualizer is not None:
         visualizer.finalize()
@@ -3594,6 +3522,7 @@ def _build_arg_parser():
     subparsers = parser.add_subparsers(dest="command")
 
     run_cmd = subparsers.add_parser("run", help="Run the full simulation")
+    run_cmd.add_argument("--real-routes", action="store_true", help="Route trips on offline OSM streets")
     run_cmd.add_argument("--sim-days", type=int, default=None, help="Override simulation days")
     run_cmd.add_argument(
         "--sim-months",
@@ -3841,7 +3770,6 @@ def _load_questions_from_file(path):
 
 
 def _cli_serve_viz(host="127.0.0.1", port=8000):
-    from functools import partial
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
     from gaworld.apps import replay_runs
@@ -3964,6 +3892,9 @@ def _main():
         return
 
     global SIM_DAYS, LONG_RUN_ENABLED, LONG_RUN_CONFIG, LONG_RUN_UNIT
+
+    if getattr(args, "real_routes", False):
+        CONFIG["real_routes"] = True
 
     if getattr(args, "sim_days", None) is not None:
         CONFIG["sim_days"] = int(args.sim_days)

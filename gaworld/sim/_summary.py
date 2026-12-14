@@ -30,6 +30,7 @@ import os
 from collections import Counter
 from typing import Any, Callable
 
+from gaworld.events.life import consumed_life_events_for_agent
 from gaworld.logging_setup import get_logger
 
 _LOG = get_logger("gaworld.sim.summary")
@@ -174,10 +175,7 @@ def _schedule_changed(initial: _Snapshot, end_schedule: list[Any]) -> bool:
 
 def _life_events_in_range(life_events: list[dict[str, Any]], agent_id: int) -> list[str]:
     out: list[str] = []
-    for ev in life_events or []:
-        ids = ev.get("agent_ids") or []
-        if ids and agent_id not in [int(x) for x in ids if str(x).strip().lstrip("-").isdigit()]:
-            continue
+    for ev in consumed_life_events_for_agent(life_events, agent_id):
         title = str(ev.get("title") or "").strip()
         desc = str(ev.get("description") or "").strip()
         if title or desc:

@@ -4,37 +4,75 @@
   <script src="/site/theme.js"></script>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title data-i18n="city.page_title">GAWorld · 城市</title>
+  <title data-i18n="city.page_title">GAWorld · 城市与人口</title>
   <meta name="description" data-i18n-content="city.meta_description" content="GAWorld 城市创建与智能体管理" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
+  <link rel="stylesheet" href="/site/dashboard/population.css" />
   <link rel="stylesheet" href="/site/dashboard/city.css" />
+  <link rel="stylesheet" href="/site/dashboard/countries.css" />
   <link rel="stylesheet" href="/site/brand.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
 <body class="studio-body">
   <main class="studio-shell">
-    <header class="studio-top">
-      <div class="brand">
-        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
-        <div class="brand-copy">
-          <p class="kicker" data-i18n="city.kicker">GAWorld 城市</p>
-          <h1 data-i18n="city.headline">给一个地名，或一段描述，造一座城</h1>
-          <p class="sub" data-i18n="city.sub">
-            真实地名 → 自动获取地理坐标与 OpenStreetMap 路网 → 生成地图与环境 → 往城里添加智能体。
-            地名查不到或没有网络时，会按地名确定性地程序化生成。
-            也可以切到「虚拟城市」，用一段描述或一张拓扑草图造一座本来不存在的城。
-          </p>
+    <header class="studio-top city-masthead">
+      <div class="city-masthead-row">
+        <div class="brand">
+          <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
+          <div class="brand-copy">
+            <div data-pane-set="cities">
+              <h1 data-i18n="city.headline">城市与人口</h1>
+              <p class="sub" data-i18n="city.sub">从名录查看地图和居民，或根据地名、描述和草图创建城市。</p>
+            </div>
+            <div data-pane-set="population" hidden>
+              <h1 data-i18n="population.headline">人口与群体</h1>
+              <p class="sub" data-i18n="population.sub">先生成一批居民，再选择独立模拟或追加到城市。</p>
+            </div>
+            <div data-pane-set="countries" hidden>
+              <h1 data-i18n="country.title">国家与治理</h1>
+              <p class="sub" data-i18n="country.intro">查看各国的成员城市、补贴标准和城市实付记录。</p>
+            </div>
+          </div>
         </div>
+        <img class="city-skyline" src="/site/dashboard/city-skyline.svg" alt="" />
+        <div class="pop-topmeta" id="popTopMeta" data-pane-set="population" hidden></div>
+        <div class="city-topmeta" id="cityTopMeta" data-pane-set="cities"></div>
+        <p class="city-topmeta" id="countryTotals" data-pane-set="countries" hidden></p>
       </div>
-      <div class="city-topmeta" id="cityTopMeta"></div>
+      <div class="city-tabs" role="tablist" aria-label="城市、人口与国家" data-i18n-aria="city.views">
+        <button type="button" id="tabCities" role="tab" aria-controls="cityPane" aria-selected="true" data-i18n="city.management">城市管理</button>
+        <button type="button" id="tabPopulation" role="tab" aria-controls="populationPane" aria-selected="false" tabindex="-1" data-i18n="nav.population">人口与群体</button>
+        <button type="button" id="tabCountries" role="tab" aria-controls="countryPane" aria-selected="false" tabindex="-1" data-i18n="country.title">国家与治理</button>
+      </div>
     </header>
 
-    <section class="studio-main city-main">
+    <section class="city-main" id="cityPane" role="tabpanel" aria-labelledby="tabCities">
+      <aside class="city-card city-directory">
+        <div class="city-heading">
+          <h2 data-i18n="city.list_title">城市名录</h2>
+          <button class="button small" id="cityNew" type="button" data-i18n="city.new" hidden>＋ 新建城市</button>
+        </div>
+        <div class="city-filters">
+          <input type="search" id="citySearch" placeholder="搜索城市或地区" data-i18n-placeholder="city.search" data-i18n-aria="city.search" />
+          <select id="citySort" data-i18n-aria="city.sort">
+            <option value="default" data-i18n="city.sort_default">默认排序</option>
+            <option value="largest" data-i18n="city.sort_largest">人口从多到少</option>
+            <option value="smallest" data-i18n="city.sort_smallest">人口从少到多</option>
+          </select>
+        </div>
+        <div id="cityList" class="city-list">
+          <p class="city-hint" data-i18n="city.loading">正在加载…</p>
+        </div>
+      </aside>
       <div class="city-col">
-        <div class="city-card">
-          <h3 data-i18n="city.create_title">新建城市</h3>
+        <p class="city-status" id="cityCreateStatus" role="status" aria-live="polite"></p>
+        <div class="city-card" id="cityCreateCard" hidden>
+          <div class="city-heading">
+            <h2 data-i18n="city.create_title">新建城市</h2>
+            <button type="button" class="city-text-action" id="cityOpenPopulation" data-i18n="city.try_population">先试配人口 →</button>
+          </div>
           <form id="cityCreateForm" class="city-form">
             <!-- Which question the form is asking: "where is this place?" or
                  "what would this place be like?". The two routes share every
@@ -56,12 +94,12 @@
                           placeholder="热带火山岛上的小城，靠渔业和潜水旅游为生，北边是火山，港口在西南角。"></textarea>
               </label>
               <label class="city-field">
-                <span data-i18n="city.field_sketch">拓扑草图（可选）</span>
+                <span data-i18n="city.field_sketch">城区与道路草图（可选）</span>
                 <input type="file" id="citySketch" accept="image/png,image/jpeg,image/gif,image/webp" />
               </label>
               <div class="city-sketch-preview" id="citySketchPreview" hidden>
                 <img id="citySketchImage" alt="" />
-                <button type="button" class="btn ghost" id="citySketchClear"
+                <button type="button" class="button ghost" id="citySketchClear"
                         data-i18n="city.sketch_clear">移除</button>
               </div>
             </div>
@@ -76,7 +114,7 @@
                 <span data-i18n="city.field_size">初始人口</span>
                 <!-- step=1 for the same reason as popSize: step=10 rejects any
                      number that is not a multiple of 10 (55, 137, …). -->
-                <input type="number" id="citySize" min="0" max="5000" step="1" value="0" />
+                <input type="number" id="citySize" aria-describedby="citySizeHint" min="0" max="5000" step="1" value="0" />
               </label>
             </div>
             <div class="city-row">
@@ -85,7 +123,7 @@
                 <select id="cityPreset"></select>
               </label>
               <label class="city-field">
-                <span data-i18n="city.field_seed">随机种子</span>
+                <span data-i18n="city.field_seed">随机种子（控制抽样）</span>
                 <input type="number" id="citySeed" data-i18n-placeholder="city.seed_ph" placeholder="留空 = 按地名" />
               </label>
             </div>
@@ -93,14 +131,111 @@
               <input type="checkbox" id="cityOffline" />
               <span data-i18n="city.field_offline">离线模式（跳过联网查询，纯程序化生成）</span>
             </label>
-            <button class="btn primary" type="submit" id="cityCreateBtn" data-i18n="city.create_btn">创建城市</button>
+            <p class="city-note" id="citySizeHint" data-i18n="city.size_hint">填 0 可先建空城，之后再设计居民。批量生成范围为 20–5000 人。</p>
+            <button class="button primary" type="submit" id="cityCreateBtn" data-i18n="city.create_btn">创建城市</button>
             <p class="city-note" id="cityCreateNote" data-i18n="city.create_note">
               联网创建需要访问 Nominatim 与 Overpass，通常 20–60 秒。
             </p>
           </form>
-          <div id="cityCreateStatus" class="city-status" role="status" aria-live="polite"></div>
         </div>
+        <p class="city-hint" id="cityReadHint" hidden data-i18n="city.select_hint">选择一座城市，查看地图和居民。</p>
+        <div class="city-card" id="cityDetailCard" hidden>
+          <div class="city-heading">
+            <h2 id="cityDetailName"></h2>
+            <button type="button" class="button primary" id="cityPlanPopulation" data-i18n="city.plan_population">设计人口结构</button>
+          </div>
+          <div id="cityDetail" class="city-detail"></div>
 
+          <p id="cityDefaultWorldNote" class="city-hint" hidden
+             data-i18n="city.default_world_note">默认世界是 data/ 下的原始数据集，暂不支持在这里新增或迁入智能体。</p>
+
+          <div id="cityWriteForms">
+            <details>
+              <summary data-i18n="city.add_population_title">批量添加居民</summary>
+              <form id="cityPopForm" class="city-form">
+                <p class="city-note" data-i18n="city.quick_hint">按城市资料直接生成 20–5000 人。如需先查看名单，请使用「设计人口结构」。</p>
+                <div class="city-row">
+                  <label class="city-field">
+                    <!-- Its own key, not city.field_size: that one reads
+                         "初始人口", which is wrong here — this form appends to an
+                         existing city rather than seeding a new one. -->
+                    <span data-i18n="city.field_add_size">新增人数</span>
+                    <!-- step MUST stay 1: the step base is `min`, so min=1 step=10
+                         would make 1,11,21… the only valid values and the browser
+                         would reject 100 — including this very default. Out-of-range
+                         sizes are clamped server-side and reported via
+                         city.pop_clamped, so the widget need not police them. -->
+                    <input type="number" id="popSize" min="1" max="5000" step="1" value="100" required />
+                  </label>
+                  <label class="city-field">
+                    <span data-i18n="city.field_preset">人口模板</span>
+                    <select id="popPreset"></select>
+                  </label>
+                </div>
+                <label class="city-check">
+                  <input type="checkbox" id="popReplace" />
+                  <span data-i18n="city.field_replace">替换现有居民（默认追加）</span>
+                </label>
+                <button class="button" type="submit" data-i18n="city.add_population_btn">生成居民</button>
+              </form>
+
+            </details>
+            <details>
+              <summary data-i18n="city.add_agent_title">添加单个智能体</summary>
+              <form id="cityAgentForm" class="city-form">
+                <div class="city-row">
+                  <label class="city-field">
+                    <span data-i18n="city.field_agent_name">姓名</span>
+                    <input type="text" id="agentName" required />
+                  </label>
+                  <label class="city-field">
+                    <span data-i18n="city.field_age">年龄</span>
+                    <input type="number" id="agentAge" min="0" max="110" required />
+                  </label>
+                </div>
+                <div class="city-row">
+                  <label class="city-field">
+                    <span data-i18n="city.field_gender">性别</span>
+                    <select id="agentGender">
+                      <option value="女" data-i18n="city.gender_female">女</option>
+                      <option value="男" data-i18n="city.gender_male">男</option>
+                    </select>
+                  </label>
+                  <label class="city-field">
+                    <span data-i18n="city.field_job">职业</span>
+                    <input type="text" id="agentJob" data-i18n-placeholder="city.job_ph" placeholder="社区医生" />
+                  </label>
+                </div>
+                <button class="button" type="submit" data-i18n="city.add_agent_btn">添加智能体</button>
+              </form>
+
+            </details>
+            <details>
+              <summary data-i18n="city.migrate_title">迁入已有智能体</summary>
+              <form id="cityMigrateForm" class="city-form">
+                <div class="city-row">
+                  <label class="city-field">
+                    <span data-i18n="city.field_agent_id">原城市的居民编号</span>
+                    <input type="number" id="migrateId" min="1" required />
+                  </label>
+                  <label class="city-field">
+                    <span data-i18n="city.field_from_city">来源城市</span>
+                    <select id="migrateFrom">
+                      <option value="" data-i18n="city.from_default">默认数据集</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="city-check">
+                  <input type="checkbox" id="migrateRehome" checked />
+                  <span data-i18n="city.field_rehome">重新分配住所到本城</span>
+                </label>
+                <button class="button" type="submit" data-i18n="city.migrate_btn">迁入</button>
+              </form>
+            </details>
+          </div>
+
+          <div id="cityActionStatus" class="city-status" role="status" aria-live="polite"></div>
+        </div>
         <!-- The map lives in the wide column, not beside the detail panel: a
              77-node city is unreadable at the 380px side-column width. -->
         <div class="city-card" id="cityMapCard" hidden>
@@ -115,64 +250,6 @@
           <div class="city-map-meta" id="cityMapMeta"></div>
         </div>
 
-        <div class="city-card" id="cityKnowledgeCard" hidden>
-          <h3><span data-i18n="city.knowledge_title">城市知识库</span>
-            <span class="city-map-name" id="cityKnowledgeSource"></span></h3>
-          <p class="city-note" data-i18n="city.knowledge_note">
-            城市的产业与就业状况。它会进入认知提示词、影响居民学什么技能、
-            影响本地各行业的收入，并写入每位居民的检索记忆。
-          </p>
-          <div id="cityKnowledge" class="city-knowledge"></div>
-          <div class="city-detail-actions">
-            <button type="button" class="btn" id="cityKnowledgeRebuild"
-                    data-i18n="city.knowledge_rebuild">联网重建</button>
-            <button type="button" class="btn ghost" id="cityKnowledgeOffline"
-                    data-i18n="city.knowledge_offline">按地图估算</button>
-            <button type="button" class="btn ghost" id="cityNewsRefresh"
-                    data-i18n="city.news_refresh">抓取最新新闻</button>
-          </div>
-          <div id="cityKnowledgeStatus" class="city-status" role="status" aria-live="polite"></div>
-        </div>
-
-        <!-- The place itself: terrain, weather, customs, and how people live
-             here. This is what the weather events and every resident's
-             daily-life line are derived from. -->
-        <div class="city-card" id="cityRegionCard" hidden>
-          <h3><span data-i18n="city.region_title">地区档案</span>
-            <span class="city-map-name" id="cityRegionSource"></span></h3>
-          <p class="city-note" data-i18n="city.region_note">
-            这个地方本身的样子：地形、气候灾害、民风方言、饮食出行。
-            它决定城市的天气事件怎么写、居民档案里那句「他平时怎么过日子」，
-            也写进每位居民的检索记忆。
-          </p>
-          <div id="cityRegion" class="city-knowledge"></div>
-          <div class="city-detail-actions">
-            <button type="button" class="btn" id="cityRegionRebuild"
-                    data-i18n="city.region_rebuild">联网重建</button>
-          </div>
-          <div id="cityRegionStatus" class="city-status" role="status" aria-live="polite"></div>
-        </div>
-
-        <!-- How the people here live *together*: family structure, manners,
-             work hours, the festivals they keep. Researched in the local
-             language, and it changes the household shape the sampler draws,
-             the daily-life line in every profile and the city's event pool. -->
-        <div class="city-card" id="cityCultureCard" hidden>
-          <h3><span data-i18n="city.culture_title">文化档案</span>
-            <span class="city-map-name" id="cityCultureSource"></span></h3>
-          <p class="city-note" data-i18n="city.culture_note">
-            这里的人怎么相处：家庭结构、信仰与礼数、职场规矩、公共规矩、
-            本地节日与认同。它决定居民一户人家怎么住、每句话怎么说，
-            也决定这座城市过什么节。
-          </p>
-          <div id="cityCulture" class="city-knowledge"></div>
-          <div class="city-detail-actions">
-            <button type="button" class="btn" id="cityCultureRebuild"
-                    data-i18n="city.culture_rebuild">联网重建</button>
-          </div>
-          <div id="cityCultureStatus" class="city-status" role="status" aria-live="polite"></div>
-        </div>
-
         <!-- The residents of whichever city is selected. Read-only here on
              purpose: this page owns "which cities exist and who lives in
              them", while editing one resident is Agent Studio's job — the
@@ -181,120 +258,213 @@
           <h3><span data-i18n="city.agents_title">城市居民</span>
             <span class="city-map-name" id="cityAgentsCount"></span></h3>
           <div class="city-agents-bar">
-            <input type="search" id="cityAgentsSearch" data-i18n-placeholder="city.agents_search_ph"
+            <input type="search" id="cityAgentsSearch" data-i18n-aria="city.agents_search_ph" data-i18n-placeholder="city.agents_search_ph"
                    placeholder="按姓名 / 职业 / 编号搜索" />
           </div>
           <div id="cityAgents" class="city-agents"></div>
-        </div>
-
-        <div class="city-card">
-          <h3 data-i18n="city.list_title">已有城市</h3>
-          <div id="cityList" class="city-list">
-            <p class="city-hint" data-i18n="city.loading">正在加载…</p>
+          <div class="city-pager" id="cityPager" hidden>
+            <button type="button" class="button small" id="cityAgentsPrev" data-i18n="city.prev_page">上一页</button>
+            <span id="cityAgentsPage" role="status"></span>
+            <button type="button" class="button small" id="cityAgentsNext" data-i18n="city.next_page">下一页</button>
           </div>
         </div>
+
+        <details class="city-card" id="cityLifecycle" hidden>
+          <summary data-i18n="lc.title">居民生命周期</summary>
+          <p role="status"></p>
+          <label hidden><span data-i18n="lc.choose">查看居民档案</span>
+            <select></select>
+          </label>
+          <div aria-live="polite"></div>
+        </details>
+        <details class="city-card" id="cityEducation" hidden>
+          <summary data-i18n="edu.schools">当前世界的学校与大学专业</summary>
+          <a class="city-text-action" href="/console#organizations?tab=university" target="_top" data-i18n="org.openCampus">前往组织页办理大学学籍 →</a>
+          <div role="status"></div>
+        </details>
+        <details class="city-card" id="cityEnrichment" hidden>
+          <summary data-i18n="city.enrich_active">为当前世界的居民撰写档案</summary>
+          <div class="city-form">
+            <p class="city-hint" data-i18n="pop.profile_hint">模型会根据已有档案撰写居民的性格、日常生活和说话方式等描述。每位居民需要一次模型调用。</p>
+            <label class="city-field"><span data-i18n="city.enrich_scope">范围</span>
+              <select id="enrichScope">
+                <option value="selected" data-i18n="city.enrich_selected">选定居民</option>
+                <option value="focal_n" data-i18n="city.enrich_first">前 N 名</option>
+                <option value="all" data-i18n="city.enrich_all">全部居民</option>
+              </select>
+            </label>
+            <input id="enrichIds" data-i18n-aria="city.enrich_ids" data-i18n-placeholder="city.enrich_ids" placeholder="居民编号，逗号分隔，如 3,7" />
+            <input id="enrichN" type="number" min="1" value="5" style="display:none" data-i18n-aria="city.enrich_first" />
+            <input id="enrichProvider" data-i18n-aria="city.enrich_provider" data-i18n-placeholder="city.enrich_provider" placeholder="模型提供商（留空用默认路由）" />
+            <div>
+              <button class="button" id="enrichStartBtn" data-i18n="pop.write_profiles">生成居民档案描述</button>
+              <button class="button ghost" id="enrichRetryBtn" style="display:none" data-i18n="pop.retry_profiles">重试生成失败的档案</button>
+            </div>
+            <div id="enrichStatus" role="status"></div>
+            <div id="enrichAgents"></div>
+          </div>
+        </details>
+        <details class="city-card" id="cityKnowledgeCard" hidden>
+          <summary><span data-i18n="city.knowledge_title">城市知识库</span>
+            <span class="city-map-name" id="cityKnowledgeSource"></span></summary>
+          <p class="city-note" data-i18n="city.knowledge_note">这里记录当地产业和就业情况。居民可以查阅这些资料，模拟也会参考它们来调整行业收入和技能学习。</p>
+          <div id="cityKnowledge" class="city-knowledge"></div>
+          <div class="city-detail-actions">
+            <button type="button" class="button" id="cityKnowledgeRebuild"
+                    data-i18n="city.knowledge_rebuild">联网更新产业与就业资料</button>
+            <button type="button" class="button ghost" id="cityKnowledgeOffline"
+                    data-i18n="city.knowledge_offline">根据地图估算产业与就业</button>
+            <button type="button" class="button ghost" id="cityNewsRefresh"
+                    data-i18n="city.news_refresh">抓取最新新闻</button>
+          </div>
+          <div id="cityKnowledgeStatus" class="city-status" role="status" aria-live="polite"></div>
+        </details>
+
+        <!-- The place itself: terrain, weather, customs, and how people live
+             here. This is what the weather events and every resident's
+             daily-life line are derived from. -->
+        <details class="city-card" id="cityRegionCard" hidden>
+          <summary><span data-i18n="city.region_title">地区档案</span>
+            <span class="city-map-name" id="cityRegionSource"></span></summary>
+          <p class="city-note" data-i18n="city.region_note">查看地形、气候、方言、饮食和出行习惯。模拟会参考这些资料生成天气事件和居民的日常生活描述。</p>
+          <div id="cityRegion" class="city-knowledge"></div>
+          <div class="city-detail-actions">
+            <button type="button" class="button" id="cityRegionRebuild"
+                    data-i18n="city.region_rebuild">联网更新地区档案</button>
+          </div>
+          <div id="cityRegionStatus" class="city-status" role="status" aria-live="polite"></div>
+        </details>
+
+        <!-- How the people here live *together*: family structure, manners,
+             work hours, the festivals they keep. Researched in the local
+             language, and it changes the household shape the sampler draws,
+             the daily-life line in every profile and the city's event pool. -->
+        <details class="city-card" id="cityCultureCard" hidden>
+          <summary><span data-i18n="city.culture_title">文化档案</span>
+            <span class="city-map-name" id="cityCultureSource"></span></summary>
+          <p class="city-note" data-i18n="city.culture_note">查看当地的家庭结构、社交礼仪、工作习惯和节日。模拟会参考这些资料安排家庭成员、生成居民档案和节日活动。</p>
+          <div id="cityCulture" class="city-knowledge"></div>
+          <div class="city-detail-actions">
+            <button type="button" class="button" id="cityCultureRebuild"
+                    data-i18n="city.culture_rebuild">联网更新文化档案</button>
+          </div>
+          <div id="cityCultureStatus" class="city-status" role="status" aria-live="polite"></div>
+        </details>
       </div>
+    </section>
+    <section id="populationPane" role="tabpanel" aria-labelledby="tabPopulation" hidden>
+      <nav class="studio-steps" id="popSteps">
+        <button class="step is-active" data-step="1" data-i18n-title="population.step1_hint" title="选一个人口模板，设定规模和随机种子"><i>1</i><span data-i18n="population.step1">选模板</span></button>
+        <button class="step" data-step="2" data-i18n-title="population.step2_hint" title="设定年龄、家庭、就业、收入，然后生成这批人"><i>2</i><span data-i18n="population.step2">人口结构</span></button>
+        <button class="step" data-step="3" data-i18n-title="population.step3_hint" title="设定居民的情绪、压力、安全感等心理状态"><i>3</i><span data-i18n="population.step3">心理状态</span></button>
+        <button class="step" data-step="4" data-i18n-title="population.step4_hint" title="按群体模拟若干天，可选择使用哪个模型"><i>4</i><span data-i18n="population.step4">跑模拟</span></button>
+        <button class="step" data-step="5" data-i18n-title="population.step5_hint" title="对比群体模拟和逐人模拟，查看哪些结果相近"><i>5</i><span data-i18n="population.step5">检查结果</span></button>
+      </nav>
 
-      <aside class="city-col city-side">
-        <div class="city-card" id="cityDetailCard" hidden>
-          <h3 data-i18n="city.detail_title">城市详情</h3>
-          <div id="cityDetail" class="city-detail"></div>
-
-          <p id="cityDefaultWorldNote" class="city-hint" hidden
-             data-i18n="city.default_world_note">默认世界是 data/ 下的原始数据集，暂不支持在这里新增或迁入智能体。</p>
-
-          <div id="cityWriteForms">
-          <h4 data-i18n="city.add_population_title">批量添加居民</h4>
-          <form id="cityPopForm" class="city-form">
-            <div class="city-row">
-              <label class="city-field">
-                <!-- Its own key, not city.field_size: that one reads
-                     "初始人口", which is wrong here — this form appends to an
-                     existing city rather than seeding a new one. -->
-                <span data-i18n="city.field_add_size">新增人数</span>
-                <!-- step MUST stay 1: the step base is `min`, so min=1 step=10
-                     would make 1,11,21… the only valid values and the browser
-                     would reject 100 — including this very default. Out-of-range
-                     sizes are clamped server-side and reported via
-                     city.pop_clamped, so the widget need not police them. -->
-                <input type="number" id="popSize" min="1" max="5000" step="1" value="100" required />
-              </label>
-              <label class="city-field">
-                <span data-i18n="city.field_preset">人口模板</span>
-                <select id="popPreset"></select>
-              </label>
-            </div>
-            <label class="city-check">
-              <input type="checkbox" id="popReplace" />
-              <span data-i18n="city.field_replace">替换现有居民（默认追加）</span>
-            </label>
-            <button class="btn" type="submit" data-i18n="city.add_population_btn">生成居民</button>
-          </form>
-
-          <h4 data-i18n="city.add_agent_title">添加单个智能体</h4>
-          <form id="cityAgentForm" class="city-form">
-            <div class="city-row">
-              <label class="city-field">
-                <span data-i18n="city.field_agent_name">姓名</span>
-                <input type="text" id="agentName" required />
-              </label>
-              <label class="city-field">
-                <span data-i18n="city.field_age">年龄</span>
-                <input type="number" id="agentAge" min="0" max="110" required />
-              </label>
-            </div>
-            <div class="city-row">
-              <label class="city-field">
-                <span data-i18n="city.field_gender">性别</span>
-                <select id="agentGender">
-                  <option value="女" data-i18n="city.gender_female">女</option>
-                  <option value="男" data-i18n="city.gender_male">男</option>
-                </select>
-              </label>
-              <label class="city-field">
-                <span data-i18n="city.field_job">职业</span>
-                <input type="text" id="agentJob" data-i18n-placeholder="city.job_ph" placeholder="社区医生" />
-              </label>
-            </div>
-            <button class="btn" type="submit" data-i18n="city.add_agent_btn">添加智能体</button>
-          </form>
-
-          <h4 data-i18n="city.migrate_title">迁入已有智能体</h4>
-          <form id="cityMigrateForm" class="city-form">
-            <div class="city-row">
-              <label class="city-field">
-                <span data-i18n="city.field_agent_id">来源 Agent ID</span>
-                <input type="number" id="migrateId" min="1" required />
-              </label>
-              <label class="city-field">
-                <span data-i18n="city.field_from_city">来源城市</span>
-                <select id="migrateFrom">
-                  <option value="" data-i18n="city.from_default">默认数据集</option>
-                </select>
-              </label>
-            </div>
-            <label class="city-check">
-              <input type="checkbox" id="migrateRehome" checked />
-              <span data-i18n="city.field_rehome">重新分配住所到本城</span>
-            </label>
-            <button class="btn" type="submit" data-i18n="city.migrate_btn">迁入</button>
-          </form>
+      <section class="studio-main population-main">
+        <div class="pop-panel" id="popPanel">
+          <div class="pop-card"><p class="pop-hint" data-i18n="population.loading">正在加载…</p></div>
+        </div>
+        <aside class="pop-side">
+          <section class="pop-side-card city-transfer">
+            <h3 data-i18n="city.transfer_title">添加到城市</h3>
+            <select id="popTarget" data-i18n-aria="city.target"></select>
+            <p class="pop-hint" id="popTransferHint"></p>
+            <button type="button" class="button primary" id="popAppend" disabled data-i18n="city.append">追加这批居民</button>
+            <p id="popTransferStatus" class="city-status" role="status"></p>
+            <button type="button" class="city-text-action" id="popReturn" data-i18n="city.back_list">返回城市名录</button>
+          </section>
+          <div class="pop-side-card">
+            <h3><span data-i18n="population.checkup">参数体检</span> <span class="pop-q" data-i18n-title="population.checkup_hint" title="拖动滑块即可检查参数能否同时满足。检查不会生成居民。">?</span></h3>
+            <div id="popIssues" class="pop-issues"></div>
           </div>
+          <div class="pop-side-card">
+            <h3 data-i18n="population.current_batch">当前这批人</h3>
+            <div id="popSummary" class="pop-summary"></div>
+          </div>
+        </aside>
+      </section>
 
-          <div id="cityActionStatus" class="city-status" role="status" aria-live="polite"></div>
+      <footer class="studio-foot">
+        <div class="pop-progress" id="popProgress" role="status"></div>
+        <div class="pop-actions">
+          <button class="button ghost" id="popPrev" data-i18n="population.prev">← 上一步</button>
+          <button class="button ghost" id="popNext" data-i18n="population.next">下一步 →</button>
         </div>
-        <div class="city-card" id="cityEmptyHint">
-          <p class="city-hint" data-i18n="city.select_hint">从左侧选择一座城市，查看详情并添加智能体。</p>
+      </footer>
+    </section>
+    <section id="countryPane" role="tabpanel" aria-labelledby="tabCountries" hidden>
+      <p role="status" id="countryStatus" aria-live="polite"></p>
+      <div class="city-main country-grid">
+        <div class="city-col">
+          <section class="city-card">
+            <div class="country-toolbar">
+              <label class="city-field"><span data-i18n="country.select">查看国家</span><select id="countrySelect"></select></label>
+              <a id="countryLibrary" class="button" hidden data-i18n="library.countryLink">国家资料库</a>
+              <button type="button" class="button" id="refresh" data-i18n="country.refresh">刷新记录</button>
+            </div>
+            <h2 data-i18n="country.members">所属城市</h2>
+            <p id="worldScope" class="scope" hidden data-i18n="country.scope">当前仅显示所选世界的结算记录。</p>
+            <table>
+              <thead><tr><th scope="col" data-i18n="country.city">城市</th><th scope="col" data-i18n="country.population">建档居民</th><th scope="col" data-i18n="country.receipt">最近一次政策结算</th></tr></thead>
+              <tbody id="countryCities"></tbody>
+            </table>
+            <p id="noCities" hidden data-i18n="country.noCities">暂无城市。</p>
+          </section>
+          <section class="city-card" id="standards" hidden>
+            <h2 data-i18n="country.standards">国家补贴标准</h2>
+            <p id="policyVersion"></p><ul id="policyList"></ul>
+            <p class="scope" data-i18n="country.terms">补贴由各城市支付。新模拟采用启动时的国家标准。如果本市标准更高，就按本市标准发放。</p>
+          </section>
         </div>
-      </aside>
+        <aside id="countryTools" class="city-col" hidden>
+          <section class="city-card" id="policyEditor">
+            <h2 data-i18n="country.editPolicy">调整国家标准</h2>
+            <form id="policyForm" class="city-form">
+              <label class="city-field"><span data-i18n="country.program">补贴项目</span><select id="lever">
+                <option value="basic_income_daily" data-i18n="country.basic_income_daily">基本收入</option>
+                <option value="unemployment_benefit_daily" data-i18n="country.unemployment_benefit_daily">失业救济</option>
+                <option value="pension_daily" data-i18n="country.pension_daily">养老金</option>
+              </select></label>
+              <label class="city-field"><span data-i18n="country.daily">每人每日最低金额（元）</span><input id="daily" type="number" min="0" max="10000" step="0.01" required></label>
+              <div class="country-actions"><button class="button primary" data-i18n="country.publish">发布标准</button>
+                <button type="submit" class="button" id="withdraw" formnovalidate data-i18n="country.withdraw">撤回此项标准</button></div>
+            </form>
+          </section>
+          <section class="city-card">
+            <h2 data-i18n="country.affiliation">调整城市归属</h2>
+            <form id="assignForm" class="city-form">
+              <label class="city-field"><span data-i18n="country.city">城市</span><select id="assignCity"></select></label>
+              <label class="city-field"><span data-i18n="country.destination">所属国家</span><select id="assignCountry"></select></label>
+              <button class="button" data-i18n="country.save">保存归属</button>
+            </form>
+          </section>
+          <details class="city-card">
+            <summary data-i18n="country.create">创建国家</summary>
+            <form id="createForm" class="city-form">
+              <label class="city-field"><span data-i18n="country.name">国家名称</span><input id="countryName" maxlength="80" required></label>
+              <label class="city-field"><span data-i18n="country.code">两位国家代码（虚构国家可留空）</span><input id="countryCode" maxlength="2" pattern="[A-Za-z]{2}"></label>
+              <button class="button" data-i18n="country.create">创建国家</button>
+            </form>
+          </details>
+        </aside>
+      </div>
     </section>
   </main>
   <script src="/site/dashboard/i18n.js"></script>
   
   <script src="/site/dashboard/_button-busy.js"></script><!-- The same renderer the console map panel and the simviz replay use, so a
        city previewed here looks exactly like it will when it runs. -->
+  <script src="/site/dashboard/street-route.js"></script>
   <script src="/site/dashboard/citymap-view.js"></script>
   <script src="/site/dashboard/city-agents.js"></script>
+  <script src="/site/dashboard/resident-lifecycle.js"></script>
+  <script src="/site/dashboard/education.js"></script>
+  <script src="/site/dashboard/countries.js"></script>
+  <script src="/site/dashboard/city-population.js"></script>
+  <script src="/site/dashboard/city-views.js"></script>
+  <script src="/site/dashboard/population-runtime.js"></script>
+  <script src="/site/dashboard/population.js"></script>
   <script src="/site/dashboard/city.js"></script>
 </body>
 </html>

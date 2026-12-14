@@ -86,6 +86,24 @@ def test_active_jobs_only_recover_the_callers_running_interviews(monkeypatch):
         USER.reset(token)
 
 
+def test_job_recovery_is_scoped_to_world_even_with_a_saved_job_id(monkeypatch):
+    from gaworld.accounts.context import WORLD
+
+    monkeypatch.setattr(interview_api, "_JOBS", {})
+    default_job = interview_api._new_job("round")
+    token = WORLD.set({"id": "w11111111"})
+    try:
+        personal_job = interview_api._new_job("round")
+        assert [job["id"] for job in interview_api.active_jobs()["jobs"]] == [personal_job]
+        assert interview_api.job_status(default_job) is None
+        assert interview_api.job_status(personal_job)["world_id"] == "w11111111"
+    finally:
+        WORLD.reset(token)
+    assert [job["id"] for job in interview_api.active_jobs()["jobs"]] == [default_job]
+    assert interview_api.job_status(default_job)["world_id"] is None
+    assert interview_api.job_status(personal_job) is None
+
+
 # ---------------------------------------------------------------------------
 # Roster
 # ---------------------------------------------------------------------------
@@ -297,6 +315,96 @@ def test_sessions_list_and_detail(isolated_root):
     assert body["title"] == "通勤 调查/A"
 
 
+@pytest.mark.parametrize(
+    ("user_id", "role", "expected"), [(8, "member", 200), (9, "admin", 200), (9, "member", 400)]
+)
+def test_followup_plan_only_uses_visible_sessions(isolated_root, user_id, role, expected):
+    from gaworld.accounts.context import USER
+
+    session = _saved_session()
+    store.save_session({**session, "owner_id": 8})
+    payload = _payload(session_id=session["id"])
+    token = USER.set({"id": user_id, "role": role})
+    try:
+        body, status = interview_api.handle_post("/api/interview/plan", payload)
+    finally:
+        USER.reset(token)
+    assert status == expected
+    if expected == 200:
+        assert body["round"] == 2
+        assert body["respondents"] == 1
+    else:
+        assert body == {"error": f"找不到会话 {session['id']}"}
+
+
+def test_session_history_limit_applies_after_owner_filter(isolated_root, monkeypatch):
+    from types import SimpleNamespace
+
+    from gaworld.accounts.context import USER
+
+    clock = iter(range(52))
+    monkeypatch.setattr(store, "time", SimpleNamespace(time=lambda: next(clock)))
+    for index in range(51):
+        store.save_session({"id": f"mine-{index}", "owner_id": 8})
+    store.save_session({"id": "newer-session", "owner_id": 9})
+    token = USER.set({"id": 8, "role": "member"})
+    try:
+        rows = interview_api.sessions()["sessions"]
+        assert [row["id"] for row in rows] == [f"mine-{i}" for i in range(50, 0, -1)]
+    finally:
+        USER.reset(token)
+
+
+@pytest.mark.parametrize(
+    ("origin", "other"), [(None, "w11111111"), ("w11111111", None), ("w11111111", "w22222222")]
+)
+def test_followups_stay_in_the_original_world_but_history_travels(isolated_root, monkeypatch, origin, other):
+    from gaworld.accounts.context import USER, WORLD
+    from gaworld.interview import session as session_mod
+
+    monkeypatch.setattr(session_mod, "_run_city", lambda **kwargs: [])
+    user = USER.set({"id": 8, "role": "member"})
+    world = WORLD.set({"id": origin} if origin else None)
+    try:
+        body = interview_api.start_round(_payload(summarize=False, world_id=other, owner_id=9))
+        job = _await_job(body["job_id"])
+        assert job["status"] == "done"
+        session_id = job["result"]["session_id"]
+        session = store.load_session(session_id)
+        assert session["owner_id"] == 8 and session["world_id"] == origin
+        assert not interview_api.session_detail(session_id).get("followup_blocked")
+        payload = _payload(session_id=session_id, summarize=False)
+        assert interview_api.plan(payload)["round"] == 2
+
+        WORLD.set({"id": other} if other else None)
+        assert [row["id"] for row in interview_api.sessions()["sessions"]] == [session_id]
+        assert interview_api.session_detail(session_id)["followup_blocked"] is True
+        assert interview_api.export_markdown(session_id)["markdown"]
+        for route in ("plan", "run"):
+            body, status = interview_api.handle_post("/api/interview/" + route, payload)
+            assert status == 400 and "世界" in body["error"]
+        assert store.load_session(session_id) == session
+
+        WORLD.set({"id": origin} if origin else None)
+        followup = interview_api.start_round(payload)
+        assert _await_job(followup["job_id"])["result"]["round"] == 2
+    finally:
+        WORLD.reset(world)
+        USER.reset(user)
+
+
+def test_old_untagged_interviews_still_allow_followups(isolated_root):
+    from gaworld.accounts.context import WORLD
+
+    session = _saved_session()
+    token = WORLD.set({"id": "w11111111"})
+    try:
+        assert not interview_api.session_detail(session["id"]).get("followup_blocked")
+        assert interview_api.plan(_payload(session_id=session["id"]))["round"] == 2
+    finally:
+        WORLD.reset(token)
+
+
 def test_session_detail_for_unknown_id_is_404(isolated_root):
     _, status = interview_api.handle_get("/api/interview/sessions/20260101-000000-zzzzzz")
     assert status == 404
@@ -369,7 +477,9 @@ def _survey_keys():
         r'data-i18n(?:-placeholder|-content|-title|-help|-aria|-empty)?\s*=\s*"([^"]+)"', html
     ):
         keys.add(match.group(1))
-    script = (root / "survey.js").read_text(encoding="utf-8")
+    script = "\n".join(
+        (root / name).read_text(encoding="utf-8") for name in ("survey.js", "survey-results.js")
+    )
     # The panel's helpers are `t("key", "中文兜底")` / `tf("key", "…", {…})`.
     for match in re.finditer(r'\btf?\(\s*"([A-Za-z0-9_]+)"\s*,', script):
         keys.add("survey." + match.group(1))

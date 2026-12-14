@@ -1,7 +1,7 @@
 """State-aware life-event candidates for a single agent.
 
 The 事件模板 dropdown in the dashboard is a fixed list: every resident is
-offered the same twelve events regardless of who they are. This module is the
+offered the same events regardless of who they are. This module is the
 other half — given one agent's current situation (age, job, household, money,
 state variables) it ranks a larger catalogue and returns only the events that
 actually apply to that person right now, so 离婚 is offered to someone married,
@@ -159,7 +159,7 @@ def _local_hukou(ctx: Context) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Ranking rules for the twelve dropdown templates. Titles, descriptions and
+# Ranking rules for the dropdown templates. Titles, descriptions and
 # state effects stay in life.py — only the "does this apply, and how strongly"
 # half lives here, so the two lists can never drift apart.
 # ---------------------------------------------------------------------------
@@ -727,11 +727,14 @@ def candidate_event_payload(
 _SIGNATURE_FIELDS = (
     "age",
     "hukou",
+    "job",
     "employment",
     "self_employed",
     "marital_status",
+    "has_partner",
     "children",
     "has_parents",
+    "bereavable",
 )
 
 

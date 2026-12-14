@@ -13,8 +13,8 @@ from tests.fixtures.mock_llm import install
 
 
 @pytest.mark.parametrize("fast_forward", [False, True])
-@pytest.mark.parametrize("governance", [False, True])
-def test_resident_application_executes_in_real_simulation(tmp_path, monkeypatch, fast_forward, governance):
+@pytest.mark.parametrize("scenario", ["aid", "governance", "charter", "business", "society"])
+def test_resident_application_executes_in_real_simulation(tmp_path, monkeypatch, fast_forward, scenario):
     import generative_city_sim as sim
     from gaworld.sim import _stages
 
@@ -22,8 +22,13 @@ def test_resident_application_executes_in_real_simulation(tmp_path, monkeypatch,
     shutil.copytree(repo / "data", tmp_path / "data")
     monkeypatch.chdir(tmp_path)
     config = copy.deepcopy(sim.CONFIG)
+    charter = scenario == "charter"
+    governance = scenario != "aid"
+    business = scenario == "business"
+    society = scenario == "society"
+    ids = [4, 5, 6, 7] if society else ([4, 5] if business or charter else [4])
     days = 4 if governance else 2
-    config.update(agent_ids=[4], sim_days=days, stateful=False, simulate_realtime=False, seconds_per_day=1)
+    config.update(agent_ids=ids, sim_days=days, stateful=False, simulate_realtime=False, seconds_per_day=1)
     for section in (
         "news",
         "intervention",
@@ -55,10 +60,56 @@ def test_resident_application_executes_in_real_simulation(tmp_path, monkeypatch,
             }
         ],
     }
+    if charter:
+        config["organizations"].update(
+            seeds=[], founding={"enabled": True, "minimum_members": 2}, participation={"enabled": True}
+        )
+    if business:
+        config["organizations"].update(
+            business={"enabled": True},
+            governance={"enabled": False},
+            seeds=[
+                {
+                    "organization_id": "shop",
+                    "leader_id": 4,
+                    "kind": "company",
+                    "name": "商店",
+                    "initial_balance_cents": 2000,
+                }
+            ],
+        )
+    if society:
+        from gaworld.settings.organizations import organizations_settings
+
+        options = organizations_settings()["organizations"]
+        for section in options.values():
+            if isinstance(section, dict) and "enabled" in section:
+                section["enabled"] = True
+        options.update(
+            enabled=True,
+            seeds=[
+                {
+                    "organization_id": "shop",
+                    "kind": "company",
+                    "leader_id": 4,
+                    "name": "商店",
+                    "initial_balance_cents": 10000,
+                },
+                {
+                    "organization_id": "care",
+                    "kind": "community",
+                    "leader_id": 5,
+                    "member_ids": [4, 6, 7],
+                    "name": "照护会",
+                    "initial_balance_cents": 10000,
+                },
+            ],
+        )
+        config["organizations"] = options
     config["long_run"] = {**config.get("long_run", {}), "enabled": fast_forward, "unit": "day"}
     monkeypatch.setattr(sim, "CONFIG", config)
     for name, value in {
-        "AGENT_IDS": [4],
+        "AGENT_IDS": ids,
         "SIM_DAYS": days,
         "STATEFUL": False,
         "SIMULATE_REALTIME": False,
@@ -73,13 +124,37 @@ def test_resident_application_executes_in_real_simulation(tmp_path, monkeypatch,
         monkeypatch.setattr(sim, name, value, raising=False)
     original_choose = sim.choose_action
 
+    def selected(actions, number):
+        if society:
+            targets = {
+                4: ["org:produce:shop:1"],
+                5: ["org:project:care:room:7500"],
+                6: ["org:practice:care:tidy"],
+                7: ["org:buy:shop:150", "org:practice:care:tidy"],
+            }
+            return next((t for t in targets[int(number)] if t in actions), "")
+        if business:
+            target = "org:produce:shop:1" if int(number) == 4 else "org:buy:shop:150"
+            return target if target in actions else ""
+        if not charter:
+            return actions[0] if actions else ""
+        targets = (
+            ["org:found:club-4-1:care:need_first:member_vote"]
+            if int(number) == 4
+            else ["org:charter:club-4-1:join", "org:respond:club-4-1:1:leave"]
+        )
+        return next((a for a in targets if a in actions), "")
+
     def choose(agent, activity, actions, **kwargs):
         provider = kwargs.get("candidate_provider")
         choices = provider(agent, activity) if provider else []
         if governance:
             choices = [a for a in choices if a.startswith("org:")]
-        if choices:
-            return choices[0], {"decision_driver": "test-controlled-choice", "scores": {}}
+        if choices or charter:
+            return selected(choices, agent["id"]) or "休息", {
+                "decision_driver": "test-controlled-choice",
+                "scores": {},
+            }
         return original_choose(agent, activity, actions, **kwargs)
 
     monkeypatch.setattr(_stages, "choose_action", choose)  # the select_action stage looks it up here
@@ -93,7 +168,7 @@ def test_resident_application_executes_in_real_simulation(tmp_path, monkeypatch,
                     {
                         "brief": "参与组织行动",
                         "memory": "组织行动",
-                        "selected_action": actions[0] if actions else "",
+                        "selected_action": selected(actions, _agent_id),
                         "state_changes": {},
                     }
                 )
@@ -114,9 +189,38 @@ def test_resident_application_executes_in_real_simulation(tmp_path, monkeypatch,
                 )
         sim.run_simulation()
         if fast_forward:
-            assert len([call for call in mock.calls if call["task"] == "fast_forward_day"]) == days
+            assert len([call for call in mock.calls if call["task"] == "fast_forward_day"]) == days * len(ids)
     store = OrganizationStore(tmp_path / config.get("memory_dir", "output/memory") / "organizations.sqlite")
     try:
+        if charter:
+            org = store.detail("club-4-1")
+            assert org["created_day"] == 3
+            assert org["participation"][0]["voluntary_exits"] == [5]
+            assert store.get("members", "club-4-1:5")["left_day"] == 4
+            assert store.get_meta("last_processed_day") == days
+            return
+        if society:
+            from gaworld.organizations.institutions import COMMANDS
+
+            org = store.detail("care")
+            assert len(store.rows("spillover")) == 4
+            assert org["terms"] and org["mandates"] and org["opinions"][0]["phase"] == "complete"
+            assert org["norms_daily"][-1]["tidy"] >= 1
+            assert org["budgets"][0]["phase"] == "delivery"
+            assert org["projects"][0]["status"] == "unfunded"
+            assert store.detail("shop")["business"]["inventory"] >= 0
+            assert sum(r["orders"] for r in store.rows("business_daily")) >= 1
+            assert set(COMMANDS) >= {"practice", "project", "demand", "assign_staff"}
+            assert not store.get_meta("recovery_required")
+            return
+        if business:
+            org = store.detail("shop")
+            assert sum(r["orders"] for r in org["business_daily"]) >= 1
+            assert sum(r["profit_cents"] for r in org["business_daily"]) == 50 * sum(
+                r["sold"] for r in org["business_daily"]
+            )
+            assert all(t["agent_id"] == 5 for t in org["transactions"] if t["purpose"] == "sale")
+            return
         org = store.detail("care")
         assert org["applications"][0]["source"]["source"] == "resident"
         assert org["applications"][0]["paid_cents"] == 15000

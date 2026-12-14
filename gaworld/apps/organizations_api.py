@@ -13,8 +13,10 @@ from typing import Any
 from gaworld.accounts import context, ownership, policy
 from gaworld.apps import world_paths
 from gaworld.organizations.exports import ExportInvalid, ExportUnavailable, read_metrics
+from gaworld.organizations.institutions import available_commands
 from gaworld.organizations.schemas import identifier
 from gaworld.organizations.store import OrganizationStore
+from gaworld.organizations.validation import validate_config
 
 
 def _store(generation_id=None) -> OrganizationStore:
@@ -66,6 +68,17 @@ def _metrics(query: dict[str, Any]) -> tuple[dict[str, Any], int]:
         return {"error": str(exc)}, 409
 
 
+def _visible_command(command):
+    if command and command["type"] == "opinion":
+        return {
+            **command,
+            "payload": {
+                k: v for k, v in command["payload"].items() if k in {"type", "organization_id", "round_id"}
+            },
+        }
+    return command
+
+
 def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
     query = query or {}
     if path.rstrip("/") == "/api/organizations/exports/metrics":
@@ -98,20 +111,54 @@ def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str
     store = _store(generation)
     try:
         if not parts:
-            config = world_paths.effective_config().get("organizations", {}) or {}
+            effective = world_paths.effective_config()
+            raw = effective.get("organizations")
+            config = raw if isinstance(raw, dict) else {}
+
+            def enabled(name):
+                options = config.get(name)
+                return isinstance(options, dict) and options.get("enabled") is True
+
+            launch_issue = ""
+            if generation is None:
+                try:
+                    # Check configuration only. Inspection must work even during an open day.
+                    validate_config({**effective, "stateful": False})
+                except ValueError as exc:
+                    launch_issue = str(exc)
+            governance = bool(config.get("enabled") and enabled("governance"))
+            commands = available_commands(config) if generation is None and not launch_issue else {}
+            day = (store.get_meta("last_command_day") or 0) if generation is None else 0
+            window = config["diffusion"].get("visible_days", 7) if "learn" in commands else 0
             return {
                 "organizations": store.list_organizations(),
+                "launch_issue": launch_issue,
+                "institution_commands": commands,
+                "cities": store.rows("cities") if "relocate" in commands else [],
+                "reports": [r for r in store.rows("reports") if day - window < r["day"] <= day]
+                if "learn" in commands
+                else [],
+                "command_day": day,
+                "charters": store.rows("charters"),
                 "enabled": bool(config.get("enabled", False)),
-                "governance_enabled": bool(config.get("enabled", False) and (config.get("governance") or {}).get("enabled", False)),
+                "participation_enabled": bool(governance and enabled("participation")),
+                "founding_enabled": bool(governance and enabled("founding")),
+                "business_enabled": bool(config.get("enabled") and enabled("business")),
+                "agreements_enabled": bool(governance and enabled("agreements")),
+                "governance_enabled": governance,
                 "can_write": _can_write() and generation is None,
                 "execution": "next_day_boundary" if generation is None else "historical_read_only",
                 "meta": store.generation_meta(),
             }, 200
         if parts == ["commands"]:
-            return {"commands": store.commands()}, 200
+            return {"commands": [_visible_command(c) for c in store.commands()]}, 200
         if len(parts) == 2 and parts[0] == "commands":
             command = store.command(parts[1])
-            return (command, 200) if command is not None else ({"error": "Unknown organization command"}, 404)
+            return (
+                (_visible_command(command), 200)
+                if command is not None
+                else ({"error": "Unknown organization command"}, 404)
+            )
         if len(parts) == 1 or history:
             organization = store.detail(parts[0])
             if organization is None:
@@ -139,4 +186,4 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
             store.close()
     except ValueError as exc:
         return {"error": str(exc)}, 400
-    return command, 202
+    return _visible_command(command), 202

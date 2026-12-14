@@ -225,3 +225,19 @@ def test_all_wait_negative_fixture_fails_quality_but_not_time_conservation(tmp_p
         assert result["valid"]
         assert not result["quality_passed"]
         assert result["quality_failures"][0]["code"] == "DEGENERATE_ROUTINE"
+
+
+def test_downloadable_summary_counts_published_facts_and_commitments(tmp_path):
+    from gaworld.human_behavior.inputs import load_config
+    from gaworld.human_behavior.runtime import run
+
+    target = tmp_path / "run"
+    run(target, agents=6, days=2, seed=21, config=load_config("configs/hbe_p3_full.yaml", environment=False))
+    report = (target / "report.md").read_text()
+    metrics = json.loads((target / "metrics.json").read_bytes())
+    community = json.loads((target / "p3.json").read_bytes())
+    assert f"实际活动片段 {metrics['episode_count']} 段" in report
+    assert f"承诺 {community['commitments']} 人次" in report
+    assert f"实际出席 {community['attendances']} 人次" in report
+    assert "无模型运行" in report and "尚未实证验证" in report
+    assert "episodes.jsonl" in report and "decisions.jsonl" in report

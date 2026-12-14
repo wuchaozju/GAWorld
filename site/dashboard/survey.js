@@ -3,18 +3,16 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value) { return value; };
 /* 群体采访 — 跨城市问一群智能体同一个问题。
  *
- * 三步：选受访者 → 出题 → 看结果（然后可以追问，或下载完整 Markdown）。
+ * 三步：选受访者 → 出题 → 看结果（然后可以追问，或下载采访报告（.md））。
  *
  * 几个刻意的设计：
  *
  * - 受访者名单、城市、群体划分维度、可用模型全部来自 `GET /api/interview/roster`，
  *   这里不再抄第二份。一次请求拿齐，首屏不用等两个来回。
- * - 图表与统计块在 survey-charts.js 里，纯函数、无 DOM，可以用 node 单独测。
- *   site/dashboard 没有构建步骤，也不 vendored 图表库。
- * - 开跑前先让后端 plan 一次，把「要问多少人、多少次调用」显示出来。80 人 × 5 题
- *   是 400 次模型调用，用户有权在花掉它之前看到这个数。
+ * - 图表和原话阅读器在 survey-charts.js 和 survey-results.js 里，支持离线使用。
+ * - 浏览器按有效题数预估提问次数，/run 在分派任务前执行服务端校验。
  * - 追问（第二轮）复用同一个会话 id。智能体在同一会话里看得见自己前面的回答，这就是
- *   「连续记忆」——它不写进智能体的长期记忆，所以采访不会污染之后的仿真。
+ *   「连续记忆」，它不写进智能体的长期记忆，所以采访不会污染之后的仿真。
  * - 所有界面文案走 `t(key, 中文兜底)`：中文兜底让页面在 locale 文件缺键时依然可读，
  *   而键的存在让英文界面不至于突然冒出中文。
  */
@@ -29,7 +27,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   /* The default world's slug is the empty string, so "" cannot double as the
    * "all cities" sentinel — a <select> would render the two options as the
    * same value and picking 全部城市 would silently mean 默认世界. */
-  var ALL_CITIES = "\u0000all";
+  var ALL_CITIES = "*";
+  var MAX_RESPONDENTS = 500;
 
   /** i18n with an inline Chinese fallback. */
   function t(key, fallback) {
@@ -39,13 +38,12 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function tf(key, fallback, params) {
-    var text = t(key, fallback);
-    Object.keys(params || {}).forEach(function (name) {
-      text = text.split("{" + name + "}").join(String(params[name]));
-    });
-    return text;
+    var text = window.__f?.("survey." + key, params);
+    return text && text !== "survey." + key ? text : charts.fill(fallback, params);
   }
 
+  var cityExpansion = new Map();
+  var cityLimits = new Map();
   var state = {
     step: 1,
     roster: null,
@@ -54,8 +52,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     picked: {},
     cityFilter: ALL_CITIES,
     query: "",
-    limit: ROSTER_PAGE,
     axes: [],
+    age: "", gender: "", mode: "agent", sample: 5,
+    loadingAxes: false, rosterError: "",
     draft: newDraft(),
     title: "",
     context: "",
@@ -64,6 +63,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     sessionId: "",
     history: [],
     busy: false,
+    pendingResult: "",
   };
 
   function newQuestion() {
@@ -95,28 +95,26 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
    */
   function cityName(city) {
     if (!city) return "";
-    return city.slug ? city.name : t("default_world", "默认世界");
+    if (!city.world_city && !city.slug) return t("default_world", "默认世界");
+    // Geocoder display names may contain an entire address or repeated aliases.
+    var name = city.world_city || city.name || city.slug;
+    var short = name.split(/[,，;；]/, 1)[0].trim() || name;
+    if (city.world_city) return tf("world_city", "当前世界 · {city}", {city: short});
+    var duplicate = (state.roster.groups || []).some(group => group.slug !== city.slug
+      && group.name?.split(/[,，;；]/, 1)[0].trim() === short);
+    return duplicate ? name : short;
   }
 
   /** Hand the pure renderer its display strings. Re-run on locale change. */
   function syncChartLabels() {
-    var axes = {};
-    Object.keys(charts.AXIS_LABELS).forEach(function (axis) {
-      axes[axis] = axisLabel(axis);
-    });
+    var placeholder = {n: "{n}"};
     charts.setLabels({
       defaultCity: t("default_world", "默认世界"),
-      axes: axes,
-      kinds: { open: kindLabel("open"), choice: kindLabel("choice"), boolean: kindLabel("boolean") },
-      round: t("round_n", "第 {n} 轮"),
-      noSummary: t("no_summary", "（未生成摘要）"),
-      breakdownBy: t("breakdown_by", "按{axis}拆分"),
-      people: t("people_unit", "人"),
       coverage: {
-        answered: t("cov_answered", "有效回答 {n} 份"),
-        people: t("cov_people", "代表 {n} 人"),
-        unparsed: t("cov_unparsed", "{n} 份未按题型作答，未计入统计"),
-        missing: t("cov_missing", "{n} 份缺失或出错"),
+        answered: tf("cov_answered", "有效回答 {n} 份", placeholder),
+        people: tf("cov_people", "代表 {n} 人", placeholder),
+        unparsed: tf("cov_unparsed", "{n} 份未按题型作答，未计入统计", placeholder),
+        missing: tf("cov_missing", "{n} 份缺失或出错", placeholder),
       },
     });
   }
@@ -180,7 +178,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   function fail(message) {
     state.busy = false;
-    setProgress("❌ " + message, 0, true);
+    setProgress(message, 0, true);
     render();
   }
 
@@ -196,180 +194,207 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     });
   }
 
-  function toggle(respondent) {
-    if (state.picked[respondent.uid]) delete state.picked[respondent.uid];
-    else state.picked[respondent.uid] = respondent;
-    render();
+  function icon(name) {
+    return '<svg class="sv-icon" aria-hidden="true"><use href="#sv-' + name + '"/></svg>';
   }
 
   function agentRespondent(group, row) {
-    // City-qualified: populations are generated from one name pool, so a
-    // cross-city pick routinely lands two residents with the same name, and
-    // an unqualified label makes the transcript unreadable. Mirrors
-    // gaworld/interview/roster.py's label.
-    var label = row.name + "（" + row.age + "·" + row.gender + "）";
+    var meta = [row.age, row.gender].filter(Boolean).join(" · ");
+    var label = row.name + (meta ? "（" + meta + "）" : "");
     return {
-      kind: "agent",
-      city: group.slug,
-      ref: row.ref,
-      label: group.slug ? cityName(group) + "·" + label : label,
-      size: 1,
+      kind: "agent", city: group.slug, ref: row.ref, size: 1,
       uid: "agent:" + group.slug + ":" + row.ref,
+      label: group.slug || group.world_city ? cityName(group) + " · " + label : label,
       demographics: {
-        city: group.slug || "default",
-        age_band: row.age_band,
-        gender: row.gender,
-        hukou: row.hukou,
-        district: row.district,
+        city: group.slug || "default", age_band: row.age_band,
+        gender: row.gender, hukou: row.hukou, district: row.district,
       },
     };
   }
 
-  function visibleGroups() {
-    var groups = (state.roster && state.roster.groups) || [];
-    if (state.cityFilter === ALL_CITIES) return groups;
-    return groups.filter(function (group) {
-      return group.slug === state.cityFilter;
-    });
+  function cohortName(cohort) {
+    return Object.entries(cohort.demographics || {})
+      .filter(([axis]) => axis !== "city")
+      .map(([axis, value]) => axisLabel(axis) + " " + value)
+      .join(" · ") || cohort.label || cohort.ref;
   }
 
   function matches(row) {
-    var query = state.query.trim();
-    if (!query) return true;
-    return [row.name, row.job, row.hukou, row.district, row.ref].join(" ").indexOf(query) >= 0;
+    if (state.age && row.age_band !== state.age) return false;
+    if (state.gender && row.gender !== state.gender) return false;
+    var query = state.query.trim().toLowerCase();
+    return !query || [row.name, row.job, row.hukou, row.district, row.ref]
+      .join(" ").toLowerCase().includes(query);
   }
 
-  function findGroup(slug) {
-    return ((state.roster && state.roster.groups) || []).filter(function (group) {
-      return group.slug === slug;
-    })[0];
+  function candidates() {
+    return (state.roster.groups || [])
+      .filter(group => state.cityFilter === ALL_CITIES || group.slug === state.cityFilter)
+      .map(group => ({
+        group, name: cityName(group),
+        rows: state.mode === "agent" ? (group.agents || []).filter(matches) : (group.cohorts || []),
+      })).filter(block => block.rows.length);
   }
 
-  function findRespondent(uid) {
-    if (state.picked[uid]) return state.picked[uid];
-    var groups = (state.roster && state.roster.groups) || [];
-    for (var i = 0; i < groups.length; i++) {
-      var group = groups[i];
-      var cohorts = group.cohorts || [];
-      for (var c = 0; c < cohorts.length; c++) {
-        if (cohorts[c].uid === uid) return cohorts[c];
-      }
-      var agents = group.agents || [];
-      for (var a = 0; a < agents.length; a++) {
-        var candidate = agentRespondent(group, agents[a]);
-        if (candidate.uid === uid) return candidate;
-      }
+  function toRespondent(group, row) {
+    if (state.mode === "agent") return agentRespondent(group, row);
+    return {...row, label: cityName(group) + " · " + cohortName(row)};
+  }
+
+  function addRespondents(items) {
+    var additions = items.filter(item => !state.picked[item.uid]);
+    if (pickedList().length + additions.length > MAX_RESPONDENTS) {
+      setProgress(tf("limit", "最多选择 {n} 位受访者，请减少本次选择。", {n: MAX_RESPONDENTS}), 0, true);
+      return;
     }
-    return null;
+    additions.forEach(item => { state.picked[item.uid] = item; });
+    setProgress("");
   }
 
-  /* ------------------------------------------------------------- step 1 */
+  function sampleResidents() {
+    var count = Number(state.sample);
+    var pool = candidates().flatMap(({group, rows}) => rows
+      .filter(row => !state.picked["agent:" + group.slug + ":" + row.ref])
+      .map(row => ({group, row})));
+    if (!Number.isInteger(count) || count < 1 || count > pool.length) {
+      setProgress(tf("sample_error", "可再抽取 {n} 人，请填写范围内的正整数。", {n: pool.length}), 0, true);
+      $("svSampleSize").focus();
+      return;
+    }
+    // Partial Fisher–Yates over all filtered cities, including collapsed pages.
+    for (var i = 0; i < count; i++) {
+      var j = i + Math.floor(Math.random() * (pool.length - i));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    addRespondents(pool.slice(0, count).map(({group, row}) => agentRespondent(group, row)));
+    render();
+    $("svSample").focus({preventScroll: true});
+  }
+
+  function overlaps(items) {
+    var members = new Set();
+    items.filter(item => item.kind === "cohort").forEach(item => {
+      (item.members || []).forEach(id => members.add("agent:" + item.city + ":" + id));
+    });
+    return items.filter(item => item.kind === "agent" && members.has(item.uid));
+  }
+
+  function option(value, label, selected) {
+    return '<option value="' + esc(value) + '"' + (value === selected ? " selected" : "")
+      + ">" + esc(label) + "</option>";
+  }
+
+  function filterSelect(id, label, options) {
+    return '<label class="sv-field"><span>' + esc(label) + '</span><select id="' + id + '">'
+      + options.join("") + "</select></label>";
+  }
+
+  function personFilter(field, current, id, all) {
+    var values = new Set();
+    (state.roster.groups || []).forEach(group => (group.agents || []).forEach(row => {
+      if (row[field]) values.add(row[field]);
+    }));
+    return filterSelect(id, axisLabel(field), [option("", all, current)].concat(
+      Array.from(values).sort().map(value => option(value, value, current))
+    ));
+  }
+
+  function renderPerson(group, row) {
+    var cohort = state.mode === "cohort";
+    var uid = cohort ? row.uid : "agent:" + group.slug + ":" + row.ref;
+    var selected = !!state.picked[uid];
+    var name = cohort ? cohortName(row) : row.name || "#" + row.ref;
+    var meta = cohort ? tf("represents_n", "代表 {n} 人", {n: row.size})
+      : [row.age ? tf("age", "{n} 岁", {n: row.age}) : "", row.gender, row.hukou, row.district]
+        .filter(Boolean).join(" · ");
+    var role = (row.job || "").split(/[，。,；;]/)[0] || row.job;
+    return '<label class="' + (cohort ? "sv-cohort" : "sv-person") + (selected ? " is-on" : "") + '">'
+      + '<input type="checkbox" data-uid="' + esc(uid) + '"' + (selected ? " checked" : "") + " />"
+      + '<span class="sv-avatar" aria-hidden="true" data-tone="' + (name.codePointAt(0) % 5) + '">'
+      + (cohort ? icon("users") : esc(Array.from(name)[0])) + "</span>"
+      + '<span class="sv-person-name">' + esc(name) + "</span>"
+      + '<span class="sv-person-meta">' + esc(meta) + "</span>"
+      + (role ? '<span class="sv-person-job" title="' + esc(row.job) + '">' + esc(role) + "</span>" : "")
+      + "</label>";
+  }
+
+  function renderCity({group, rows, name}, index) {
+    var cohort = state.mode === "cohort";
+    var slug = esc(group.slug);
+    var shown = cohort ? rows : rows.slice(0, cityLimits.get(group.slug) || ROSTER_PAGE);
+    var selected = pickedList().filter(item => item.city === group.slug).length;
+    var filtered = !cohort && (state.query.trim() || state.age || state.gender);
+    var expanded = state.cityFilter !== ALL_CITIES || filtered
+      || (index === 0 && !window.matchMedia("(max-width: 700px)").matches);
+    if (cityExpansion.has(group.slug)) expanded = cityExpansion.get(group.slug);
+    return '<details class="sv-city" data-slug="' + slug + '"' + (expanded ? " open" : "") + ">"
+      + "<summary>" + icon("down") + '<strong title="' + esc(group.name) + '">' + esc(name) + "</strong>"
+      + '<span class="sv-city-count">' + esc(cohort ? tf("groups_n", "{n} 组", {n: rows.length})
+        : tf("n_selectable", "{n} 人可选", {n: rows.length})) + "</span>"
+      + (selected ? '<span class="sv-tag">' + esc(tf("selected_n", "已选 {n}", {n: selected})) + "</span>" : "")
+      + "</summary>"
+      + '<div class="sv-city-actions">'
+      + (cohort ? '<button class="sv-link" data-pick-cohorts="' + slug + '">' + esc(t("pick_cohorts", "选全部群体智能体"))
+        : '<button class="sv-link" data-pick-all="' + slug + '">' + esc(tf("pick_shown", "选中已显示的 {n} 人", {n: shown.length})))
+      + "</button>"
+      + (selected ? '<button class="sv-link secondary" data-clear-city="' + slug + '">' + esc(t("clear_city", "取消本城选择")) + "</button>" : "")
+      + "</div>"
+      + '<div class="' + (cohort ? "sv-cohorts" : "sv-people") + '">'
+      + shown.map(row => renderPerson(group, row)).join("") + "</div>"
+      + (shown.length < rows.length
+        ? '<button class="btn ghost" data-sv-more>' + esc(tf("show_more", "还有 {n} 人，展开更多", {n: rows.length - shown.length})) + "</button>" : "")
+      + "</details>";
+  }
 
   function renderStep1() {
     if (!state.roster) {
-      return '<div class="sv-card">' + hint(t("loading_roster", "正在读取城市与居民…")) + "</div>";
+      return '<div class="sv-card">' + (state.rosterError
+        ? hint(state.rosterError) + '<button class="btn" id="svRetry">' + esc(t("retry", "重新加载名单")) + "</button>"
+        : hint(t("loading_roster", "正在读取城市与居民…"))) + "</div>";
     }
-    var cityOptions = [
-      '<option value="' + ALL_CITIES + '"'
-      + (state.cityFilter === ALL_CITIES ? " selected" : "") + ">"
-      + esc(t("all_cities", "全部城市")) + "</option>",
-    ].concat(
-      (state.roster.cities || []).map(function (city) {
-        return (
-          '<option value="' + esc(city.slug) + '"'
-          + (city.slug === state.cityFilter ? " selected" : "") + ">"
-          + esc(cityName(city)) + "（" + city.count + "）</option>"
-        );
-      })
+    var groups = candidates();
+    var cohort = state.mode === "cohort";
+    var cities = state.roster.cities || state.roster.groups || [];
+    var cityOptions = [option(ALL_CITIES, t("all_cities", "全部城市"), state.cityFilter)].concat(
+      cities.map(city => option(city.slug, cityName(city) + " (" + (city.count ?? city.agents?.length ?? 0) + ")", state.cityFilter))
     );
-
-    var axisBoxes = (state.roster.axes || []).map(function (axis) {
-      var on = state.axes.indexOf(axis) >= 0;
-      return (
-        '<label class="sv-chip"><input type="checkbox" data-axis="' + esc(axis) + '"'
-        + (on ? " checked" : "") + " /> " + esc(axisLabel(axis)) + "</label>"
-      );
-    });
-
-    var blocks = visibleGroups().map(function (group) {
-      var rows = (group.agents || []).filter(matches);
-      var shown = rows.slice(0, state.limit);
-      var agentRows = shown.map(function (row) {
-        var respondent = agentRespondent(group, row);
-        var on = !!state.picked[respondent.uid];
-        return (
-          '<label class="sv-person' + (on ? " is-on" : "") + '">'
-          + '<input type="checkbox" data-uid="' + esc(respondent.uid) + '"' + (on ? " checked" : "") + " />"
-          + '<span class="sv-person-name">' + esc(row.name) + "</span>"
-          + '<span class="sv-person-meta">'
-          + esc(row.age + " · " + row.gender + " · " + row.hukou) + "</span>"
-          + '<span class="sv-person-job">' + esc(row.job || "") + "</span>"
-          + "</label>"
-        );
-      });
-      var cohortRows = (group.cohorts || []).map(function (cohort) {
-        var on = !!state.picked[cohort.uid];
-        var tags = Object.keys(cohort.demographics || {})
-          .filter(function (key) { return key !== "city"; })
-          .map(function (key) { return axisLabel(key) + "=" + cohort.demographics[key]; })
-          .join("，");
-        return (
-          '<label class="sv-cohort' + (on ? " is-on" : "") + '">'
-          + '<input type="checkbox" data-uid="' + esc(cohort.uid) + '"' + (on ? " checked" : "") + " />"
-          + '<span class="sv-person-name">' + esc(tags || cohort.ref) + "</span>"
-          + '<span class="sv-person-meta">'
-          + esc(tf("represents_n", "代表 {n} 人", { n: Number(cohort.size || 0) })) + "</span>"
-          + "</label>"
-        );
-      });
-      var hidden = rows.length - shown.length;
-      return (
-        '<section class="sv-city" data-slug="' + esc(group.slug) + '">'
-        + "<h4>" + esc(cityName(group))
-        + '<span class="sv-tag">'
-        + esc(tf("n_selectable", "{n} 人可选", { n: rows.length })) + "</span></h4>"
-        + '<div class="sv-city-actions">'
-        + '<button class="btn tiny" data-pick-all="' + esc(group.slug) + '">'
-        + esc(t("pick_page", "全选本页个体")) + "</button>"
-        + '<button class="btn tiny ghost" data-pick-cohorts="' + esc(group.slug) + '">'
-        + esc(t("pick_cohorts", "选全部群体智能体")) + "</button>"
-        + '<button class="btn tiny ghost" data-clear-city="' + esc(group.slug) + '">'
-        + esc(t("clear_city", "清空本城")) + "</button>"
-        + "</div>"
-        + (cohortRows.length
-          ? '<h5 class="sv-subhead">'
-            + esc(t("cohorts_head", "群体智能体（一次回答代表整群人）")) + "</h5>"
-            + '<div class="sv-cohorts">' + cohortRows.join("") + "</div>"
-          : "")
-        + '<h5 class="sv-subhead">' + esc(t("agents_head", "个体居民")) + "</h5>"
-        + '<div class="sv-people">'
-        + (agentRows.join("") || hint(t("no_match", "没有匹配的居民。")))
-        + "</div>"
-        + (hidden > 0
-          ? '<button class="btn tiny ghost" id="svMore">'
-            + esc(tf("show_more", "还有 {n} 人，展开更多", { n: hidden })) + "</button>"
-          : "")
-        + "</section>"
-      );
-    });
-
-    return (
-      '<div class="sv-card">'
-      + "<h3>" + esc(t("step1_title", "1 · 选受访者")) + "</h3>"
-      + hint(t("step1_hint", "可以跨城市混选。群体智能体按下面的维度划分，一位群体智能体代表整群人回答一次。"))
-      + '<div class="sv-filters">'
-      + '<label class="sv-field"><span>' + esc(t("city", "城市")) + "</span>"
-      + '<select id="svCity">' + cityOptions.join("") + "</select></label>"
-      + '<label class="sv-field"><span>' + esc(t("search", "搜索")) + "</span>"
-      + '<input id="svQuery" placeholder="' + esc(t("search_ph", "姓名 / 职业 / 户籍"))
-      + '" value="' + esc(state.query) + '" /></label>'
-      + "</div>"
-      + '<div class="sv-axes"><span class="sv-axes-label">'
-      + esc(t("axes_label", "群体划分维度")) + "</span>" + axisBoxes.join("") + "</div>"
-      + (blocks.join("")
-        || hint(t("no_population", "这些城市里还没有居民，先去「城市」或「人口与群体」生成。")))
-      + "</div>"
+    var total = groups.reduce((n, block) => n + block.rows.length, 0);
+    var axes = (state.roster.axes || []).map(axis =>
+      '<label class="sv-chip"><input type="checkbox" data-axis="' + esc(axis) + '"'
+      + (state.axes.includes(axis) ? " checked" : "") + (state.loadingAxes ? " disabled" : "")
+      + " />" + esc(axisLabel(axis)) + "</label>"
     );
+    var search = '<label class="sv-field sv-search"><span>' + esc(t("search", "搜索")) + "</span>"
+      + '<span class="sv-search-box">' + icon("search") + '<input id="svQuery" type="search" placeholder="'
+      + esc(t("search_ph", "姓名、职业、户籍或片区")) + '" value="' + esc(state.query) + '" /></span></label>';
+    var sample = '<div class="sv-sample"><input id="svSampleSize" type="number" min="1" max="' + MAX_RESPONDENTS
+      + '" aria-label="' + esc(t("sample_size", "抽取人数")) + '" value="' + esc(state.sample) + '" />'
+      + '<button class="btn ghost" id="svSample"' + (total ? "" : " disabled") + ">" + icon("random")
+      + esc(t("sample", "随机抽取")) + "</button></div>";
+    var count = cohort ? tf("cohort_count", "{n} 个群体", {n: total})
+      : tf("n_residents", "{n} 位可采访居民", {n: total});
+    return '<div class="sv-card sv-picker">'
+      + '<div class="sv-modes" role="group" aria-label="' + esc(t("respondent_type", "受访者类型")) + '">'
+      + '<button data-mode="agent" aria-pressed="' + !cohort + '">' + icon("user") + esc(t("agents_head", "个体居民")) + "</button>"
+      + '<button data-mode="cohort" aria-pressed="' + cohort + '">' + icon("users") + esc(t("cohort", "群体智能体")) + "</button>"
+      + "</div>"
+      + '<div class="sv-filters' + (cohort ? " is-cohort" : "") + '">'
+      + filterSelect("svCity", t("city", "城市"), cityOptions)
+      + (cohort ? '<div class="sv-axes"><span>' + esc(t("axes_label", "群体划分维度")) + "</span>"
+          + '<div>' + axes.join("") + "</div></div>"
+        : search + personFilter("age_band", state.age, "svAge", t("all_ages", "全部年龄段"))
+          + personFilter("gender", state.gender, "svGender", t("all_genders", "全部性别")))
+      + "</div>"
+      + (cohort ? hint(t("cohort_explainer", "每组只回答一次，统计时按成员人数加权。更改划分维度会取消已选群体。")) : "")
+      + '<div class="sv-match"><div><span aria-live="polite">'
+      + esc(tf("n_cities", "{n} 座城市", {n: groups.length})) + " · " + esc(count) + "</span>"
+      + (state.cityFilter !== ALL_CITIES || (!cohort && (state.query || state.age || state.gender))
+        ? '<button class="sv-link" id="svReset">' + esc(t("reset_filters", "重置筛选")) + "</button>" : "")
+      + "</div>" + (cohort ? "" : sample) + "</div>"
+      + (state.loadingAxes ? hint(t("loading_groups", "正在重新划分群体…"))
+        : groups.map(renderCity).join("") || hint(cities.some(city => city.count || city.agents?.length)
+          ? t("no_match", "没有匹配的居民。") : t("no_population", "这些城市里还没有居民，先去「城市」或「人口与群体」生成。")))
+      + "</div>";
   }
 
   /* ------------------------------------------------------------- step 2 */
@@ -378,7 +403,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var kindButtons = KINDS.map(function (kind) {
       return (
         '<button class="btn tiny' + (question.kind === kind ? "" : " ghost")
-        + '" data-kind="' + kind + '" data-q="' + index + '">' + esc(kindLabel(kind)) + "</button>"
+        + '" aria-pressed="' + (question.kind === kind) + '" data-kind="' + kind + '" data-q="' + index + '">' + esc(kindLabel(kind)) + "</button>"
       );
     }).join("");
 
@@ -389,14 +414,15 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         + question.options.map(function (option, oi) {
           return (
             '<div class="sv-option-row">'
-            + '<input data-option="' + index + ":" + oi + '" value="' + esc(option)
+            + '<input maxlength="120" aria-label="' + esc(tf("option_n", "选项 {n}", {n: oi + 1})) + '" data-option="' + index + ":" + oi + '" value="' + esc(option)
             + '" placeholder="' + esc(tf("option_n", "选项 {n}", { n: oi + 1 })) + '" />'
-            + '<button class="btn tiny ghost" data-drop-option="' + index + ":" + oi + '">×</button>'
+            + '<button class="btn tiny ghost" aria-label="' + esc(tf("drop_option", "删除选项 {n}", {n: oi + 1})) + '"'
+            + (question.options.length <= 2 ? " disabled" : "") + ' data-drop-option="' + index + ":" + oi + '">×</button>'
             + "</div>"
           );
         }).join("")
         + '<div class="sv-option-foot">'
-        + '<button class="btn tiny ghost" data-add-option="' + index + '">'
+        + '<button class="btn tiny ghost"' + (question.options.length >= 12 ? " disabled" : "") + ' data-add-option="' + index + '">'
         + esc(t("add_option", "+ 加一个选项")) + "</button>"
         + '<label class="sv-chip"><input type="checkbox" data-multi="' + index + '"'
         + (question.multi ? " checked" : "") + " /> " + esc(t("allow_multi", "允许多选")) + "</label>"
@@ -413,7 +439,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       return (
         '<div class="sv-attach">'
         + '<span class="sv-attach-head">' + head + "</span>"
-        + '<input data-caption="' + index + ":" + ai + '" value="' + esc(item.caption)
+        + '<input maxlength="500" aria-label="' + esc(t("caption", "材料说明")) + '" data-caption="' + index + ":" + ai + '" value="' + esc(item.caption)
         + '" placeholder="' + esc(t("caption_ph", "说明（模型看不了图时会用这句话代替）")) + '" />'
         + '<button class="btn tiny ghost" data-drop-attach="' + index + ":" + ai + '">'
         + esc(t("remove", "移除")) + "</button>"
@@ -426,20 +452,25 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       + '<header class="sv-question-head">'
       + "<h4>" + esc(tf("question_n", "问题 {n}", { n: index + 1 })) + "</h4>"
       + '<div class="sv-kinds">' + kindButtons + "</div>"
+      + '<div class="sv-q-tools">'
+      + (state.draft.length > 1 ? '<button class="btn tiny ghost" data-up="' + index + '" aria-label="'
+        + esc(t("move_up", "上移问题")) + '"' + (index ? "" : " disabled") + '>↑</button>'
+        + '<button class="btn tiny ghost" data-down="' + index + '" aria-label="' + esc(t("move_down", "下移问题"))
+        + '"' + (index < state.draft.length - 1 ? "" : " disabled") + '>↓</button>' : "")
       + '<button class="btn tiny ghost" data-drop-q="' + index + '">'
       + esc(t("delete", "删除")) + "</button>"
-      + "</header>"
-      + '<textarea data-text="' + index + '" rows="2" placeholder="'
+      + "</div></header>"
+      + '<textarea maxlength="2000" aria-label="' + esc(tf("question_n", "问题 {n}", {n: index + 1})) + '" data-text="' + index + '" rows="2" placeholder="'
       + esc(t("question_ph", "把问题写在这里")) + '">' + esc(question.text) + "</textarea>"
       + optionRows
       + '<div class="sv-attachments">' + attachmentRows
       + '<div class="sv-attach-add">'
-      + '<input data-url="' + index + '" placeholder="'
+      + '<input maxlength="2000" aria-label="' + esc(t("attach_url", "网址")) + '" value="' + esc(question.url || "") + '" data-url="' + index + '" placeholder="'
       + esc(t("url_ph", "附一个网址（会抓取正文放进提问）")) + '" />'
       + '<button class="btn tiny ghost" data-add-url="' + index + '">'
       + esc(t("add_url", "加网址")) + "</button>"
       + '<label class="btn tiny ghost sv-upload">' + esc(t("add_image", "加图片"))
-      + '<input type="file" accept="image/*" data-image="' + index + '" hidden /></label>'
+      + '<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-image="' + index + '" /></label>'
       + "</div></div>"
       + "</article>"
     );
@@ -447,251 +478,205 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   function renderStep2() {
     var picked = pickedList();
-    var providers = ['<option value="">' + esc(t("route_by_config", "按配置路由")) + "</option>"].concat(
-      ((state.roster && state.roster.providers) || []).map(function (provider) {
-        var label = provider.name + (provider.model ? "（" + provider.model + "）" : "");
-        return (
-          '<option value="' + esc(provider.name) + '"'
-          + (provider.name === state.provider ? " selected" : "") + ">" + esc(label) + "</option>"
-        );
-      })
-    );
-    return (
-      '<div class="sv-card">'
-      + "<h3>" + esc(t("step2_title", "2 · 出题")) + "</h3>"
-      + hint(t("step2_hint", "每位受访者会按顺序逐题作答，答后面的题时看得见自己前面的回答。选择题和是非题的结果会被统计；开放题会生成摘要。"))
-      + '<label class="sv-field wide"><span>' + esc(t("title_label", "这次采访的标题")) + "</span>"
-      + '<input id="svTitle" value="' + esc(state.title) + '" placeholder="'
+    var providers = [option("", t("route_by_config", "按配置路由"), state.provider)];
+    var list = state.roster?.providers || [];
+    if (state.provider && !list.some(provider => provider.name === state.provider)) {
+      providers.push(option(state.provider, state.provider, state.provider));
+    }
+    list.forEach(provider => {
+      var label = provider.name + (provider.model ? " (" + provider.model + ")" : "");
+      providers.push(option(provider.name, label, state.provider));
+    });
+    var previous = state.session?.questions || [];
+    var heading = state.sessionId
+      ? tf("followup_round", "第 {n} 轮追问", {n: (state.session.rounds || []).length + 1})
+      : t("step2_title", "2 · 编写问题");
+    return '<div class="sv-card sv-editor">'
+      + "<h3>" + esc(heading) + "</h3>"
+      + hint(t("editor_hint", "按顺序逐题提问。每位受访者都能看到自己之前的回答。"))
+      + (previous.length ? '<details class="sv-previous"><summary>' + esc(t("prior", "查看之前的问题"))
+        + "</summary><ol>" + previous.map(q => "<li>" + esc(q.text) + "</li>").join("") + "</ol></details>" : "")
+      + '<div class="sv-settings"><label class="sv-field"><span>' + esc(t("title_label", "采访标题")) + "</span>"
+      + '<input id="svTitle" maxlength="200" value="' + esc(state.title) + '" placeholder="'
       + esc(t("title_ph", "例如：地铁延伸线意见调查")) + '" /></label>'
+      + filterSelect("svProvider", t("model_label", "回答用的模型"), providers)
       + '<label class="sv-field wide"><span>'
       + esc(t("context_label", "访谈背景（可选，所有问题共用）")) + "</span>"
-      + '<textarea id="svContext" rows="2" placeholder="'
+      + '<textarea id="svContext" maxlength="4000" rows="2" placeholder="'
       + esc(t("context_ph", "例如：市里打算把 5 号线延到城西")) + '">' + esc(state.context)
-      + "</textarea></label>"
-      + '<label class="sv-field"><span>' + esc(t("model_label", "回答用的模型")) + "</span>"
-      + '<select id="svProvider">' + providers.join("") + "</select></label>"
+      + "</textarea></label></div>"
       + '<div class="sv-questions">' + state.draft.map(renderQuestionEditor).join("") + "</div>"
-      + '<div class="sv-question-foot">'
-      + '<button class="btn ghost" id="svAddQ">' + esc(t("add_question", "+ 再加一个问题")) + "</button>"
+      + '<div class="sv-question-tools">'
+      + '<button class="btn ghost" id="svAddQ"' + (state.draft.length >= 20 ? " disabled" : "") + ">"
+      + esc(t("add_question", "+ 再加一个问题")) + "</button>"
+      + '<span class="sv-hint">' + state.draft.length + " / 20</span></div>"
+      + '<div class="sv-question-foot"><div id="svEstimate"></div>'
       + '<button class="btn primary" id="svRun"' + (picked.length && !state.busy ? "" : " disabled") + ">"
-      + esc(state.sessionId ? t("run_followup", "追问这一轮") : t("run_start", "开始采访")) + "</button>"
-      + "</div>"
+      + esc(state.sessionId ? t("run_followup", "向原受访者发送追问") : t("run_start", "向所选受访者提问"))
+      + icon("arrow") + "</button></div>"
       + (picked.length ? "" : hint(t("pick_first", "还没有选受访者，先回第 1 步。")))
-      + "</div>"
-    );
+      + "</div>";
   }
-
-  /* ------------------------------------------------------------- step 3 */
-
-  function renderTranscripts(session) {
-    var byId = {};
-    (session.questions || []).forEach(function (question) { byId[question.id] = question; });
-    var stored = session.transcripts || {};
-    return (session.respondents || []).map(function (respondent) {
-      var entry = stored[respondent.uid];
-      if (!entry) return "";
-      if (entry.error) {
-        return (
-          '<details class="sv-transcript is-error"><summary>' + esc(respondent.label)
-          + '<span class="sv-tag">' + esc(t("no_answer", "未作答")) + "</span></summary>"
-          + hint(entry.error) + "</details>"
-        );
-      }
-      var answers = (entry.answers || []).map(function (answer) {
-        var question = byId[answer.question_id] || { text: answer.question_id };
-        var said = [];
-        if (answer.choice && answer.choice.length) {
-          said.push(
-            "<b>"
-            + esc(tf("chose_x", "选择：{options}", { options: answer.choice.join("、") }))
-            + "</b>"
-          );
-        } else if (answer.boolean === true || answer.boolean === false) {
-          said.push(
-            "<b>"
-            + esc(tf("answered_x", "回答：{value}", {
-              value: answer.boolean ? t("yes", "是") : t("no", "否"),
-            }))
-            + "</b>"
-          );
-        }
-        if (answer.text) said.push(esc(answer.text));
-        if (answer.error) {
-          said.push(
-            '<i class="sv-warn">'
-            + esc(tf("errored_x", "出错：{error}", { error: answer.error }))
-            + "</i>"
-          );
-        }
-        if (answer.unparsed && !answer.error) {
-          said.push('<i class="sv-warn">' + esc(t("unparsed", "未按题型解析，未计入统计")) + "</i>");
-        }
-        if (answer.degraded) {
-          said.push(
-            '<i class="sv-warn">'
-            + esc(tf("degraded_x", "材料降级：{note}", { note: answer.degraded }))
-            + "</i>"
-          );
-        }
-        return (
-          '<div class="sv-qa"><p class="sv-qa-q">' + esc(question.text) + "</p>"
-          + '<p class="sv-qa-a">' + (said.join("<br />") || esc(t("empty_answer", "（空回答）")))
-          + "</p></div>"
-        );
-      });
-      return (
-        '<details class="sv-transcript"><summary>' + esc(respondent.label)
-        + '<span class="sv-tag">'
-        + esc(respondent.kind === "cohort" ? t("cohort", "群体智能体") : t("individual", "个体"))
-        + " · " + esc(tf("represents_n", "代表 {n} 人", { n: Number(respondent.size || 1) }))
-        + "</span></summary>" + answers.join("") + "</details>"
-      );
-    }).join("");
-  }
-
-  function renderStep3() {
-    var session = state.session;
-    if (!session) {
-      return '<div class="sv-card">'
-        + hint(t("no_results", "还没有结果。先在第 2 步开始一次采访。")) + "</div>";
-    }
-    var analysis = session.analysis || {};
-    var failures = analysis.failures || [];
-    return (
-      '<div class="sv-card">'
-      + '<header class="sv-result-top">'
-      + "<h3>" + esc(tf("step3_title_named", "3 · 结果：{title}", {
-        title: session.title || t("untitled", "未命名采访"),
-      })) + "</h3>"
-      + '<div class="sv-result-actions">'
-      + '<button class="btn" id="svDownload">' + esc(t("download", "下载完整 Markdown")) + "</button>"
-      + '<button class="btn ghost" id="svFollowup">' + esc(t("followup", "继续追问")) + "</button>"
-      + "</div></header>"
-      + hint(tf(
-        "result_meta",
-        "受访者 {respondents} 位（个体 {individuals}，群体智能体 {cohorts}），代表 {people} 人；共 {questions} 个问题、{rounds} 轮。",
-        {
-          respondents: Number(analysis.respondents || 0),
-          individuals: Number(analysis.individuals || 0),
-          cohorts: Number(analysis.cohorts || 0),
-          people: Number(analysis.people || 0),
-          questions: (session.questions || []).length,
-          rounds: (session.rounds || []).length,
-        }
-      ))
-      + (failures.length
-        ? '<p class="sv-warn">'
-          + esc(tf("city_failed_x", "有城市没问到：{cities}", { cities: failures.join("；") }))
-          + "</p>"
-        : "")
-      + '<div class="sv-results">'
-      + (analysis.questions || []).map(function (entry, index) {
-        return charts.questionBlock(entry, index + 1);
-      }).join("")
-      + "</div>"
-      + "<h4>" + esc(t("all_answers", "全部回答")) + "</h4>"
-      + '<div class="sv-transcripts">' + renderTranscripts(session) + "</div>"
-      + "</div>"
-    );
-  }
-
-  /* ----------------------------------------------------------- side rail */
 
   function renderBasket() {
     var el = $("svBasket");
     if (!el) return;
     var picked = pickedList();
+    var groups = picked.filter(item => item.kind === "cohort").length;
+    $("svBasketCount").textContent = picked.length;
+    $("svSelectedCount").textContent = tf("selected_total", "已选 {a} 人 · {b} 组", {a: picked.length - groups, b: groups});
+    $("svWriteQuestions").disabled = !picked.length || state.busy || state.loadingAxes;
+    $("svNew").hidden = !state.sessionId && !state.pendingResult;
+    $("svNew").disabled = state.busy;
     if (!picked.length) {
-      el.innerHTML = gwHTML(hint(t("nobody_picked", "还没选人。")));
+      el.innerHTML = gwHTML('<div class="sv-empty">' + icon("users") + hint(t("pick_help", "勾选居民或随机抽取，也可以切换到群体智能体。")) + "</div>");
       return;
     }
-    var rows = picked.slice(0, 12).map(function (item) {
-      return (
-        '<div class="sv-basket-row"><span>' + esc(item.label) + "</span>"
-        + '<button class="btn tiny ghost" data-unpick="' + esc(item.uid) + '">×</button></div>'
-      );
+    var locked = !!state.sessionId || state.busy || !!state.pendingResult;
+    var rows = picked.map(function (item) {
+      return '<div class="sv-basket-row">' + icon(item.kind === "cohort" ? "users" : "user")
+        + '<span title="' + esc(item.label) + '">' + esc(item.label) + "</span>"
+        + (locked ? "" : '<button class="sv-link" data-unpick="' + esc(item.uid) + '" aria-label="'
+          + esc(tf("unpick", "取消选择 {name}", {name: item.label})) + '">' + icon("close") + "</button>")
+        + "</div>";
     });
-    if (picked.length > 12) {
-      rows.push(hint(tf("and_n_more", "…以及另外 {n} 位", { n: picked.length - 12 })));
-    }
-    rows.push('<button class="btn tiny ghost" id="svClearAll">' + esc(t("clear_all", "清空全部")) + "</button>");
-    el.innerHTML = gwHTML(rows.join(""));
+    el.innerHTML = gwHTML(rows.join("") + (locked ? "" : '<button class="sv-link secondary" id="svClearAll">'
+      + esc(t("clear_all", "取消全部选择")) + "</button>"));
+  }
+
+  function callEstimate() {
+    var summary = charts.costSummary(pickedList(), state.draft.filter(q => q.text.trim()));
+    return '<strong>' + esc(tf("estimate", "{r} 位 × {q} 题，预计提问 {n} 次", {
+      r: summary.respondents, q: summary.questions, n: summary.calls,
+    })) + "</strong>" + hint(t("extras", "生成摘要和重试会额外调用模型。"));
   }
 
   function renderCost() {
     var el = $("svCost");
     if (!el) return;
-    var summary = charts.costSummary(
-      pickedList(),
-      state.draft.filter(function (question) { return question.text.trim(); })
-    );
-    el.innerHTML =
-      gwHTML('<ul class="sv-cost-list">'
-      + "<li>" + esc(t("cost_respondents", "受访者")) + " <b>" + summary.respondents + "</b> "
-      + esc(tf("cost_split", "（个体 {a}，群体 {b}）", { a: summary.individuals, b: summary.cohorts }))
-      + "</li>"
-      + "<li>" + esc(t("cost_people", "代表人数")) + " <b>" + summary.people + "</b></li>"
-      + "<li>" + esc(t("cost_questions", "问题")) + " <b>" + summary.questions + "</b></li>"
-      + "<li>" + esc(t("cost_calls", "模型调用")) + " <b>" + summary.calls + "</b></li>"
-      + "</ul>");
+    var picked = pickedList();
+    var summary = charts.costSummary(picked, []);
+    var duplicates = overlaps(picked);
+    var warning = tf("overlap", "有 {n} 位居民也在已选群体里，代表人数和统计会重复计入他们。", {n: duplicates.length});
+    var note = duplicates.length ? '<div class="sv-warn">' + esc(warning)
+      + (state.sessionId || state.busy || state.pendingResult ? "" : '<button id="svDedupe" class="sv-link">'
+        + esc(t("dedupe", "移除重复的个体")) + "</button>") + "</div>" : "";
+    el.innerHTML = gwHTML('<div class="sv-totals">'
+      + [[t("individual", "个体"), summary.individuals], [t("groups", "群体"), summary.cohorts],
+        [t("cost_people", "代表人数"), summary.people]].map(([label, n]) =>
+        '<div><strong>' + n + "</strong><span>" + esc(label) + "</span></div>").join("") + "</div>"
+      + note + (state.step === 2 ? '<div class="sv-estimate">' + callEstimate() + "</div>" : "")
+      + (state.sessionId ? hint(state.session.followup_blocked ? t("other_world", "请切换到原世界后再追问。")
+        : t("locked", "追问沿用这份名单。更换受访者请新建采访。")) : ""));
+    if ($("svEstimate")) $("svEstimate").innerHTML = gwHTML(callEstimate() + (duplicates.length ? hint(warning) : ""));
+  }
+
+  function filterHistory() {
+    var query = $("svHistoryQuery").value.trim().toLowerCase();
+    var count = 0;
+    $("svHistory").querySelectorAll("[data-open-session]").forEach(btn => {
+      btn.hidden = !btn.querySelector("strong").textContent.toLowerCase().includes(query);
+      if (!btn.hidden) count++;
+    });
+    $("svHistoryEmpty").hidden = !state.history.length || count > 0;
   }
 
   function renderHistory() {
     var el = $("svHistory");
     if (!el) return;
-    if (!state.history.length) {
-      el.innerHTML = gwHTML(hint(t("no_history", "还没有历史记录。")));
-      return;
-    }
-    // The list scrolls on its own now, so it may show every session instead
-    // of only the newest few; the count says how many there are in all.
+    $("svHistoryCount").textContent = state.history.length;
+    $("svHistoryShortcut").hidden = !state.history.length;
+    $("svHistoryQuery").hidden = state.history.length < 5;
     el.innerHTML = gwHTML(state.history.map(function (row) {
-      return (
-        '<div class="sv-history-row">'
-        + '<button class="btn tiny ghost" data-open-session="' + esc(row.id) + '">'
-        + esc(row.title || row.id) + "</button>"
-        + '<span class="sv-hint">'
-        + esc(tf("history_meta", "{r} 人 · {q} 题 · {n} 轮", {
-          r: Number(row.respondents || 0),
-          q: Number(row.questions || 0),
-          n: Number(row.rounds || 1),
-        }))
-        + "</span></div>"
-      );
-    }).join("") + '<p class="sv-hint">' + esc(tf("history_count", "共 {n} 次采访记录", { n: state.history.length })) + "</p>");
+      var date = row.updated_at ? new Date(row.updated_at * 1000).toLocaleDateString(
+        document.documentElement.lang, {month: "short", day: "numeric"}) : "";
+      return '<button class="sv-history-row" data-open-session="' + esc(row.id) + '"'
+        + (state.busy ? " disabled" : "") + (row.id === state.sessionId ? ' aria-current="true"' : "") + ">"
+        + "<strong>" + esc(row.title || row.id) + "</strong>"
+        + '<span>' + esc(tf("history_meta", "{r} 位 · {q} 题 · {n} 轮", {
+          r: Number(row.respondents || 0), q: Number(row.questions || 0), n: Number(row.rounds || 1),
+        })) + "</span><time>" + esc(date) + "</time></button>";
+    }).join("") || hint(t("no_history", "还没有历史记录。")));
+    filterHistory();
   }
 
-  function renderTopMeta() {
-    var el = $("svTopMeta");
-    if (!el) return;
-    var cities = (state.roster && state.roster.cities) || [];
-    var total = cities.reduce(function (acc, city) { return acc + Number(city.count || 0); }, 0);
-    el.innerHTML =
-      gwHTML('<span class="sv-meta-pill">' + esc(tf("n_cities", "{n} 座城市", { n: cities.length })) + "</span>"
-      + '<span class="sv-meta-pill">' + esc(tf("n_residents", "{n} 位可采访居民", { n: total })) + "</span>"
-      + (state.sessionId
-        ? '<span class="sv-meta-pill is-live">'
-          + esc(tf("session_x", "会话 {id}", { id: state.sessionId })) + "</span>"
-        : ""));
+  function canVisit(step) {
+    if (state.busy || state.loadingAxes || state.pendingResult) return false;
+    if (step === 1) return !state.sessionId;
+    if (step === 2) return !state.session?.followup_blocked && (!!state.sessionId || pickedList().length > 0);
+    return !!state.session;
   }
 
-  /* -------------------------------------------------------------- render */
+  function visit(step) {
+    if (!canVisit(step)) return;
+    state.step = step;
+    setProgress("");
+    render();
+    $("svSteps").scrollIntoView({block: "nearest"});
+    document.querySelector('#svSteps [data-step="' + step + '"]').focus({preventScroll: true});
+  }
+
+  function resetFilters() {
+    state.cityFilter = ALL_CITIES;
+    state.query = state.age = state.gender = "";
+    cityExpansion.clear();
+    cityLimits.clear();
+  }
+
+  function hasDraft() {
+    if (state.pendingResult) return false;
+    return (!state.sessionId && (pickedList().length || state.title || state.context || state.provider))
+      || state.draft.some(q => q.text || q.attachments.length || q.options.some(Boolean) || q.url)
+      || (state.session && ["title", "context", "provider"].some(k => state[k] !== (state.session[k] || "")));
+  }
+
+  function mayLeave() {
+    return !state.busy && !state.loadingAxes
+      && (!hasDraft() || window.confirm(t("discard", "离开会丢失当前未提交的选择和问题。确定继续吗？")));
+  }
+
+  function newInterview() {
+    if (!mayLeave()) return;
+    if (state.pendingResult) rememberJob("");
+    Object.assign(state, {
+      session: null, sessionId: "", pendingResult: "", title: "", context: "", provider: "", picked: {},
+      mode: "agent", draft: newDraft(), sample: 5,
+    });
+    resetFilters();
+    visit(1);
+  }
 
   function render() {
     var panel = $("svPanel");
     if (!panel) return;
     syncChartLabels();
-    if (state.step === 1) panel.innerHTML = gwHTML(renderStep1());
+    $("svMobileActions").hidden = state.step !== 1 || state.busy || !!state.pendingResult;
+    var ui = {t, tf, charts};
+    if (state.pendingResult) {
+      panel.innerHTML = gwHTML('<div class="sv-card">' + hint(t("saved", "采访已结束，结果已保存。"))
+        + '<button class="btn" id="svRetryResult"' + (state.busy ? " disabled" : "") + ">"
+        + esc(t("read_saved", "读取已保存的结果")) + "</button></div>");
+    } else if (state.step === 1) panel.innerHTML = gwHTML(renderStep1());
     else if (state.step === 2) panel.innerHTML = gwHTML(renderStep2());
-    else panel.innerHTML = gwHTML(renderStep3());
-
-    Array.prototype.forEach.call(document.querySelectorAll("#svSteps .step"), function (btn) {
-      btn.classList.toggle("is-active", Number(btn.getAttribute("data-step")) === state.step);
+    else {
+      panel.innerHTML = gwHTML(window.GAWorldSurveyResults.render(state.session, ui));
+      window.GAWorldSurveyResults.bind(panel, state.session, ui);
+      if (state.session.followup_blocked) {
+        $("svFollowup").disabled = true;
+        $("svFollowup").title = t("other_world", "请切换到原世界后再追问。");
+      }
+    }
+    panel.inert = state.busy;
+    document.querySelectorAll("#svSteps .step").forEach(btn => {
+      var step = Number(btn.dataset.step);
+      btn.classList.toggle("is-active", step === state.step);
+      btn.disabled = !canVisit(step) && step !== state.step;
+      if (step === state.step) btn.setAttribute("aria-current", "step");
+      else btn.removeAttribute("aria-current");
     });
     renderBasket();
     renderCost();
     renderHistory();
-    renderTopMeta();
     bindPanel();
   }
 
@@ -713,14 +698,32 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function bindPanel() {
-    var city = $("svCity");
-    if (city) {
-      city.addEventListener("change", function () {
-        state.cityFilter = city.value;
-        state.limit = ROSTER_PAGE;
+    on("#svRetry", "click", () => loadRoster());
+    on("#svRetryResult", "click", () => openSession(state.pendingResult));
+    on(".sv-city > summary", "click", function (event) {
+      var city = event.currentTarget.parentElement;
+      cityExpansion.set(city.dataset.slug, !city.open);
+    });
+    on("[data-mode]", "click", function (event) {
+      if (state.loadingAxes) return;
+      state.mode = event.currentTarget.dataset.mode;
+      cityExpansion.clear();
+      setProgress("");
+      render();
+      document.querySelector('[data-mode="' + state.mode + '"]').focus({preventScroll: true});
+    });
+    [["svCity", "cityFilter"], ["svAge", "age"], ["svGender", "gender"]].forEach(([id, key]) => {
+      on("#" + id, "change", event => {
+        state[key] = event.currentTarget.value;
+        cityExpansion.clear();
+        cityLimits.clear();
         render();
+        $(id).focus({preventScroll: true});
       });
-    }
+    });
+    on("#svReset", "click", () => { resetFilters(); render(); });
+    on("#svSampleSize", "input", event => { state.sample = event.currentTarget.value; });
+    on("#svSample", "click", sampleResidents);
 
     var query = $("svQuery");
     if (query) {
@@ -731,7 +734,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         var end = query.selectionEnd;
         var direction = query.selectionDirection;
         state.query = query.value;
-        state.limit = ROSTER_PAGE;
+        cityExpansion.clear();
+        cityLimits.clear();
         render();
         var again = $("svQuery");
         if (again) {
@@ -749,77 +753,62 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       });
     }
 
-    var more = $("svMore");
-    if (more) {
-      more.addEventListener("click", function () {
-        state.limit += ROSTER_PAGE;
-        render();
-      });
+    on("[data-sv-more]", "click", function (event) {
+      var slug = event.currentTarget.closest(".sv-city").dataset.slug;
+      var limit = cityLimits.get(slug) || ROSTER_PAGE;
+      cityLimits.set(slug, limit + ROSTER_PAGE);
+      render();
+      var city = document.querySelector('.sv-city[data-slug="' + CSS.escape(slug) + '"]');
+      city.querySelectorAll(".sv-person input")[limit]?.focus();
+    });
+
+    function cityBlock(el) {
+      var slug = el.closest(".sv-city").dataset.slug;
+      return candidates().find(block => block.group.slug === slug);
     }
 
     on("[data-uid]", "change", function (event) {
-      var found = findRespondent(attr(event.currentTarget, "data-uid"));
-      if (found) toggle(found);
+      var el = event.currentTarget;
+      var uid = el.dataset.uid;
+      var {group, rows} = cityBlock(el);
+      if (state.picked[uid]) delete state.picked[uid];
+      else {
+        var row = rows.find(item => (item.uid || "agent:" + group.slug + ":" + item.ref) === uid);
+        if (row) addRespondents([toRespondent(group, row)]);
+      }
+      render();
+      document.querySelector('[data-uid="' + CSS.escape(uid) + '"]')?.focus({preventScroll: true});
     });
 
     on("[data-axis]", "change", function (event) {
-      var axis = attr(event.currentTarget, "data-axis");
-      var index = state.axes.indexOf(axis);
-      if (index >= 0) state.axes.splice(index, 1);
-      else state.axes.push(axis);
-      if (!state.axes.length) {
-        // The backend refuses an empty axis set (it would mean "one cohort
-        // for the whole city"), so keep at least one selected.
-        state.axes.push(axis);
+      var checkbox = event.currentTarget;
+      var axis = checkbox.dataset.axis;
+      var axes = checkbox.checked ? state.axes.concat(axis) : state.axes.filter(value => value !== axis);
+      if (!axes.length) {
+        checkbox.checked = true;
+        setProgress(t("need_axis", "请保留至少一个群体划分维度。"), 0, true);
         return;
       }
-      // Cohort ids are positional within a partition, so a changed axis set
-      // invalidates every cohort already picked.
-      Object.keys(state.picked).forEach(function (uid) {
-        if (state.picked[uid].kind === "cohort") delete state.picked[uid];
-      });
-      loadRoster();
+      loadRoster(axes);
     });
 
-    on("[data-pick-all]", "click", function (event) {
-      var group = findGroup(attr(event.currentTarget, "data-pick-all"));
-      if (!group) return;
-      (group.agents || []).filter(matches).slice(0, state.limit).forEach(function (row) {
-        var respondent = agentRespondent(group, row);
-        state.picked[respondent.uid] = respondent;
-      });
+    on("[data-pick-all], [data-pick-cohorts]", "click", event => {
+      var {group, rows} = cityBlock(event.currentTarget);
+      if (state.mode === "agent") rows = rows.slice(0, cityLimits.get(group.slug) || ROSTER_PAGE);
+      addRespondents(rows.map(row => toRespondent(group, row)));
       render();
     });
 
-    on("[data-pick-cohorts]", "click", function (event) {
-      var group = findGroup(attr(event.currentTarget, "data-pick-cohorts"));
-      if (!group) return;
-      (group.cohorts || []).forEach(function (cohort) {
-        state.picked[cohort.uid] = cohort;
-      });
+    on("[data-clear-city]", "click", event => {
+      var slug = event.currentTarget.dataset.clearCity;
+      pickedList().filter(item => item.city === slug).forEach(item => { delete state.picked[item.uid]; });
       render();
     });
-
-    on("[data-clear-city]", "click", function (event) {
-      var slug = attr(event.currentTarget, "data-clear-city");
-      Object.keys(state.picked).forEach(function (uid) {
-        if (state.picked[uid].city === slug) delete state.picked[uid];
-      });
+    on("[data-unpick]", "click", event => {
+      delete state.picked[event.currentTarget.dataset.unpick];
       render();
     });
-
-    on("[data-unpick]", "click", function (event) {
-      delete state.picked[attr(event.currentTarget, "data-unpick")];
-      render();
-    });
-
-    var clearAll = $("svClearAll");
-    if (clearAll) {
-      clearAll.addEventListener("click", function () {
-        state.picked = {};
-        render();
-      });
-    }
+    on("#svClearAll", "click", () => { state.picked = {}; render(); });
 
     /* --- question editor --- */
 
@@ -861,27 +850,37 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         event.currentTarget.checked;
     });
 
-    on("[data-add-url]", "click", function (event) {
-      var index = Number(attr(event.currentTarget, "data-add-url"));
-      var input = document.querySelector('[data-url="' + index + '"]');
-      var value = ((input && input.value) || "").trim();
-      if (!value) return;
-      state.draft[index].attachments.push({ kind: "url", value: value, caption: "" });
+    on("[data-url]", "input", event => {
+      state.draft[Number(event.currentTarget.dataset.url)].url = event.currentTarget.value;
+    });
+    on("[data-add-url]", "click", event => attachURL(Number(event.currentTarget.dataset.addUrl)));
+
+    on("[data-up], [data-down]", "click", event => {
+      var button = event.currentTarget;
+      var from = Number(button.dataset.up ?? button.dataset.down);
+      var to = from + (button.hasAttribute("data-up") ? -1 : 1);
+      state.draft.splice(to, 0, state.draft.splice(from, 1)[0]);
       render();
+      document.querySelector('[data-text="' + to + '"]').focus();
     });
 
     on("[data-image]", "change", function (event) {
       var index = Number(attr(event.currentTarget, "data-image"));
       var file = event.currentTarget.files && event.currentTarget.files[0];
       if (!file) return;
+      var question = state.draft[index];
       var reader = new FileReader();
+      var sizeError = t("image_size", "图片过大，请选择不超过 5 MiB 的图片。");
+      if (file.size > 5 * 1024 * 1024) return setProgress(sizeError, 0, true);
+      state.busy = true;
+      setProgress(t("reading_image", "正在读取图片…"), 0.5);
+      render();
+      reader.onerror = () => fail(t("image_failed", "无法读取图片，请重试。"));
       reader.onload = function () {
-        state.draft[index].attachments.push({
-          kind: "image",
-          value: String(reader.result || ""),
-          caption: "",
-          name: file.name,
-        });
+        if (reader.result.length > 8000000) return fail(sizeError);
+        question.attachments.push({kind: "image", value: reader.result, caption: "", name: file.name});
+        state.busy = false;
+        setProgress("");
         render();
       };
       reader.readAsDataURL(file);
@@ -910,6 +909,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       addQ.addEventListener("click", function () {
         state.draft.push(newQuestion());
         render();
+        document.querySelector('[data-text="' + (state.draft.length - 1) + '"]').focus();
       });
     }
 
@@ -919,21 +919,51 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var downloadBtn = $("svDownload");
     if (downloadBtn) downloadBtn.addEventListener("click", downloadReport);
 
-    var followup = $("svFollowup");
-    if (followup) {
-      followup.addEventListener("click", function () {
-        state.draft = newDraft();
-        state.step = 2;
-        render();
-      });
-    }
-
-    on("[data-open-session]", "click", function (event) {
-      openSession(attr(event.currentTarget, "data-open-session"));
-    });
+    on("#svFollowup", "click", () => visit(2));
   }
 
-  /* -------------------------------------------------------------- actions */
+  function validationError(input, message) {
+    input.setCustomValidity(message);
+    input.addEventListener("input", () => input.setCustomValidity(""), {once: true});
+    input.reportValidity();
+    input.focus();
+    return false;
+  }
+
+  function attachURL(index) {
+    var question = state.draft[index];
+    var url = (question.url || "").trim();
+    if (!url) return;
+    var input = document.querySelector('[data-url="' + index + '"]');
+    if (!/^https?:\/\//i.test(url) || !URL.canParse(url)) {
+      return validationError(input, t("bad_url", "请输入完整的 http 或 https 网址。"));
+    }
+    question.attachments.push({kind: "url", value: url, caption: ""});
+    question.url = "";
+    render();
+  }
+
+  function validateDraft() {
+    return state.draft.every((question, index) => {
+      var text = document.querySelector('[data-text="' + index + '"]');
+      if (!question.text.trim()) return validationError(text, t("empty_question", "请写下问题，或删除这道空题。"));
+      if (question.url?.trim()) {
+        return validationError(document.querySelector('[data-url="' + index + '"]'),
+          t("pending_url", "请先添加这个网址，或清空网址输入框。"));
+      }
+      if (question.kind !== "choice") return true;
+      var used = new Set();
+      return question.options.every((option, oi) => {
+        var value = option.trim().replace(/[ \t]+/g, " ");
+        if (!value || used.has(value)) {
+          return validationError(document.querySelector('[data-option="' + index + ":" + oi + '"]'),
+            t("unique_options", "请输入非空且不重复的选项。"));
+        }
+        used.add(value);
+        return true;
+      });
+    });
+  }
 
   function questionPayload() {
     return state.draft
@@ -942,7 +972,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         var payload = {
           text: question.text.trim(),
           kind: question.kind,
-          multi: !!question.multi,
+          multi: question.kind === "choice" && !!question.multi,
           attachments: question.attachments.map(function (item) {
             return { kind: item.kind, value: item.value, caption: item.caption || "" };
           }),
@@ -958,6 +988,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   function startRound() {
     if (state.busy) return;
+    if (!validateDraft()) return;
     var questions = questionPayload();
     if (!questions.length) return fail(t("need_question", "至少写一个问题。"));
     var picked = pickedList();
@@ -981,7 +1012,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     api("POST", "/api/interview/run", payload).then(function (res) {
       if (res.retryable) {
         setProgress(t("submission_unknown", "提交结果尚未确认，正在查找已有采访任务；请勿重复提交。"), 0);
-        resumeJob();
+        resumeJob(true);
         return;
       }
       if (res.error) return fail(res.error);
@@ -1001,19 +1032,17 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         setProgress(t("reconnecting", "连接暂时中断，正在重新连接已有采访任务；请勿重复提交。"), progress);
       },
       onDone: function (result) {
-        state.busy = false;
-        state.draft = newDraft();
-        setProgress("", 0);
-        openSession(result.session_id).then(function (opened) {
-          if (opened) rememberJob("");
-        });
+        // The round has already run. A failed read must offer a GET retry
+        // instead of restoring a clickable submission with the same draft.
+        state.pendingResult = result.session_id;
+        openSession(result.session_id);
         loadHistory();
       },
       onFail: function (message) { rememberJob(""); fail(message); },
     });
   }
 
-  function resumeJob() {
+  function resumeJob(uncertain) {
     var id = pendingJob();
     if (id) {
       setProgress(t("resuming", "正在恢复已有采访的进度…"), 0);
@@ -1025,42 +1054,62 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return api("GET", "/api/interview/jobs").then(function (payload) {
       if (payload.retryable) {
         setProgress(t("reconnecting", "连接暂时中断，正在重新连接已有采访任务；请勿重复提交。"), 0);
-        setTimeout(resumeJob, 5000);
+        setTimeout(() => resumeJob(uncertain), 5000);
         return;
       }
       if (payload.error) return fail(payload.error);
       var active = (payload.jobs || []).filter(function (job) { return job.status === "running"; });
       if (active.length) poll(active[0].id);
-      else { state.busy = false; render(); }
+      else {
+        state.busy = false;
+        if (!uncertain) setProgress("");
+        else setProgress(t("check_history", "未找到运行中的采访。请先检查历史记录，再决定是否重新提交。"), 0, true);
+        render();
+      }
     });
   }
 
   function openSession(sessionId) {
-    return api("GET", "/api/interview/sessions/" + sessionId).then(function (session) {
-      if (session.error) { fail(session.error); return false; }
+    state.busy = true;
+    setProgress(t("loading", "正在加载…"), 0.95);
+    render();
+    return api("GET", "/api/interview/sessions/" + encodeURIComponent(sessionId)).then(function (session) {
+      if (session.error || !session.id) {
+        fail(session.error || t("task_lost", "任务丢失了。"));
+        return false;
+      }
       state.session = session;
       state.sessionId = session.id;
-      state.title = session.title || state.title;
-      state.context = session.context || state.context;
-      state.provider = session.provider || state.provider;
-      // Reinstate the session's own respondents so a follow-up asks the same
-      // people even after a reload emptied the basket.
+      if (state.pendingResult) {
+        rememberJob("");
+        state.pendingResult = "";
+      }
+      state.draft = newDraft();
+      state.title = session.title || "";
+      state.context = session.context || "";
+      state.provider = session.provider || "";
       state.picked = {};
-      (session.respondents || []).forEach(function (respondent) {
-        state.picked[respondent.uid] = respondent;
-      });
-      state.step = 3;
-      render();
+      (session.respondents || []).forEach(respondent => { state.picked[respondent.uid] = respondent; });
+      state.busy = false;
+      visit(3);
       return true;
     });
   }
 
   function downloadReport() {
-    if (!state.sessionId) return;
+    if (!state.sessionId || state.busy) return;
+    var sessionId = state.sessionId;
+    var button = $("svDownload");
+    button.disabled = true;
     setProgress(t("preparing_doc", "正在准备文档…"), 0.5);
-    api("GET", "/api/interview/sessions/" + state.sessionId + "/export").then(function (res) {
-      if (res.error) return fail(res.error);
+    api("GET", "/api/interview/sessions/" + encodeURIComponent(sessionId) + "/export").then(function (res) {
+      button.disabled = false;
+      if (res.error) {
+        if (button.isConnected) setProgress(res.error, 0, true);
+        return;
+      }
       saveFile(res.filename, res.markdown);
+      if (!button.isConnected) return;
       setProgress(
         tf("downloaded", "已下载 {filename}（{kb}KB）", {
           filename: res.filename,
@@ -1085,13 +1134,29 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   /* ----------------------------------------------------------------- load */
 
-  function loadRoster() {
+  function loadRoster(axes) {
     var path = "/api/interview/roster";
-    if (state.axes.length) path += "?axes=" + encodeURIComponent(state.axes.join(","));
+    state.rosterError = "";
+    if (axes) {
+      path += "?axes=" + encodeURIComponent(axes.join(","));
+      state.loadingAxes = true;
+      setProgress("");
+    }
+    render();
     return api("GET", path).then(function (payload) {
-      if (payload.error) return fail(payload.error);
-      state.roster = payload;
-      if (!state.axes.length) state.axes = (payload.selected_axes || []).slice();
+      state.loadingAxes = false;
+      if (payload.error) {
+        if (axes) setProgress(payload.error, 0, true);
+        else state.rosterError = payload.error;
+      } else {
+        // Cohort ids are positional. Commit the new partition and clear old
+        // cohorts together only when the server has returned a usable roster.
+        if (axes) pickedList().filter(item => item.kind === "cohort").forEach(item => {
+          delete state.picked[item.uid];
+        });
+        state.roster = payload;
+        state.axes = (payload.selected_axes || axes || []).slice();
+      }
       render();
     });
   }
@@ -1100,35 +1165,36 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return api("GET", "/api/interview/sessions").then(function (payload) {
       if (payload.error) return;
       state.history = payload.sessions || [];
-      // A full render, not just renderHistory(): the side-rail markup is
-      // replaced wholesale, and only render() rebinds. Calling renderHistory()
-      // alone leaves every history entry unclickable.
-      render();
+      renderHistory();
     });
   }
 
   function init() {
-    Array.prototype.forEach.call(document.querySelectorAll("#svSteps .step"), function (btn) {
-      btn.addEventListener("click", function () {
-        state.step = Number(btn.getAttribute("data-step"));
-        render();
-      });
+    $("svWriteQuestions").addEventListener("click", () => visit(2));
+    $("svSelectedCount").addEventListener("click", function () {
+      $("svBasket").scrollIntoView({block: "center"});
+      $("svBasket").focus({preventScroll: true});
     });
-    var prev = $("svPrev");
-    if (prev) {
-      prev.addEventListener("click", function () {
-        state.step = Math.max(1, state.step - 1);
-        render();
-      });
-    }
-    var next = $("svNext");
-    if (next) {
-      next.addEventListener("click", function () {
-        state.step = Math.min(3, state.step + 1);
-        render();
-      });
-    }
-    render();
+    $("svNew").addEventListener("click", newInterview);
+    $("svHistoryShortcut").addEventListener("click", () => {
+      $("svArchive").scrollIntoView({block: "center"});
+      $("svArchive").focus({preventScroll: true});
+    });
+    $("svHistoryQuery").addEventListener("input", filterHistory);
+    $("svHistory").addEventListener("click", event => {
+      var button = event.target.closest("[data-open-session]");
+      if (!button) return;
+      var id = button.dataset.openSession;
+      if (!state.pendingResult && id === state.sessionId) return visit(3);
+      if (mayLeave()) openSession(id);
+    });
+    $("svCost").addEventListener("click", event => {
+      if (event.target.id !== "svDedupe" || state.sessionId || state.busy) return;
+      overlaps(pickedList()).forEach(item => { delete state.picked[item.uid]; });
+      render();
+    });
+    on("#svSteps .step", "click", event => visit(Number(event.currentTarget.dataset.step)));
+    document.addEventListener("locale-changed", render);
     resumeJob();
     loadRoster();
     loadHistory();

@@ -83,7 +83,7 @@
     const p = persona || {};
     const models = (p.mental_models || []).map(function (m) {
       const limits = m.limits
-        ? '<div class="pd-limit">' + esc(t("limits", "失效条件") + "：" + m.limits) + "</div>"
+        ? '<div class="pd-limit">' + esc(t("limits", "不适用的情况") + "：" + m.limits) + "</div>"
         : "";
       const evidence = (m.evidence || []).length
         ? '<div class="pd-evi">' + esc(t("basis", "依据") + "：" + m.evidence.join("；")) + "</div>"
@@ -119,12 +119,12 @@
     return (
       '<div class="pd-card">' +
       broke +
-      "<h4>" + esc(t("models", "心智模型")) + "</h4>" +
+      "<h4>" + esc(t("models", "思考问题的方式")) + "</h4>" +
       (models ? "<ul class='pd-models'>" + models + "</ul>"
               : '<p class="pd-empty">' + esc(p.framework_error
                   ? t("models_failed", "这一轮没能提炼出来（见上）。")
-                  : t("no_models", "材料不足以支撑跨领域复现的心智模型。")) + "</p>") +
-      "<h4>" + esc(t("heuristics", "决策启发式")) + "</h4>" +
+                  : t("no_models", "材料不足以支撑对这个人在不同情境下如何思考的判断。")) + "</p>") +
+      "<h4>" + esc(t("heuristics", "常用的决策方法")) + "</h4>" +
       (heuristics ? "<ul>" + heuristics + "</ul>"
                   : '<p class="pd-empty">' + esc(t("no_heuristics", "未提炼出可复用的决策规则。")) + "</p>") +
       "<h4>" + esc(t("voice", "表达方式")) + "</h4>" +
@@ -132,9 +132,9 @@
                         : '<p class="pd-empty">' + esc(t("no_voice", "资料不足。")) + "</p>") +
       ((voice.phrases || []).length
         ? "<p>" + esc(t("phrases", "口头禅") + "：" + voice.phrases.join("、")) + "</p>" : "") +
-      "<h4>" + esc(t("anti", "绝不会做")) + "</h4>" +
+      "<h4>" + esc(t("anti", "通常会避免的做法")) + "</h4>" +
       list(p.anti_patterns, t("none", "（无）")) +
-      "<h4>" + esc(t("boundaries", "画像边界")) + "</h4>" +
+      "<h4>" + esc(t("boundaries", "哪些情况缺少依据")) + "</h4>" +
       list(p.boundaries, t("none", "（无）")) +
       "</div>"
     );
@@ -191,16 +191,16 @@
 
   /** The archive list: personas distilled earlier, newest first. */
   function archiveList(rows) {
-    if (!(rows || []).length) return '<p class="pd-empty">' + esc(t("no_archive", "还没有蒸馏过任何人。")) + "</p>";
+    if (!(rows || []).length) return '<p class="pd-empty">' + esc(t("no_archive", "还没有生成过人物画像。")) + "</p>";
     return "<ul class='pd-archive'>" + rows.map(function (row) {
       const info = CONFIDENCE[row.confidence] || CONFIDENCE.low;
       const deployed = row.agent_id != null
-        ? '<span class="pd-kind">' + esc(t("deployed", "已落地") + " #" + row.agent_id) + "</span>"
+        ? '<span class="pd-kind">' + esc(t("deployed", "已创建居民") + " #" + row.agent_id) + "</span>"
         : "";
       return '<li><button type="button" class="pd-open" data-slug="' + esc(row.slug) + '">' +
         esc(row.name || row.slug) + "</button>" +
         '<span class="pd-chip ' + info.cls + '">' + esc(row.mental_models || 0) + " " +
-        esc(t("models_short", "模型")) + "</span>" + deployed + "</li>";
+        esc(t("models_short", "思考方式")) + "</span>" + deployed + "</li>";
     }).join("") + "</ul>";
   }
 

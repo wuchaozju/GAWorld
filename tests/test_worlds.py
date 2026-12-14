@@ -227,7 +227,7 @@ class WorldsHttpTest(unittest.TestCase):
             mock.patch.object(world_paths, "REPO_ROOT", root),
             mock.patch.object(world_paths, "DASHBOARD_CONFIG_PATH", self.global_config),
             mock.patch.object(ds, "_city_seed_files", return_value=("", self.csv, self.md)),
-            mock.patch.object(ds.subprocess, "Popen", FakeProc),
+            mock.patch.object(runs.subprocess, "Popen", FakeProc),
             mock.patch.object(runs, "DISPATCH_SECONDS", 0.05),
             mock.patch.object(runs, "WORLD_RUNS", {}),
             mock.patch.object(runs, "RUN_QUEUE", []),
@@ -415,7 +415,7 @@ class WorldsHttpTest(unittest.TestCase):
             answered.set()
 
         answered = threading.Event()
-        with mock.patch.object(ds.subprocess, "run", slow_reset):
+        with mock.patch.object(runs.subprocess, "run", slow_reset):
             starter = threading.Thread(target=start_a)
             starter.start()
             self.assertTrue(entered.wait(5))

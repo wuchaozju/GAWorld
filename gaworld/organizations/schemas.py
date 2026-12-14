@@ -10,10 +10,28 @@ from datetime import UTC, datetime
 from typing import Any
 
 from gaworld.economy.organization_accounts import MAX_CENTS
+from gaworld.organizations.institutions import COMMANDS, validate_fields
 
 RULES = {"community": {"equal_split", "need_first"}, "company": {"lottery", "skill_first"}}
+RESPONSES = ("stay", "complain", "petition", "leave")
+OFFER_FIELDS = {
+    "share": {"target_id", "amount_cents"},
+    "recruit": {"invitee_id"},
+    "split": {"target_id", "name"},
+    "merge": {"target_id"},
+    "dissolve": set(),
+}
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+BUSINESS_FIELDS = {
+    "buy": {"agent_id", "price_cents", "quantity"},
+    "invest": {"agent_id", "quantity"},
+    "produce": {"agent_id", "quantity"},
+    "set_price": {"agent_id", "price_cents"},
+}
 COMMAND_FIELDS = {
+    **{verb: {"agent_id", "reason", *fields} for verb, fields in COMMANDS.items()},
+    "city_policy": set(COMMANDS["city_policy"]) | {"reason"},
+    **{k: fields | {"reason"} for k, fields in BUSINESS_FIELDS.items()},
     "create": {
         "name",
         "kind",
@@ -47,10 +65,18 @@ COMMAND_FIELDS = {
     "propose_rule": {"agent_id", "proposal_id", "rule", "rule_params", "title", "reason"},
     "cast_vote": {"agent_id", "proposal_id", "choice", "reason"},
     "leader_decide": {"agent_id", "proposal_id", "choice", "reason"},
+    "respond": {"agent_id", "rule_version", "choice", "reason"},
+    "found": {"agent_id", "name", "goal", "rule", "mode", "reason"},
+    "charter": {"agent_id", "choice", "reason"},
+    "offer": {"agent_id", "operation", "reason", "target_id", "amount_cents", "invitee_id", "name"},
+    "sign": {"agent_id", "agreement_id", "choice", "reason"},
     "update_profile": {"name", "goal"},
     "close": {"reason"},
 }
 REQUIRED_FIELDS = {
+    **{verb: {"agent_id", *fields} for verb, fields in COMMANDS.items()},
+    "city_policy": set(COMMANDS["city_policy"]),
+    **BUSINESS_FIELDS,
     "create": {"name", "kind", "leader_id"},
     "add_member": {"agent_id"},
     "remove_member": {"agent_id"},
@@ -64,6 +90,11 @@ REQUIRED_FIELDS = {
     "propose_rule": {"agent_id", "rule"},
     "cast_vote": {"agent_id", "proposal_id", "choice"},
     "leader_decide": {"agent_id", "proposal_id", "choice"},
+    "respond": {"agent_id", "rule_version", "choice"},
+    "found": {"agent_id", "name", "goal", "rule", "mode"},
+    "charter": {"agent_id", "choice"},
+    "offer": {"agent_id", "operation"},
+    "sign": {"agent_id", "agreement_id", "choice"},
     "update_profile": set(),
     "close": set(),
 }
@@ -117,7 +148,7 @@ def validate_command(payload: Any) -> dict:
         raise OrganizationValidationError("command must be an object")
     row = dict(payload)
     kind = row.get("type")
-    if kind not in COMMAND_FIELDS:
+    if not isinstance(kind, str) or kind not in COMMAND_FIELDS:
         raise OrganizationValidationError("unknown command type")
     common = {"type", "organization_id", "command_id"}
     if set(row) - common - COMMAND_FIELDS[kind]:
@@ -126,13 +157,13 @@ def validate_command(payload: Any) -> dict:
     if missing:
         raise OrganizationValidationError(f"missing fields: {', '.join(sorted(missing))}")
     identifier(row.get("organization_id"))
-    for field in ("command_id", "job_id", "request_id", "proposal_id"):
+    for field in ("command_id", "job_id", "request_id", "proposal_id", "agreement_id", "target_id"):
         if field in row:
             identifier(row[field])
     for field in ("amount_cents", "initial_balance_cents", "monthly_salary_cents"):
         if field in row:
             cents(row[field])
-    for field in ("agent_id", "leader_id", "vacancies", "decision_interval"):
+    for field in ("agent_id", "leader_id", "vacancies", "decision_interval", "rule_version", "invitee_id"):
         if field in row:
             positive_int(row[field], field)
     for field in ("reason", "name", "goal", "occupation", "location", "role", "title"):
@@ -179,6 +210,32 @@ def validate_command(payload: Any) -> dict:
         choices = {"yes", "no", "abstain"} if kind == "cast_vote" else {"yes", "no"}
         if not isinstance(row["choice"], str) or row["choice"] not in choices:
             raise OrganizationValidationError("invalid ballot choice")
+    if kind in COMMANDS:
+        validate_fields(row)
+    if "price_cents" in row and not cents(row["price_cents"]):
+        raise OrganizationValidationError("price must be positive")
+    if "quantity" in row:
+        positive_int(row["quantity"], "quantity")
+    if kind == "respond" and row["choice"] not in RESPONSES:
+        raise OrganizationValidationError("invalid membership response")
+    if kind == "offer":
+        op = row["operation"]
+        fields = set(row) - common - {"reason", "agent_id", "operation"}
+        if not isinstance(op, str) or fields != OFFER_FIELDS.get(op):
+            raise OrganizationValidationError("invalid agreement terms")
+        if row.get("target_id") in (row["organization_id"], "commands"):
+            raise OrganizationValidationError("invalid agreement target")
+        if (op == "share" and not row["amount_cents"]) or (op == "split" and not row["name"].strip()):
+            raise OrganizationValidationError("agreement requires a positive amount or a branch name")
+    if kind == "sign" and row["choice"] not in ("accept", "decline"):
+        raise OrganizationValidationError("invalid agreement decision")
+    if kind == "charter" and row["choice"] not in ("join", "withdraw", "decline"):
+        raise OrganizationValidationError("invalid charter choice")
+    if kind == "found":
+        if row["mode"] not in ("leader", "member_vote") or row["rule"] not in ("equal_split", "need_first"):
+            raise OrganizationValidationError("invalid charter governance or rule")
+        if not row["name"].strip() or not row["goal"].strip():
+            raise OrganizationValidationError("charters require a name and purpose")
     if kind == "update_profile":
         if not {"name", "goal"} & row.keys():
             raise OrganizationValidationError("update_profile requires name and/or goal")

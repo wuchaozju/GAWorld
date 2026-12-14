@@ -87,6 +87,97 @@ def test_a_crowd_session_completes_and_writes_its_trajectory(tmp_path):
     assert final["stats"]["calls"] > 0
 
 
+def test_resume_preserves_market_feedback_pruning_and_previous_answers(tmp_path):
+    calls = []
+    prompts = {}
+
+    def llm(prompt, task=None, agent_id=None):
+        calls.append(task)
+        payload = json.loads(prompt)
+        if task == "crowdsourcing_bid":
+            return '{"bid": 0.5}'
+        if task == "crowdsourcing_attempt":
+            prompts[payload["round"], agent_id] = payload
+            return f"草稿 {agent_id}-{payload['round']}"
+        scores = {1: 0.1, 2: 0.5, 3: 0.9}
+        return json.dumps({"scores": [{"agent_id": i, "score": v} for i, v in scores.items()]})
+
+    def pause_once(event):
+        if event["type"] == "round_finished" and event["metadata"]["round"] == 1:
+            service.pause(session_id)
+
+    service = _make_service(tmp_path, llm, event_sink=pause_once)
+    session_id = service.create_crowd(
+        [1, 2, 3, 4, 5, 6],
+        task="合并方案",
+        strategy="market",
+        rounds=2,
+        participants_per_round=3,
+        prune={"enabled": True, "keep": 2, "explore_ratio": 0},
+    ).id
+    service.run_session(session_id)
+    first = service.rounds(session_id)
+    assert service.get_session(session_id)["status"] == "paused"
+    service.runner.learning_rate = 0.1  # The saved bid adjustment must still apply.
+    service.resume(session_id)
+    service.run_session(session_id)
+
+    final = service.get_session(session_id)
+    rounds = service.rounds(session_id)
+    assert final["status"] == "completed"
+    assert [record["index"] for record in rounds] == [1, 2]
+    assert rounds[0] == first[0]
+    assert [record["index"] for record in final["round_summaries"]] == [1, 2]
+    assert len(calls) == final["stats"]["calls"] == 15
+    assert [bid["agent_id"] for bid in rounds[1]["bids"]] == [2, 3]
+    assert rounds[1]["bids"][1]["bid_adjust"] == pytest.approx(0.14)
+    assert final["leaderboard"][0]["credit"] == pytest.approx(1.8)
+    assert final["leaderboard"][0]["rounds"] == 2
+    assert prompts[2, 2]["your_previous_attempt"] == "草稿 2-1"
+    assert prompts[2, 2]["leading_answer"] == "草稿 3-1"
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_resume_retries_only_a_round_without_a_saved_record(tmp_path, monkeypatch, committed):
+    attempts = []
+
+    def llm(prompt, task=None, agent_id=None):
+        if task == "crowdsourcing_attempt":
+            index = json.loads(prompt)["round"]
+            attempts.append(index)
+            return f"version {index}"
+        if len(attempts) == 1:
+            return "{}"  # The first round needed fallback scoring.
+        return json.dumps(_judge_payload(1, 0.9))
+
+    service = _make_service(tmp_path, llm)
+    append = service.store.append_round
+
+    def interrupt(session_id, record):
+        if record["index"] != 2 or committed:
+            append(session_id, record)
+        if record["index"] == 2:
+            raise OSError("interrupted while saving round 2")
+
+    monkeypatch.setattr(service.store, "append_round", interrupt)
+    session_id, failed, _ = _run(service, strategy="elite", rounds=2, participants_per_round=1)
+    assert failed["status"] == "failed"
+    assert failed["current_round"] == 2
+    assert len(failed["round_summaries"]) == 1
+    monkeypatch.setattr(service.store, "append_round", append)
+    service.resume(session_id)
+    service.run_session(session_id)
+
+    final = service.get_session(session_id)
+    assert attempts == ([1, 2] if committed else [1, 2, 2])
+    assert [item["index"] for item in service.rounds(session_id)] == [1, 2]
+    assert [item["index"] for item in final["round_summaries"]] == [1, 2]
+    assert final["status"] == "completed"
+    assert final["final_answer"] == "version 2"
+    assert final["stats"]["judge_fallback"] is True
+    assert final["leaderboard"][0]["credit"] == pytest.approx(1.4)
+
+
 def test_the_market_clears_to_the_highest_bidders(tmp_path):
     bids = {1: 0.10, 2: 0.90, 3: 0.50, 4: 0.20, 5: 0.30, 6: 0.40}
 

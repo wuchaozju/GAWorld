@@ -6,11 +6,6 @@
 @media(prefers-reduced-motion:no-preference){.card{transition:border-color .15s,transform .15s}.card:hover{transform:translateY(-2px)}}
 
 /* Personal and community views share the existing Dashboard navigation and tokens. */
-.workspace-welcome { padding: 28px 32px; border: 1px solid var(--line); border-left: 3px solid var(--steel, var(--accent)); background: var(--surface); border-radius: var(--radius, 4px); }
-.workspace-welcome .toolbar { margin-bottom: 0; }
-.workspace-start .card { text-decoration: none; }
-.workspace-card-link { margin-top: auto; padding-top: 14px; color: var(--accent); font-size: 13px; }
-.workspace-local-note { margin: 28px 0 0; font-size: 12px; color: var(--muted); }
 html.is-embedded { --body: var(--font-sans); --serif: var(--font-sans); --lime: var(--green-soft); }
 .is-embedded .topbar, .is-embedded .work-nav, .is-embedded .site-footer { display: none; }
 .is-embedded body { font-size: 14px; }
@@ -29,8 +24,136 @@ html.is-embedded { --body: var(--font-sans); --serif: var(--font-sans); --lime: 
 .is-embedded .article h1 { font-size: 30px; }
 .is-embedded .article-body { font-size: 15px; }
 @media (max-width: 680px) {
-  .workspace-welcome { padding: 22px 20px; }
   .is-embedded .work-main, .is-embedded .shell { padding: 22px 18px 48px; }
   .is-embedded .hero { grid-template-columns: 1fr; gap: 20px; }
   .is-embedded .hero h1, .is-embedded .work-main h1 { font-size: 25px; }
+}
+
+/* The local overview is a launch surface, with one stable link per tool. */
+.workspace-welcome {
+  --banner: #0b4039;
+  --banner-light: #155c50;
+  --banner-text: #f7fffd;
+  --banner-muted: #d3eae1;
+  --banner-action: #a0edc6;
+  --banner-ink: #05372a;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(110deg, var(--banner), var(--banner-light));
+  color: var(--banner-text);
+  padding: clamp(24px, 3vw, 40px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+:root[data-theme="dark"] .workspace-welcome {
+  --banner: #12352f;
+  --banner-light: #17493e;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.workspace-map {
+  position: absolute;
+  z-index: -1;
+  width: 46%;
+  height: auto;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 0;
+  mask-image: linear-gradient(90deg, transparent, black 27%);
+  pointer-events: none;
+}
+.workspace-map ~ * { max-width: 57%; }
+.workspace-welcome .eyebrow { color: var(--banner-action); margin: 0; font-size: 12px; font-weight: 600; }
+.is-embedded .workspace-welcome h1 { margin: 12px 0; font-size: clamp(28px, 3vw, 36px); line-height: 1.3; }
+.workspace-welcome .muted { color: var(--banner-muted); line-height: 1.85; margin: 0; text-wrap: pretty; }
+.workspace-welcome .toolbar { margin: 24px 0 0; }
+.work-main .button { border-radius: var(--radius); font-weight: 600; }
+.workspace-welcome .button {
+  background: var(--banner-action);
+  border-color: transparent;
+  color: var(--banner-ink);
+}
+.workspace-welcome .button.secondary {
+  border-color: #ffffff60;
+  background: #ffffff0a;
+  color: var(--banner-text);
+}
+.workspace-welcome .button:hover { filter: brightness(1.08); }
+.workspace-welcome .button.secondary:hover { background: #ffffff20; }
+.workspace-welcome .button:focus-visible { outline-color: var(--banner-action); }
+.workspace-welcome + .section-head { margin: 30px 0 18px; }
+.workspace-welcome + .section-head h2 { margin: 0; }
+.work-main .workspace-start {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.workspace-start .card {
+  position: relative;
+  text-decoration: none;
+  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-lg);
+  --icon: var(--accent);
+}
+.workspace-start .card:nth-child(2) { --icon: #456eaf; }
+.workspace-start .card:nth-child(3) { --icon: #b95d32; }
+.workspace-start .card:nth-child(4) { --icon: #7355b2; }
+:root[data-theme="dark"] .workspace-start .card:nth-child(2) { --icon: #9ac4ff; }
+:root[data-theme="dark"] .workspace-start .card:nth-child(3) { --icon: #ffb482; }
+:root[data-theme="dark"] .workspace-start .card:nth-child(4) { --icon: #cbb4ff; }
+.workspace-start svg, .storage-note svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.workspace-start .tool-icon {
+  color: var(--icon);
+  background: color-mix(in srgb, var(--icon) 11%, var(--card));
+  width: 46px;
+  height: 46px;
+  padding: 10px;
+  border-radius: 13px;
+}
+.tool-arrow { position: absolute; top: 22px; right: 20px; color: var(--faint); }
+.workspace-start .card:hover { border-color: var(--icon); box-shadow: var(--shadow); }
+.workspace-start .card:hover .tool-arrow { color: var(--icon); }
+.workspace-start h3 { margin: 18px 0 7px; font-weight: 650; }
+.workspace-start .muted { margin: 0; line-height: 1.7; }
+.storage-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 26px 0 0;
+  color: var(--muted);
+}
+.storage-note svg { flex: none; }
+.workspace-local-note { margin: 0; font-size: 13px; line-height: 1.7; }
+@media (max-width: 940px) {
+  .work-main .workspace-start { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-map { width: 43%; }
+  .workspace-map ~ * { max-width: 64%; }
+}
+@media (max-width: 680px) {
+  .workspace-welcome { padding: 24px 20px; }
+  .workspace-map { width: 340px; opacity: .16; right: -90px; }
+  .workspace-map ~ * { max-width: none; }
+  .is-embedded .workspace-welcome h1 { font-size: clamp(22px, 5.7vw, 26px); }
+  .workspace-welcome .button { min-height: 44px; padding: 9px 12px; font-size: 13px; }
+  .workspace-welcome .toolbar { margin-top: 18px; }
+  .workspace-welcome + .section-head { margin: 24px 0 14px; }
+  .work-main .workspace-start { grid-template-columns: 1fr; gap: 12px; }
+  .workspace-start .card {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 4px 12px;
+    padding: 16px;
+    align-items: center;
+  }
+  .workspace-start .tool-icon { grid-row: span 2; width: 40px; height: 40px; padding: 8px; }
+  .workspace-start h3 { margin: 0; font-size: 16px; }
+  .workspace-start .muted { grid-area: 2 / 2; font-size: 13px; }
+  .tool-arrow { position: static; grid-area: 1 / 3 / 3; }
+  .storage-note { margin-top: 20px; }
 }

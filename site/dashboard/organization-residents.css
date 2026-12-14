@@ -1,0 +1,66 @@
+.org-resident-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: stretch;
+  min-width: 0;
+  gap: 5px;
+  margin-block-end: 11px;
+}
+.org-shell .org-resident-field > label.field { display: contents; }
+.org-resident-field > label > span,
+.org-resident-field > small,
+.org-command-inputs > .org-resident-field:only-child { grid-column: 1 / -1; }
+.org-resident-field > .button { width: auto; padding: 0 9px; color: var(--green); font-size: 12px; }
+.org-resident-field > small { color: var(--green-deep); font-size: 12px; overflow-wrap: anywhere; }
+
+.org-resident-dialog {
+  width: min(480px, calc(100vw - 24px));
+  height: min(630px, calc(100dvh - 28px));
+  padding: 0;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+.org-resident-dialog[open] { display: flex; flex-direction: column; }
+.org-resident-dialog::backdrop { background: rgb(4 26 23 / .46); }
+.org-resident-dialog header { display: grid; gap: 10px; padding: 16px 18px 10px; border-bottom: 1px solid var(--line); }
+.org-resident-dialog h2 { font-size: 18px; margin: 0; }
+.org-resident-dialog header div,
+.org-resident-dialog header label,
+.org-resident-dialog footer { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.org-resident-dialog header div { justify-content: space-between; color: var(--muted); }
+.org-resident-dialog footer { justify-content: flex-end; padding: 12px 18px; border-top: 1px solid var(--line); }
+.org-resident-results { flex: 1; min-height: 64px; overflow-y: auto; overscroll-behavior: contain; }
+.org-resident-results > .button { display: flex; margin: 12px auto; }
+.org-resident-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 14px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.org-resident-option small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.org-resident-option em { margin-inline-start: auto; flex: none; color: var(--green); font-style: normal; font-size: 12px; }
+.org-resident-option:hover { background: var(--green-pale); }
+.org-resident-option:focus-visible { outline: 2px solid var(--green); outline-offset: -3px; }
+.org-resident-option[aria-current], .org-resident-option:has(:checked) { background: var(--green-soft); }

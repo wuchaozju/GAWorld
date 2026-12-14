@@ -29,7 +29,10 @@ class OrganizationsPlugin(Plugin):
         # monetary decisions still follow economy's daily counter reset.
         ctx.bus.on("on_day_start", self._prepare_day, priority=10, critical=True)
         ctx.bus.on("on_day_start", self._process_day, priority=-5, critical=True)
-        ctx.bus.on("on_day_end", self._finish_day, priority=-20, critical=True)
+        lifecycle = (ctx.config.get("resident_lifecycle") or {}).get("enabled")
+        if lifecycle:
+            ctx.bus.on("resident.death", self._resident_death, critical=True)
+        ctx.bus.on("on_day_end", self._finish_day, priority=-90 if lifecycle else -20, critical=True)
         ctx.bus.on("on_simulation_end", self._close, priority=-20, critical=True)
         ctx.bus.on("perception.sections", self._perception, critical=True)
         ctx.bus.on("fast_forward.perception.sections", self._perception, critical=True)
@@ -67,9 +70,16 @@ class OrganizationsPlugin(Plugin):
                 context["agent"], int(context["day"]), str(event.get("template_key", ""))
             )
 
+    def _resident_death(self, context):
+        self._service().end_memberships(context["agent"], int(context["day"]))
+
     def _prepare_day(self, context: dict[str, Any]) -> None:
         service = self._service()
         if service is not None:
+            if getattr(self.ctx, "resident_registry", None) is not None:
+                agents = context.get("agents", self.ctx.agents)
+                service.agents = {int(agent["id"]): agent for agent in agents}
+                service.context["agents"] = agents
             service.prepare_day(int(context["day"]))
 
     def _process_day(self, context: dict[str, Any]) -> None:

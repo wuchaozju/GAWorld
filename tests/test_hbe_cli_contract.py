@@ -71,3 +71,24 @@ def test_ollama_suite_uses_only_requested_model_and_keeps_budget(tmp_path, monke
     assert seen[-1]["model"] == "gemma3n:e4b"
     assert main(["test", "--suite", "unit", "--model", "unused", "--output", str(tmp_path / "invalid")]) != 0
     assert not (tmp_path / "invalid").exists()
+
+
+def test_ollama_smoke_rejects_failed_child_before_reading_partial_outputs(tmp_path, monkeypatch):
+    from gaworld.human_behavior import model_cli
+
+    monkeypatch.setattr(model_cli, "probe", lambda config, directory: {"valid": True, "model_requests": 1})
+
+    class FailedChild:
+        returncode = 5
+
+        def __init__(self, command, **kwargs):
+            run = tmp_path / "study" / "run"
+            run.mkdir()
+            (run / "p2.json").write_text('{"valid": true}')
+
+        def wait(self, timeout):
+            return self.returncode
+
+    monkeypatch.setattr(model_cli.subprocess, "Popen", FailedChild)
+    result = model_cli.smoke(tmp_path / "study", model="gemma4:e4b")
+    assert result["status"] == "failed" and result["exit_code"] == 5 and not result["valid"]

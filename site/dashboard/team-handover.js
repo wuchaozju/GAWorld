@@ -116,11 +116,15 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       button.type = 'button'; button.className = 'oi-record';
       const date = record.created_at ? new Date(record.created_at*1000).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '实验记录';
       button.textContent = `${date} · ${labels[record.status] || record.status}\n已完成 ${record.committed} / ${record.total} 题`;
-      button.addEventListener('click',()=>{current={id:record.id}; show(record.id).catch(error);});
+      button.addEventListener('click',()=>{current={id:record.id}; selectRecord(record.id); show(record.id).catch(error);});
       $('oi2Studies').appendChild(button);
     }
     clearTimeout(listTimer);
     if (context.studies.some(r=>['running','finalizing'].includes(r.status))) listTimer=setTimeout(()=>refresh().catch(error),2500);
+  }
+  function selectRecord(id) {
+    if (globalThis.GAWorldResearchLinks) globalThis.GAWorldResearchLinks.update({handover:id, oi2:null});
+    else history.replaceState(null,'',gwURL(`?tab=organization-intelligence&handover=${id}`));
   }
   function download(name, text, type) {
     const url = URL.createObjectURL(new Blob([text],{type}));
@@ -133,7 +137,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     try {
       const record = await request('',{seeds:Number($('oi2Seeds').value),seed:Number($('oi2Seed').value),expected_build:runtime?.build_id});
       current={id:record.id};
-      history.replaceState(null,'',gwURL(`?tab=organization-intelligence&handover=${record.id}`));
+      selectRecord(record.id);
       await show(record.id); await refresh();
     } catch(exc) { error(exc); }
     finally { $('oi2Create').disabled = !runtime?.workspace_matches || runtime.version !== 'OI-2.0'; }

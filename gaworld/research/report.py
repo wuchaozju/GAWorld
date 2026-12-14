@@ -102,7 +102,7 @@ def _paired(test: dict[str, Any] | None) -> str:
     )
 
 
-def render_study_markdown(study: dict[str, Any]) -> str:
+def render_study_markdown(study: dict[str, Any], *, revision: dict | None = None) -> str:
     """The downloadable document for one study, at whatever stage it is."""
     protocol = study.get("protocol") or {}
     L = _L.get(str(study.get("language") or protocol.get("language") or "zh-CN"), _L["zh-CN"])
@@ -119,7 +119,10 @@ def render_study_markdown(study: dict[str, Any]) -> str:
     lines += [" · ".join(meta), ""]
     from gaworld.research.reading import markdown, study_summary
 
-    lines += [markdown(study_summary(study)), ""]
+    brief = study_summary(study)
+    if revision:
+        brief["revision"] = revision
+    lines += [markdown(brief), ""]
     mode = protocol.get("execution_mode") or ("lean_tick" if protocol.get("fast") else "tick")
     lines += [f"- execution_mode: {mode}", ""]
     if protocol.get("purpose") == "exploratory" or mode == "daily_brief":

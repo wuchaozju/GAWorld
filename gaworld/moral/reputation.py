@@ -166,7 +166,7 @@ def witness_candidates(
         return []
     scored: list[tuple[str, float]] = []
     for key, item in relationships.items():
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or item.get("dormant"):
             continue
         if "closeness" not in item:
             continue

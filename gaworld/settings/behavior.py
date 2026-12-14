@@ -139,6 +139,15 @@ def intervention_settings() -> dict[str, Any]:
 
 def human_realism_settings() -> dict[str, Any]:
     return {
+        "creativity": {"enabled": False},
+        # Opt-in tick-level social learning. Interruption probability describes
+        # the simulated chair; apply_bias can be disabled for frozen-state replay.
+        "implicit_learning": {
+            "enabled": False,
+            "version": 1,
+            "apply_bias": True,
+            "interruption_probability": 0.5,
+        },
         # Agent interests and skill-growth profiles.
         "interests": {
             "enabled": True,
@@ -185,6 +194,7 @@ def human_realism_settings() -> dict[str, Any]:
         # Human realism (experience accumulation + habit/need dynamics)
         "human_realism": {
             "enabled": True,
+            "dynamic_friendships": True,
             "llm": {
                 "max_extra_calls_per_agent_day": 2,
             },
@@ -213,8 +223,8 @@ def human_realism_settings() -> dict[str, Any]:
             },
             "behavior": {
                 "habit_learning_rate": 0.08,
-                # A context must recur this many times before it counts as a
-                # habit — keeps one-off interrupts out of the habit table.
+                # A new preference also needs a majority of the last 2 × N
+                # choices made in this context.
                 "habit_min_occurrences": 3,
                 "inertia_weight": 0.25,
                 "decision_noise": 0.18,

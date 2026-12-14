@@ -10,7 +10,7 @@ What we defend:
 * ``ask_again`` re-samples the same dilemma up to ``MAX_SAMPLES`` and only
   after the round has been scored;
 * the scoreboard counts accuracy, the live streak, the best streak and the
-  persona-stability read;
+  rounds with identical, readable choices across repeat answers;
 * HTTP delegation returns the documented shapes and the 400/404 contract,
   including the ``/api/games/guess/`` branch in ``games_api``.
 
@@ -130,13 +130,25 @@ class ParseTest(unittest.TestCase):
         got = guess_api.parse_choice('{"choice": "b", "why": "省事"}', self.options)
         self.assertEqual(got, {"choice": "B", "why": "省事"})
 
+    def test_missing_reason_does_not_show_the_json(self) -> None:
+        for raw in ('{"choice":"B"}', '{"choice":"B","why":""}', '```json\n{"choice":"B"}\n```'):
+            with self.subTest(raw=raw):
+                self.assertEqual(guess_api.parse_choice(raw, self.options), {"choice": "B", "why": ""})
+
+    def test_invalid_or_ambiguous_choice_is_not_a_pick(self) -> None:
+        for raw in ('{"choice":"BAD"}', '{"choice":"A/B"}', '{"choice":"Z","why":"不想送到派出所"}'):
+            with self.subTest(raw=raw):
+                self.assertEqual(guess_api.parse_choice(raw, self.options)["choice"], "")
+
     def test_letter_inside_prose_json(self) -> None:
-        got = guess_api.parse_choice('{"choice": "选 A", "why": "稳妥"}', self.options)
-        self.assertEqual(got["choice"], "A")
+        for choice in ("选 A", "我选A。", "Option A", "送到派出所"):
+            with self.subTest(choice=choice):
+                got = guess_api.parse_choice(f'{{"choice": "{choice}", "why": "稳妥"}}', self.options)
+                self.assertEqual(got, {"choice": "A", "why": "稳妥"})
 
     def test_option_text_without_json(self) -> None:
         got = guess_api.parse_choice("我会送到派出所，别的麻烦", self.options)
-        self.assertEqual(got["choice"], "A")
+        self.assertEqual(got, {"choice": "A", "why": "我会送到派出所，别的麻烦"})
 
     def test_nothing_matched(self) -> None:
         self.assertEqual(guess_api.parse_choice("不知道", self.options)["choice"], "")
@@ -188,15 +200,25 @@ class ScoreboardTest(unittest.TestCase):
         self.assertEqual(board["best_streak"], 2)
         self.assertEqual(board["history"][0]["correct"], True)
 
-    def test_stability_counts_only_resampled_rounds(self) -> None:
-        stable = self._play("A", "A")
-        guess_api.ask_again(stable["id"], llm_fn=lambda p: '{"choice": "A"}')
-        wobbly = self._play("A", "A")
-        guess_api.ask_again(wobbly["id"], llm_fn=lambda p: '{"choice": "D"}')
+    def test_choice_agreement_counts_only_resampled_rounds(self) -> None:
+        same = self._play("A", "B")
+        guess_api.ask_again(same["id"], llm_fn=lambda p: '{"choice": "B"}')
+        different = self._play("A", "A")
+        guess_api.ask_again(different["id"], llm_fn=lambda p: '{"choice": "D"}')
         self._play("A", "A")  # never resampled
         board = guess_api.scoreboard()
         self.assertEqual(board["resampled"], 2)
         self.assertEqual(board["stable"], 1)
+
+    def test_unreadable_choices_never_count_as_agreement(self) -> None:
+        unreadable = self._play("A", "")
+        guess_api.ask_again(unreadable["id"], llm_fn=lambda p: "不知道")
+        partial = self._play("A", "A")
+        guess_api.ask_again(partial["id"], llm_fn=lambda p: "")
+        guess_api.ask_again(partial["id"], llm_fn=lambda p: '{"choice": "A"}')
+        board = guess_api.scoreboard()
+        self.assertEqual(board["resampled"], 2)
+        self.assertEqual(board["stable"], 0)
 
     def test_an_empty_session(self) -> None:
         board = guess_api.scoreboard()

@@ -198,7 +198,8 @@ function makeEl(id) {
     checked: false,
     dataset: {},
     classList: { toggle: function () {}, add: function () {}, remove: function () {} },
-    addEventListener: function () {},
+    listeners: {},
+    addEventListener: function (type, fn) { this.listeners[type] = fn; },
     getAttribute: function () { return null; },
     setAttribute: function () {},
     querySelector: function () { return null; },
@@ -240,6 +241,13 @@ global.__f = function (key, params) {
   });
   return text;
 };
+
+var civicPerson = { id: 11, name: "<十一>", shift: "day", free: 1030, until: 1260, trip: 15, patience: 30,
+  minutes: 50, visits: 1, status: "completed", events: [{ day: 1, minute: 1050, kind: "completed" }] };
+var civicArm = { id: "base", label: "常规窗口", opening: 540, days: 3, need: 1, completed: 1, not_arrived: 0,
+  left_queue: 0, visits: 1, total_minutes: 50, minutes_per_completion: 50, rate: 1,
+  residents: [civicPerson], shifts: { day: { need: 1, completed: 1 }, flex: { need: 0 }, evening: { need: 0 } } };
+REPORT.civic_window = { paired: true, worlds: [civicArm, Object.assign({}, civicArm, { id: "mild", label: "延时窗口" })] };
 
 var requested = [];
 global.fetch = function (url) {
@@ -304,7 +312,23 @@ setTimeout(function () {
   var sweepMsg = els.pwSweep.innerHTML;
   var payload = panel.specPayload();
 
+  var techWorlds = [
+    { label: "延迟上线", config: { work_technology: { enabled: true, launch_day: 30 } } },
+    { label: "提前上线", config: { work_technology: { enabled: true, launch_day: 2 } } },
+  ];
+  panel.__state.overview.presets.push({ id: "office_technology", name: "办公工具", worlds: techWorlds });
+  var presetButton = { getAttribute: function (key) { return key === "data-preset" ? "office_technology" : null; } };
+  els.pwDesign.listeners.click({ target: { closest: function () { return presetButton; } } });
+  var techFields = els.pwWorldList.innerHTML;
+  var attrs = { "data-world": panel.specPayload().worlds[1].id, "data-field": "launch_day" };
+  els.pwDesign.listeners.input({ target: { value: "5", getAttribute: function (key) { return attrs[key] || null; } } });
+  var techPayload = panel.specPayload();
+
   var checks = [
+    ["both rollout dates are editable", (techFields.match(/data-field="launch_day"/g) || []).length === 2],
+    ["editing one rollout changes only that world's experiment patch",
+      techPayload.worlds[0].config.work_technology.launch_day === 30 &&
+      techPayload.worlds[1].config.work_technology.launch_day === 5],
     // --- design column: the thing the user actually edits ---
     ["shared settings render", shared.indexOf('data-spec="sim_days"') >= 0],
     ["defaults come from the backend", shared.indexOf('value="3"') >= 0],
@@ -358,7 +382,7 @@ setTimeout(function () {
     ["seed replicates are part of the shared setup", shared.indexOf('data-spec="replicates"') >= 0],
     ["the comparison world can be switched", (compare.match(/<option/g) || []).length === 3 &&
       compare.indexOf('value="base" selected') >= 0],
-    ["verdict counts are summarized", verdicts.indexOf("站得住") >= 0 && verdicts.indexOf("看不出差别") >= 0],
+    ["verdict counts are summarized", verdicts.indexOf("差异稳健") >= 0 && verdicts.indexOf("看不出差别") >= 0],
     ["a missing placebo is called out", verdicts.indexOf("对照事件") >= 0],
     ["forest plot draws one interval per estimate", (forest.match(/<circle/g) || []).length === 2],
     ["estimates table shows CI, p and q",
@@ -367,7 +391,7 @@ setTimeout(function () {
     ["heterogeneity is fetched and drawn by attribute",
       requested.join(" ").indexOf("/heterogeneity") >= 0 && hte.indexOf("性别") >= 0 &&
       hte.indexOf("低于中位") >= 0],
-    ["replication pools the seeds", replication.indexOf("各次重复都复现") >= 0 && replication.indexOf("3/3") >= 0],
+    ["replication pools the seeds", replication.indexOf("各次方向一致，区间不含 0") >= 0 && replication.indexOf("3/3") >= 0],
     ["a seed from another code epoch is named, not silently dropped",
       replication.indexOf("随机起点 45") >= 0 && replication.indexOf("代码版本") >= 0],
     ["dose-response renders its slope", dose.indexOf("+0.0900") >= 0],
@@ -375,8 +399,8 @@ setTimeout(function () {
     ["the cached interpretation is loaded and drawn",
       requested.join(" ").indexOf("/interpretation") >= 0 && interpretation.indexOf("显著推高了压力") >= 0],
     ["each finding carries its row's verdict", interpretation.indexOf("稳健") >= 0],
-    ["a finding on a non-robust row is cautioned", interpretation.indexOf("没有被判为「稳健」") >= 0],
-    ["a finding that points at no row does not count", interpretation.indexOf("不作数") >= 0],
+    ["a finding on a non-robust row is cautioned", interpretation.indexOf("未达到稳健标准") >= 0],
+    ["a finding that points at no row does not count", interpretation.indexOf("缺少对应数据") >= 0],
     ["limitations and next experiments are listed",
       interpretation.indexOf("没有安慰剂世界") >= 0 && interpretation.indexOf("加安慰剂") >= 0],
     ["the interpretation can be re-run", els.pwInterpretRun.textContent === "重新解读"],
@@ -386,6 +410,10 @@ setTimeout(function () {
     ["the escaped label still reads correctly", all.indexOf("重度管制") >= 0],
     ["nothing leaks undefined or NaN",
       all.indexOf("undefined") < 0 && all.indexOf("NaN") < 0],
+
+    ["civic service outcomes and paired resident histories are shown", els.pwCivicMetrics &&
+      els.pwCivicMetrics.innerHTML.includes("常规窗口") && els.pwCivicMetrics.innerHTML.includes("延时窗口") &&
+      els.pwCivicTimeline.innerHTML.includes("17:30") && els.pwCivicPick.innerHTML.includes("&lt;十一&gt;")],
 
     // --- parameter sweep ---
     ["the sweep form offers the numeric settings",

@@ -526,6 +526,20 @@ def start(payload: dict[str, Any]) -> dict[str, Any]:
     return {"job_id": job_id, "status": "running", "scope": scope}
 
 
+def enrich_one(
+    agent_id: int, provider: str | None = None
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Enrich one resident with an LLM-authored narrative.
+
+    The public face of :func:`_enrich_one`, for the panels that create
+    residents themselves and then want the same locked-facts enrichment (the
+    cohort panel is one). Returns ``(enriched, failure)`` — exactly one of the
+    two, with no templated fallback: whatever went wrong is reported on the
+    agent so the operator can re-run it.
+    """
+    return _enrich_one(int(agent_id), provider)
+
+
 def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
     if path.startswith("/api/persona-generate/jobs/"):
         record = job_status(path.rsplit("/", 1)[-1])
@@ -546,6 +560,7 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
 
 __all__ = [
     "DISTILL_MAX_TOKENS",
+    "enrich_one",
     "handle_get",
     "handle_post",
     "job_status",

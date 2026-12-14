@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="160" viewBox="0 0 424 160" fill="none">
+  <!-- Overlapping voices and a ribbon microphone. -->
+  <defs>
+    <pattern id="screen" width="5" height="5" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#073e37"/>
+    </pattern>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#96dfbf" stroke-width="2" opacity=".6">
+      <path d="M6 96v4m7-7v10m7-15v21m7-33v44m7-30v16m7-24v32m7-49v66m7-57v48m7-32v16m7-20v24m7-18v13m7-8v3m7-4v5m7-11v16m7-18v20m7-15v10m7-20v30m7-20v10m7-25v39m7-29v20m7-14v8m7-15v21m7-15v8"/>
+      <path d="M296 102v4m7-11v18m7-27v36m7-29v22m7-40v58m7-45v32m7-21v10m7-12v14m7-18v22m7-28v34m7-48v62m7-45v28m7-25v22m7-17v12m7-10v8m7-6v4m7-5v6m7-6v4"/>
+    </g>
+    <path fill="#91d9b3" d="M99 25C61 25 49 42 53 59c3 15 21 22 49 20l21 14-3-17c13-4 20-12 20-24 0-15-15-27-41-27Z"/>
+    <g stroke="#155746" stroke-width="3"><path d="M80 44h37M72 53h45M72 62h27"/></g>
+    <path fill="#ef9f78" d="M145 81c0-17 19-29 42-29 23 0 40 12 40 29s-17 29-40 29c-4 0-8 0-12-1l-18 13 4-17c-10-5-16-14-16-24Z"/>
+    <g fill="#623629"><circle cx="170" cy="82" r="3.5"/><circle cx="185" cy="82" r="3.5"/><circle cx="200" cy="82" r="3.5"/></g>
+    <path fill="#eed284" d="M274 33c0-13 10-19 24-19h49c14 0 23 8 23 19v14c0 13-9 19-23 19h-17l-25 17 4-17h-10c-15 0-25-6-25-19Z"/>
+    <path stroke="#765131" stroke-width="3" d="M295 40v2m7-8v14m7-21v28m7-20v12m7-15v18m7-9v1m7-8v14m7-20v26m7-17v8"/>
+    <g stroke="#073e37" stroke-width="4">
+      <path fill="#91d9b3" d="M232 110h12v38h-12z"/>
+      <path fill="#e6eee0" d="M190 77a5 5 0 0 1 10 0 38 38 0 0 0 76 0 5 5 0 0 1 10 0 48 48 0 0 1-96 0Z"/>
+      <rect x="210" y="19" width="56" height="88" rx="28" fill="#fbf1d3"/>
+      <path fill="#91d9b3" d="M210 69h56v10a28 28 0 0 1-56 0Z"/>
+      <path d="M210 46h15m-15 11h15m-12-22h12m41 11h-15m15 11h-15m12-22h-12"/>
+      <path fill="#fbf1d3" d="M197 157c0-10 8-17 19-17h44c11 0 19 7 19 17Z"/>
+    </g>
+    <rect x="231" y="27" width="14" height="38" rx="7" fill="url(#screen)"/>
+    <circle cx="238" cy="86" r="6" fill="#073e37"/><circle cx="238" cy="86" r="3" fill="#ef9f78"/>
+    <g stroke="#f5e3ac" stroke-width="2"><path d="m157 26-8-7m18 3V11m9 16 8-8M387 43l6-4m-4 15 8 1"/></g>
+    <g fill="#a2d8b9"><circle cx="119" cy="123" r="2"/><circle cx="27" cy="54" r="3"/><circle cx="323" cy="87" r="2"/></g>
+  </g>
+</svg>

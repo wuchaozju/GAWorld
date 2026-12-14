@@ -51,10 +51,10 @@
         </section>
         <section id="authGate" class="box" hidden>
           <h1>连接数字孪生</h1>
-          <p>输入管理员提供的孪生邀请码。</p>
+          <p>首次连接使用管理员提供的邀请码。换手机时，请在旧设备的「个人数据 → 配对新设备」获取配对码。</p>
           <form id="codeForm">
             <label>
-              邀请码
+              邀请码或设备配对码
               <input id="codeInput" type="text" autocomplete="off" required />
             </label>
             <button id="codeSubmit" class="cta">连接</button>
@@ -85,6 +85,13 @@
             </div>
             <p id="notice" class="notice" hidden></p>
             <a class="cta wide" href="#record">记录此刻 →</a>
+            <a class="action-row box" href="#personal">
+              <span>
+                <b>我的个人数据</b>
+                <small id="daySummary">查看资料、每日记录与同步状态</small>
+              </span>
+              <span aria-hidden="true">→</span>
+            </a>
             <div class="section-title"><h2>居民日记</h2></div>
             <p id="lifeDiary" class="box diary">正在读取…</p>
             <details class="box">
@@ -131,8 +138,110 @@
             <div class="section-title"><h2>行为记录</h2></div>
             <div class="box" id="historyList"></div>
           </section>
+          <section data-page="personal" hidden>
+            <a href="#settings" class="back">← 我的设置</a>
+            <h1>个人数据</h1>
+            <section class="box twin-sync">
+              <div class="section-title">
+                <h2>设备同步</h2>
+                <button id="personalRefresh" type="button">立即同步</button>
+              </div>
+              <p id="personalStatus" role="status">正在连接个人空间…</p>
+              <small>资料和每日记录在配对设备之间同步，仅保存到你的个人空间。</small>
+            </section>
+            <section class="box">
+              <h2>每日记录</h2>
+              <label>
+                记录日期
+                <input id="personalDay" type="date" required />
+              </label>
+              <div id="recentDays" class="day-links" aria-label="最近记录日期"></div>
+              <form id="dailyForm">
+                <div class="daily-numbers">
+                  <label>
+                    步数
+                    <input name="steps" type="number" min="0" max="200000" step="1" inputmode="numeric" />
+                  </label>
+                  <label>
+                    睡眠（小时）
+                    <input name="sleep" type="number" min="0" max="24" step="any" inputmode="decimal" />
+                  </label>
+                </div>
+                <label>
+                  心情
+                  <input name="mood" maxlength="40" placeholder="例如：平静" />
+                </label>
+                <label>
+                  生活小记
+                  <textarea name="note" maxlength="1000" rows="2"></textarea>
+                </label>
+                <button class="cta" type="submit">保存每日记录</button>
+              </form>
+              <button id="toReport" type="button">带入行为备注</button>
+              <small>可在「记录」确认后上报给当前居民。</small>
+            </section>
+            <details class="box">
+              <summary>个人资料</summary>
+              <form id="personalForm">
+                <label>
+                  称呼
+                  <input name="nickname" maxlength="60" />
+                </label>
+                <label>
+                  日常作息
+                  <textarea name="routine" maxlength="500" rows="2"></textarea>
+                </label>
+                <label>
+                  兴趣
+                  <input name="interests" maxlength="500" />
+                </label>
+                <label>
+                  近期目标
+                  <textarea name="goals" maxlength="1000" rows="2"></textarea>
+                </label>
+                <button class="cta" type="submit">保存个人资料</button>
+              </form>
+            </details>
+            <section id="personalConflicts" class="box" hidden>
+              <h2>选择保留的版本</h2>
+              <div id="conflictList"></div>
+            </section>
+            <details class="box">
+              <summary>从 CSV 导入步数与睡眠</summary>
+              <p>每行一天，日期格式为 YYYY-MM-DD。导入会补全空缺数值，已有数值会保留。</p>
+              <label>
+                选择 CSV 文件
+                <input id="dayFile" type="file" accept=".csv,text/csv" />
+              </label>
+              <p class="muted">
+                表头示例
+                <code>date,steps,sleep</code>
+                ，睡眠以小时计。
+              </p>
+              <p id="importPreview" role="status"></p>
+              <button id="importDays" type="button" hidden>确认导入</button>
+            </details>
+            <details id="pairDetails" class="box">
+              <summary>配对新设备</summary>
+              <p>
+                在另一台设备打开同一孪生服务，把配对码填进入口。新设备可以读写个人数据，并访问当前绑定居民的记录。
+              </p>
+              <button id="pairDevice" type="button">生成一次性配对码</button>
+              <output id="pairResult" aria-live="polite"></output>
+              <small>配对码可长按复制，10 分钟内有效，限用一次。</small>
+              <h3>已连接设备</h3>
+              <div id="pairedDevices"></div>
+            </details>
+          </section>
           <section data-page="settings" hidden>
             <h1>我的设置</h1>
+            <a class="action-row box" href="#personal">
+              <span>
+                <b>个人数据与同步</b>
+                <small>管理个人资料、生活记录和配对设备</small>
+              </span>
+              <span aria-hidden="true">→</span>
+            </a>
             <section class="box">
               <h2>自动记录</h2>
               <label class="auto-row">
@@ -169,6 +278,7 @@
       </main>
     </div>
     <script src="core.js"></script>
+    <script src="personal.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

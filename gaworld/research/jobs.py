@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,9 @@ def save(record: dict[str, Any]) -> None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     public = {key: value for key, value in record.items() if not key.startswith("_")}
+    # Private fingerprint is needed for idempotent retries after a restart.
+    if record.get("_request_hash"):
+        public["_request_hash"] = record["_request_hash"]
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(public, ensure_ascii=False), encoding="utf-8")
     temp.replace(path)
@@ -40,12 +44,33 @@ def load(job_id: str) -> dict[str, Any] | None:
         return None
 
 
-def recent() -> list[dict[str, Any]]:
-    root = workbench.plans_root() / "jobs"
-    if not root.exists():
-        return []
-    return sorted(
-        (record for path in root.glob("*.json") if (record := load(path.stem))),
-        key=lambda record: record.get("started_at", 0),
-        reverse=True,
+@lru_cache(maxsize=2048)
+def _summary(path: Path, modified_ns: int, size: int) -> dict[str, Any] | None:
+    """Cache only the small lookup fields. Atomic replacements invalidate by stat."""
+    record = load(path.stem)
+    if not record or record.get("id") != path.stem:
+        return None
+    keys = (
+        "id",
+        "kind",
+        "request_id",
+        "status",
+        "message",
+        "started_at",
+        "owner_id",
+        "world_id",
+        "_request_hash",
     )
+    return {key: record.get(key) for key in keys}
+
+
+def recent() -> list[dict[str, Any]]:
+    records = []
+    for path in (workbench.plans_root() / "jobs").glob("*.json"):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        if item := _summary(path, stat.st_mtime_ns, stat.st_size):
+            records.append(item.copy())
+    return sorted(records, key=lambda record: record.get("started_at") or 0, reverse=True)

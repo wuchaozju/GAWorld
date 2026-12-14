@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/site/theme.js"></script>
+  <link rel="icon" href="/site/auth/brand/gaworld-symbol-a.png">
+  <title data-i18n="knowledge.title">知识通道</title>
+  <link rel="stylesheet" href="/site/dashboard/styles.css"><link rel="stylesheet" href="/site/dashboard/page-shell.css">
+  <link rel="stylesheet" href="/site/dashboard/knowledge.css">
+  <link rel="stylesheet" href="/site/city-lab.css">
+</head>
+<body>
+<main class="studio-shell">
+  <header class="studio-top"><div class="brand-copy"><h1 data-i18n="knowledge.title">知识通道</h1>
+    <p class="sub" data-i18n="knowledge.intro">先把资料加入预览清单，勾选要发送的内容，再选择接收居民。居民可以在仿真和采访中查阅收到的资料。</p></div>
+    <a class="button" href="studio.html">Agent Studio</a></header>
+  <div class="knowledge-grid">
+    <section class="panel"><h2 data-i18n="knowledge.material">选择并预览资料</h2>
+      <fieldset id="importFields">
+        <label><span data-i18n="knowledge.method">导入方式</span><select id="kind">
+          <option value="search" data-i18n="knowledge.search">搜索关键词</option>
+          <option value="file" data-i18n="knowledge.file">上传文档</option>
+          <option value="url" data-i18n="knowledge.url">网页链接</option></select></label>
+        <label id="queryField"><span data-i18n="knowledge.keyword">关键词</span><input id="query" data-i18n-placeholder="knowledge.queryExample" placeholder="例如：杭州公共图书馆开放时间" maxlength="300"></label>
+        <label id="urlField" hidden><span data-i18n="knowledge.links">网页链接（每行一个）</span><textarea id="url" rows="3" placeholder="https://"></textarea></label>
+        <label id="fileField" hidden><span data-i18n="knowledge.fileLabel">选择文档（可多选，每份最多 5 MiB）</span><small>TXT · Markdown · PDF · DOCX</small><input id="file" type="file" multiple accept=".txt,.md,.pdf,.docx"></label>
+        <button id="preview" class="button" data-i18n="knowledge.preview">读取并预览</button>
+      </fieldset>
+      <p id="importStatus" role="status"></p>
+      <div id="listActions" hidden>
+        <button id="toggleMaterials" class="button"></button>
+        <button id="clearMaterials" class="button" data-i18n="knowledge.clear">清空资料清单</button>
+      </div>
+      <div id="materials"></div>
+    </section>
+    <section class="panel"><h2 data-i18n="knowledge.audience">选择接收居民</h2>
+      <fieldset id="audienceFields">
+        <label><span data-i18n="knowledge.range">投递范围</span><select id="mode">
+          <option value="selected" data-i18n="knowledge.selected">指定居民</option>
+          <option value="city" data-i18n="knowledge.city">整座城市或世界</option>
+          <option value="all" data-i18n="knowledge.all">所有可管理的智能体</option></select></label>
+        <label id="scopeField"><span data-i18n="knowledge.population">城市或世界</span><select id="scope"></select></label>
+        <div id="residents"></div>
+        <button class="button" id="refresh" data-i18n="knowledge.refresh">刷新名单</button>
+      </fieldset>
+      <p id="counts" aria-live="polite"></p><p id="batchLimit" role="status"></p><div id="breakdown"></div>
+      <button id="send" aria-describedby="counts batchLimit" class="button primary" disabled data-i18n="knowledge.send">发送所选资料</button>
+      <p id="receipt" role="status"></p>
+    </section>
+  </div>
+  <section id="historyPanel" class="panel" aria-labelledby="historyTitle">
+    <h2 id="historyTitle" data-i18n="knowledge.history">投递历史</h2>
+    <button id="historyRefresh" class="button" data-i18n="knowledge.historyRefresh">刷新记录</button>
+    <p id="historyStatus" role="status"></p>
+    <div id="historyRows"></div>
+    <button id="historyMore" class="button" hidden data-i18n="knowledge.more">更早的投递</button>
+    <details id="legacyHistory">
+      <summary data-i18n="knowledge.legacy">查看早期已投递资料</summary>
+      <p data-i18n="knowledge.legacyHint">旧版只保存了资料与接收居民，发送时间和批次未知。</p>
+      <div id="legacyRows" role="status"></div>
+    </details>
+  </section>
+</main>
+<script src="i18n.js"></script><script src="knowledge.js"></script><script src="knowledge-history.js"></script>
+</body></html>

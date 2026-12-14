@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>GAWorld // citymap</title>
 <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
-<link rel="stylesheet" href="/terminal/citymap.css" />
+<link rel="stylesheet" href="/site/terminal/citymap.css" />
 <style>
   :root {
     --bg:#11151c; --panel:#1a2029; --panel-2:#222a35; --ink:#e7ecf3;
@@ -133,7 +133,7 @@
   </aside>
 
   <div id="transport" class="hidden">
-    <button class="play primary" id="btn-play">▶</button>
+    <button class="play primary" id="btn-play" aria-label="播放或暂停回放" title="播放或暂停回放">▶</button>
     <input type="range" id="scrub" min="0" max="0" value="0">
     <div class="clock" id="clock">Day — · <b>--:--</b></div>
     <select id="speed">
@@ -144,9 +144,8 @@
 </div>
 
 <script id="bootstrap-data" type="application/json">__EMBEDDED_MAP__</script>
+<script src="../dashboard/street-route.js"></script>
 <script src="../vendor/phaser.min.js"></script>
-<script>
-__APP_JS__
-</script>
+<script src="../citymap/app.src.js"></script>
 </body>
 </html>

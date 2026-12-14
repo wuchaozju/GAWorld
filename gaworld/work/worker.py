@@ -16,9 +16,12 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as FutureTimeout
+from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import replace
 from typing import Optional
 
+from gaworld.llm.providers import bind_resident
 from gaworld.logging_setup import get_logger
 from gaworld.work.adapters.base import AdapterContext, WorkAdapter, make_failed
 from gaworld.work.queue import WorkQueue
@@ -112,10 +115,16 @@ class WorkerPool:
         if self._executor is None:
             self.queue.record_result(make_failed(brief, "executor not running", time.time()))
             return
-        ctx = self.ctx_factory(brief.adapter)
+        ctx = self._context_for(brief)
         fut = self._executor.submit(self._run_adapter, adapter, brief, ctx)
         with self._inflight_lock:
             self._inflight[brief.task_id] = fut
+
+    def _context_for(self, brief: WorkBrief) -> AdapterContext:
+        ctx = self.ctx_factory(brief.adapter)
+        if isinstance(ctx, AdapterContext):
+            return replace(ctx, llm=bind_resident(ctx.llm, brief.agent_id))
+        return ctx
 
     def _prepare(self, brief: WorkBrief) -> WorkBrief:
         if self.brief_hook is None:
@@ -128,7 +137,12 @@ class WorkerPool:
 
     def _run_adapter(self, adapter: WorkAdapter, brief: WorkBrief, ctx: AdapterContext) -> WorkResult:
         try:
-            return adapter.run(self._prepare(brief), ctx)
+            if self.queue.status_of(brief.task_id) == "cancelled":
+                return make_failed(brief, "resident died before execution", time.time())
+            prepared = self._prepare(brief)
+            if self.queue.status_of(brief.task_id) == "cancelled":
+                return make_failed(brief, "resident died during preparation", time.time())
+            return adapter.run(prepared, ctx)
         except Exception as exc:  # noqa: BLE001
             _LOG.exception("adapter %s crashed for task %s", adapter.name, brief.task_id)
             return make_failed(brief, f"adapter exception: {exc}", time.time())
@@ -217,7 +231,7 @@ class WorkerPool:
                 self.queue.record_result(make_failed(brief, f"no adapter named {brief.adapter}", time.time()))
                 executed += 1
                 continue
-            ctx = self.ctx_factory(brief.adapter)
+            ctx = self._context_for(brief)
             try:
                 result = adapter.run(self._prepare(brief), ctx)
             except Exception as exc:  # noqa: BLE001

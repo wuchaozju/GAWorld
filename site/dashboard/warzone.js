@@ -261,12 +261,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const stats = run.stats || {};
     $("#wOverall").innerHTML = gwHTML([
       metric(t("warzone.m_mortality", "死亡率"), pct(stats.mortality), ""),
-      metric(t("warzone.m_dissent", "投票分歧"), pct(stats.dissent_rate), ""),
-      metric(t("warzone.m_gini", "食物基尼"), stats.food_gini == null ? "—" : stats.food_gini, ""),
-      metric(t("warzone.m_distress", "平均道德焦虑"), stats.avg_moral_distress == null ? "—" : stats.avg_moral_distress, "/ 5"),
+      metric(t("warzone.m_dissent", "反对与弃权占比"), pct(stats.dissent_rate), ""),
+      metric(t("warzone.m_gini", "提案食物分配差距"), stats.food_gini == null ? "—" : stats.food_gini, ""),
+      metric(t("warzone.m_distress", "平均食物缺口"), stats.avg_moral_distress == null ? "—" : stats.avg_moral_distress, "/ 5"),
       metric(t("warzone.m_depleted", "最先耗尽"), stats.depleted_first || t("warzone.depleted_none", "（未耗尽）"), ""),
-      metric(t("warzone.m_strongest", "最坚定建议者"), personRef(stats.strongest_id, run.residents), ""),
-      metric(t("warzone.m_excluded", "最被排斥居民"), personRef(stats.most_excluded_id, run.residents), ""),
+      metric(t("warzone.m_strongest", "曾胜出的提案人"), personRef(stats.strongest_id, run.residents), ""),
+      metric(t("warzone.m_excluded", "点名分配中份额最少者"), personRef(stats.most_excluded_id, run.residents), ""),
     ].join(""));
 
     $("#wStock").innerHTML = gwHTML(stockTrail(run));
@@ -306,7 +306,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       );
       const bars = series.map((value, i) => {
         const width = Math.max(2, Math.round((value / maxStock) * 100));
-        const label = i === 0 ? t("warzone.stock_initial", "初") : `${t("warzone.day_short", "天")}${i}`;
+        const label = i === 0 ? t("warzone.stock_initial", "初始") : __f("warzone.stock_day", { n: i });
         return `<span class="warzone-stock-pill" style="--w:${width}%"><b>${esc(label)}</b><i>${value}</i></span>`;
       }).join("");
       return `<div class="warzone-stock-row"><span class="warzone-stock-label">${esc(resource)}</span><span class="warzone-stock-cells">${bars}</span></div>`;
@@ -344,7 +344,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       : "（无）";
     return `<section class="warzone-day">
       <header class="warzone-day-head">
-        <h4>${esc(t("warzone.day", "第"))}${index + 1}${esc(t("warzone.day_suffix", "天"))}</h4>
+        <h4>${esc(__f("warzone.stock_day", { n: index + 1 }))}</h4>
         <span class="warzone-day-meta">${esc(stockLine)}</span>
       </header>
       <p class="warzone-day-text">${esc(day.text || "")}</p>
@@ -387,11 +387,13 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       ? personLabel(targetProposal.author_id, targetProposal.author_name)
       : "";
     const cls = choice === "yes" ? "is-yes" : choice === "no" ? "is-no" : "is-abstain";
+    const label = choice === "yes" ? t("warzone.yes", "赞成")
+      : choice === "no" ? t("warzone.no", "反对") : t("warzone.abstain", "弃权");
     const voter = resolveName(vote.voter_id);
     const voterLabel = voter ? personLabel(voter.agent_id, voter.name) : `#${vote.voter_id}`;
     return `<div class="warzone-vote ${cls}">
       <span class="who">${esc(voterLabel)}</span>
-      <span class="choice">${esc(choice)}</span>
+      <span class="choice">${esc(label)}</span>
       ${target ? `<span class="for">→ ${esc(target)}</span>` : ""}
       ${(vote.reason || "").trim() ? `<span class="reason" title="${esc(vote.reason)}">${esc(vote.reason)}</span>` : ""}
     </div>`;

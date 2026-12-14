@@ -186,12 +186,12 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
     const overview = [
       `- 死亡率：${pct(stats.mortality)}`,
-      `- 投票分歧率：${pct(stats.dissent_rate)}`,
-      `- 食物基尼：${stats.food_gini == null ? "—" : stats.food_gini}`,
-      `- 平均道德焦虑：${stats.avg_moral_distress == null ? "—" : stats.avg_moral_distress}/5`,
+      `- 反对与弃权占比：${pct(stats.dissent_rate)}`,
+      `- 提案食物基尼：${stats.food_gini == null ? "—" : stats.food_gini}`,
+      `- 平均食物缺口：${stats.avg_moral_distress == null ? "—" : stats.avg_moral_distress}/5`,
       `- 最先耗尽：${stats.depleted_first || "（未耗尽）"}`,
-      `- 最坚定建议者：${stats.strongest_id ? "#" + stats.strongest_id : "—"}`,
-      `- 最被排斥居民：${stats.most_excluded_id ? "#" + stats.most_excluded_id : "—"}`,
+      `- 曾胜出的提案人：${stats.strongest_id ? "#" + stats.strongest_id : "—"}`,
+      `- 点名分配中份额最少者：${stats.most_excluded_id ? "#" + stats.most_excluded_id : "—"}`,
     ].join("\n");
 
     const finalRoster = residents
@@ -200,7 +200,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
     const sections = [
       run.essay ? `## 战后总结\n\n${quote(run.essay)}` : "",
-      `## 总览\n\n${overview}`,
+      `## 总览\n\n${overview}\n\n食物指标汇总所有提案中指定给个人的份额。基尼系数越接近 1，分配越不均。平均食物缺口按每人 5 份计算。每日实际分配请看获胜方案。`,
       `## 最终状态\n\n${finalRoster}`,
     ];
 
@@ -220,8 +220,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         ].filter(Boolean).join("\n\n");
       }).join("\n\n");
       const voteRows = (day.votes || []).map((v) => {
-        const target = v.for ? `, 投方案${v.for}` : "";
-        return `- 投票人 \\#${v.voter_id} ${v.choice}${target} — ${one(v.reason)}`;
+        const target = v.for ? `方案${v.for}` : "";
+        const choice = v.choice === "yes" ? "赞成" : v.choice === "no" ? "反对" : "弃权";
+        return `- 投票人 \\#${v.voter_id} ${choice}${target} — ${one(v.reason)}`;
       }).join("\n") || "-（无人投票）";
       const distributed = (day.distributed || []).join(" · ") || "（无）";
       sections.push([
@@ -332,8 +333,9 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         [
           `## 裁决：${verdict}`,
           `${tally.guilty || 0} 票有罪、${tally.not_guilty || 0} 票无罪`,
-          `意见分歧度：${stats.spread || 0} / 100`,
-          `中位信心：${stats.median_confidence || 0} / 100`,
+          `把握度差值：${stats.spread || 0} / 100`,
+          `把握度中位数：${stats.median_confidence || 0} / 100`,
+          "把握度差值是最高分减最低分。两位陪审员即使同样有把握，也可能投出不同的票。",
           (tally.supporting || []).length
             ? `\n**${verdict}方：**\n` + (tally.supporting || []).map((s) => `- ${s.name || ""}：${one(s.quote || "")}`).join("\n")
             : "",
@@ -379,13 +381,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       [run.city ? `城市：${run.city}` : "", `${stats.total} 人`],
       [
         motion.text ? `## 议案\n\n${quote(motion.text)}` : "",
-        run.campaign ? `## 宣传口径\n\n${quote(run.campaign)}` : "",
+        run.campaign ? `## 宣传语\n\n${quote(run.campaign)}` : "",
         [
           `## 结果：${stats.result}`,
-          `支持 ${pub["支持"] || 0} · 反对 ${pub["反对"] || 0} · 弃权 ${pub["弃权"] || 0}；`
-            + `较私下表态 ${stats.swing > 0 ? "+" : ""}${stats.swing}，${stats.flips} 人改票。`,
+          `支持 ${pub["支持"] || 0} · 反对 ${pub["反对"] || 0} · 弃权 ${pub["弃权"] || 0}。`
+            + `支持票净变化 ${stats.swing > 0 ? "+" : ""}${stats.swing}，${stats.flips} 人改票。`,
         ].join("\n\n"),
-        "## 私下 vs 正式\n\n" + table(["立场", "私下", "正式"], tally),
+        "## 两轮票数对比\n\n" + table(["立场", "私下表态", "正式投票"], tally),
         flips.length ? "## 改票的人\n\n" + table(["居民", "改票", "原话"], flips) : "",
         run.summary ? `## 简报\n\n${run.summary.trim()}` : "",
         "## 每位选民\n\n" + table(["居民", "身份", "私下", "正式", "坚定度", "原话"], voters),
@@ -394,12 +396,15 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     );
   }
 
-  // -- 读心游戏 -------------------------------------------------------------
+  // -- 猜人局 ---------------------------------------------------------------
   function guess(round, board, now) {
     const agent = round.agent || {};
     const dilemma = round.dilemma || {};
     const settled = round.settled;
-    const samples = round.samples || [];
+    const choices = (round.samples || []).map((s) => one(s.choice));
+    const agreement = choices.includes("")
+      ? "有未识别的选择，无法判断是否一致"
+      : new Set(choices).size === 1 ? "每次选择一致" : "选择不一致";
     const options = (dilemma.options || []).map((o) => {
       const tags = [];
       if (settled && o.key === round.guess) tags.push("你猜");
@@ -413,23 +418,22 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       : [
         `## 结果：${round.correct ? "猜中了" : "没猜中"}`,
         round.why ? `他的理由：${one(round.why)}` : "",
-        samples.length > 1
-          ? `问了 ${samples.length} 次：${samples.map((s) => s.choice || "?").join(" / ")} — `
-            + (new Set(samples.map((s) => s.choice)).size === 1 ? "每次都一样，这份档案很稳" : "答案不一致，这份档案撑不住这道题")
+        choices.length > 1
+          ? `问了 ${choices.length} 次，${choices.map((choice) => choice || "?").join(" / ")} — ${agreement}`
           : "",
       ].filter(Boolean).join("\n\n");
 
     const history = board && (board.history || []).length
       ? "## 战绩\n\n" + [
         `命中率 ${board.played ? pct(board.accuracy) : "—"}（${board.correct}/${board.played}） · 连胜 ${board.streak}（最佳 ${board.best_streak}）`
-          + (board.resampled ? ` · 档案稳定 ${board.stable}/${board.resampled}` : ""),
+          + (board.resampled ? ` · 复问选择一致 ${board.stable}/${board.resampled} 局` : ""),
         table(["", "居民", "题目", "你猜", "他选"],
           board.history.map((h) => [h.correct ? "✅" : "❌", h.name, h.dilemma, h.guess, h.choice || "?"])),
       ].join("\n\n")
       : "";
 
     return doc(
-      "读心游戏",
+      "猜人局",
       [`对象：${who(agent.agent_id, agent.name)}`, meta],
       [
         agent.file ? `## 档案\n\n${quote(agent.file)}` : "",
@@ -578,7 +582,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     const residents = stats.residents || [];
     const quickest = residents.slice().sort((a, b) => (b.scores.era_fit + 0) - (a.scores.era_fit + 0));
     const summary = (stats.most_in_period && stats.most_in_period.name)
-      ? `最像古人 #${stats.most_in_period.agent_id} ${one(stats.most_in_period.name)}；最格格不入 #${stats.least_in_period.agent_id} ${one(stats.least_in_period.name)}；撕裂最重 #${stats.most_torn.agent_id} ${one(stats.most_torn.name)}。`
+      ? `时代用语得分最高 #${stats.most_in_period.agent_id} ${one(stats.most_in_period.name)}；时代用语得分最低 #${stats.least_in_period.agent_id} ${one(stats.least_in_period.name)}；台词与独白反差分最高 #${stats.most_torn.agent_id} ${one(stats.most_torn.name)}。`
       : "";
 
     const meta = [
@@ -590,13 +594,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
     const headings = stages.map((stage) => {
       const lines = (stage.reactions || []).map((r) => {
-        return `- **#${r.agent_id} ${one(r.name || "")}** ——「${one(r.line || "—")}」\n  _内心独白：${one(r.inner || "—")}_\n  时代契合 ${r.scores.era_fit} · 稳定度 ${r.scores.stability} · 内在冲突 ${r.scores.inner_conflict}`;
+        return `- **#${r.agent_id} ${one(r.name || "")}**，「${one(r.line || "—")}」\n  _内心独白：${one(r.inner || "—")}_\n  时代用语 ${r.scores.era_fit} · 完整度 ${r.scores.stability} · 台词与独白反差 ${r.scores.inner_conflict}`;
       }).join("\n");
       return `## 第${stage.index + 1}幕　${one(stage.stage_mood || "")}\n\n${one(stage.text || "")}\n\n${lines}`;
     }).join("\n\n");
 
     const rosterTable = [
-      "| # | 居民 | 时代契合 | 稳定度 | 内在冲突 | 名句 |",
+      "| # | 居民 | 时代用语 | 完整度 | 台词与独白反差 | 名句 |",
       "| --- | --- | ---: | ---: | ---: | --- |",
       ...residents.map((p) => `| #${p.agent_id} | ${one(p.name || "")}（${one(p.job || "—")}） | ${p.scores.era_fit} | ${p.scores.stability} | ${p.scores.inner_conflict} | ${one(p.best_line || "—")} |`),
     ].join("\n");

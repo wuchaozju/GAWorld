@@ -13,7 +13,7 @@ Agent 的收入同时存在于两处，互不相干：
 
 1. **profile 文本**：`**教育与收入背景**：大专学历，月收入约 9,117 元。`
    由 `gaworld.population` 按人口规格采样生成，进入 agent 的 LLM 提示。
-   但 `gaworld/sim/agents_loader.py::parse_profile` **不抽取这一项**——它只抽
+   但 `gaworld/sim/agents_loader.py::parse_profile` **不抽取这一项**：它只抽
    name / age / living / job / personality / behavior_tendencies / daily_life / values。
    所以这个数字只存在于提示文本里，代码从来读不到。
 
@@ -46,7 +46,7 @@ r 不是 0（两者都与职业相关），但 0.305 意味着**账本上的工�
 `income_skill` / RNG 只做小幅扰动，无值时回落到现行 job-band 逻辑。
 - 优点：一处生成、一处消费；人口合成器的标定真正生效；提示与账本一致。
 - 代价：**所有既有 run 的经济结果不可比**（与货币改造同级）。
-- 风险：老的 hangzhou 51 人语料如果没有收入行，会走回落路径，两种 agent 的口径不同——需要检查。
+- 风险：老的 hangzhou 51 人语料如果没有收入行，会走回落路径，两种 agent 的口径不同，需要检查。
 
 **B. 反过来，让 profile 显示 economy 算出的数**
 生成 profile 时不写收入，或改由 economy 回填。

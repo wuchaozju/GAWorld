@@ -733,7 +733,7 @@ def recent_memories(store: Store, actor: str, now: int) -> list[dict]:
     return [m for m in memories if 0 <= now - m["time_s"] < 7 * 86400]
 
 
-def export(store: Store, directory: Path) -> None:
+def export(store: Store, directory: Path) -> dict:
     meetings = list(store.snapshot("interaction:").values())
     grants = list(store.snapshot("meta:grant:").values())
     actions = store.snapshot("action:")
@@ -835,3 +835,4 @@ def export(store: Store, directory: Path) -> None:
             "members": norms,
         }
     atomic_json(directory / "p3.json", report)
+    return report

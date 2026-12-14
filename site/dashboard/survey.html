@@ -5,69 +5,80 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="survey.page_title">GAWorld · 群体采访</title>
-  <meta name="description" data-i18n-content="survey.meta_description" content="GAWorld 群体采访：跨城市选一群智能体问同一个问题，统计选择题与是非题结果，导出完整 Markdown 文档" />
+  <meta name="description" data-i18n-content="survey.meta_description" content="向不同城市的模拟居民提问，比较回答并下载采访报告。" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
-  <link rel="stylesheet" href="/site/dashboard/survey.css" />
   <link rel="stylesheet" href="/site/brand.css" />
+  <link rel="stylesheet" href="/site/dashboard/survey.css" />
+  <link rel="stylesheet" href="/site/dashboard/survey-results.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
 <body class="studio-body">
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="sv-symbols">
+    <symbol id="sv-user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></symbol>
+    <symbol id="sv-users" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2M16 3a4 4 0 0 1 0 8m1 3a6 6 0 0 1 5 6v1"/></symbol>
+    <symbol id="sv-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2"/></symbol>
+    <symbol id="sv-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="sv-random" viewBox="0 0 24 24"><path d="M2 6h3c6 0 7 12 13 12h4m-4-4 4 4-4 4M2 18h3c2 0 3-1 4-2m6-9c1-1 2-1 3-1h4m-4-4 4 4-4 4"/></symbol>
+    <symbol id="sv-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+    <symbol id="sv-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="sv-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+  </svg>
   <main class="studio-shell">
     <header class="studio-top">
       <div class="brand">
         <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <div class="brand-copy">
-          <p class="kicker" data-i18n="survey.kicker">GAWorld 群体采访</p>
-          <h1 data-i18n="survey.headline">问一群人同一个问题</h1>
-          <p class="sub" data-i18n="survey.sub">
-            跨城市挑受访者（个体居民或群体智能体）→ 出题（开放题／选择题／是非题，可附图片和网址）
-            → 看统计与分组分布 → 追问 → 下载完整文档。
-          </p>
+          <p class="kicker">GAWorld</p>
+          <h1 data-i18n="survey.headline">群体采访</h1>
+          <p class="sub" data-i18n="survey.sub">向不同城市的模拟居民提问，比较各组观点，追问背后的原因。</p>
         </div>
       </div>
-      <div class="sv-topmeta" id="svTopMeta"></div>
+      <img class="sv-art" src="/site/dashboard/survey-voices.svg" alt="" aria-hidden="true" />
+      <nav class="studio-steps" id="svSteps" data-i18n-aria="survey.steps" aria-label="采访步骤">
+        <button class="step is-active" data-step="1" data-i18n-title="survey.step1_hint" title="选择城市，再选居民逐人回答，或让每组给出一份回答"><span class="num">1</span><span data-i18n="survey.step1">选受访者</span></button>
+        <button class="step" data-step="2" data-i18n-title="survey.step2_hint" title="编写采访问题"><span class="num">2</span><span data-i18n="survey.step2">出题</span></button>
+        <button class="step" data-step="3" data-i18n-title="survey.step3_hint" title="查看摘要、选项统计、各组差异和回答原文"><span class="num">3</span><span data-i18n="survey.step3">看结果</span></button>
+      </nav>
     </header>
-
-    <nav class="studio-steps" id="svSteps">
-      <button class="step is-active" data-step="1" data-i18n-title="survey.step1_hint" title="跨城市挑选受访者：个体居民，或代表整群人的群体智能体"><span class="num">1</span><span data-i18n="survey.step1">选受访者</span></button>
-      <button class="step" data-step="2" data-i18n-title="survey.step2_hint" title="写问题，选题型，可给问题附上图片或网址"><span class="num">2</span><span data-i18n="survey.step2">出题</span></button>
-      <button class="step" data-step="3" data-i18n-title="survey.step3_hint" title="汇总摘要、选项统计、按城市/年龄/户籍的分布，以及每个人的原话"><span class="num">3</span><span data-i18n="survey.step3">看结果</span></button>
-    </nav>
-
+    <div class="sv-progress" id="svProgress" role="status" aria-live="polite"></div>
     <section class="studio-main">
       <div class="sv-panel" id="svPanel">
         <div class="sv-card"><p class="sv-hint" data-i18n="survey.loading">正在加载…</p></div>
       </div>
       <aside class="sv-side">
-        <div class="sv-side-card">
-          <h3><span data-i18n="survey.basket">已选受访者</span> <span class="sv-q" data-i18n-title="survey.basket_hint" title="一位群体智能体代表它整群成员发言，比逐个采访便宜得多，代价是拿不到个人原话。">?</span></h3>
-          <div id="svBasket" class="sv-basket"></div>
-        </div>
-        <div class="sv-side-card">
-          <h3><span data-i18n="survey.cost">这次要问多少</span> <span class="sv-q" data-i18n-title="survey.cost_hint" title="每个受访者的每个问题都是一次模型调用——连续记忆就是这么来的：他回答第 4 问时看得见自己第 1 问的回答。">?</span></h3>
+        <section class="sv-side-card">
+          <div class="sv-side-title">
+            <h3><svg class="sv-icon" aria-hidden="true"><use href="#sv-users"/></svg><span data-i18n="survey.basket">已选受访者</span></h3>
+            <span id="svBasketCount" class="sv-count" aria-live="polite"></span>
+          </div>
+          <div id="svBasket" tabindex="-1" class="sv-basket"></div>
           <div id="svCost" class="sv-cost"></div>
-        </div>
-        <div class="sv-side-card">
-          <h3 data-i18n="survey.history">历史采访</h3>
+          <div id="svMobileActions" class="sv-mobile-actions" hidden>
+            <button type="button" class="sv-link" id="svHistoryShortcut" aria-controls="svArchive" aria-label="历史采访" data-i18n-aria="survey.history" hidden><svg class="sv-icon" aria-hidden="true"><use href="#sv-history"/></svg></button>
+            <button type="button" class="btn ghost" id="svSelectedCount" aria-controls="svBasket"></button>
+            <button type="button" class="btn" id="svWriteQuestions"><span data-i18n="survey.go_questions">编写采访问题</span><svg class="sv-icon" aria-hidden="true"><use href="#sv-arrow"/></svg></button>
+          </div>
+          <button type="button" class="btn ghost" id="svNew" data-i18n="survey.new" hidden>新建采访</button>
+        </section>
+        <section class="sv-side-card" id="svArchive" tabindex="-1">
+          <div class="sv-side-title">
+            <h3><svg class="sv-icon" aria-hidden="true"><use href="#sv-history"/></svg><span data-i18n="survey.history">历史采访</span></h3>
+            <span class="sv-count" id="svHistoryCount"></span>
+          </div>
+          <input type="search" id="svHistoryQuery" data-i18n-placeholder="survey.find_history" data-i18n-aria="survey.find_history" placeholder="搜索采访标题" aria-label="搜索采访标题" hidden />
           <div id="svHistory" class="sv-history"></div>
-        </div>
+          <p class="sv-hint" id="svHistoryEmpty" data-i18n="survey.history_empty" hidden>没有匹配的采访。</p>
+        </section>
       </aside>
     </section>
-
-    <footer class="studio-foot">
-      <div class="sv-progress" id="svProgress"></div>
-      <div class="sv-actions">
-        <button class="btn ghost" id="svPrev" data-i18n="survey.prev">← 上一步</button>
-        <button class="btn ghost" id="svNext" data-i18n="survey.next">下一步 →</button>
-      </div>
-    </footer>
   </main>
   <script src="/site/dashboard/i18n.js"></script>
-  
-  <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/survey-charts.js"></script>
+  <script src="/site/dashboard/_button-busy.js"></script>
+  <script src="/site/dashboard/survey-charts.js"></script>
   <script src="/site/dashboard/survey-jobs.js"></script>
+  <script src="/site/dashboard/survey-results.js"></script>
   <script src="/site/dashboard/survey.js"></script>
 </body>
 </html>

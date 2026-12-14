@@ -190,7 +190,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       };
     }
 
-    $("#dRunBtn").disabled = true;
     state.runRelease = setButtonBusy($("#dRunBtn"), "disaster.running", "推演中…");
     // Drop the previous round's board so the right column never carries
     // stale results into a freshly-started run (only the new run should
@@ -273,12 +272,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
     const overall = (run.stats || {}).overall || {};
     $("#dOverall").innerHTML = gwHTML([
-      metric(t("disaster.m_panic", "平均恐慌"), overall.avg_panic, "/ 5"),
-      metric(t("disaster.m_help", "互助率"), rate(overall.help_rate), ""),
+      metric(t("disaster.m_panic", "平均恐慌程度"), overall.avg_panic, "/ 5"),
+      metric(t("disaster.m_help", "家庭外互助率"), rate(overall.help_rate), ""),
       metric(t("disaster.m_reactions", "反应人次"), overall.n, ""),
       metric(t("disaster.valid_panic", "有效恐慌评分"), overall.panic_n, ""),
-      metric(t("disaster.help_fraction", "互助人次 / 有效回答"), overall.help_n == null ? "—" : `${overall.helpers}/${overall.help_n}`, ""),
-      metric(t("disaster.invalid", "解析失败"), overall.invalid_n, ""),
+      metric(t("disaster.help_fraction", "选择帮助的人次 / 有效回答数"), overall.help_n == null ? "—" : `${overall.helpers}/${overall.help_n}`, ""),
+      metric(t("disaster.invalid", "无法读取的回答"), overall.invalid_n, ""),
       metric(t("disaster.m_top", "最多的选择"), topAction(overall.actions), ""),
     ].join(""));
 
@@ -319,10 +318,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
             <span class="name">#${person.agent_id} ${esc(person.name)}</span>
             <span class="tag">${esc(r.valid_action === false ? t("disaster.unparsed", "未解析") : r.action)}</span>
           </header>
-          <p class="detail">${esc(r.detail || (r.parse_status === "invalid" ? t("disaster.invalid_reply", "回答未解析，未计入有效指标") : ""))}</p>
+          <p class="detail">${esc(r.detail || (r.parse_status === "invalid" ? t("disaster.invalid_reply", "系统无法读出这条回答，统计时已跳过。") : ""))}</p>
           ${(r.secondary_actions || []).length ? `<p class="detail">${esc(t("disaster.secondary", "同时还会"))}：${esc(r.secondary_actions.join("、"))}</p>` : ""}
-          ${r.raw ? `<details><summary>${esc(t("disaster.diagnostics", "解析诊断（原始回答）"))} · ${esc(r.parse_status)}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.raw)}</pre></details>` : ""}
-          ${(r.observations || []).length ? `<details><summary>${esc(t("disaster.observations", "收到的熟人消息"))} (${r.observations.length})</summary>${r.observations.map(e => `<p>#${e.from} ${esc(e.name)} · ${esc(e.label)} · ${esc(t("disaster.source_" + e.source, e.source))} · ${esc(t("disaster.channel_" + e.channel, e.channel))}：${esc(e.say || e.detail)}</p>`).join("")}</details>` : ""}
+          ${r.raw ? `<details><summary>${esc(t("disaster.diagnostics", "查看模型原始回答"))} · ${esc(t("disaster." + r.parse_status, r.parse_status))}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.raw)}</pre></details>` : ""}
+          ${(r.observations || []).length ? `<details><summary>${esc(t("disaster.observations", "上一幕收到的熟人消息"))} (${r.observations.length})</summary>${r.observations.map(e => `<p>#${e.from} ${esc(e.name)} · ${esc(e.label)} · ${esc(t("disaster.source_" + e.source, e.source))} · ${esc(t("disaster.channel_" + e.channel, e.channel))}：${esc(e.say || e.detail)}</p>`).join("")}</details>` : ""}
           ${r.say ? `<p class="say">「${esc(r.say)}」</p>` : ""}
           <footer>
             <span class="panic" title="${esc(t("disaster.panic", "恐慌值"))}">${r.panic == null ? "—" : "●".repeat(r.panic) + "○".repeat(5 - r.panic)}</span>
@@ -336,7 +335,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return `<section class="disaster-stage">
       <header class="stage-head">
         <h4>${esc(t("disaster.stage", "第"))}${index + 1}${esc(t("disaster.stage_suffix", "幕"))}</h4>
-        <span class="stage-meta">${esc(t("disaster.m_panic", "平均恐慌"))} ${stage.avg_panic == null ? "—" : stage.avg_panic} · ${esc(t("disaster.m_help", "互助率"))} ${rate(stage.help_rate)}</span>
+        <span class="stage-meta">${esc(t("disaster.m_panic", "平均恐慌程度"))} ${stage.avg_panic == null ? "—" : stage.avg_panic} · ${esc(t("disaster.m_help", "家庭外互助率"))} ${rate(stage.help_rate)}</span>
       </header>
       <p class="disaster-hint">${esc(qualityLine(stage))}</p>
       <p class="stage-text">${esc(stage.text || (run.stages || [])[index] || "")}</p>
@@ -349,7 +348,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   function qualityLine(stats) {
     if (stats.help_n == null) return t("disaster.legacy", "旧版结果未记录有效分母，可能含默认补值。");
-    return `${t("disaster.help_fraction", "互助人次 / 有效回答")} ${stats.helpers}/${stats.help_n} · ${t("disaster.valid_panic", "有效恐慌评分")} ${stats.panic_n} · ${t("disaster.invalid", "解析失败")} ${stats.invalid_n || 0} · ${t("disaster.partial", "字段缺失")} ${stats.partial_n || 0} · ${t("disaster.repaired", "容错恢复")} ${stats.repaired_n || 0}`;
+    return `${t("disaster.help_fraction", "选择帮助的人次 / 有效回答数")} ${stats.helpers}/${stats.help_n} · ${t("disaster.valid_panic", "有效恐慌评分")} ${stats.panic_n} · ${t("disaster.invalid", "无法读取的回答")} ${stats.invalid_n || 0} · ${t("disaster.partial", "信息不全的回答")} ${stats.partial_n || 0} · ${t("disaster.repaired", "修复格式后可用")} ${stats.repaired_n || 0}`;
   }
 
   function methodBlock(run) {
@@ -357,13 +356,13 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     const context = run.context || {};
     const basis = Object.values(context.basis || {}).map(v => Array.isArray(v) ? v.join("、") : v).join("；");
     const edges = run.edges || [];
-    return `<details open><summary>${esc(t("disaster.methods", "指标口径与地域、关系机制"))}</summary>
+    return `<details open><summary>${esc(t("disaster.methods", "指标怎么算，情境和居民关系从哪里来"))}</summary>
       ${Object.entries(definitions).map(([k,v]) => `<p>${esc(t("disaster.definition_" + k, v))}</p>`).join("")}
       ${!run.metric_definitions ? `<p>${esc(t("disaster.legacy", "旧版结果未记录有效分母，可能含默认补值。"))}</p>` : ""}
-      <p>${esc(t("disaster.scenario_note", "情境依据已有地域资料构造；缺资料使用通用假想情境，自定义剧本保留原文。不是实际灾情。"))} ${esc(basis || context.note || "")}</p>
+      <p>${esc(t("disaster.scenario_note", "系统参考当地资料编写模拟情境。资料不足时使用通用情境，自定义剧本按原文推演。请勿将模拟内容当作灾情通报。"))} ${esc(basis || context.note || "")}</p>
       <p>${esc(t("disaster.region_source", "地域资料来源"))}：${esc(context.source || "—")}</p>
       ${(context.sources || []).map(source => `<p>${esc(typeof source === "string" ? source : [source.title, source.url].filter(Boolean).join(" · "))}</p>`).join("")}
-      <p>${esc(t("disaster.network_note", "消息只沿关系边传递上一阶段内容；断网时远程渠道中断。同住址可见接触是一项简化假设，推断关系不代表现实关系。"))}</p>
+      <p>${esc(t("disaster.network_note", "居民只能收到有联系的人在上一幕发出的消息。断网会中断远程联络。模拟假设住在同一地址的人可以当面接触，部分关系由档案推测。"))}</p>
       <ul>${edges.map(e => `<li>#${e.a} ↔ #${e.b} · ${esc(e.label)} · ${esc(t("disaster.source_" + e.source, e.source))} · ${esc(t("disaster.channel_" + e.channel, e.channel))}</li>`).join("")}</ul>
       <p>${esc(t("disaster.blocked", "因通信中断未送达的消息"))}：${(run.blocked_transmissions || []).length}</p>
       ${(run.blocked_transmissions || []).map(e => `<p>#${e.from} → #${e.to} · ${esc(t("disaster.stage", "第"))}${e.stage + 1}${esc(t("disaster.stage_suffix", "幕"))}</p>`).join("")}
@@ -395,7 +394,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         .map((r) => `<li>
           <button type="button" data-job="${esc(r.job_id)}">
             <span class="who">${esc((r.emoji || "") + " " + (r.disaster || ""))}</span>
-            <span class="meta">${r.agents} ${esc(t("disaster.people", "人"))} · ${r.stages} ${esc(t("disaster.stage_suffix", "幕"))} · ${esc(t("disaster.m_panic", "平均恐慌"))} ${r.avg_panic}</span>
+            <span class="meta">${r.agents} ${esc(t("disaster.people", "人"))} · ${r.stages} ${esc(t("disaster.stage_suffix", "幕"))} · ${esc(t("disaster.m_panic", "平均恐慌程度"))} ${r.avg_panic}</span>
           </button>
         </li>`)
         .join(""));

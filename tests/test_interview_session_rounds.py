@@ -145,6 +145,30 @@ def test_second_round_receives_the_first_rounds_answers(isolated_root, monkeypat
     assert captured["history"][0]["text"] == "q1 的答案"
 
 
+def test_followup_can_explicitly_clear_settings_without_losing_omitted_ones(isolated_root, monkeypatch):
+    settings = []
+
+    def record_settings(respondent, question, spec):
+        settings.append((spec.title, spec.context, spec.provider))
+        return Answer(question_id=question.id, text="好的")
+
+    _stub_cities(monkeypatch, answer_for=record_settings)
+    first = session_mod.run_round(
+        {
+            "questions": [{"text": "A"}],
+            "respondents": _respondents()[:1],
+            "summarize": False,
+            "title": "通勤",
+            "context": "周末",
+            "provider": "old-model",
+        }
+    )
+    followup = {"session_id": first["id"], "questions": [{"text": "B"}], "summarize": False}
+    session_mod.run_round(followup)
+    session_mod.run_round({**followup, "context": "", "provider": ""})
+    assert settings == [("通勤", "周末", "old-model")] * 2 + [("通勤", "", "")]
+
+
 def test_progress_reaches_one(isolated_root, monkeypatch):
     _stub_cities(monkeypatch)
     seen: list[float] = []

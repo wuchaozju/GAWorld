@@ -4,151 +4,169 @@
   <script src="/site/theme.js"></script>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>GAWorld · 同居模式</title>
-  <meta name="description" content="GAWorld 同居模式 — 选几位居民,给他们一间像素风的公寓,看他们怎么一起过日子:谁在做饭、谁在吵架、谁躲进房间。" />
+  <title data-i18n="roommate.title">GAWorld · 同居模式</title>
+  <meta name="description" data-i18n-content="roommate.intro" content="挑选 2–6 位室友，一起做饭、看剧，看看一间公寓里的关系如何变化。" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
-  <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
-  <link rel="stylesheet" href="/site/dashboard/games.css" />
-  <link rel="stylesheet" href="/site/dashboard/roommate.css?v=20261004-pixel1" />
   <link rel="stylesheet" href="/site/brand.css" />
   <link rel="stylesheet" href="/site/dashboard/resident-filters.css" />
+  <link rel="stylesheet" href="/site/dashboard/roommate.css?v=20261213" />
+  <link rel="stylesheet" href="/site/dashboard/roommate-actions.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
-<body class="studio-body">
-  <main class="studio-shell games-shell">
-    <header class="studio-top">
-      <div class="brand">
-        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
-        <div class="brand-copy">
-          <p class="kicker">GAWorld Playground · Roommate</p>
-          <h1>同居模式:他们一起过日子</h1>
-          <p class="sub">挑几位居民,给一间公寓、一句氛围,按播放——他们在像素房间里做饭、吵架、发呆,对话和内心独白会从他们头顶冒出来。</p>
-        </div>
+<body>
+  <main class="roommate-shell">
+    <nav class="room-nav">
+      <a href="/site/dashboard/games.html" target="_top">
+        <svg aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#arrow"/></svg>
+        <span data-i18n="quick.back">返回游戏场</span>
+      </a>
+      <button id="rBack" hidden data-i18n="roommate.leave">返回选人</button>
+      <button id="rResumeBtn" aria-haspopup="dialog" data-i18n="roommate.history">公寓记录</button>
+      <a id="rExportLink" href="#" hidden download="同居模式.md" data-i18n="roommate.export">下载日记</a>
+    </nav>
+    <header class="room-title">
+      <svg aria-hidden="true"><use href="/site/dashboard/playground-icons.svg#roommate"/></svg>
+      <div>
+        <h1 data-i18n="games.roommate_title">同居模式</h1>
+        <p id="rIntro" data-i18n="roommate.intro">挑选 2–6 位室友，一起做饭、看剧，看看一间公寓里的关系如何变化。</p>
+        <p id="rAptVibe" hidden></p>
       </div>
-      <div class="top-actions">
-        <a class="button" href="/site/dashboard/games.html" target="_top">← 返回游戏场</a>
-      </div>
+      <button class="button" id="rAgain" hidden data-i18n="roommate.again">原班室友再来一局</button>
     </header>
-
-    <!-- ======= Setup panel (visible only before a session exists) ======= -->
-    <section id="rSetup" class="roommate-setup panel">
-      <div class="setup-grid">
-        <div class="setup-col">
-          <h3>开一间公寓</h3>
-          <label class="field">
-            <span>城市</span>
-            <select id="rCity"></select>
+    <div role="alert" id="rError" hidden></div>
+    <section id="rSetup">
+      <section class="room-card setup-place">
+        <canvas id="rPreview" width="640" height="400" aria-label="公寓预览" data-i18n-aria="roommate.preview"></canvas>
+        <div class="setup-form">
+          <h2 data-i18n="roommate.setting">公寓生活</h2>
+          <div id="rPresets" class="r-options">
+            <button data-scene="fresh" data-i18n="roommate.fresh">初次合租</button>
+            <button data-scene="dinner" data-i18n="roommate.dinner">晚餐分工</button>
+            <button data-scene="movie" data-i18n="roommate.movie">周末追剧</button>
+            <button data-scene="quiet" data-i18n="roommate.quiet">作息分歧</button>
+          </div>
+          <label><span data-i18n="roommate.vibe">氛围设定</span>
+            <input id="rVibe" type="text" placeholder="例如，三个程序员合租，周末轮流做饭" data-i18n-placeholder="roommate.vibeHint" />
           </label>
-          <label class="field">
-            <span>公寓氛围(一句话)</span>
-            <input id="rVibe" type="text" placeholder="例如:三个程序员合租,周末轮流做饭" />
-          </label>
-          <div class="setup-row">
-            <label class="field">
-              <span>1 刻 = ? 分钟</span>
-              <input id="rTick" type="number" min="1" max="30" value="5" />
-            </label>
-            <label class="field">
-              <span>最长小时数</span>
-              <input id="rHours" type="number" min="1" max="999" value="24" />
-            </label>
+          <div class="r-times">
+            <label><span data-i18n="roommate.startHour">入住时间</span><select id="rHour" disabled><option value="8">08:00</option></select></label>
+            <label><span data-i18n="roommate.step">每步分钟</span><input id="rTick" type="number" min="1" max="30" required value="5" /></label>
+            <label><span data-i18n="roommate.duration">模拟小时</span><input id="rHours" type="number" min="1" max="999" required value="24" /></label>
           </div>
+          <p id="rLegacy" class="room-note" hidden data-i18n="roommate.legacy">当前服务只支持 08:00 入住。重启新版服务后可选择其他时段。</p>
         </div>
-
-        <div class="setup-col">
-          <div class="picker-head">
-            <h3>同居居民 <b id="rPicked">0</b> / 6</h3>
-            <input id="rFilter" type="search" placeholder="搜名字 / 职业" autocomplete="off" />
-          </div>
-          <p class="roommate-hint">至少 2 人。背景差异越大戏越多——默认随机抽 4 人。</p>
-          <div class="roommate-toolbar">
-            <button class="button" id="rPickRandom">🎲 随机 4 人</button>
-            <button class="button" id="rPickNone">清空</button>
-          </div>
-          <details><summary data-i18n="sample.filter_title">筛选居民</summary><div id="roommateFilters"></div></details>
-          <p id="roommateFilterCount" class="resident-filter-count" role="status"></p>
-          <ul id="rAgents" class="roommate-agent-list"></ul>
+      </section>
+      <section class="room-card setup-cast">
+        <div class="room-row">
+          <h2><span data-i18n="roommate.cast">挑选室友</span> <small><b id="rPicked">0</b> / 6</small></h2>
+          <button class="r-link" id="rPickRandom" data-i18n="roommate.random">随机选 4 人</button>
+          <button class="r-link" id="rPickNone" data-i18n="roommate.clear">清空</button>
         </div>
-      </div>
-
-      <div class="roommate-actions">
-        <button id="rStartBtn" class="button primary big">🛋️ 开始同居</button>
-        <button id="rResumeBtn" class="button" hidden>▶ 继续上一次的会话</button>
-      </div>
+        <div class="r-search">
+          <select id="rCity" aria-label="城市" data-i18n-aria="roommate.city"></select>
+          <input id="rFilter" type="search" placeholder="搜索姓名或职业" aria-label="搜索姓名或职业" data-i18n-placeholder="roommate.search" data-i18n-aria="roommate.search" autocomplete="off" />
+        </div>
+        <details id="rAdvanced"><summary><span data-i18n="sample.filter_title">筛选居民</span>
+          <span id="roommateFilterCount" role="status"></span></summary><div id="roommateFilters"></div>
+          <button id="rReset" class="r-link" data-i18n="roommate.reset">重置筛选</button>
+        </details>
+        <ul id="rAgents"></ul>
+        <div id="rChosen"></div>
+        <div class="r-gate">
+          <label class="r-check"><input id="rAuto" type="checkbox" checked /><span data-i18n="roommate.auto">入住后自动播放</span></label>
+          <button id="rStartBtn" class="button primary" disabled data-i18n="roommate.start">开始同居</button>
+        </div>
+        <p class="room-note" data-i18n="roommate.cost">入住和安排活动不调用模型。推进时间时，室友互动可能调用模型。</p>
+      </section>
     </section>
-
-    <!-- ======= Apartment view (visible once a session is live) ======= -->
-    <section id="rLive" class="roommate-live" hidden>
-      <div class="roommate-toolbar-top panel">
-        <div class="roommate-clock">
-          <span class="clock-label">虚拟时间</span>
-          <b id="rClock">08:00</b>
-        </div>
-        <div class="roommate-controls">
-          <button class="button primary" id="rPauseBtn">⏸ 暂停</button>
-          <button class="button" id="rResumeCtrl" hidden>▶ 继续</button>
-          <div class="speed-group" role="group" aria-label="运行速度">
-            <button class="speed-btn" type="button" data-speed="0.5" title="0.5× — 慢放">0.5×</button>
-            <button class="speed-btn speed-btn-active" type="button" data-speed="1" title="1× — 正常速度">1×</button>
-            <button class="speed-btn" type="button" data-speed="2" title="2× — 快进">2×</button>
-            <button class="speed-btn" type="button" data-speed="4" title="4× — 跳到 4×">4×</button>
+    <section id="rLive" hidden>
+      <div class="room-card room-controls">
+        <div class="room-clock"><b id="rClock"></b><span id="rStatus" role="status"></span></div>
+        <div id="rSummary" class="room-note" hidden></div>
+        <div class="r-transport">
+          <button class="button primary" id="rPauseBtn" data-i18n="roommate.pause">暂停</button>
+          <button class="button primary" id="rResumeCtrl" hidden data-i18n="roommate.play">播放</button>
+          <div class="speed-group" role="group" aria-label="播放速度" data-i18n-aria="roommate.speed">
+            <button data-speed="0.5">0.5×</button><button data-speed="1" aria-pressed="true">1×</button>
+            <button data-speed="2">2×</button><button data-speed="4">4×</button>
           </div>
-          <button class="button" id="rTick1Btn">+1 刻</button>
-          <button class="button" id="rTick6Btn">+6 刻</button>
-          <button class="button subtle" id="rEndBtn">⏹ 结束</button>
+          <button class="button" id="rTick1Btn">+5 min</button>
+          <button class="button" id="rTick6Btn">+30 min</button>
         </div>
-        <div class="roommate-status">
-          <span id="rStatus">运行中</span>
-          <a class="button subtle" id="rExportLink" href="#" download="同居模式.md">⬇ 导出</a>
-        </div>
+        <label class="r-check"><input id="rStopOnChat" type="checkbox" /><span data-i18n="roommate.onChat">遇到对话暂停</span></label>
+        <button class="r-link" id="rEndBtn" data-i18n="roommate.end">结束同居</button>
+        <progress id="rProgress" aria-label="模拟进度" data-i18n-aria="roommate.progress"></progress>
       </div>
-
-      <div class="roommate-board">
-        <section class="panel roommate-apartment">
-          <header class="apartment-head">
-            <h3 id="rAptTitle">🏠 公寓</h3>
-            <p id="rAptVibe" class="apartment-vibe"></p>
-          </header>
-          <div class="apartment-stage">
-            <canvas id="rCanvas" width="640" height="400" aria-label="像素公寓"></canvas>
-            <div id="rBubbles" class="apartment-bubbles" aria-live="polite"></div>
-          </div>
-          <p class="apartment-foot" id="rActivityLine">—</p>
-        </section>
-
-        <aside class="roommate-side">
-          <section class="panel roommate-conversation">
-            <h3>💬 当前对话</h3>
-            <div id="rConversation" class="conversation-feed">
-              <p class="event-empty">点两人的对话暂未开始 — 时间走起来,他们碰到一起就会开聊。</p>
+      <div class="room-board">
+        <div class="room-stack">
+          <section class="room-card r-apartment">
+            <div class="room-row">
+              <h2 id="rAptTitle" data-i18n="roommate.apartment">合租公寓</h2>
+              <button class="r-link" id="rZoom" aria-pressed="false" data-i18n="roommate.zoom">放大公寓</button>
             </div>
+            <div class="r-viewport">
+              <div class="apartment-stage">
+                <canvas id="rCanvas" width="640" height="400" aria-label="像素公寓" data-i18n-aria="roommate.canvas"></canvas>
+                <div id="rBubbles" aria-hidden="true"></div>
+              </div>
+            </div>
+            <p class="room-note" id="rHint" data-i18n="roommate.controlHint">点击家具或室友卡片安排活动。多人可以一起看电视、读书。</p>
+            <p id="rActivityLine" class="r-sr"></p>
           </section>
-
-          <section class="panel roommate-events">
-            <h3>📜 事件流</h3>
-            <ul id="rEvents" class="event-list"></ul>
+          <div class="room-card" id="rHousehold"></div>
+        </div>
+        <aside class="room-stack">
+          <section class="room-card r-chat">
+            <div class="room-row">
+              <h2 data-i18n="roommate.chat">室友对话</h2>
+              <button class="r-link" id="rLatest" data-i18n="roommate.latest">回到最新</button>
+              <button class="button small" id="rPrev" aria-label="上一段" data-i18n-aria="roommate.prev">‹</button>
+              <button class="button small" id="rNext" aria-label="下一段" data-i18n-aria="roommate.next">›</button>
+            </div>
+            <p id="rPending" role="status" hidden></p>
+            <div id="rConversation"></div>
           </section>
-
-          <section class="panel roommate-dashboard">
-            <h3>📊 仪表盘</h3>
-            <div class="dash-block">
-              <h4>心情</h4>
-              <ul id="rMood" class="mood-list"></ul>
+          <section class="room-card r-log">
+            <div class="room-row">
+              <h2 data-i18n="roommate.log">公寓日记</h2>
+              <select id="rWho" data-i18n-aria="roommate.who" aria-label="按室友筛选"></select>
             </div>
-            <div class="dash-block">
-              <h4>关系</h4>
-              <div id="rRelations" class="relation-grid"></div>
+            <div id="rKinds" class="r-options">
+              <button data-kind="all" data-i18n="roommate.all">全部</button>
+              <button data-kind="interact" data-i18n="roommate.talks">对话</button>
+              <button data-kind="direct" data-i18n="roommate.orders">安排</button>
+              <button data-kind="activity" data-i18n="roommate.actions">日常</button>
             </div>
-            <p class="dash-tally" id="rTally">—</p>
+            <ul id="rEvents"></ul>
+            <p id="rTally" class="room-note"></p>
+          </section>
+          <section class="room-card r-people">
+            <h2 data-i18n="roommate.relations">室友关系</h2>
+            <div id="rRelations"></div>
           </section>
         </aside>
       </div>
     </section>
+    <dialog id="rRecords" class="room-card" aria-labelledby="rHistoryTitle">
+      <div class="room-row"><h2 id="rHistoryTitle" data-i18n="roommate.history">公寓记录</h2>
+        <form method="dialog"><button class="button small" data-i18n="sd.close">关闭</button></form>
+      </div>
+      <p class="room-note" data-i18n="roommate.retain">重启服务会清空公寓记录。想保留这段同住经历，请先下载日记。</p>
+      <div id="rSessions"></div>
+    </dialog>
+    <dialog id="rEndDialog" class="room-card" aria-labelledby="rFinishTitle">
+      <h2 id="rFinishTitle" data-i18n="roommate.confirmEnd">结束这次同居？</h2>
+      <p data-i18n="roommate.endHint">结束后只能回看。想稍后继续，可以返回选人，之后从公寓记录进入。</p>
+      <form method="dialog" class="room-row">
+        <button class="button" value="cancel" autofocus data-i18n="roommate.cancel">取消</button>
+        <button class="button danger" value="end" data-i18n="roommate.end">结束同居</button>
+      </form>
+    </dialog>
   </main>
-
   <script src="/site/dashboard/i18n.js"></script>
   <script src="/site/dashboard/resident-filters.js"></script>
-  <script src="/site/dashboard/roommate.js?v=20261110-continuity1"></script>
+  <script src="/site/dashboard/roommate-actions.js"></script>
+  <script src="/site/dashboard/roommate.js?v=20261213"></script>
 </body>
 </html>

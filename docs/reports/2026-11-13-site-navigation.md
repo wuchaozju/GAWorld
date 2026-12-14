@@ -46,9 +46,9 @@
 
 截图与完整测试日志保存在 `output/playwright/navigation-2026-11-13/`（本地产物，不纳入提交）：
 
-- [首页调整前 · 桌面](../../output/playwright/navigation-2026-11-13/home-before-desktop.png) / [调整后 · 桌面](../../output/playwright/navigation-2026-11-13/home-after-desktop.png)
-- [首页调整前 · 手机](../../output/playwright/navigation-2026-11-13/home-before-mobile.png) / [调整后 · 手机](../../output/playwright/navigation-2026-11-13/home-after-mobile.png)
-- [手机首页展开导航](../../output/playwright/navigation-2026-11-13/home-menu-mobile.png)
-- [控制台调整前 · 桌面](../../output/playwright/navigation-2026-11-13/console-before-desktop.png) / [调整后 · 桌面](../../output/playwright/navigation-2026-11-13/console-after-desktop.png)
-- [控制台调整前 · 手机](../../output/playwright/navigation-2026-11-13/console-before-mobile.png) / [调整后 · 手机](../../output/playwright/navigation-2026-11-13/console-after-mobile.png)
-- [深色手机工具菜单](../../output/playwright/navigation-2026-11-13/console-tools-dark-mobile.png) / [深色手机导航抽屉](../../output/playwright/navigation-2026-11-13/console-drawer-dark-mobile.png)
+- 首页调整前 · 桌面：`home-before-desktop.png` / 调整后 · 桌面：`home-after-desktop.png`
+- 首页调整前 · 手机：`home-before-mobile.png` / 调整后 · 手机：`home-after-mobile.png`
+- 手机首页展开导航：`home-menu-mobile.png`
+- 控制台调整前 · 桌面：`console-before-desktop.png` / 调整后 · 桌面：`console-after-desktop.png`
+- 控制台调整前 · 手机：`console-before-mobile.png` / 调整后 · 手机：`console-after-mobile.png`
+- 深色手机工具菜单：`console-tools-dark-mobile.png` / 深色手机导航抽屉：`console-drawer-dark-mobile.png`

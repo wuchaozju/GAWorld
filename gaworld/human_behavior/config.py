@@ -167,9 +167,14 @@ def resolve(config: object = None) -> dict[str, Any]:
     for field in ("clock_resolution_s", "report_interval_s", "determinism"):
         if simulation[field] != DEFAULTS["simulation"][field]:
             raise HBEError("UNSUPPORTED_FEATURE", f"unsupported simulation.{field}")
-    for section in ("data", "routine"):
-        if result[section] != DEFAULTS[section]:
-            raise HBEError("UNSUPPORTED_FEATURE", f"unsupported {section} parameters")
+    if result["data"] != DEFAULTS["data"]:
+        raise HBEError("UNSUPPORTED_FEATURE", "unsupported data parameters")
+    routine = result["routine"]
+    if routine != DEFAULTS["routine"]:
+        if routine != DEFAULTS["routine"] | {"model": "needs_first"}:
+            raise HBEError("UNSUPPORTED_FEATURE", "unsupported routine parameters")
+        if not needs["enabled"] or decision["enabled"]:
+            raise HBEError("CONFIG_INVALID", "needs_first requires needs and an inactive deliberation gate")
     if result["output"]["episode_format"] != "jsonl" or result["output"]["include_raw_prompts"]:
         raise HBEError("UNSUPPORTED_FEATURE", "output format/raw prompts")
     if (

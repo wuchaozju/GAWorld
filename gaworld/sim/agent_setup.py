@@ -57,7 +57,11 @@ def build_agent(
     runs; ``None`` means "ask the config".
     """
     row = df[df["id"] == agent_id].iloc[0]
-    text = parse_profile(load_profile_from_md(agent_id, md_path=md_path))
+    # An optional column added to an old city leaves pandas NaN in every
+    # untouched row. Keep the profile fallback for those residents.
+    metadata = row.reindex(["employment", "industry", "monthly_income"]).fillna("")
+    block = load_profile_from_md(agent_id, md_path=md_path)
+    text = parse_profile(block)
     agent = {
         "id": agent_id,
         **text,
@@ -66,8 +70,8 @@ def build_agent(
         "residence": row.get("residence", ""),
         # Fitted by the population synthesiser. Absent on hand-written or
         # pre-2026-09 corpora, where the profile prose remains the only source.
-        "employment": _safe_text(row.get("employment", "")),
-        "industry": _safe_text(row.get("industry", "")),
+        "employment": _safe_text(metadata["employment"]),
+        "industry": _safe_text(metadata["industry"]),
         "state": {
             "emotion": float(row["emotion"]),
             "stress": float(row["stress"]),
@@ -90,9 +94,17 @@ def build_agent(
         "memory": [],
         "social_neighbors": [],
     }
+    if (CONFIG.get("education") or {}).get("enabled"):
+        from gaworld.population.education import education_attributes
+
+        evidence = {
+            k: row.get(k) if k in row and row.get(k) == row.get(k) else ""
+            for k in ("education", "student_status", "job")
+        }
+        agent.update(education_attributes(evidence, block))
     # The CSV figure is the synthesiser's own number; the profile prose is a
     # rendering of it, so prefer the column when the corpus has one.
-    csv_income = str(row.get("monthly_income", "") or "").strip()
+    csv_income = _safe_text(metadata["monthly_income"])
     if csv_income:
         try:
             agent["monthly_income"] = float(csv_income)

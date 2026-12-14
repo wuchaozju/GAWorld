@@ -12,6 +12,7 @@ from typing import Any
 
 from gaworld.accounts import policy
 from gaworld.city.config import AGENT_FILES, RUN_PATHS
+from gaworld.knowledge.place_library import frozen_data
 from gaworld.research import batches
 from gaworld.settings.overrides import deep_update
 
@@ -20,6 +21,8 @@ FILES = {
     "md_path",
     "map_path",
     "real_map_path",
+    "place_library.city_path",
+    "place_library.country_path",
     "personality.profile_path",
     "family.overrides_path",
 }
@@ -46,6 +49,7 @@ EXTRA_PARAMS = {
     "tick_minutes",
     "steps_per_day",
     "public_sector",
+    "country",
     "calendar",
     "long_run",
     "group",
@@ -269,12 +273,13 @@ def snapshot(
             if key == "csv_path":
                 raise ValueError("城市居民 CSV 不存在")
             continue
-        data = path.read_bytes()
+        is_library = key.startswith("place_library.")
+        data = frozen_data(path) if is_library else path.read_bytes()
         if len(data) > 20_000_000:
             raise ValueError("输入文件超过 20 MB，无法形成便携实验包")
         sha = hashlib.sha256(data).hexdigest()
         directory.mkdir(parents=True, exist_ok=True)
-        filename = key.replace(".", "-") + "-" + sha[:16] + path.suffix
+        filename = key.replace(".", "-") + "-" + sha[:16] + (".json" if is_library else path.suffix)
         (directory / filename).write_bytes(data)
         assets[key] = {"sha256": sha, "path": str(directory / filename)}
     with open(assets["csv_path"]["path"], encoding="utf-8-sig", newline="") as handle:

@@ -65,6 +65,12 @@ def test_a01_flags_a_single_seed():
     assert by_id(result, "A01")["severity"] == "major"
 
 
+def test_a01_does_not_claim_a_repeat_for_an_unmeasured_hypothesis():
+    scores = evaluation(hypotheses=[{"id": "H2", "verdict": "unmeasured", "seeds_with_data": 0}])
+    detail = by_id(audit.run_checks(context(evaluation=scores)), "A01")["detail"]
+    assert "H2" in detail and "不足两次" in detail
+
+
 def test_a01_is_stable_with_two_seeds():
     result = audit.run_checks(
         context(

@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="timeslip.page_title">GAWorld · 穿越历史</title>
-  <meta name="description" data-i18n-content="timeslip.meta_description" content="GAWorld 穿越历史 — 几位居民被扔进真实的朝代，面对历史时刻用古人的口吻应对，每一幕都同时露出他们的现代内心独白。" />
+  <meta name="description" data-i18n-content="timeslip.meta_description" content="选择历史背景和 2–8 位模拟居民，逐幕对照角色的台词和内心独白。" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/games.css" />
@@ -20,10 +20,8 @@
         <div class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></div>
         <div class="brand-copy">
           <p class="kicker" data-i18n="timeslip.kicker">GAWorld Playground · Timeslip</p>
-          <h1 data-i18n="timeslip.headline">穿越历史:让居民回到某个朝代</h1>
-          <p class="sub" data-i18n="timeslip.sub">
-            选一个朝代、几个居民，看他们用古人口吻应对那个时代的真实时刻。古人口吻要挂得上礼数，现代内心独白是这位居民真实人格在那处境里会想到的——两张嘴同时亮出来。
-          </p>
+          <h1 data-i18n="timeslip.headline">穿越到古代，居民会怎么说、怎么想？</h1>
+          <p class="sub" data-i18n="timeslip.sub">选择一个朝代和 2–8 位居民。每一幕都能看到角色用当时的口吻说了什么，心里又在想什么。情节由模型根据历史背景和居民档案创作。</p>
         </div>
       </div>
       <div class="top-actions">
@@ -51,23 +49,23 @@
         <div id="tCustomBlock" hidden>
           <label class="field">
             <span data-i18n="timeslip.custom_name_label">朝代名</span>
-            <input id="tCustomName" type="text" data-i18n-placeholder="timeslip.custom_name_placeholder" placeholder="例如:北宋 汴京 / 民国 武汉 1938" />
+            <input id="tCustomName" type="text" data-i18n-placeholder="timeslip.custom_name_placeholder" placeholder="例如：北宋 汴京 / 民国 武汉 1938" />
           </label>
           <label class="field">
             <span data-i18n="timeslip.custom_frame_label">时代背景</span>
             <textarea id="tCustomFrame" data-i18n-placeholder="timeslip.custom_frame_placeholder" placeholder="一句话交代这个时代发生了什么。"></textarea>
           </label>
           <label class="field">
-            <span data-i18n="timeslip.custom_stages_label">一幕一幕发生的事(每行一幕,至少两行)</span>
-            <textarea id="tCustomStages" rows="6" data-i18n-placeholder="timeslip.custom_stages_placeholder" placeholder="例如:&#10;府衙里的米只够三天&#10;夜里有人敲门,要借粮&#10;..."></textarea>
+            <span data-i18n="timeslip.custom_stages_label">各幕情境（每行一幕，至少两行）</span>
+            <textarea id="tCustomStages" rows="6" data-i18n-placeholder="timeslip.custom_stages_placeholder" placeholder="例如:&#10;府衙里的米只够三天&#10;夜里有人敲门，要借粮&#10;..."></textarea>
           </label>
         </div>
 
         <label class="field">
           <span data-i18n="timeslip.stages_label">演几幕</span>
-          <input id="tStages" type="number" min="2" max="8" value="4" />
+          <input id="tStages" type="number" min="2" max="8" value="4" aria-describedby="tCost" />
         </label>
-        <p id="tCost" class="disaster-hint"></p>
+        <p id="tCost" class="disaster-hint" role="status"></p>
 
         <div class="disaster-block">
           <h4>
@@ -75,7 +73,7 @@
             <b id="tCount">0</b>
           </h4>
           <p class="disaster-hint" data-i18n="timeslip.roster_hint">
-            点「选」把人加进队伍，再点一次取消。古今之间的张力来自他们真正的职业、年龄、价值观——选同样一行的人，演出来会很像。
+            选择 2–8 位居民。点“选”加入队伍，再点一次移出。
           </p>
           <div class="disaster-toolbar">
             <button class="button" id="tPickRandom" data-i18n="timeslip.pick_random">🎲 随机 6 人</button>
@@ -109,12 +107,13 @@
 
         <div id="tResult" hidden>
           <section id="tScoreboard" class="timeslip-scoreboard"></section>
+          <p class="disaster-hint" data-i18n="timeslip.scores_note">每项满分 100。时代用语看台词长度和特定词语，完整度看台词与独白是否写全、字数是否足够。台词与独白反差根据台词中的顺从用语和独白中的特定词语估算。分数只供游戏比较，具体含义请结合原文判断。</p>
           <section id="tStagesBlock" class="timeslip-stages"></section>
           <section id="tRoster" class="timeslip-roster"></section>
           <section id="tEssay" class="timeslip-essay"></section>
         </div>
 
-        <p id="tIdle" class="disaster-idle" data-i18n="timeslip.idle_hint">左边选一个朝代、几个人，点「开始穿越」。</p>
+        <p id="tIdle" class="disaster-idle" data-i18n="timeslip.idle_hint">选好朝代和居民，设置幕数，再点“开始穿越”。</p>
       </section>
     </section>
   </main>

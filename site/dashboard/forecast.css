@@ -1,93 +1,101 @@
-/* 未来预测 tab — the three evidence tracks sit side by side, and every
-   surface names a token so the dark theme stays readable. */
-/* One column: the pane's children are a flat stack, so the two-column grid
-   .rw-main inherits from the workbench would interleave them. */
-.fc-pane { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
-.fc-form { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
-.fc-field { display: grid; gap: .3rem; }
-/* The custom-event fields are hidden with the attribute; the pane owns
-   that rule itself rather than relying on another stylesheet's. */
-.fc-field[hidden] { display: none; }
-.fc-field label { color: var(--muted); font-size: .86rem; }
-.fc-tracks { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
-.fc-track { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; }
-.fc-track h4 { margin: 0 0 .5rem; font-size: .95rem; }
-.fc-big { font-size: 2rem; font-weight: 700; margin: .25rem 0 .5rem; }
-.fc-note { color: var(--muted); font-size: .88rem; line-height: 1.6; margin: .25rem 0; }
-.fc-note-dim { opacity: .8; }
-.fc-disclaimer { color: var(--muted); font-size: .88rem; line-height: 1.7; }
-.fc-agreement { font-weight: 600; }
-.fc-tracks .fc-agreement { grid-column: 1 / -1; margin: 0; }
-
-/* The explainer: plain language, before the form. Every surface names a
-   token so the dark theme stays readable. */
-.fc-explainer { display: grid; gap: .75rem; }
-.fc-explainer h2 { margin: 0; font-size: 1.05rem; line-height: 1.5; }
-.fc-kicker {
-  margin: 0; color: var(--muted); font-size: .78rem; letter-spacing: .08em;
-  text-transform: uppercase;
-}
-.fc-explainer p { margin: 0; font-size: .93rem; line-height: 1.75; }
-.fc-explainer strong { color: var(--ink); }
-/* A bold lead and the sentence after it are two translated strings, so
-   they meet without a space. English needs one, Chinese does not — the
-   margin is scoped to the language. */
-html[lang="en"] .fc-lead-body { padding-left: .28em; }
-.fc-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: .4rem; }
-.fc-steps li { font-size: .93rem; line-height: 1.7; }
-.fc-more {
-  border: 1px solid var(--line); border-radius: 8px; padding: .5rem .75rem;
-  background: var(--card);
-}
-.fc-more > summary { cursor: pointer; font-size: .9rem; font-weight: 600; }
-.fc-more[open] > summary { margin-bottom: .5rem; }
-.fc-defs { margin: 0; display: grid; gap: .15rem; }
-.fc-defs dt { font-size: .88rem; font-weight: 600; margin-top: .45rem; }
-.fc-defs dd { margin: 0 0 0; color: var(--muted); font-size: .87rem; line-height: 1.65; }
-.fc-defs dd strong { color: var(--ink); }
-
-/* The bands, with the run's own band marked. */
-.fc-bands { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .3rem; }
-.fc-band {
-  display: grid; gap: .1rem .6rem; grid-template-columns: 6.5rem 1fr;
-  border-left: 3px solid var(--line); padding: .25rem .6rem; border-radius: 0 6px 6px 0;
-}
-.fc-band-range { color: var(--muted); font-size: .84rem; }
-.fc-band-label { font-size: .88rem; font-weight: 600; }
-.fc-band-gloss { grid-column: 2; color: var(--muted); font-size: .84rem; line-height: 1.6; }
-.fc-band-now {
-  grid-column: 2; justify-self: start; margin-top: .2rem;
-  background: var(--green-soft); color: var(--ink);
-  border: 1px solid var(--line); border-radius: 999px;
-  padding: 0 .5rem; font-size: .76rem;
-}
-.fc-band.is-current { border-left-color: var(--accent, var(--ink)); }
-.fc-band.is-current .fc-band-label { color: var(--ink); }
-
-/* The verdict's plain reading. */
-.fc-verdict-reading { font-size: .93rem; line-height: 1.7; margin: .25rem 0 .5rem; }
-.fc-warn { color: var(--ink); border-left: 3px solid var(--amber); padding-left: .6rem; }
-
-/* The evidence behind the numbers: the events and the residents' words. */
-.fc-hit { margin-top: .4rem; }
-.fc-hits { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .3rem; }
-.fc-hits li { font-size: .87rem; line-height: 1.6; }
-.fc-hit-meta { color: var(--muted); font-size: .8rem; margin-left: .4rem; }
-.fc-answers { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .45rem; }
-.fc-answers li { font-size: .87rem; line-height: 1.65; }
-.fc-answer-who { font-weight: 600; margin-right: .4rem; }
-.fc-answer-says {
-  color: var(--ink); background: var(--green-soft); border-radius: 999px;
-  padding: 0 .45rem; font-size: .78rem; margin-right: .4rem;
-}
-.fc-answer-line { color: var(--muted); }
-
-/* The reminders at the bottom of the pane. */
-.fc-remind h3 { margin: 0 0 .5rem; font-size: .95rem; }
-.fc-reminds { margin: 0; padding-left: 1.2rem; display: grid; gap: .3rem; }
-.fc-reminds li { font-size: .89rem; line-height: 1.7; color: var(--muted); }
-
+/* Forecast lives inside the research workbench and shares its light/dark tokens. */
 .rw-forecast-intro { display: none; }
 .studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-default-intro,
 .studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-topmeta { display: none; }
 .studio-shell:has(#rwTabForecast[aria-selected="true"]) .rw-forecast-intro { display: block; }
+
+.fc-pane {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  font-size: var(--fs-base);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+.fc-pane [hidden], .fc-pane p:empty, #fcResidentTrack:empty { display: none; }
+.fc-pane .rw-card { min-width: 0; }
+.fc-pane h2, .fc-pane h3, .fc-pane p { margin: 0; }
+.fc-pane h3 { font-size: var(--fs-md); }
+.fc-note { color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+.fc-warn { color: var(--amber); }
+#fcProgress.is-error { color: var(--red); }
+.fc-pane summary { cursor: pointer; color: var(--green); font-weight: 600; }
+.fc-pane summary:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.fc-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.fc-field { min-width: 0; display: grid; gap: 5px; align-content: start; }
+.fc-field label { font-weight: 600; color: var(--ink-soft); font-size: var(--fs-sm); }
+.fc-field :is(input, select, textarea) { min-width: 0; width: 100%; min-height: 40px; font-size: var(--fs-base); }
+.fc-wide { grid-column: span 2; }
+#fcCustomWrap, #fcEventNote, .fc-options { margin-top: 14px; }
+.fc-plan {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 16px;
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+  padding: 11px 14px;
+}
+.fc-plan strong { color: var(--green); }
+#fcEventNote > p { margin: 7px 0 0; }
+.fc-options { border-top: 1px solid var(--line); padding: 12px 0; }
+#fcSettingsSummary { margin-left: 14px; }
+.fc-options .fc-fields { margin: 10px 0 7px; }
+.fc-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+#fcEstimate { font-size: var(--fs-sm); color: var(--muted); }
+#fcEstimate strong { font-size: var(--fs-base); color: var(--ink); }
+.fc-setup #fcStart { padding: 0 24px; min-height: 41px; font-size: var(--fs-base); }
+#fcProgress, #fcChanged { margin-top: 8px; }
+
+.fc-results { font-variant-numeric: tabular-nums; }
+#fcVerdict { display: flex; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; justify-content: space-between; }
+#fcVerdict h2 { font-size: 18px; font-weight: 650; }
+#fcVerdict h2 span { font-size: var(--fs-sm); color: var(--green); margin-right: 14px; }
+.fc-tracks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 14px 0 8px;
+  padding: 15px 0 9px;
+  border-top: 1px solid var(--line);
+}
+.fc-tracks section { min-width: 0; padding-right: 20px; }
+.fc-tracks section + section { border-left: 1px solid var(--line); padding: 0 0 0 24px; }
+.fc-tracks h3 { font-size: var(--fs-base); }
+.fc-tracks p { margin-top: 4px; }
+.fc-tracks .fc-big { font-size: clamp(19px, 2.1vw, 25px); color: var(--green); font-weight: 650; line-height: 1.5; }
+.fc-more { margin: 8px 0; font-size: var(--fs-sm); }
+.fc-more[open] > summary, .fc-more > p { margin-bottom: 8px; }
+.fc-list { list-style: none; padding: 0; margin: 0; }
+.fc-list li { padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.fc-list strong { margin-right: 10px; }
+.fc-bands { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 0; }
+.fc-band { background: var(--sunken); color: var(--muted); padding: 8px 12px; }
+.fc-band span { display: block; }
+.fc-band.is-current { color: var(--green); background: var(--green-soft); font-weight: 650; }
+.fc-impact { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+.fc-impact > p { margin: 6px 0 12px; }
+.fc-measures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--sunken); border-radius: var(--radius-sm); margin-bottom: 10px; }
+.fc-measures > div { display: grid; padding: 12px 16px; }
+.fc-measures b { font-size: var(--fs-lg); }
+.fc-impact table { white-space: nowrap; }
+.fc-impact .rw-table th[scope="row"] { font-size: var(--fs-sm); color: var(--ink); }
+@media (max-width: 760px) {
+  .fc-pane .rw-card { padding: 15px; }
+  .fc-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .fc-fields > :first-child, .fc-options .fc-fields > :last-child, #fcCustomWrap > * { grid-column: 1 / -1; }
+  .fc-options .fc-fields > :first-child { grid-column: auto; }
+  .fc-plan { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 10px 12px; }
+  .fc-plan strong:not(:first-child) { margin-top: 5px; }
+  #fcSettingsSummary { display: block; margin: 4px 0 0; }
+  .fc-tracks { grid-template-columns: minmax(0, 1fr); }
+  .fc-tracks section { padding: 0; }
+  .fc-tracks section + section { border: 0; border-top: 1px solid var(--line); margin-top: 14px; padding: 14px 0 0; }
+  .fc-bands { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fc-measures { grid-template-columns: minmax(0, 1fr); }
+  .fc-measures > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; padding: 8px 12px; }
+  .fc-measures b { font-size: var(--fs-md); }
+  .fc-measures span { margin-left: auto; }
+}
+@media (max-width: 510px) {
+  .fc-actions { flex-direction: column; align-items: stretch; }
+  .fc-setup #fcStart { min-height: 44px; }
+  #fcVerdict h2 span { display: block; margin: 0; }
+}

@@ -16,9 +16,42 @@
   </div>
   <template id="localWorkspace">
     <header class="workspace-welcome">
-      <p class="eyebrow">GAWORLD / WORKSPACE</p>
-      <h1 data-i18n="workspace.local_title">从这里，开始你的研究。</h1>
-      <p class="muted" data-i18n="workspace.local_description">构建城市与居民，开展实验，回看结果。所有工具都在同一个工作空间。</p>
+      <svg class="workspace-map" aria-hidden="true" viewBox="0 0 460 260" fill="none">
+        <defs>
+          <pattern id="streets" width="80" height="40" patternUnits="userSpaceOnUse">
+            <path d="M0 0 80 40M0 40 80 0" stroke="#87e6c1" opacity=".22"/>
+          </pattern>
+          <g id="tower" stroke="#8edabb" stroke-linejoin="round">
+            <path d="M0 0 -24-12v-60l24-12 24 12v60Z" fill="#10564c"/>
+            <path d="M0 0v-60l24-12v60Z" fill="#0a3a37"/>
+            <path d="m0-60-24-12 24-12 24 12Z" fill="#32886b"/>
+            <path opacity=".52" d="m-19-58 14 7m-14 2 14 7m-14 2 14 7m-14 2 14 7m-14 2 14 7M6-50v37m6-40v37m6-40v37"/>
+          </g>
+          <g id="district">
+            <use href="#tower" transform="translate(-24 5) scale(.72 .55)"/>
+            <use href="#tower" transform="translate(9 -9) scale(.68 1.1)"/>
+            <use href="#tower" transform="translate(39 10) scale(.55 .66)"/>
+            <use href="#tower" transform="translate(6 24) scale(.92 .42)"/>
+          </g>
+          <g id="waypoint" fill="#9ff9bc">
+            <circle r="12" opacity=".15"/><circle r="5" stroke="#134d41" stroke-width="2"/>
+          </g>
+        </defs>
+        <path fill="url(#streets)" d="M0 0h460v260H0z"/>
+        <path d="M-20 180 200 70l116 58 160-80M90 270l160-80 160 80M300 290l180-90" stroke="#9aecd0" stroke-width="5" opacity=".23"/>
+        <use href="#district" transform="translate(156 117) scale(.72)"/>
+        <use href="#district" transform="translate(300 137) scale(1.27)"/>
+        <use href="#district" transform="translate(433 87) scale(.64)"/>
+        <use href="#district" transform="translate(90 235) scale(.73)"/>
+        <use href="#district" transform="translate(410 218) scale(.92)"/>
+        <path stroke="#96e6ba" stroke-dasharray="4 5" stroke-width="1.6" d="M-20 138 110 73l123 61 124-62 78 39 47-24M233 134v55l110 55 135-68M233 189l-142 71"/>
+        <use href="#waypoint" x="110" y="73"/><use href="#waypoint" x="233" y="134"/>
+        <use href="#waypoint" x="357" y="72"/><use href="#waypoint" x="435" y="111"/>
+        <use href="#waypoint" x="233" y="189"/><use href="#waypoint" x="343" y="244"/>
+      </svg>
+      <p class="eyebrow">GAWorld / Workspace</p>
+      <h1 data-i18n="workspace.local_title">从哪里开始？</h1>
+      <p class="muted" data-i18n="workspace.local_description">第一次使用，可以先选城市和居民，再到控制台运行仿真。已有结果可直接到「回放与分析」查看。</p>
       <div class="toolbar">
         <a class="button" href="/console#research" data-i18n="workspace.new_research">新建研究 ↗</a>
         <a class="button secondary" href="/console#dashboard" data-i18n="workspace.simulation">打开仿真控制台</a>
@@ -27,33 +60,40 @@
     <div class="section-head"><h2 data-i18n="workspace.tools_title">选择下一步</h2></div>
     <div class="grid workspace-start">
       <a class="card" href="/console#city">
-        <p class="eyebrow">01 / BUILD</p><h3 data-i18n="nav.city">城市</h3>
-        <p class="muted" data-i18n="workspace.city_note">创建或选择城市，让研究有具体的生活场景。</p>
-        <span class="workspace-card-link" data-i18n="workspace.open_tool">打开工具 ↗</span>
+        <svg aria-hidden="true" class="tool-icon" viewBox="0 0 24 24"><path d="M2 21h20M4 21V4h10v17m0-12h6v12M8 8h2m-2 4h2m-2 4h2m7-3h.1m-.1 4h.1"/></svg>
+        <h3 data-i18n="city.management">城市管理</h3>
+        <p class="muted" data-i18n="workspace.city_note">选择已有城市，或创建一座有地图和居民的新城市。</p>
+        <svg aria-hidden="true" class="tool-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg>
       </a>
-      <a class="card" href="/console#population">
-        <p class="eyebrow">02 / POPULATION</p><h3 data-i18n="nav.population">人口与群体</h3>
-        <p class="muted" data-i18n="workspace.population_note">设置人口结构，为你的问题准备合适的居民群体。</p>
-        <span class="workspace-card-link" data-i18n="workspace.open_tool">打开工具 ↗</span>
+      <a class="card" href="/console#city?tab=population">
+        <svg aria-hidden="true" class="tool-icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 5a3.5 3.5 0 0 1 0 6.5M17 14a6 6 0 0 1 5 6"/></svg>
+        <h3 data-i18n="nav.population">人口与群体</h3>
+        <p class="muted" data-i18n="workspace.population_note">设置年龄、职业等条件，生成或导入一批居民。</p>
+        <svg aria-hidden="true" class="tool-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg>
       </a>
       <a class="card" href="/console#studio">
-        <p class="eyebrow">03 / AGENTS</p><h3 data-i18n="nav.studio">智能体工作台</h3>
+        <svg aria-hidden="true" class="tool-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="9" cy="10" r="2.5"/><path d="M5 17a4 4 0 0 1 8 0m2-8h4m-4 4h3"/></svg>
+        <h3 data-i18n="nav.studio">智能体工作台</h3>
         <p class="muted" data-i18n="workspace.studio_note">查看和编辑居民的身份、性格、记忆与关系。</p>
-        <span class="workspace-card-link" data-i18n="workspace.open_tool">打开工具 ↗</span>
+        <svg aria-hidden="true" class="tool-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg>
       </a>
       <a class="card" href="/console#analytics">
-        <p class="eyebrow">04 / RESULTS</p><h3 data-i18n="nav.analytics">回放与分析</h3>
+        <svg aria-hidden="true" class="tool-icon" viewBox="0 0 24 24"><path d="M3 3v17h18M7 16v-4m5 4V8m5 8v-6M6 8l6-5 5 3 4-4"/></svg>
+        <h3 data-i18n="nav.analytics">回放与分析</h3>
         <p class="muted" data-i18n="workspace.analytics_note">回看仿真过程，查看数据、比较变化并导出结果。</p>
-        <span class="workspace-card-link" data-i18n="workspace.open_tool">打开工具 ↗</span>
+        <svg aria-hidden="true" class="tool-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg>
       </a>
     </div>
-    <p class="workspace-local-note" data-i18n="workspace.local_note">当前使用本地工作空间。城市、居民与研究结果由左侧工具统一管理。</p>
+    <div class="storage-note">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>
+      <p class="workspace-local-note" data-i18n="workspace.local_note">本地工具无需登录。城市、居民和运行结果保存在运行 GAWorld 的电脑上。登录后可把研究保存到个人账号。</p>
+    </div>
   </template>
   <template id="accountWorkspace">
     <header class="workspace-welcome">
       <p class="eyebrow">GAWORLD / WORKSPACE</p>
       <h1 data-i18n="workspace.account_title">个人内容需要账号</h1>
-      <p class="muted" data-i18n="workspace.account_note">个人研究列表、发布记录和账号设置需要个人账号。你仍可从空间总览使用研究和仿真工具。</p>
+      <p class="muted" data-i18n="workspace.account_note">登录后可以保存研究、发布成果或更改账号设置。也可以返回空间总览，继续使用本地工具。</p>
       <div class="toolbar"><a class="button" href="/console#workspace" data-i18n="workspace.back_overview">返回空间总览</a></div>
     </header>
   </template>

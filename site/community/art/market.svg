@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180">
+  <defs>
+    <pattern id="dapple" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path stroke="#613513" stroke-opacity=".28" d="M0 0h1M2 2h1"/>
+    </pattern>
+    <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(31)">
+      <path stroke="#4c341e" stroke-opacity=".44" stroke-width="1.4" d="M0 0v5"/>
+    </pattern>
+    <g id="canvas">
+      <path fill="#72882d" d="M0 0h29v39h-29z"/>
+      <path fill="#445b27" d="M0 38h29v5a14.5 13 0 0 1-29 0Z"/>
+      <path fill="#ffedbb" d="M29 0h29v39H29Z"/>
+      <path fill="#f4c478" d="M29 38h29v5a14.5 13 0 0 1-29 0Z"/>
+    </g>
+    <g id="jar">
+      <path fill="#e9b558" d="M-7 0v-18l2-2v-3H5v3l2 2V0Z"/>
+      <path fill="currentColor" d="M-6-16H6V-1H-6Z"/>
+      <path stroke="#203f2f" stroke-width="3" d="M-6-24H6"/>
+      <path stroke="#ffe5a6" stroke-width="6" d="M-7-9H7"/>
+      <path stroke="#fffad4" d="M-5-16v12"/>
+    </g>
+    <g id="jars">
+      <use href="#jar" color="#a44723"/>
+      <use href="#jar" x="18" color="#aa5129"/>
+      <use href="#jar" x="36" color="#c46622"/>
+      <use href="#jar" x="54" color="#8e912a"/>
+      <use href="#jar" x="72" color="#80821e"/>
+    </g>
+    <g id="apple">
+      <circle r="9" fill="#7d341c"/>
+      <circle r="8.5" cy="-1" cx="-.8" fill="currentColor"/>
+      <path fill="#fff6b2" opacity=".7" d="M-7-2q0-5 6-5-3 1-6 5Z"/>
+      <path fill="#365829" d="M0-8q1-7 9-6-2 6-9 6Z"/>
+      <path stroke="#684021" stroke-width="1.5" d="M0-6l-2-6"/>
+    </g>
+    <g id="pile">
+      <use href="#apple" x="23" y="-16"/>
+      <use href="#apple" x="40" y="-20"/>
+      <use href="#apple" x="57" y="-14"/>
+      <use href="#apple" x="12" y="-7"/>
+      <use href="#apple" x="29" y="-6"/>
+      <use href="#apple" x="46" y="-8"/>
+      <use href="#apple" x="64" y="-5"/>
+      <use href="#apple" x="3" y="4"/>
+      <use href="#apple" x="19" y="5"/>
+      <use href="#apple" x="36" y="5"/>
+      <use href="#apple" x="53" y="4"/>
+      <use href="#apple" x="70" y="4"/>
+    </g>
+    <pattern id="weave" width="10" height="6" patternUnits="userSpaceOnUse">
+      <rect fill="#bd6d27" width="10" height="6"/>
+      <path stroke="#edaa45" stroke-width="2" d="M0 2h8M5 5h5M0 5h3"/>
+    </pattern>
+    <g id="basket">
+      <use href="#pile"/>
+      <path fill="url(#weave)" d="M-9 5h92q-4 30-29 30H20Q-6 35-9 5Z"/>
+      <path fill="#6e3f13" d="M-8 8h91l-1 4H-7Z"/>
+      <path stroke="#f0b949" stroke-width="5" d="M-11 6H85"/>
+      <path stroke="#aa6425" stroke-width="5" stroke-dasharray="1.5 3" d="M-11 6H85"/>
+    </g>
+    <g id="greens">
+      <path fill="#295021" d="M0 0q-29-15-26-38 19 3 22 21-14-27 6-34 9 12 2 33 6-22 22-22Q25-11 0 0Z"/>
+      <path fill="#789a27" d="M0 0Q-9-33 2-46q8 20-2 46m0-5q1-19 22-29Q7-21 0-5M-2-2q-22-5-24-36 19 13 24 36Z"/>
+      <path stroke="#b0b434" fill="none" d="M-2-2q-1-17 3-39m-3 39-20-29M0-5l18-25"/>
+    </g>
+    <g id="shelf">
+      <path fill="#6b6526" d="M0 0h99v62H0Z"/>
+      <path fill="#243f2a" d="M4 0h91v62H4Z"/>
+      <use href="#jars" x="13" y="54"/>
+      <path fill="#b87636" d="M0 54h99v7H0Z"/>
+      <path stroke="#feb953" stroke-width="2" d="M0 54h99"/>
+    </g>
+    <g id="sprig">
+      <path fill="none" stroke="#2c5227" stroke-width="2" d="M0 0q0 30 31 59"/>
+      <path fill="currentColor" d="M1 6Q8-6 27 2 20 14 1 6ZM4 19Q-3 5-14 9q2 12 18 10Zm4 9q3-18 23-12Q26 29 8 28Zm8 12Q9 23-7 28q9 13 23 12Zm4 5q-4-17 14-15-1 11-14 15Zm6 9q-13-14-22-5 4 10 22 5Zm1-1q17-3 17 14-13-2-17-14Z"/>
+    </g>
+  </defs>
+  <path fill="#f8db91" d="M0 0h480v180H0z"/>
+  <path fill="url(#hatch)" d="M0 0h480v180H0z"/>
+  <path fill="#3a562b" d="M37 12h406v168H37Z"/>
+  <path fill="#bb702a" d="M46 12h389v168H46Z"/>
+  <use href="#shelf" x="48" y="42"/>
+  <use href="#shelf" x="334" y="42"/>
+  <path fill="#a7af62" d="M152 45h176v120H152Z"/>
+  <path fill="#274d36" d="M160 45h160v120H160Z"/>
+  <path fill="#58794b" d="M160 103l39-46h18l-57 69zm97 8 45-56h13l-58 71zm0 20 63-74v6l-63 75Z"/>
+  <path stroke="#c19b43" stroke-width="4" d="M220 50v92m35-93v92M158 86h163"/>
+  <path fill="#182f1a" opacity=".53" d="M37 0h406v63L37 89Z"/>
+  <!-- Brass hanging scale. -->
+  <path fill="none" stroke="#f9dc83" stroke-width="1.6" d="M238 28v40m-31 50 31-54 31 54"/>
+  <circle cx="238" cy="71" r="19" fill="#ffc654" stroke="#293b26" stroke-width="2"/>
+  <circle cx="238" cy="71" r="14" fill="#ffefbf" stroke="#854624" stroke-dasharray="1 3"/>
+  <path stroke="#d0431e" stroke-width="2" d="m241 74-12-12"/>
+  <circle cx="238" cy="71" r="2.5" fill="#362f1a"/>
+  <path fill="#d68720" d="M204 117h68q-5 16-34 16t-34-16Z"/>
+  <path fill="#ffc44c" d="M214 119h46q-25 23-46 0Z"/>
+  <path stroke="#ffda6a" stroke-width="4" d="M203 117h70"/>
+  <path fill="#233f27" d="M0 132h480v48H0z"/>
+  <path fill="#efaa3b" d="M0 167h480v13H0z"/>
+  <path fill="url(#hatch)" d="M0 171h480v9H0z"/>
+  <use href="#greens" x="72" y="141"/>
+  <use href="#greens" x="116" y="142"/>
+  <use href="#greens" x="383" y="137"/>
+  <use href="#greens" x="421" y="142"/>
+  <use href="#basket" x="44" y="132" color="#f8ad1e"/>
+  <use href="#basket" x="357" y="132" color="#b2ba29"/>
+  <use href="#basket" x="127" y="143" color="#dd4d20"/>
+  <use href="#basket" x="280" y="139" color="#f7771c"/>
+  <use href="#basket" x="206" y="158" color="#f9c92e"/>
+  <use href="#greens" x="12" y="158"/>
+  <use href="#greens" x="49" y="168"/>
+  <use href="#greens" x="455" y="150"/>
+  <use href="#greens" x="474" y="178"/>
+  <use href="#basket" x="-6" y="159" color="#f16b14"/>
+  <use href="#basket" x="420" y="164" color="#ca3f1a"/>
+  <g transform="translate(8 -10)">
+    <use href="#canvas"/>
+    <use href="#canvas" x="58"/>
+    <use href="#canvas" x="116"/>
+    <use href="#canvas" x="174"/>
+    <use href="#canvas" x="232"/>
+    <use href="#canvas" x="290"/>
+    <use href="#canvas" x="348"/>
+    <use href="#canvas" x="406"/>
+    <path fill="url(#dapple)" d="M0 0h464v43H0Z"/>
+    <path stroke="#ffec92" stroke-width="2" d="M0 38h464"/>
+  </g>
+  <use href="#sprig" x="16" y="16" color="#23441e"/>
+  <use href="#sprig" x="2" y="53" color="#547325"/>
+  <use href="#sprig" transform="translate(471 -5) scale(-1 1)" color="#3d651e"/>
+  <use href="#sprig" transform="translate(472 37) scale(-1 1)" color="#214322"/>
+</svg>

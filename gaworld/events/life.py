@@ -4,10 +4,10 @@ import re
 import time
 import uuid
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Any
 
 from gaworld.settings import CONFIG
-
 
 DEFAULT_LIFE_EVENT_CONFIG = {
     "enabled": True,
@@ -1016,13 +1016,48 @@ def list_life_events(config=None, include_consumed=True):
     return [item for item in events if item.get("status", "pending") == "pending"]
 
 
-def add_life_event(payload, config=None, current_frame=None):
+def add_life_event(payload, config=None, current_frame=None, *, generated=False):
     event = normalize_life_event(payload, current_frame=current_frame)
+    lifecycle = ((config or CONFIG).get("resident_lifecycle") or {}).get("enabled")
+    if generated and lifecycle:
+        event["simulation_generated"] = True
     with _event_lock(config):
         events = _read_events_unlocked(config)
+        if lifecycle and isinstance(payload, dict) and payload.get("id"):
+            for existing in events:
+                if existing.get("id") == event["id"] and existing.get("status", "pending") == "pending":
+                    return existing
         events.append(event)
         _write_events_unlocked(events, config)
     return event
+
+
+class LifeEventConflict(ValueError):
+    """The requested event is ambiguous or is no longer pending."""
+
+
+def cancel_life_event(event_id: str, config=None) -> dict[str, Any]:
+    """Cancel one pending event under the same lock used to deliver it."""
+    if not isinstance(event_id, str) or not event_id.strip():
+        raise ValueError("请提供要取消的人生事件 id")
+    with _event_lock(config):
+        events = _read_events_unlocked(config)
+        matches = [event for event in events if event.get("id") == event_id]
+        if not matches:
+            raise LookupError("当前世界中找不到该人生事件")
+        if len(matches) != 1:
+            raise LifeEventConflict("存在多条相同 id 的人生事件，无法确定要取消哪一条")
+        event = matches[0]
+        if (
+            event.get("status", "pending") != "pending"
+            or event.get("triggered_at")
+            or event.get("triggered_day")
+        ):
+            raise LifeEventConflict("只能取消待触发的人生事件，请刷新事件列表")
+        event["status"] = "cancelled"
+        event["cancelled_at"] = _now_text()
+        _write_events_unlocked(events, config)
+        return event
 
 
 def _time_to_minutes(value):
@@ -1052,19 +1087,73 @@ def _event_is_due(event, day, time_str):
     return event_minutes <= current_minutes
 
 
-def drain_due_life_events(day, time_str, config=None):
+@dataclass
+class LifecycleEventDelivery:
+    """Per-process cursor over external requests delivered after the restored roster."""
+
+    run_id: str
+    replay: list[dict]
+    delivered_ids: set[str]
+
+
+def prepare_lifecycle_queue(config, run_id, completed_day, *, restored):
+    """Recover deliveries without rolling back the world's durable, externally editable queue."""
+    delivery = LifecycleEventDelivery(run_id, [], set())
+    if restored:
+        for event in list_life_events(config):
+            if event.get("consumed_run_id") != run_id or event.get("status") != "consumed":
+                continue
+            key = event["id"]
+            if key not in delivery.delivered_ids and event["triggered_day"] > completed_day:
+                delivery.replay.append(event)
+            delivery.delivered_ids.add(key)
+    return delivery
+
+
+def _take_replays(delivery, day, time_str):
+    ready = []
+    remaining = []
+    now = _time_to_minutes(time_str)
+    for event in delivery.replay:
+        original = _time_to_minutes(event["triggered_time"])
+        due = event["triggered_day"] < day or (
+            event["triggered_day"] == day and (now is None or original is None or original <= now)
+        )
+        (ready if due else remaining).append(event)
+    delivery.replay = remaining
+    return ready
+
+
+def drain_due_life_events(day, time_str, config=None, delivery=None):
     due = []
     with _event_lock(config):
         events = _read_events_unlocked(config)
+        accepted = set()
+        changed = False
         for event in events:
-            if _event_is_due(event, day, time_str):
-                event["status"] = "consumed"
-                event["triggered_day"] = int(day)
-                event["triggered_time"] = str(time_str)
-                event["triggered_at"] = _now_text()
-                due.append(dict(event))
-        if due:
+            if not _event_is_due(event, day, time_str):
+                continue
+            changed = True
+            # Household and social proposals are generated again by their producers.
+            # External interventions may only exist in this queue.
+            if delivery is not None and not event.get("simulation_generated"):
+                key = event["id"]
+                if key in delivery.delivered_ids or key in accepted:
+                    event["status"] = "duplicate"
+                    continue
+                accepted.add(key)
+                event["consumed_run_id"] = delivery.run_id
+            event["status"] = "consumed"
+            event["triggered_day"] = int(day)
+            event["triggered_time"] = str(time_str)
+            event["triggered_at"] = _now_text()
+            due.append(dict(event))
+        if changed:
             _write_events_unlocked(events, config)
+        if delivery is not None:
+            delivery.delivered_ids.update(accepted)
+            if delivery.replay:
+                due = _take_replays(delivery, int(day), time_str) + due
     return due
 
 
@@ -1076,6 +1165,21 @@ def life_events_for_agent(events, agent_id):
         if not ids or agent_id in ids:
             selected.append(event)
     return selected
+
+
+def consumed_life_events_for_agent(events, agent_id):
+    """Past events for a recap or biography, including older single-resident records."""
+    fired = []
+    for event in events or []:
+        # Older personal histories have a single resident ID and no queue status.
+        if "agent_ids" not in event and ("agent_id" in event or "resident_id" in event):
+            if event.get("status", "consumed") == "consumed" and int(agent_id) in _coerce_agent_ids(
+                event.get("agent_id") or event.get("resident_id")
+            ):
+                fired.append(event)
+        elif event.get("status") == "consumed":
+            fired.append(event)
+    return life_events_for_agent(fired, agent_id)
 
 
 DEFAULT_AFTERMATH_CONFIG = {

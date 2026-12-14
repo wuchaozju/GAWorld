@@ -4,7 +4,6 @@ import json
 import mimetypes
 import os
 import re
-import subprocess
 import sys
 import threading
 import time
@@ -16,7 +15,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, unquote, urlencode, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 from urllib.request import Request as _UpstreamRequest
 from urllib.request import urlopen as _urlopen
 
@@ -28,6 +27,8 @@ from gaworld.accounts import policy as access_policy
 from gaworld.apps import accounts_api, analytics, community_pages, replay_runs, residents, routes, runs
 from gaworld.apps import world_paths as paths
 from gaworld.apps.public_media import PublicMediaMixin
+from gaworld.apps.resident_interview import interview_agent as _interview_agent
+from gaworld.apps.resident_interview import resident_scope
 from gaworld.apps.subpath import SubpathMixin, configured_prefix
 from gaworld.events import candidates as candidate_events
 from gaworld.events.life import add_life_event, list_life_event_templates, list_life_events
@@ -35,7 +36,7 @@ from gaworld.family.lifecycle import family_facts
 from gaworld.integrations.fos_prompt import generate_fos_prompt
 from gaworld.io.avatar import build_agent_avatar_svg
 from gaworld.logging_setup import get_logger
-from gaworld.settings import CONFIG
+from gaworld.settings import CONFIG as CONFIG  # Re-exported for dashboard API delegates.
 
 _LOG = get_logger("gaworld.dashboard")
 
@@ -45,6 +46,7 @@ TODO_BOARD_PATH = os.path.join(paths.REPO_ROOT, "output", "dashboard", "todo_boa
 
 
 TODO_LOCK = threading.RLock()
+_CONFIG_PATCH_LOCK = threading.Lock()
 
 _COLLABORATION_SERVICE = None
 _COLLABORATION_SERVICES = {}
@@ -538,8 +540,10 @@ atexit.register(_reset_crowdsourcing_service_for_tests)
 
 
 def _provider_names(cfg):
+    from gaworld.llm.chatgpt_subscription import selectable_providers
+
     providers = cfg.get("llm", {}).get("providers", {})
-    return sorted(providers.keys())
+    return sorted(selectable_providers(providers))
 
 
 def _sim_start_date(cfg):
@@ -570,23 +574,39 @@ def _sim_span(cfg):
 
 
 def _config_summary():
+    from gaworld.llm.providers import llm_routing_status
+    from gaworld.world.street_routes import ready as streets_ready
+
     cfg = paths.effective_config()
     world = paths.current_world()
     # The layer the run toolbar edits: the world's own config, or the global file.
     layer = worlds.read_config(paths.REPO_ROOT, world["id"]) if world else paths.dashboard_config()
-    routing = cfg.get("llm", {}).get("routing", {})
+    llm = cfg.get("llm", {})
+    names = _provider_names(cfg)
+    routing = llm_routing_status(llm.get("routing"))
+    city_agents = llm_routing_status((layer.get("llm") or {}).get("city_agents"))
+    if "llm" in layer:
+        layer["llm"] = {"routing": llm_routing_status(layer["llm"].get("routing"))}
     return {
         "agent_ids": cfg.get("agent_ids", []),
         "sim_days": cfg.get("sim_days"),
         "sim_span": _sim_span(cfg),
         "seconds_per_day": cfg.get("seconds_per_day"),
         "simulate_realtime": cfg.get("simulate_realtime"),
+        "real_routes": bool(cfg.get("real_routes")),
+        "default_real_routes_ready": streets_ready(
+            paths.effective_config(city="") if cfg.get("city") else cfg
+        ),
         "time_step_minutes": cfg.get("time_step_minutes"),
         "long_run": cfg.get("long_run", {}),
         "routine_change": cfg.get("routine_change", {}),
         "calendar": cfg.get("calendar", {}),
+        "education": {"enabled": bool((cfg.get("education") or {}).get("enabled"))},
+        "media": {"enabled": bool((cfg.get("media") or {}).get("enabled", True))},
         "llm": {
-            "providers": _provider_names(cfg),
+            "providers": names,
+            "models": {name: llm["providers"][name].get("model", "") for name in names},
+            "city_agents": city_agents,
             "routing": routing,
         },
         "visualization": cfg.get("visualization", {}),
@@ -607,6 +627,7 @@ def _city_choices():
     """
     try:
         from gaworld.city.bundle import list_cities
+        from gaworld.world.street_routes import streets_path
 
         return [
             {
@@ -614,6 +635,8 @@ def _city_choices():
                 "display_name": bundle.display_name,
                 "population": bundle.population_count,
                 "map_mode": bundle.map_mode,
+                "real_routes_ready": bundle.map_mode == "real"
+                and streets_path(bundle.real_map_path).is_file(),
             }
             for bundle in list_cities()
         ]
@@ -665,6 +688,32 @@ def _sanitize_config_patch(payload):
                 patch["agent_ids"].append(int(text))
             except (TypeError, ValueError):
                 continue
+    if "resident_feed" in payload:
+        block = payload["resident_feed"]
+        if not isinstance(block, dict) or not isinstance(block.get("enabled"), bool):
+            raise ValueError("resident_feed.enabled must be a boolean")
+        patch["resident_feed"] = {"enabled": block["enabled"]}
+    # World owners may switch these plugins on for the next launch. The
+    # catalog, student assignments and outlet definitions stay untouched.
+    if "education" in payload or "media" in payload:
+        from gaworld.settings.overrides import load_env_override
+
+        overrides = load_env_override()
+        for section in ("education", "media"):
+            if section not in payload:
+                continue
+            block = payload[section]
+            enabled = block.get("enabled") if isinstance(block, dict) else None
+            if not isinstance(enabled, bool) or set(block) != {"enabled"}:
+                raise ValueError(f"{section} only accepts a boolean enabled flag")
+            forced = overrides.get(section, {})
+            if not isinstance(forced, dict) or forced.get("enabled", enabled) is not enabled:
+                raise ValueError(f"{section}.enabled 由环境变量指定，无法通过控制台更改。")
+            patch[section] = {"enabled": enabled}
+    if "real_routes" in payload:
+        if not isinstance(payload["real_routes"], bool):
+            raise ValueError("real_routes must be a boolean")
+        patch["real_routes"] = payload["real_routes"]
     if "simulate_realtime" in payload:
         patch["simulate_realtime"] = bool(payload["simulate_realtime"])
     multiplayer = payload.get("multiplayer")
@@ -727,11 +776,14 @@ def _sanitize_config_patch(payload):
             patch["routine_change"] = clean
     if isinstance(payload.get("calendar"), dict):
         patch["calendar"] = payload["calendar"]
-    if isinstance(payload.get("llm"), dict):
-        llm = payload["llm"]
-        routing = llm.get("routing", {})
-        if isinstance(routing, dict):
-            patch.setdefault("llm", {})["routing"] = routing
+    if isinstance(payload.get("llm"), dict) and "routing" in payload["llm"]:
+        from gaworld.apps.model_routing_api import validate_patch
+        from gaworld.llm.chatgpt_subscription import selectable_providers
+
+        routing = payload["llm"]["routing"]
+        if routing != {}:
+            providers = paths.effective_config().get("llm", {}).get("providers", {})
+            patch["llm"] = {"routing": validate_patch({"routing": routing}, selectable_providers(providers))}
     if "city" in payload:
         patch["city"] = _validated_city(payload["city"])
     return patch
@@ -757,15 +809,19 @@ def _validated_city(value):
 
 
 def _save_config_patch(payload):
+    from gaworld.apps.model_routing_api import merge_run_config
+
     world = paths.current_world()
-    current = worlds.read_config(paths.REPO_ROOT, world["id"]) if world else paths.dashboard_config()
     patch = _sanitize_config_patch(payload)
     if world:
         # A world's residents were copied from its city when it was made;
         # pointing it at another city would mix two populations.
         patch.pop("city", None)
-    paths.deep_update(current, patch)
-    paths.atomic_write_json(paths.config_path(), current)
+    # Two independent switches may be saved concurrently by the dashboard.
+    with _CONFIG_PATCH_LOCK:
+        current = worlds.read_config(paths.REPO_ROOT, world["id"]) if world else paths.dashboard_config()
+        merge_run_config(current, patch)
+        paths.atomic_write_json(paths.config_path(), current)
     if "multiplayer" in patch:
         # The multiplayer plugin reads this every tick: hand it to a running
         # simulator now rather than at its next start.
@@ -871,39 +927,15 @@ def _run_log_markdown():
     return "\n".join(lines), f"gaworld-run-log-{stamp}.md"
 
 
-def _interview_agent(payload):
-    agent_id = int(payload.get("agent_id"))
-    questions = payload.get("questions") or []
-    if isinstance(questions, str):
-        questions = [questions]
-    questions = [str(item).strip() for item in questions if str(item).strip()]
-    if not questions:
-        raise ValueError("At least one question is required")
-    script = os.path.join(paths.REPO_ROOT, "generative_city_sim.py")
-    command = [sys.executable, script, "interview", "--agent-id", str(agent_id)]
-    for question in questions:
-        command.extend(["--question", question])
-    if payload.get("context"):
-        command.extend(["--context", str(payload["context"])])
-    result = subprocess.run(
-        command,
-        cwd=paths.REPO_ROOT,
-        env=os.environ.copy(),
-        capture_output=True,
-        text=True,
-        timeout=int(payload.get("timeout", 300)),
-    )
-    return {
-        "returncode": result.returncode,
-        "stdout": result.stdout,
-        "stderr": result.stderr,
-    }
+def _trace_dir():
+    output_dir = paths.effective_config().get("visualization", {}).get("output_dir", "output/visualization")
+    return os.path.join(paths.REPO_ROOT, output_dir)
 
 
 def _trace_payload():
-    output_dir = paths.effective_config().get("visualization", {}).get("output_dir", "output/visualization")
-    trace_path = os.path.join(paths.REPO_ROOT, output_dir, "simulation_trace.json")
-    latest_path = os.path.join(paths.REPO_ROOT, output_dir, "latest_frame.json")
+    directory = _trace_dir()
+    trace_path = os.path.join(directory, "simulation_trace.json")
+    latest_path = os.path.join(directory, "latest_frame.json")
     trace = paths.read_json_file(trace_path, {})
     latest = paths.read_json_file(latest_path, {})
     return {
@@ -948,24 +980,34 @@ def _replay_runs():
 
 
 def _current_trace_frame():
-    latest = _latest_trace_meta().get("latest", {})
+    # The candidate poll needs one frame, not the full replay on every request.
+    latest = paths.read_json_file(os.path.join(_trace_dir(), "latest_frame.json"), {})
     if isinstance(latest, dict) and isinstance(latest.get("frame"), dict):
         return latest["frame"]
     return {}
 
 
 def _life_events_payload():
+    config = paths.life_event_queue_config()
     return {
         "templates": list_life_event_templates(),
-        "events": list_life_events(CONFIG, include_consumed=True),
+        "events": list_life_events(config, include_consumed=True),
+        "severity_state_amplify": float(config["life_events"].get("severity_state_amplify", 0.8)),
     }
 
 
 def _add_life_event(payload):
-    event = add_life_event(_expand_candidate_payload(payload), CONFIG, current_frame=_current_trace_frame())
+    from gaworld.apps.life_event_input import validated_payload
+
+    config = paths.life_event_queue_config()
+    if "resident_scope" in payload and payload["resident_scope"] != resident_scope():
+        raise ValueError("世界或城市已切换，请重新载入居民后再安排事件。")
+    frame = _current_trace_frame()
+    body = _expand_candidate_payload(validated_payload(payload, frame, config))
+    event = add_life_event(body, config, current_frame=frame)
     return {
         "event": event,
-        "events": list_life_events(CONFIG, include_consumed=True),
+        "events": list_life_events(config, include_consumed=True),
     }
 
 
@@ -977,34 +1019,19 @@ def _add_life_event(payload):
 
 
 def _expand_candidate_payload(payload):
-    """Turn a tag-cloud click into a full life-event body.
-
-    A ``candidate_key`` is the cloud's shorthand: the catalogue already holds
-    that event's title, description, severity and effects, so the client sends
-    the key and the agent rather than restating all of it. A payload from the
-    事件模板 form carries no key and passes through untouched.
-    """
+    """Allow edits to a candidate's wording and schedule, keeping its catalogue effects."""
     candidate_key = str(payload.get("candidate_key") or "").strip()
     if not candidate_key:
         return payload
-    return candidate_events.candidate_event_payload(
+    event = candidate_events.candidate_event_payload(
         candidate_key,
-        agent_ids=payload.get("agent_ids", ()),
+        agent_ids=payload.get("agent_ids", payload.get("agent_id")),
         severity=payload.get("severity"),
     )
-
-
-def _agent_job(agent_id):
-    """The 职业与工作节奏 line from the Markdown profile.
-
-    The state CSV has no job column — the job is prose, and the candidate
-    gates read it (平台规则突变 for platform workers, 创业失败 for the
-    self-employed). Same field `agents_loader.parse_profile` pulls, without
-    that parser's hard requirement on the other profile fields.
-    """
-    profile = residents.agent_profile(agent_id) or {}
-    match = re.search(r"\*\*职业与工作节奏\*\*：(.+)", profile.get("text", ""))
-    return match.group(1).strip() if match else ""
+    for key in ("schedule_mode", "day", "time", "title", "description", "new_job"):
+        if key in payload and str(payload[key] or "").strip():
+            event[key] = payload[key]
+    return event
 
 
 def _agent_family_record(agent_id):
@@ -1029,7 +1056,7 @@ def _life_event_history(agent_id):
     """
     from gaworld.events.life import life_events_for_agent
 
-    events = list_life_events(CONFIG, include_consumed=True)
+    events = list_life_events(paths.life_event_queue_config(), include_consumed=True)
     return [
         {
             "key": event.get("template_key"),
@@ -1037,10 +1064,11 @@ def _life_event_history(agent_id):
             "pending": event.get("status", "pending") == "pending",
         }
         for event in life_events_for_agent(events, agent_id)
+        if event.get("status") not in {"duplicate", "cancelled"}
     ]
 
 
-def _life_event_current_day(history):
+def _life_event_current_day(history, frame=None):
     """The simulation day the cooldowns are measured against.
 
     A live run publishes the day in its latest frame. Between runs there is no
@@ -1048,7 +1076,7 @@ def _life_event_current_day(history):
     fired in the future — which `cooldown_keys` reads as a reset run and
     stops hiding anything. The last day something fired is the honest floor.
     """
-    day = _current_trace_frame().get("day")
+    day = (_current_trace_frame() if frame is None else frame).get("day")
     if day is not None:
         return day
     fired = [
@@ -1066,14 +1094,22 @@ def _life_event_candidate_context(agent_id):
         return None
     record = _agent_family_record(agent_id)
     finance = residents.agent_finance(agent_id) or {}
+    frame = _current_trace_frame()
+    live_state = dict(state["state"])
+    for step in frame.get("agents") or []:
+        if isinstance(step, dict) and str(step.get("agent_id")) == str(state["id"]):
+            if isinstance(step.get("state"), dict):
+                live_state.update(step["state"])
+            break
+    job = finance.get("job") or state.get("job", "")
     context = candidate_events.context_from_agent(
         {
             "id": state["id"],
             "name": state["name"],
             "age": state["age"],
             "hukou": state["hukou"],
-            "job": _agent_job(agent_id),
-            "state": state["state"],
+            "job": job,
+            "state": live_state,
             "family_facts": family_facts(record) if record else None,
             "economy": {
                 "balance": finance.get("balance", 0.0),
@@ -1083,7 +1119,8 @@ def _life_event_candidate_context(agent_id):
     )
     # Cooldowns are measured in simulation days, so they need the run's clock.
     history = _life_event_history(agent_id)
-    context["day"] = _life_event_current_day(history)
+    context["self_employed"] = candidate_events.is_self_employed(job)
+    context["day"] = _life_event_current_day(history, frame)
     context["recent_events"] = history
     return context
 
@@ -1228,6 +1265,7 @@ def _analytics_payload(section, paths=None):
             paths["visualization_dir"],
             paths["diary_dir"],
             names,
+            include_city=True,
         )
     if section == "state-history":
         return analytics.state_history(paths["output_dir"], names)
@@ -1739,7 +1777,7 @@ class DashboardHandler(SubpathMixin, PublicMediaMixin, SimpleHTTPRequestHandler)
         self.end_headers()
         self.wfile.write(data)
 
-    def _quota_refusal(self, path):
+    def _quota_refusal(self, path, payload=None):
         """Why a member may not start more model work today, or None.
 
         A soft quota: only requests that start model calls are refused, and
@@ -1754,6 +1792,8 @@ class DashboardHandler(SubpathMixin, PublicMediaMixin, SimpleHTTPRequestHandler)
             check_private_storage(self.accounts, user["id"], paths.REPO_ROOT)
         except accounts.AccountError as exc:
             return str(exc)
+        if access_policy.model_free_request(path, payload):
+            return None
         quota = self.accounts.get_setting("daily_llm_calls_per_user", 0)
         if quota <= 0:
             return None
@@ -1789,12 +1829,12 @@ class DashboardHandler(SubpathMixin, PublicMediaMixin, SimpleHTTPRequestHandler)
                 return "只能修改自己建立的城市"
         return None
 
-    def _serve_node(self, method, path, payload):
+    def _serve_node(self, method, path, payload, query=None):
         from gaworld.apps import cluster_api
 
         world, node = self.cluster_node
         try:
-            body, status = cluster_api.handle_node(world, node, method, path, payload, {})
+            body, status = cluster_api.handle_node(world, node, method, path, payload, query or {})
         except Exception as exc:
             _LOG.exception("%s %s (node %s) failed: %s", method, path, node.get("id"), exc)
             return self._json_response({"error": str(exc)}, status=500)
@@ -1823,7 +1863,12 @@ class DashboardHandler(SubpathMixin, PublicMediaMixin, SimpleHTTPRequestHandler)
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        encoded = quote(filename, safe="._-")
+        if encoded == filename:
+            disposition = f'attachment; filename="{filename}"'
+        else:
+            disposition = f"attachment; filename*=UTF-8''{encoded}"
+        self.send_header("Content-Disposition", disposition)
         self.end_headers()
         self.wfile.write(data)
 
@@ -1905,7 +1950,7 @@ class DashboardHandler(SubpathMixin, PublicMediaMixin, SimpleHTTPRequestHandler)
         if path == "/api/config":
             return self._json_response(_config_summary())
         if path == "/api/agents":
-            return self._json_response({"agents": residents.agents_summary()})
+            return self._json_response({"agents": residents.agents_summary(), "scope": resident_scope()})
         if path.startswith("/api/agents/") and path.endswith("/avatar"):
             agent = residents.agent_state(path.split("/")[3])
             if agent is None:
@@ -2027,7 +2072,13 @@ class DashboardHandler(SubpathMixin, PublicMediaMixin, SimpleHTTPRequestHandler)
             return self._json_response(payload)
         if path == "/api/run/status":
             raw_offset = (query.get("log_offset") or [""])[0].strip()
-            return self._json_response(runs.run_status(int(raw_offset) if raw_offset else None))
+            return self._json_response(
+                runs.run_status(
+                    int(raw_offset) if raw_offset else None,
+                    recap_after=(query.get("recap_after") or [""])[0],
+                    recap_only=(query.get("recap_only") or [""])[0] in {"1", "true"},
+                )
+            )
         if path == "/api/run/log/export":
             markdown, filename = _run_log_markdown()
             return self._download_response(markdown.encode("utf-8"), "text/markdown; charset=utf-8", filename)
@@ -2111,10 +2162,18 @@ class DashboardHandler(SubpathMixin, PublicMediaMixin, SimpleHTTPRequestHandler)
                 *accounts_api.handle_post(store, self.user, path, payload, morsel.value if morsel else "")
             )
         if store is not None:
-            if path != "/api/play/claim":  # lease renewals every 30 s; play_api audits the first claim
+            # Device grants/revocations are audited. Individual compute batches and
+            # lease renewals already have their own scoped receipts.
+            if path not in {
+                "/api/play/claim",
+                "/api/hbe/mobile/claim",
+                "/api/hbe/mobile/results",
+                "/api/hbe/mobile/resume",
+                "/api/hbe/mobile/release",
+            }:
                 token_id = (self.user or {}).get("api_token_id", "")
                 store.audit(self.user, "POST", path + (f" token_id={token_id}" if token_id else ""))
-            refusal = self._quota_refusal(path)
+            refusal = self._quota_refusal(path, payload)
             if refusal:
                 return self._json_response({"error": refusal}, status=429)
         if path.startswith("/api/worlds/"):
@@ -2303,7 +2362,7 @@ class DashboardHandler(SubpathMixin, PublicMediaMixin, SimpleHTTPRequestHandler)
         if self._guard(path, parsed.query):
             return
         if self.cluster_node is not None:
-            return self._serve_node("GET", path, {})
+            return self._serve_node("GET", path, {}, parse_qs(parsed.query, keep_blank_values=True))
         if path == FOS_PREFIX or path.startswith(FOS_PREFIX + "/"):
             if _is_fos_backend_path(path):
                 return self._forward_fos()

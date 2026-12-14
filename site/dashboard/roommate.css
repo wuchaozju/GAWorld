@@ -1,815 +1,323 @@
-/* 同居模式 (Roommate Mode) — pixel-art apartment + clean two-column board.
- *
- * Color rules follow games.css (tokens from site/tokens.css). The apartment
- * itself uses a custom warm palette drawn from the same tokens.
- *
- *   --apt-floor    the wooden floor color
- *   --apt-wall     the inner walls
- *   --apt-grout    the gaps between tiles
- *   --apt-soft     a warm cream for furniture
- *   --apt-accent   a brick red for highlights
- *
- * Everything pixel-perfect: the canvas is 640x400, every sprite snaps to a
- * 16-pixel grid so the image never gets blurry on retina.
- */
-
-:root {
-  --apt-floor: #d9b783;
-  --apt-floor-dark: #b88f55;
-  --apt-wall: #6b4a2b;
-  --apt-grout: #3a2716;
-  --apt-soft: #e9d8a6;
-  --apt-cream: #f3e7c3;
-  --apt-accent: #b45c3c;
-  --apt-leaf: #6ea05c;
-  --apt-water: #6fb1c4;
-  --apt-shadow: rgba(0, 0, 0, 0.18);
+/* The apartment is the same pixel canvas before and after move-in. */
+.roommate-shell {
+  width: min(1240px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 8px 0 32px;
 }
-
-.roommate-shell { padding: 0 0 32px; }
-
-/* ===== Setup panel ===== */
-.roommate-setup { padding: 20px 24px; max-width: 1080px; margin: 16px auto 0; }
-.setup-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 28px;
-}
-.setup-col h3 { margin: 0 0 12px; font-size: 15px; color: var(--ink, #1a2420); }
-.setup-col .field { display: block; margin-bottom: 10px; }
-.setup-col .field > span {
-  display: block;
-  font-size: 12px;
-  margin-bottom: 4px;
-  color: var(--muted, #616f67);
-}
-.setup-col input,
-.setup-col select {
-  width: 100%;
-  padding: 7px 10px;
-  border: 1px solid var(--line, #dde6de);
-  border-radius: 6px;
-  background: var(--surface);
-  font-size: 13px;
-  font-family: inherit;
-  color: var(--ink, #1a2420);
-}
-.setup-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
-.picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.picker-head h3 { margin: 0; }
-.picker-head input[type="search"] {
-  width: 200px;
-  padding: 6px 10px;
-  border: 1px solid var(--line, #dde6de);
-  border-radius: 6px;
-  font-size: 12px;
-  background: var(--surface);
-}
-
-.roommate-hint { font-size: 11px; color: var(--muted, #616f67); margin: -4px 0 8px; }
-.roommate-toolbar { display: flex; gap: 6px; margin: 6px 0 8px; }
-
-.roommate-agent-list {
-  list-style: none;
-  padding: 6px;
-  margin: 0;
-  border: 1px solid var(--line, #dde6de);
-  border-radius: 6px;
-  background: var(--surface);
-  max-height: 360px;
-  overflow-y: auto;
+.roommate-shell :is(button, summary) { cursor: pointer; }
+.roommate-shell button:disabled { opacity: .5; cursor: default; }
+.roommate-shell :is(select, input) { min-width: 0; }
+.roommate-shell select { text-overflow: ellipsis; }
+.roommate-shell h1, .roommate-shell h2, .roommate-shell p { margin: 0; }
+.roommate-shell h1 { font-size: 27px; line-height: 1.3; }
+.roommate-shell h2 { font-size: 17px; margin-right: auto; }
+.roommate-shell h2 small { color: var(--muted); font-size: 13px; padding-left: 6px; }
+.roommate-shell h2 small b { color: var(--green); }
+.room-note { color: var(--muted); font-size: 13px; }
+.room-nav, .room-row, .room-title, .r-transport, .r-gate, .r-options, .r-check {
   display: flex;
   flex-wrap: wrap;
-  align-content: flex-start;
-}
-.roommate-agent-list li {
-  display: block;
-  border-bottom: 0;
-  margin: 2px;
-}
-.roommate-agent-list label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  cursor: pointer;
-  font-size: 12px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  line-height: 1.35;
-  flex: none;
-  max-width: 320px;
-}
-.roommate-agent-list label:hover {
-  background: var(--surface);
-  border-color: var(--line, #dde6de);
-}
-.roommate-agent-list input[type="checkbox"] {
-  margin: 0;
-  flex: none;
-  width: 14px;
-  height: 14px;
-}
-.roommate-agent-list .who { font-weight: 500; }
-.roommate-agent-list .meta {
-  color: var(--muted, #616f67);
-  font-size: 10px;
-  margin-left: 4px;
-  white-space: nowrap;
-  max-width: 110px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: inline-block;
-  vertical-align: middle;
-}
-.roommate-agent-list label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  cursor: pointer;
-  font-size: 12px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  line-height: 1.35;
-  flex: none;
-  max-width: 320px;
-}
-.roommate-agent-list label.is-picked {
-  background: var(--game-success-soft, color-mix(in srgb, var(--green, #0e7a58) 12%, transparent));
-  border-color: var(--game-accent, var(--green, #0e7a58));
-}
-.roommate-empty { padding: 14px; text-align: center; color: var(--muted, #616f67); font-size: 12px; }
-.roommate-empty.is-error { color: var(--red, #c04545); }
-
-.roommate-actions {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  justify-content: flex-end;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line, #dde6de);
-}
-.button.big { padding: 10px 20px; font-size: 14px; }
-
-/* ===== Live board ===== */
-.roommate-live { max-width: 1280px; margin: 16px auto 0; padding: 0 16px; }
-
-/* Top toolbar: clock + controls + status */
-.roommate-toolbar-top {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 18px;
-  padding: 10px 18px;
-  margin-bottom: 12px;
-}
-.roommate-clock { display: flex; flex-direction: column; }
-.clock-label { font-size: 11px; color: var(--muted, #616f67); }
-.roommate-clock b { font-size: 22px; color: var(--ink, #1a2420); font-variant-numeric: tabular-nums; }
-
-.roommate-controls { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; align-items: center; }
-.roommate-controls .button { padding: 6px 12px; font-size: 12px; }
-
-/* Speed selector — a tight pill group of 4 buttons that share a border
- * so the player can sweep through 0.5× / 1× / 2× / 4×. The active speed
- * gets the same accent as the primary buttons so it's obvious which
- * speed is running. */
-.speed-group {
-  display: inline-flex;
-  border: 1px solid #5d6b62;
-  border-radius: 4px;
-  overflow: hidden;
-  background: #fffbe9;
-}
-.speed-btn {
-  border: 0;
-  background: transparent;
-  padding: 6px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  color: var(--ink, #1a2420);
-  font-family: inherit;
-  min-width: 36px;
-}
-.speed-btn + .speed-btn {
-  border-left: 1px solid #5d6b62;
-}
-.speed-btn:hover {
-  background: #f3e7c3;
-}
-.speed-btn-active {
-  background: #5d6b62;
-  color: #fffbe9;
-}
-.speed-btn-active:hover {
-  background: #5d6b62;
-}
-
-.roommate-status {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--muted, #616f67);
-  font-size: 12px;
-}
-.roommate-status .is-error { color: var(--red, #c04545); font-weight: 600; }
-.roommate-status .is-done { color: var(--green, #0e7a58); font-weight: 600; }
-
-/* Main board: apartment (left, wide) + side (right) */
-.roommate-board {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-  gap: 16px;
-}
-
-/* Apartment: pixel canvas + bubbles */
-.roommate-apartment { padding: 14px 18px 16px; }
-.apartment-head { margin-bottom: 8px; }
-.apartment-head h3 { margin: 0; font-size: 14px; }
-.apartment-vibe { font-size: 11px; color: var(--muted, #616f67); margin: 4px 0 0; min-height: 14px; }
-
-.apartment-stage {
-  position: relative;
-  background: #1a120a;
-  border-radius: 6px;
-  overflow: hidden;
-  /* Slight padding so the canvas doesn't touch the rounded corners. */
-  padding: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.apartment-stage canvas {
-  display: block;
-  width: 100%;
-  max-width: 960px;
-  height: auto;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-.apartment-bubbles {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.apartment-foot {
-  margin: 8px 0 0;
-  padding: 6px 10px;
-  background: var(--surface);
-  border-radius: 4px;
-  font-size: 11px;
-  color: var(--muted, #616f67);
-  min-height: 18px;
-}
-
-/* Speech bubble (HTML overlay above canvas) */
-.speech-bubble {
-  position: absolute;
-  background: var(--amber-soft);
-  border: 2px solid #5d6b62;
-  border-radius: 4px;
-  padding: 4px 8px;
-  font-size: 11px;
-  line-height: 1.35;
-  max-width: 180px;
-  box-shadow: 1px 1px 0 #1a2420;
-  transform: translate(-50%, -100%);
-  transition: opacity 0.25s ease, transform 0.25s ease;
-}
-.speech-bubble header {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  color: var(--apt-accent);
-  margin-bottom: 2px;
-}
-.speech-bubble .bubble-turn-idx {
-  margin-left: auto;
-  font-size: 9px;
-  background: rgba(93, 107, 98, 0.15);
-  border-radius: 8px;
-  padding: 0 4px;
-}
-.speech-bubble .bubble-say {
-  margin: 0;
-  font-weight: 500;
-  color: var(--ink, #1a2420);
-}
-.speech-bubble .bubble-think {
-  margin: 2px 0 0;
-  color: var(--muted, #616f67);
-  font-style: italic;
-  font-size: 10px;
-}
-/* Queued (not currently active) speech bubble — dimmer, behind the active one */
-.speech-bubble-queued {
-  opacity: 0.55;
-  transform: translate(-50%, -100%) scale(0.96);
-}
-
-/* Furniture-action dialog — a small popup that appears above the canvas
- * when the player clicks a clickable piece of furniture. The popup lists
- * which activities the piece supports and which resident to send. */
-.furniture-dialog {
-  position: absolute;
-  z-index: 30;
-  background: var(--panel, #f6f1e3);
-  border: 2px solid #5d6b62;
-  border-radius: 6px;
-  padding: 8px 10px;
-  font-size: 12px;
-  line-height: 1.4;
-  min-width: 220px;
-  max-width: 260px;
-  transform: translate(-50%, 8px);
-  box-shadow: 2px 2px 0 #1a2420;
-  color: var(--ink, #1a2420);
-}
-.furniture-dialog header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--apt-accent);
-  margin-bottom: 4px;
-}
-.furniture-dialog .furniture-close {
-  background: transparent;
-  border: 1px solid #5d6b62;
-  border-radius: 4px;
-  width: 18px;
-  height: 18px;
-  line-height: 14px;
-  font-size: 14px;
-  cursor: pointer;
-  padding: 0;
-  color: inherit;
-}
-.furniture-dialog .furniture-room {
-  margin: 0 0 6px;
-  font-size: 11px;
-  color: var(--muted, #616f67);
-}
-.furniture-dialog .furniture-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 8px;
-}
-.furniture-dialog .furniture-act {
-  background: #fffbe9;
-  border: 1px solid #5d6b62;
-  border-radius: 12px;
-  padding: 2px 8px;
-  font-size: 11px;
-  cursor: pointer;
-  color: inherit;
-}
-.furniture-dialog .furniture-act-active {
-  background: #5d6b62;
-  color: #fffbe9;
-}
-.furniture-dialog .furniture-pick-label {
-  margin: 0 0 4px;
-  font-size: 11px;
-  color: var(--muted, #616f67);
-}
-.furniture-dialog .furniture-picks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.furniture-dialog .furniture-pick {
-  background: #fffbe9;
-  border: 1px solid #5d6b62;
-  border-radius: 4px;
-  padding: 4px 6px;
-  font-size: 11px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  color: inherit;
-}
-.furniture-dialog .furniture-pick:hover {
-  background: #f3e7c3;
-}
-.furniture-dialog .furniture-pick-emoji {
-  font-size: 13px;
-  line-height: 1;
-}
-
-/* Transient error / status bar — appears at the top of the apartment
- * panel when a player action is rejected. */
-.transient-notice {
-  position: absolute;
-  top: 6px;
-  left: 50%;
-  transform: translate(-50%, -8px);
-  background: #b45c3c;
-  color: #fffbe9;
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 11px;
-  opacity: 0;
-  transition: opacity 0.18s ease, transform 0.18s ease;
-  pointer-events: none;
-  z-index: 40;
-  box-shadow: 1px 1px 0 #1a2420;
-}
-.transient-notice.transient-notice-show {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-
-/* 3-dim relationship matrix. Each cell holds three small dim rows
- * (label + bar + numeric) and a stage badge underneath. Hover lifts the
- * cell; clicking opens the relationship detail modal below. */
-.relation-table-3d th {
-  font-size: 10px;
-  padding: 4px 6px;
-}
-.relation-table-3d td {
-  font-size: 10px;
-  padding: 4px 6px;
-  vertical-align: top;
-  min-width: 110px;
-  cursor: pointer;
-}
-.rel-cell {
-  transition: background 0.15s ease;
-}
-.rel-cell:hover {
-  background: rgba(93, 107, 98, 0.08);
-}
-.rel-dim {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 2px;
-}
-.rel-dim-label {
-  flex: 0 0 24px;
-  color: var(--muted, #616f67);
-  font-size: 9px;
-}
-.rel-bar {
-  position: relative;
-  flex: 1 1 auto;
-  height: 5px;
-  background: #e9e0c8;
-  border-radius: 2px;
-  overflow: hidden;
-}
-.rel-bar-fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-}
-.rel-dim-num {
-  flex: 0 0 22px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  font-size: 9px;
-}
-.rel-stage {
-  display: inline-block;
-  margin-top: 4px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  font-size: 9px;
-  font-weight: 600;
-  background: #e9e0c8;
-  color: var(--ink, #1a2420);
-}
-.rel-stage-warm {
-  background: #f3d488;
-  color: #5d4a30;
-}
-.rel-stage-close {
-  background: #f0a8a0;
-  color: #6e1d18;
-}
-.rel-stage-hostile {
-  background: #b45c3c;
-  color: #fffbe9;
-}
-
-/* Relationship detail modal — opened by clicking any cell in the matrix. */
-.rel-detail-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(26, 18, 10, 0.45);
-  display: none;
-  align-items: center;
-  justify-content: center;
-  z-index: 50;
-}
-.rel-detail-overlay-show {
-  display: flex;
-}
-.rel-detail-modal {
-  background: var(--panel, #f6f1e3);
-  border: 2px solid #5d6b62;
-  border-radius: 6px;
-  box-shadow: 2px 2px 0 #1a2420;
-  width: 320px;
-  max-width: 90vw;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  font-size: 12px;
-}
-.rel-detail-modal header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  background: #5d6b62;
-  color: #fffbe9;
-  font-size: 13px;
-}
-.rel-detail-modal header b {
-  font-weight: 600;
-}
-.rel-detail-modal header .furniture-close {
-  background: transparent;
-  border: 1px solid #fffbe9;
-  color: #fffbe9;
-  width: 22px;
-  height: 22px;
-  line-height: 18px;
-  font-size: 14px;
-  border-radius: 4px;
-  cursor: pointer;
-}
-.rel-detail-body {
-  padding: 10px 14px 14px;
-  overflow-y: auto;
-}
-.rel-detail-stage {
-  display: inline-block;
-  margin-bottom: 8px;
-  padding: 2px 10px;
-  border-radius: 8px;
-  font-weight: 600;
-  background: #e9e0c8;
-  color: var(--ink, #1a2420);
-}
-.rel-detail-dims {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin-bottom: 10px;
-}
-.rel-detail-dim {
-  text-align: center;
-  background: #fffbe9;
-  border: 1px solid #d8c8a0;
-  border-radius: 4px;
-  padding: 4px 2px;
-}
-.rel-detail-label {
-  display: block;
-  font-size: 10px;
-  color: var(--muted, #616f67);
-}
-.rel-detail-num {
-  display: block;
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.rel-detail-history {
-  list-style: decimal inside;
-  margin: 0;
-  padding: 0;
-  max-height: 220px;
-  overflow-y: auto;
-  font-size: 11px;
-  color: var(--ink, #1a2420);
-}
-.rel-detail-history li {
-  margin-bottom: 4px;
-  line-height: 1.4;
-}
-.rel-detail-tick {
-  display: inline-block;
-  background: #5d6b62;
-  color: #fffbe9;
-  font-size: 9px;
-  padding: 0 5px;
-  border-radius: 6px;
-  margin-right: 4px;
-}
-.rel-detail-note {
-  color: var(--muted, #616f67);
-  font-style: italic;
-  display: block;
-  margin-top: 2px;
-  margin-left: 4px;
-}
-
-/* Hover cursor — the canvas itself gives feedback that the apartment
- * is interactive. */
-#rCanvas {
-  cursor: pointer;
-}
-
-/* Conversation feed — turn-by-turn chat log under the canvas */
-.conversation-feed {
-  max-height: 180px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-right: 2px;
-}
-.conversation-feed .conv-empty {
-  color: var(--muted, #616f67);
-  font-size: 11px;
-  margin: 0;
-}
-.conversation-feed .conv-row {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
-  font-size: 11px;
-  line-height: 1.4;
-}
-.conversation-feed .conv-emoji {
-  flex: 0 0 18px;
-  font-size: 14px;
-  line-height: 1.2;
-}
-.conversation-feed .conv-name {
-  flex: 0 0 56px;
-  color: var(--apt-accent);
-  font-weight: 600;
-  font-size: 10px;
-}
-.conversation-feed .conv-text {
-  flex: 1 1 auto;
-  word-break: break-word;
-  color: var(--ink, #1a2420);
-}
-.conversation-feed .conv-room {
-  display: block;
-  margin-top: 4px;
-  font-size: 10px;
-  color: var(--muted, #616f67);
-}
-.roommate-conversation {
-  padding: 14px 16px;
-}
-.roommate-conversation h3 {
-  margin: 0 0 10px;
-  font-size: 13px;
-}
-
-/* Right column: events + dashboard */
-.roommate-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.roommate-events, .roommate-dashboard { padding: 14px 16px; }
-.roommate-events h3, .roommate-dashboard h3 { margin: 0 0 10px; font-size: 13px; }
-
-/* Event stream */
-.event-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  max-height: 320px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.event-empty { padding: 12px; text-align: center; color: var(--muted, #616f67); font-size: 12px; }
-.event-list li {
-  background: var(--surface);
-  border: 1px solid var(--line, #dde6de);
-  border-radius: 4px;
-  padding: 8px 10px;
-  font-size: 12px;
-}
-.event-list li header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 4px;
-  font-size: 11px;
-  color: var(--muted, #616f67);
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.event-list li header b { color: var(--ink, #1a2420); font-size: 12px; }
-.event-list li .muted { color: var(--muted, #616f67); }
-.event-list li pre {
-  margin: 4px 0 0;
-  padding: 4px 6px;
-  background: var(--surface);
-  border-radius: 3px;
-  white-space: pre-wrap;
-  font-family: inherit;
-  font-size: 12px;
-  color: var(--ink, #1a2420);
-}
-.event-list .event-deltas { display: flex; gap: 6px; font-size: 11px; }
-.event-list .delta-mood.pos, .event-list .delta-rel.pos { color: var(--green, #0e7a58); }
-.event-list .delta-mood.neg, .event-list .delta-rel.neg { color: var(--red, #c04545); }
-.event-list .event-thought {
-  margin: 4px 0 0;
-  padding: 4px 6px;
-  background: var(--amber-soft);
-  border-left: 2px solid var(--apt-accent);
-  font-style: italic;
-  font-size: 11px;
-  color: #6b4a2b;
-}
-
-/* Dashboard */
-.dash-block { margin-bottom: 12px; }
-.dash-block h4 { margin: 0 0 6px; font-size: 11px; color: var(--muted, #616f67); font-weight: 600; }
-
-.mood-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
-.mood-list li {
-  display: grid;
-  grid-template-columns: 90px 1fr 60px;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
 }
-.mood-list .mood-name { color: var(--ink, #1a2420); overflow: hidden; text-overflow: ellipsis; }
-.mood-list .mood-bar {
+.room-nav {
+  border-bottom: 1px solid var(--line);
+  gap: 0 18px;
+  font-size: 13px;
+}
+.room-nav :is(button, a), .r-link {
+  color: var(--green);
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 0;
+  min-height: 34px;
+  text-decoration: none;
+}
+.room-nav a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 42px;
+}
+.room-nav a:first-child { margin-right: auto; }
+.room-nav svg {
+  width: 17px;
+  height: 17px;
+  transform: rotate(180deg);
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.room-nav :is(a, button):hover, .r-link:hover:not(:disabled) { text-decoration: underline; }
+.room-title { margin-block: 18px; flex-wrap: nowrap; gap: 13px; }
+.room-title > div { min-width: 0; flex: 1; }
+.room-title svg {
+  width: 54px;
+  height: 54px;
+  padding: 8px;
+  background: var(--green-soft);
+  border-radius: 14px;
+  flex: none;
+  shape-rendering: crispEdges;
+}
+.room-title p { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+#rError, #rPending, #rLegacy {
+  background: var(--amber-soft);
+  color: var(--amber);
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#rError { background: var(--red-soft); color: var(--red); margin-bottom: 14px; }
+.room-card {
+  min-width: 0;
+  padding: 18px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+#rSetup, .room-board {
+  display: grid;
+  grid-template-columns: minmax(0, .96fr) minmax(0, 1.04fr);
+  gap: 18px;
+}
+.setup-place { overflow: hidden; padding: 0; }
+.setup-form { padding: 18px 20px 20px; display: grid; gap: 12px; }
+#rPreview, #rCanvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.r-times { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.r-times label { min-width: 0; align-content: space-between; }
+.setup-form :is(input, select), .r-search > * { width: 100%; font-size: 14px; font-weight: 500; }
+.r-options { gap: 6px; }
+.r-options button, #rChosen button {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  color: var(--ink-soft);
+}
+.r-options button:hover, #rChosen button:hover { border-color: var(--green); }
+.r-options button[aria-pressed="true"] { background: var(--green); color: var(--on-accent); border-color: var(--green); }
+.setup-cast { display: flex; flex-direction: column; padding: 16px 20px; }
+.setup-cast .room-row { gap: 14px; }
+.r-search { margin-top: 10px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+#rAdvanced summary {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  padding-block: 12px;
+}
+#roommateFilterCount { float: right; font-weight: 500; }
+#rAgents, #rEvents { list-style: none; margin: 0; padding: 0; }
+#rAgents {
+  flex: 1 0 315px;
+  max-height: 440px;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#rAgents > .room-note { grid-column: 1 / -1; padding-block: 12px; }
+#rAgents label {
+  display: flex;
+  align-items: center;
+  padding: 9px 10px;
+  gap: 10px;
+  cursor: pointer;
+  background: var(--surface-alt);
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+#rAgents label:has(:checked) { background: var(--green-soft); border-color: var(--green); }
+#rAgents label:hover { border-color: var(--line-strong); }
+#rAgents label:has(:disabled) { opacity: .62; cursor: default; }
+#rAgents label > span { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#rAgents b { font-size: 14px; font-weight: 650; color: var(--ink); }
+#rAgents small { font: 11px var(--font-mono); }
+#rAgents .meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+#rAgents .meta, #rAgents small { color: var(--muted); }
+#rChosen { margin-block: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 32px; }
+#rChosen button { color: var(--green-deep); background: var(--green-soft); padding: 4px 10px; overflow-wrap: anywhere; }
+#rChosen button span { margin-left: 4px; }
+.r-gate { border-top: 1px solid var(--line); padding-top: 13px; margin-bottom: 8px; justify-content: space-between; }
+.r-check { cursor: pointer; font-size: 13px; }
+#rStartBtn { padding-inline: 26px; min-height: 42px; font-size: 15px; }
+.room-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding-block: 13px 16px;
   position: relative;
-  height: 8px;
-  background: #ece4d4;
-  border-radius: 4px;
   overflow: hidden;
 }
-.mood-list .mood-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-  transition: width 0.3s ease;
+.room-clock { margin-right: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.room-clock b { font: 700 23px/1.5 var(--font-mono); }
+#rStatus { font-size: 13px; color: var(--muted); }
+#rStatus.running { color: var(--green); }
+#rProgress { position: absolute; bottom: 0; left: 0; width: 100%; height: 4px; border: 0; background: var(--line); accent-color: var(--green); }
+#rProgress::-webkit-progress-bar { background: var(--line); }
+#rProgress::-webkit-progress-value { background: var(--green); }
+.speed-group { display: flex; border-radius: 8px; background: var(--surface-alt); padding: 3px; }
+.speed-group button {
+  border: none;
+  font: 600 13px/1.2 var(--font-mono);
+  min-width: 38px;
+  padding: 8px 6px;
+  background: none;
+  color: var(--muted);
+  border-radius: 6px;
 }
-.mood-list .mood-label { color: var(--muted, #616f67); text-align: right; }
-
-.relation-grid { overflow-x: auto; }
-.relation-table { border-collapse: collapse; font-size: 10px; min-width: 100%; }
-.relation-table th, .relation-table td {
-  border: 1px solid var(--line, #dde6de);
-  padding: 3px 4px;
-  text-align: center;
-  min-width: 26px;
-  color: var(--ink, #1a2420);
+.speed-group button:hover { color: var(--green); }
+.speed-group [aria-pressed="true"] { background: var(--card); color: var(--green); box-shadow: var(--shadow-sm); }
+#rEndBtn { color: var(--red); }
+.room-board { grid-template-columns: minmax(0, 1.72fr) minmax(354px, 1fr); align-items: start; }
+.room-stack { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; min-width: 0; }
+.room-stack .room-card { overflow-wrap: anywhere; }
+.room-stack .room-row { margin-bottom: 10px; }
+.room-stack .room-card:has(.room-row) { padding-top: 12px; }
+.r-viewport { overflow: auto; border-radius: 10px; }
+.apartment-stage { position: relative; }
+.r-viewport.expanded .apartment-stage { width: max(170%, 700px); }
+.r-viewport.expanded { max-height: min(72vh, 620px); }
+#rCanvas { cursor: pointer; }
+#rBubbles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#rHint { margin-top: 10px; }
+.r-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
-.relation-table th { background: var(--surface); font-weight: 600; }
-.relation-table td.pos { background: rgba(14, 122, 88, 0.18); color: #0e7a58; font-weight: 600; }
-.relation-table td.neg { background: rgba(192, 69, 69, 0.18); color: #c04545; font-weight: 600; }
-.relation-table td.rel-self { background: #ece4d4; color: var(--muted, #616f67); }
-
-.dash-tally {
-  margin: 0;
-  padding: 6px 8px;
-  background: var(--surface);
-  border-radius: 4px;
-  font-size: 11px;
-  color: var(--muted, #616f67);
-  text-align: center;
+.speech-bubble {
+  width: max-content;
+  max-width: min(56%, 230px);
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 8px 11px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--card);
+  border-radius: 9px;
+  box-shadow: var(--shadow-lg);
 }
-
-/* Responsive */
-@media (max-width: 900px) {
-  .setup-grid { grid-template-columns: 1fr; }
-  .roommate-board { grid-template-columns: 1fr; }
-  .roommate-toolbar-top { grid-template-columns: 1fr; gap: 10px; }
+.speech-bubble::after {
+  content:"";
+  position:absolute; bottom:-6px; left:calc(50% - 6px);
+  border-top: 7px solid var(--card);
+  border-inline: 6px solid transparent;
 }
-
-/* Keep the entire dollhouse visible on narrow screens. */
-.roommate-apartment, .roommate-side { min-width: 0; }
-.apartment-stage { background: #443d3c; border: 1px solid #a89279; }
-.apartment-stage canvas { display: block; min-width: 0; aspect-ratio: 8 / 5; }
-@media (max-width: 600px) {
-  .roommate-live { padding: 0 8px; }
-  .roommate-apartment { padding: 12px 8px; }
-  .apartment-stage { padding: 4px; border-radius: 8px; }
-  .furniture-dialog { max-width: calc(100% - 16px); }
+.speech-bubble b { color: var(--green); }
+.speech-bubble p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#rConversation, #rEvents, #rRelations { max-height: 292px; overflow: auto; }
+#rConversation { color: var(--muted); font-size: 14px; }
+#rPending { margin-bottom: 10px; }
+#rPrev, #rNext { font-size: 20px; line-height: 1; }
+.r-utterance { display: grid; grid-template-columns: minmax(44px,20%) 1fr; gap: 8px; color: var(--ink); padding: 7px 0; }
+.r-utterance b { color: var(--green); }
+.r-utterance:nth-child(odd) b { color: var(--amber); }
+#rConversation summary { margin-top: 6px; font-size: 13px; }
+#rWho { font-size: 13px; width: auto; max-width: 58%; min-height: 34px; }
+#rKinds button { font-size: 12px; padding: 5px 11px; }
+#rEvents { margin-top: 10px; }
+#rEvents li { padding: 9px 0; font-size: 13px; }
+#rEvents li + li { border-top: 1px solid var(--line); }
+#rEvents .r-link { text-align: left; min-height: 26px; }
+#rEvents small, #rRelations small, #rSessions small { display: block; font-size: 12px; font-weight: normal; color: var(--muted); }
+#rTally { margin-top: 8px; font-size: 12px; }
+#rRelations { margin-top: 6px; }
+#rRelations details { border-top: 1px solid var(--line); font-size: 13px; }
+#rRelations summary { padding-block: 10px; font-weight: 600; }
+#rRelations summary span { float: right; color: var(--green); }
+#rRelations ol { padding-left: 20px; }
+.r-scores { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; background: var(--surface-alt); padding: 9px; border-radius: 8px; margin-bottom: 10px; }
+dialog.room-card { width: min(480px, 94vw); max-height: 82dvh; padding: 22px; box-shadow: var(--shadow-lg); }
+dialog.room-card::backdrop { background: #001a20a8; }
+#rEndDialog p, #rRecords > p { margin-block: 12px; }
+#rEndDialog form { justify-content: flex-end; }
+#rSessions { display: grid; gap: 8px; }
+#rSessions button {
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  gap: 14px;
+  overflow-wrap: anywhere;
 }
-
-.furniture-dialog { pointer-events: auto; box-sizing: border-box; }
-.speech-bubble { max-height: 120px; overflow: auto; }
-@media (max-width: 600px) {
-  .speech-bubble { max-width: 140px; max-height: 90px; font-size: 10px; }
-  .furniture-dialog { min-width: 200px; font-size: 11px; }
+#rSessions button:hover { border-color: var(--green); }
+#rSessions strong { color: var(--green); flex: none; }
+@media(max-width: 1040px) {
+  .roommate-shell { width: calc(100% - 26px); }
+  .room-board, #rSetup { gap: 12px; }
+  #rAgents { flex-basis: 255px; }
+  .room-controls { gap: 8px 10px; }
+  .room-controls .button { padding-inline: 10px; }
+  .room-card:not(.setup-place) { padding: 14px; }
+  .setup-form { padding: 14px; }
+  .r-options button { padding-inline: 8px; }
 }
-
-.roommate-board { align-items: start; }
+@media(max-width: 850px) {
+  .room-board, #rSetup { grid-template-columns: minmax(0, 1fr); }
+  .roommate-shell { max-width: 740px; }
+  #rPreview { max-height: 300px; object-fit: contain; background: var(--paper-deep); }
+  .r-transport { order: 3; width: 100%; }
+  .r-transport .button { flex-grow: 1; }
+  #rAgents { flex-basis: 285px; }
+  .room-stack { gap: 12px; }
+  .r-times { gap: 8px; }
+  .r-times :is(input, select) { padding-inline: 7px; }
+}
+@media(max-width: 520px) {
+  .roommate-shell { width: calc(100% - 20px); padding-top: 0; }
+  .room-title { margin-block: 13px; gap: 10px; flex-wrap: wrap; }
+  .room-title h1 { font-size: 22px; }
+  .room-title p { font-size: 12px; }
+  .room-title svg { width: 44px; height: 44px; }
+  .room-nav { gap: 0 10px; }
+  .room-nav :is(a,button), .r-link { font-size: 12px; }
+  .roommate-shell :is(input, select):not([type="checkbox"]) { font-size: 16px; }
+  .r-times { font-size: 12px; }
+  .setup-form { gap: 9px; }
+  .setup-cast .room-row { gap: 8px; }
+  .r-options button { font-size: 12px; padding: 5px 7px; }
+  #rAgents label { padding: 7px 6px; gap: 5px; }
+  #rAgents input { width: 16px; height: 16px; }
+  #rAgents .meta { font-size: 11px; }
+  .r-transport .button { padding-inline: 7px; min-height: 36px; }
+  .r-transport { display: grid; grid-template-columns: auto 1fr 1fr; gap: 7px; }
+  .speed-group { grid-column: 1 / -1; grid-row: 2; }
+  .speed-group button { flex: 1; }
+  .room-clock { gap: 4px; }
+  .room-clock b { font-size: 18px; }
+  .r-check { font-size: 12px; }
+  .room-note { font-size: 12px; }
+  #rStartBtn { padding-inline: 14px; }
+  .speech-bubble { font-size: 11px; }
+  #rKinds button { padding-inline: 7px; }
+  #rWho { max-width: 54%; }
+}

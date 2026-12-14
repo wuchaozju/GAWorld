@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180">
+  <defs>
+    <linearGradient id="twilight" x2="0" y2="1">
+      <stop stop-color="#536eb0"/>
+      <stop offset=".52" stop-color="#acb8e7"/>
+      <stop offset=".84" stop-color="#ffc399"/>
+    </linearGradient>
+    <pattern id="etch" width="3" height="3" patternTransform="rotate(39)" patternUnits="userSpaceOnUse">
+      <path d="M0 0v3" stroke="#182648"/>
+    </pattern>
+    <pattern id="windows" width="36" height="18" patternUnits="userSpaceOnUse">
+      <path fill="#172b53" d="M2 2h7v12H2zM14 2h7v12h-7zM26 2h7v12h-7z"/>
+      <path fill="#ffd491" d="M15 3h5v10h-5Z"/>
+    </pattern>
+    <path id="star" d="M0-4 1-1 4 0 1 1 0 4-1 1-4 0-1-1Z" fill="#fff2cf"/>
+    <g id="plane">
+      <path fill="#fff8df" d="M0 12 120 0 54 54 38 27Z"/>
+      <path fill="#748dc0" d="M38 27 37 52 120 0Z"/>
+      <path fill="#344d87" d="M37 52 58 42 44 34Z"/>
+      <path fill="#d8e4fa" d="M44 34 120 0 54 54Z"/>
+      <path stroke="#fffdf2" stroke-width="1.5" d="M0 12 120 0 54 54" fill="none" stroke-linejoin="round"/>
+    </g>
+    <g id="home">
+      <path fill="#5068a2" d="M0 0v-31l22-21 22 21V0Z"/>
+      <path fill="#263a6c" d="M44 0v-31h52V0Z"/>
+      <path fill="#1c2b55" d="M21-53h54l25 23H42Z"/>
+      <path fill="#ffda94" d="M9-22h8v13H9zm16 0h8v13h-8Z"/>
+      <path stroke="#213664" fill="none" stroke-width="3" d="M-4-29l26-23 24 23"/>
+      <path fill="url(#windows)" d="M48-28h47v27H48Z"/>
+      <path fill="#213965" d="M56-47v-13h9v20Z"/>
+      <path stroke="#ffc38a" stroke-width="1.5" fill="none" d="M-3-31l25-23h55"/>
+      <circle cx="22" cy="-35" r="4" fill="#24365f"/>
+    </g>
+    <g id="poplar">
+      <path fill="currentColor" d="M-9 0Q-19-53-1-94 19-52 11 0Z"/>
+      <path fill="url(#etch)" opacity=".6" d="M-1-94Q17-63 11 0H-2Z"/>
+    </g>
+    <g id="dorm">
+      <path fill="#263f75" d="M0-48h96V0H0Z"/>
+      <path fill="#1d315e" d="M-5-48l17-23h77l12 23Z"/>
+      <path fill="url(#windows)" d="M5-43h80V0H5Z"/>
+      <path fill="url(#etch)" d="M-3-48l15-23h77l12 23Z"/>
+      <path stroke="#9cadd9" stroke-width="2" d="M-5-48h105"/>
+      <path fill="#4e6299" d="M14-60l8-8 8 8v10H14Zm26 0 8-8 8 8v10H40Zm26 0 8-8 8 8v10H66Z"/>
+      <path stroke="#ffd295" stroke-width="5" d="M22-60v8m26-8v8m26-8v8"/>
+    </g>
+  </defs>
+  <path fill="url(#twilight)" d="M0 0h480v180H0Z"/>
+  <path fill="#fff5d9" d="M144 13a16 16 0 1 0 21 22 20 20 0 1 1-21-22Z"/>
+  <g opacity=".84">
+    <use href="#star" x="67" y="21"/><use href="#star" x="188" y="41"/>
+    <use href="#star" x="221" y="16"/><use href="#star" x="340" y="26"/>
+    <use href="#star" x="445" y="19"/><use href="#star" x="314" y="64"/>
+    <use href="#star" x="42" y="75"/><use href="#star" x="288" y="89"/>
+  </g>
+  <path stroke="#ffead2" stroke-width="1.6" stroke-linecap="round" d="M27 35h.1m68-17h.1m64 43h.1m3-51h.1m84 21h.1m137-13h.1m58 20h.1M360 34h.1m-53-23h.1m12 36h.1M97 82h.1"/>
+  <path fill="#d8cfee" opacity=".7" d="M0 66h48q-18-8-26-7Q13 49 0 52Zm155 36q19-6 39-7 18-15 43-5 10-5 24 4 17-2 35 7ZM480 43h-67q19-5 30-5 13-14 37-12ZM256 72h224v-9q-39-15-65 3-45-9-63-2-37-5-96 8Z"/>
+  <path fill="#929cd0" d="M0 123q24-23 59-20t56 2q13-15 42-7 28 9 66 12t62-14q32-10 74 0 80-28 121-25v91H0Z"/>
+  <path fill="#667bb5" d="M0 80h30v33h40V97h22V86h10V75h6v56h18V99h26v15h30v-9h17v6h17V96h13v33h34v-18h32V90h10v-8h14v20h20V66h15v20h44V72h34V52h28v21h30v96H0Z"/>
+  <path fill="#4c649e" d="M0 85h18v37h83v-13h17v16h37v-17h22v24h28v-14h25v-9h15v25h29V97h9v-6h19v18h21V82h27v31h56V90h32V72h42v108H0Z"/>
+  <path fill="#f4bb95" stroke="#ffc790" stroke-dasharray="4 4" stroke-width="4" d="M132 104h18m9 10h14m106-9h17m-62 11h10m82-24h16m95-13h37"/>
+  <g stroke="#fff5d9" stroke-width="1.8" stroke-dasharray="4 5" stroke-linecap="round" fill="none">
+    <path d="M-5 114Q60 149 132 86C169 53 118 45 114 72c-5 40 78 36 118-3"/>
+    <path d="M-5 25Q24 68 69 55"/>
+    <path d="M229 113q53-50 104-39t67-29" stroke-width="1.35"/>
+  </g>
+  <use href="#plane" transform="translate(188 40) rotate(-10) scale(1.08)"/>
+  <use href="#plane" transform="translate(51 38) rotate(-4) scale(.50)"/>
+  <use href="#plane" transform="translate(378 36) rotate(-19) scale(.46)"/>
+  <use href="#poplar" transform="translate(310 172) scale(.68)" color="#1b365f"/>
+  <use href="#poplar" transform="translate(394 174) scale(.84)" color="#2b4580"/>
+  <use href="#poplar" transform="translate(404 174) scale(1)" color="#243c6b"/>
+  <use href="#dorm" x="283" y="180"/>
+  <use href="#dorm" x="364" y="180"/>
+  <g transform="translate(357 10)">
+    <path fill="#314f87" d="M-20 148V62h40v86Z"/>
+    <path fill="#213764" d="M10 148V62h10v86Z"/>
+    <path fill="#385890" d="M-14 62V40h28v22Z"/>
+    <path fill="#192e56" d="M-18 41Q-4 27 0 10 5 28 18 41Zm-8 22 9-10h34l9 10ZM-23 97l4-5h38l4 5Z"/>
+    <path fill="#ffcc89" d="M-9 53v-7a2 2 0 0 1 4 0v7zm7 0v-7a2 2 0 0 1 4 0v7zm7 0v-7a2 2 0 0 1 4 0v7Zm-21 53h5v24h-5zm9 0h5v24h-5zm9 0h5v24H2Z"/>
+    <path stroke="#aeb5dd" stroke-width="2" d="M-25 64h50m-48 34h46"/>
+    <circle cy="78" r="12" fill="#ffdf96" stroke="#17284e" stroke-width="2.2"/>
+    <path stroke="#263a63" stroke-width="2" fill="none" stroke-linecap="round" d="M0 70v8l6 3M0 18V5"/>
+    <circle cy="6" r="2.4" fill="#ffda95"/>
+  </g>
+  <use href="#home" transform="translate(27 167) scale(1.17)"/>
+  <use href="#home" transform="translate(222 169) scale(.81)"/>
+  <use href="#home" transform="translate(116 180) scale(.91)"/>
+  <use href="#poplar" transform="translate(8 165) scale(1.12)" color="#22335d"/>
+  <use href="#poplar" transform="translate(28 173) scale(.91)" color="#273f75"/>
+  <use href="#poplar" transform="translate(209 180) scale(.56)" color="#263669"/>
+  <use href="#poplar" transform="translate(450 180) scale(1.34)" color="#1b3054"/>
+  <path fill="#14254a" d="M0 131q31-14 50 11 30-3 43 13 18-17 40 1 25-3 38 15 29-13 52 0l31-22h72l16 17q16-3 24-14 24-17 41-4 1-19 27-16 15-16 20-14 3-21 26-22v84H0Z"/>
+  <path fill="#344781" d="M60 180l20-24 20 24Zm160 0 32-29 31 29Z"/>
+  <path stroke="#ffcf8b" stroke-width="5" d="M80 168v9m166-11v10m11-10v10"/>
+</svg>

@@ -166,7 +166,7 @@
 
 <h1>GAWorld 功能地图</h1>
 <p class="meta">
-  按"使用者 × 使用场景"组织的三级功能全景：5 个主轴（角色） → 22 个能力子轴 → 共 111 个具体功能点。
+  按"使用者 × 使用场景"组织的三级功能全景：5 个主轴（角色） → 23 个能力子轴 → 共 125 个具体功能点。
   每个功能点都在 <a href="./FEATURES.md"><code>docs/FEATURES.md</code></a> 中有详细的作用与访问方法。
   本页由 <code>docs/features.toml</code> 生成（<code>python scripts/build_feature_map.py</code>），不要手改。
 </p>
@@ -208,6 +208,8 @@ mindmap
     单点对照实验
       事件对照实验
       平行世界实验
+      政务窗口延时开放
+      办公工具上线对照
       平行世界实验台
       轨迹回放查看器
       反事实推断_研究工作台页签
@@ -222,7 +224,9 @@ mindmap
       论文解读
       多设计与推荐
       社会调查_实验拟合度
-      组织智能
+      政策仿真与优化
+      经济政策检验
+      组织智能与治理
       未来预测
       代码判定与报告
       经典实验库_居民当被试
@@ -247,12 +251,18 @@ mindmap
       城市地图生成
       从地名新建城市
       城市面板
+      城市与国家资料库
+      国家归属与治理
       切换当前城市
     人口构成
+      学校与大学
       参数化人口合成
       Population_Studio
       往城市里加智能体
       跨城市查看居民_只读
+    城市媒体
+      线上社区
+      公共媒体_城市新闻业
     仿真环境与配置
       本地_Dashboard
       外部系统观测台
@@ -274,7 +284,9 @@ mindmap
   root((居民设计者))
     画像与状态
       Agent_Studio
+      居民项目任务
       LLM_画像撰写_丰富
+      按群体生成
       九维状态雷达
       大五人格_OCEAN
       大五人格生成与合入闸门
@@ -284,6 +296,7 @@ mindmap
     记忆与社交关系
       记忆系统
       社交网络
+      居民生命周期
       家庭与户
       离开本市_出差_探亲_旅行
       Moltbook_开关
@@ -294,10 +307,11 @@ mindmap
       经验_→_Skill_自动提炼
       可复用_Skill_库
     工作与产出
+      工作介绍所
       真实工作任务系统
       就业事件_换工作_失业
-      生命事件
-      状态候选事件_一点即触发
+      人生事件
+      人生事件推荐与预览
       政策_环境事件
       PolicySim_干预评估
     经济与外部环境
@@ -362,6 +376,7 @@ mindmap
       物理环境感知_P0
       异常一等公民_P2
       当日反应式重规划_P3
+      例会发言的内隐学习
       结构化空间学习_P4
       场所容量_满了就进不去
       室内房间_同屋才算碰面
@@ -377,21 +392,23 @@ mindmap
 </div>
 
 <!-- 研究者 -->
-<div class="axis research"><span>研究者</span><span class="cnt">6 子轴 · 29 功能</span></div>
+<div class="axis research"><span>研究者</span><span class="cnt">6 子轴 · 33 功能</span></div>
 
 <details class="group"><summary><span>调研与提问</span><span class="count">4 项</span></summary>
 <ul>
   <li><strong>智能体采访</strong> — 单 agent 深度访谈 <code>interview --agent-id 31 --question &quot;...&quot;</code></li>
   <li><strong>群体采访</strong> — 一群受访者同一套题，可跨城市，连续追问 <code>/site/dashboard/survey.html</code></li>
-  <li><strong>RAG 外部知识注入</strong> — 向某 agent 注入外部信息改变认知 <code>rag-add --agent-id 31 --text ...</code></li>
+  <li><strong>RAG 外部知识注入</strong> — 按居民、城市或所有可管理居民投递搜索摘要、文档与网页，并在仿真与采访中召回 Agent Studio → 知识通道 / <code>rag-add --agent-id 31 --text ...</code></li>
   <li><strong>从社交内容创建智能体</strong> — 社媒页面 / 文本生成画像 <code>create-agent-from-social --url ...</code></li>
 </ul>
 </details>
 
-<details class="group"><summary><span>单点对照实验</span><span class="count">5 项</span></summary>
+<details class="group"><summary><span>单点对照实验</span><span class="count">7 项</span></summary>
 <ul>
   <li><strong>事件对照实验</strong> — 有/无事件两分支并行 <code>compare-event --event-name ... --seed 42</code></li>
   <li><strong>平行世界实验</strong> — 最多 8 个世界共用居民/种子 <code>parallel-worlds --spec worlds.json</code></li>
+  <li><strong>政务窗口延时开放</strong> — 比较办成率、等候与往返成本，查看同一居民在不同窗口时段的办理记录 研究工作台 → 平行世界 → 政务窗口延时开放</li>
+  <li><strong>办公工具上线对照</strong> — 比较不同上线日期下的采用率、任务工时和完成件数 研究工作台 → 平行世界 → AI 办公工具上线</li>
   <li><strong>平行世界实验台</strong> — 设计实验 + 分叉图 + 偏离曲线 <code>/site/dashboard/worlds.html</code></li>
   <li><strong>轨迹回放查看器</strong> — 回放任意一次仿真运行 <code>serve-viz --port 8000</code></li>
   <li><strong>反事实推断（研究工作台页签）</strong> — 一个世界的事件换成另一种，读它带来的差别 <code>/site/dashboard/research.html</code></li>
@@ -408,13 +425,15 @@ mindmap
 </ul>
 </details>
 
-<details class="group"><summary><span>研究设计</span><span class="count">8 项</span></summary>
+<details class="group"><summary><span>研究设计</span><span class="count">10 项</span></summary>
 <ul>
   <li><strong>研究工作台</strong> — 想法/论文 → 多种实验设计 → 预注册 <code>/site/dashboard/research.html</code></li>
   <li><strong>论文解读</strong> — 从 .txt/.md/.pdf 解读出理论/方法/变量/发现/假设 <code>POST /api/research/digest</code></li>
   <li><strong>多设计与推荐</strong> — 2–3 种不同思路的设计，城市/人口/时间/条件/事件/指标全标</li>
   <li><strong>社会调查/实验拟合度</strong> — 文献里的真人调查/实验 → 居民重做 → 代码比对拟合度 <code>/site/dashboard/research.html?tab=replication</code></li>
-  <li><strong>组织智能</strong> — 冻结救援任务与人口，对照组织档案保留、移除和全员更替 <code>/site/dashboard/research.html?tab=organization-intelligence</code></li>
+  <li><strong>政策仿真与优化</strong> — 比较政策文本与修订版，按共同有效回答、评分权重和生活变差比例上限推荐方案。也可推演家庭续租与搬迁 <code>/site/dashboard/research.html?tab=policy</code></li>
+  <li><strong>经济政策检验</strong> — 同一名册核算 30 天收支，在样本预算内比较最多 8 个税收或补贴参数 <code>/site/dashboard/research.html?tab=policy&amp;policy_mode=economic</code></li>
+  <li><strong>组织智能与治理</strong> — 用 25 个制度实验或已有材料设计组织，比较居民团队的成绩与代价，保存做法供合作任务使用 制度实验 <code>/site/dashboard/research.html?tab=governance</code> · 设计组织 <code>/site/dashboard/research.html?tab=organization-intelligence</code></li>
   <li><strong>未来预测</strong> — 选城市、目标时刻与事件，用仿真预测会不会发生、发生时会怎样 <code>/site/dashboard/research.html?tab=forecast</code></li>
   <li><strong>代码判定与报告</strong> — supported/contradicted/inconclusive/unmeasured，附判定依据 <code>GET /api/research/studies/&lt;id&gt;/report</code></li>
   <li><strong>经典实验库（居民当被试）</strong> — 六个教科书范式按人配对，只读方向 <code>python -m gaworld.experiments.classics run</code></li>
@@ -439,23 +458,33 @@ mindmap
 </details>
 
 <!-- 世界构建者 -->
-<div class="axis world"><span>世界构建者</span><span class="cnt">4 子轴 · 17 功能</span></div>
+<div class="axis world"><span>世界构建者</span><span class="cnt">5 子轴 · 22 功能</span></div>
 
-<details class="group"><summary><span>城市与地图</span><span class="count">4 项</span></summary>
+<details class="group"><summary><span>城市与地图</span><span class="count">6 项</span></summary>
 <ul>
   <li><strong>城市地图生成</strong> — 自然语言生成节点/道路/地铁 <code>scripts/generate_citymap.py --description ...</code></li>
   <li><strong>从地名新建城市</strong> — 真实地名造出可仿真城市 <code>python -m gaworld.city create &quot;绍兴柯桥&quot;</code></li>
   <li><strong>城市面板</strong> — 可视化建城/列表/批量加居民/删除 <code>/site/dashboard/city.html</code></li>
+  <li><strong>城市与国家资料库</strong> — 管理文字和文档，按居民所在城市及国家检索来源片段 城市资料库 / 国家资料库</li>
+  <li><strong>国家归属与治理</strong> — 按国家汇总城市与建档居民，发布补贴最低标准并逐城查看结算 城市 → 国家与治理</li>
   <li><strong>切换当前城市</strong> — 切换 map_path/csv_path/profile/环境事件 <code>python -m gaworld.city use</code></li>
 </ul>
 </details>
 
-<details class="group"><summary><span>人口构成</span><span class="count">4 项</span></summary>
+<details class="group"><summary><span>人口构成</span><span class="count">5 项</span></summary>
 <ul>
+  <li><strong>学校与大学</strong> — 学籍、招生、大学课程、实习、研究生评审与毕业 <code>education.enabled</code> · 城市 / 智能体工作台</li>
   <li><strong>参数化人口合成</strong> — 按人口学旋钮生成小镇 <code>python -m gaworld.population --size 500</code></li>
   <li><strong>Population Studio</strong> — 5 步可视化人口设计 <code>/site/dashboard/population.html</code></li>
   <li><strong>往城市里加智能体</strong> — 批量/单个/迁入 三条路径 <code>python -m gaworld.city add-agents</code></li>
   <li><strong>跨城市查看居民（只读）</strong> — 不切换就查看任意城市居民 <code>GET /api/city/agents?city=</code></li>
+</ul>
+</details>
+
+<details class="group"><summary><span>城市媒体</span><span class="count">2 项</span></summary>
+<ul>
+  <li><strong>线上社区</strong> — 居民可在日常仿真中发帖、接话，并通过持续交谈结识朋友。每个世界有独立的时间线和讨论串 控制台 → 运行 → 线上社区</li>
+  <li><strong>公共媒体（城市新闻业）</strong> — 电视/报纸/广播每天播报城市要闻，消息可全员可见 <code>CONFIG[&quot;media&quot;]</code> · <code>POST /api/media/publish</code></li>
 </ul>
 </details>
 
@@ -479,12 +508,14 @@ mindmap
 </details>
 
 <!-- 居民设计者 -->
-<div class="axis resident"><span>居民设计者</span><span class="cnt">5 子轴 · 31 功能</span></div>
+<div class="axis resident"><span>居民设计者</span><span class="cnt">5 子轴 · 35 功能</span></div>
 
-<details class="group"><summary><span>画像与状态</span><span class="count">8 项</span></summary>
+<details class="group"><summary><span>画像与状态</span><span class="count">10 项</span></summary>
 <ul>
   <li><strong>Agent Studio</strong> — 7 步可视化构建/查看单智能体 <code>/site/dashboard/studio.html</code></li>
+  <li><strong>居民项目任务</strong> — 让指定居民依据自身技能与经历完成项目，在隔离容器中测试并返工，下载作品和实测日志 Agent Studio → 身份 → 交给 TA 做</li>
   <li><strong>LLM 画像撰写/丰富</strong> — 快生成＝合成结构+模板叙述（零 LLM）；丰富＝LLM 只写叙述，结构事实锁定，失败逐人可见 <code>POST /api/persona-generate</code></li>
+  <li><strong>按群体生成</strong> — 描述一个群体 → 检索带依据的分布 → 复核后批量建人；无证据的维度不编 Agent Studio → 「＋ 按群体生成」</li>
   <li><strong>九维状态雷达</strong> — 状态变量可视化与编辑（Agent Studio 第 2 步）</li>
   <li><strong>大五人格（OCEAN）</strong> — rules/prompt/voice 三通道影响行为 <code>CONFIG[&quot;personality&quot;][&quot;enabled&quot;]</code></li>
   <li><strong>大五人格生成与合入闸门</strong> — 离线生成 + 两条闸门校验 <code>scripts/author_personality.py</code></li>
@@ -494,10 +525,11 @@ mindmap
 </ul>
 </details>
 
-<details class="group"><summary><span>记忆与社交关系</span><span class="count">5 项</span></summary>
+<details class="group"><summary><span>记忆与社交关系</span><span class="count">6 项</span></summary>
 <ul>
   <li><strong>记忆系统</strong> — 短期/情景/长期总结/关系记忆 + 向量召回</li>
   <li><strong>社交网络</strong> — 关系衰减、Dunbar 分层、off-screen ghost 事件</li>
+  <li><strong>居民生命周期</strong> — 出生当天取得居民编号，按天成长与结算健康，离世后保留档案 城市 → 居民生命周期</li>
   <li><strong>家庭与户</strong> — 婚姻抽样/共居/家庭日程与账目/情绪传染 <code>CONFIG[&quot;family&quot;]</code></li>
   <li><strong>离开本市（出差/探亲/旅行）</strong> — 真实距离票务，不占本地拥挤度 <code>CONFIG[&quot;travel&quot;][&quot;enabled&quot;]</code></li>
   <li><strong>Moltbook 开关</strong> — 逐人接 AI 智能体社交网络 <code>data/moltbook_accounts.json</code></li>
@@ -514,12 +546,13 @@ mindmap
 </ul>
 </details>
 
-<details class="group"><summary><span>工作与产出</span><span class="count">6 项</span></summary>
+<details class="group"><summary><span>工作与产出</span><span class="count">7 项</span></summary>
 <ul>
+  <li><strong>工作介绍所</strong> — 手动填写或从公开网址导入委托，居民按技能和兴趣接单，交付文件，验收后收取模拟报酬 控制台「运行 → 工作介绍所」</li>
   <li><strong>真实工作任务系统</strong> — agent 按职业产出 HTML/Python/文章/教案并接单结算 <code>CONFIG[&quot;real_work&quot;][&quot;enabled&quot;]</code></li>
   <li><strong>就业事件（换工作/失业）</strong> — 真改 job/收入，日程跟着换</li>
-  <li><strong>生命事件</strong> — 生日、疾病、关系破裂等调度事件</li>
-  <li><strong>状态候选事件（一点即触发）</strong> — 42 条目录按门槛过滤 + 冷却期</li>
+  <li><strong>人生事件</strong> — 指定对象与时间，筛选事件记录，撤回待触发事件</li>
+  <li><strong>人生事件推荐与预览</strong> — 按居民处境推荐事件，预览强度对状态的直接影响</li>
   <li><strong>政策/环境事件</strong> — 政策冲击与环境扰动注入 <code>CONFIG[&quot;policy_events&quot;]</code></li>
   <li><strong>PolicySim 干预评估</strong> — 推荐/曝光的本地无网络评估 <code>CONFIG[&quot;intervention&quot;][&quot;enabled&quot;]</code></li>
 </ul>
@@ -533,7 +566,7 @@ mindmap
   <li><strong>位置系统与交通</strong> — 类别空间匹配、真实出行成本、通勤记忆</li>
   <li><strong>外部信息源与信息食谱</strong> — 新闻/社交/专业源 37 站，每人一份食谱 <code>CONFIG[&quot;news&quot;][&quot;sources&quot;]</code></li>
   <li><strong>内生通胀</strong> — 需求拉动的物价，部分工资指数化（默认关） <code>CONFIG[&quot;economy&quot;][&quot;inflation&quot;]</code></li>
-  <li><strong>持久组织主体</strong> — 社区资助与企业招聘：稳定身份、版本化规则、账目与历史（默认关） <code>/site/dashboard/organizations.html</code></li>
+  <li><strong>持久组织主体</strong> — 结社与治理、企业经营、集体行动、政策执行和社会机制追踪（默认关） <code>/site/dashboard/organizations.html</code></li>
 </ul>
 </details>
 
@@ -580,7 +613,7 @@ mindmap
 </details>
 
 <!-- 平台开发者 -->
-<div class="axis dev"><span>平台开发者</span><span class="cnt">3 子轴 · 15 功能</span></div>
+<div class="axis dev"><span>平台开发者</span><span class="cnt">3 子轴 · 16 功能</span></div>
 
 <details class="group"><summary><span>插件与扩展</span><span class="count">5 项</span></summary>
 <ul>
@@ -601,11 +634,12 @@ mindmap
 </ul>
 </details>
 
-<details class="group"><summary><span>仿真v2 能力</span><span class="count">6 项 · 与运行时能力相关</span></summary>
+<details class="group"><summary><span>仿真v2 能力</span><span class="count">7 项 · 与运行时能力相关</span></summary>
 <ul>
   <li><strong>物理环境感知（P0）</strong> — 节点级占用/营业状态 <code>CONFIG[&quot;environment&quot;][&quot;local_physical&quot;][&quot;enabled&quot;]</code></li>
   <li><strong>异常一等公民（P2）</strong> — anomaly/anomaly_score 区分常态波动 <code>CONFIG[&quot;environment&quot;][&quot;anomaly&quot;][&quot;enabled&quot;]</code></li>
   <li><strong>当日反应式重规划（P3）</strong> — 持续异常时只重排受影响区间 <code>CONFIG[&quot;environment&quot;][&quot;replan&quot;][&quot;enabled&quot;]</code></li>
+  <li><strong>例会发言的内隐学习</strong> — 习得的发言倾向随共享线索迁移，配对实验检验跨场景影响与正向反馈后的恢复 <code>implicit_learning.enabled</code>；第二版实验 <code>python -m gaworld.sim.meeting_experiment --protocol social-v2</code></li>
   <li><strong>结构化空间学习（P4）</strong> — 累积地点规避偏好，跨运行持久化 <code>CONFIG[&quot;environment&quot;][&quot;spatial_preferences&quot;][&quot;enabled&quot;]</code></li>
   <li><strong>场所容量（满了就进不去）</strong> — 满员改去同类最近有空位的场所，都满则去不成（默认关） <code>CONFIG[&quot;local_physical&quot;][&quot;capacity&quot;]</code></li>
   <li><strong>室内房间（同屋才算碰面）</strong> — 分户、按活动进房间、同屋才算偶遇、容量按房间算（默认关） <code>CONFIG[&quot;local_physical&quot;][&quot;rooms&quot;]</code></li>
@@ -613,7 +647,7 @@ mindmap
 </details>
 
 <footer>
-  <p>数据源：<a href="./features.toml"><code>docs/features.toml</code></a>（111 个功能点，每个都指向 <a href="./FEATURES.md"><code>docs/FEATURES.md</code></a> 里的一行详细说明）。</p>
+  <p>数据源：<a href="./features.toml"><code>docs/features.toml</code></a>（125 个功能点，每个都指向 <a href="./FEATURES.md"><code>docs/FEATURES.md</code></a> 里的一行详细说明）。</p>
   <p>跨主轴共用的能力（如<em>本地 Dashboard</em>同时服务世界构建者与研究者）按其主要服务对象归位，详细仍见 FEATURES.md。</p>
   <p>维护约定：新增 / 移除 / 重组功能时改 <code>docs/features.toml</code>，再运行 <code>python scripts/build_feature_map.py</code>；<code>tests/test_feature_registry.py</code> 检查两边对得上。</p>
   <p>图形：<a href="https://mermaid.js.org/">Mermaid</a> 思维导图（CDN 加载 <code>mermaid@10</code>）。</p>

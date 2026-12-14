@@ -16,7 +16,7 @@
 | Python | 3.12.9 |
 | 机器 | Darwin 25.5.0 / arm64 |
 | 轮次开始时脏文件 | 71（含 26 个未跟踪的 HBE 测试文件） |
-| 轮次结束时脏文件 | 80 —— **其他工作流在同一批文件上并行改动**，本轮数字对应开始时的状态 |
+| 轮次结束时脏文件 | 80，**其他工作流在同一批文件上并行改动**，本轮数字对应开始时的状态 |
 | 证据日志 | `output/hbe-implementation/round-20261122-{env,core,hbe,full,hbe-offline}.{txt,log}` |
 
 > **沙箱约束（影响本轮结论，必须先说）**：DSH 的 workspace-write 沙箱禁止执行 `/bin/ps`。
@@ -114,7 +114,7 @@ tests/test_hbe_observation_cache.py::test_committed_fault_replay_and_route_recre
 | | 键 |
 |---|---|
 | 实现多出 7 个 | `content_hash`、`entity_versions`、`known_roles`、`observable_relations`、`run_id`、`visibility_policy_version`、`visible_event_ids` |
-| 共有 6 个 | `agent_id`、`observation_id`、`own_account`、`routes`、`self`、`sim_time_s` —— **值完全一致** |
+| 共有 6 个 | `agent_id`、`observation_id`、`own_account`、`routes`、`self`、`sim_time_s`：**值完全一致** |
 
 **缓存语义本身是对的**，失败只是因为形状断言排在前面：
 
@@ -126,7 +126,7 @@ tests/test_hbe_observation_cache.py::test_committed_fault_replay_and_route_recre
 
 > 这需要**一个人拍板**：以实现为准（把 7 个键补进 `reference_observe`），
 > 还是以测试为准（裁掉实现多出的键）。两边都留着就是当前的 3 个红灯。
-> 本轮不代做这个决定——它属于 HBE 工作流的所有者。
+> 本轮不代做这个决定，它属于 HBE 工作流的所有者。
 
 ---
 
@@ -144,7 +144,7 @@ tests/test_hbe_observation_cache.py::test_committed_fault_replay_and_route_recre
 | `compare --mode exact` | `valid: true`、`compatible: true` → **同 seed 重放与原运行完全一致，确定性成立** |
 
 冻结门槛哈希：`243120ed6dd6a812547f2c4cb6797b1cf35159424faf4476f03241fb959c218b`（两轮一致）。
-门槛参考自述：`Analytical synthetic fixture contract; not human observations` —— **合成契约，不是真人观测**。
+门槛参考自述：`Analytical synthetic fixture contract; not human observations`，**合成契约，不是真人观测**。
 
 ## 三、HBE 配对交通轮
 
@@ -161,7 +161,7 @@ tests/test_hbe_observation_cache.py::test_committed_fault_replay_and_route_recre
 
 **差异逐项落在预注册区间内**（`paired_delta_ranges.route_exposed` 写的是
 `travel_s [900,900]`、`fare_minor [-100,-100]`、`wage_minor [-500,-500]`、`late_count [1,1]`），
-未暴露组全 0——**预注册纪律在这一轮是有效的**。
+未暴露组全 0，**预注册纪律在这一轮是有效的**。
 
 工程预算：treatment 独立子进程墙钟 2.27s / 内部 1.84s / RSS 峰值 48 349 184 B；
 control 2.23s / 1.82s / 49 446 912 B；两臂模型请求均为 0。

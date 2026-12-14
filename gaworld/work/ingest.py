@@ -70,6 +70,10 @@ def absorb_completed_for(
         return []
 
     briefs_by_id: dict[str, WorkBrief] = {b.task_id: b for b in queue.all_briefs()}
+    life = agent.get("resident_lifecycle")
+    recorded = life.setdefault("settled_work", []) if isinstance(life, dict) else []
+    if recorded:
+        results = [r for r in results if r.task_id not in recorded]
     for result in results:
         brief = briefs_by_id.get(result.task_id)
         market_job = None
@@ -79,6 +83,7 @@ def absorb_completed_for(
             agent, result, brief, market_job, market,
             sim_day=sim_day, sim_time=sim_time, skill_registry=skill_registry,
         )
+        recorded.append(result.task_id)
     return results
 
 

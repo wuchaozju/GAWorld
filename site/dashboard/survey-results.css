@@ -1,0 +1,123 @@
+/* Use the width of the report, which also opens inside the console's iframe. */
+.sv-report {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  color: var(--sv-ink);
+}
+.sv-report .sv-result-top,
+.sv-report .sv-result-actions,
+.sv-report .sv-result-foot,
+.sv-answer-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.sv-report .sv-result-top h3 {
+  flex: 1 1 220px;
+  color: var(--sv-ink);
+  font-size: 19px;
+}
+.sv-report .sv-result-meta { margin: 12px 0 3px; font-size: 14px; }
+.sv-report .sv-hint { margin: 5px 0; }
+.sv-report .sv-warn { font-style: normal; color: var(--amber); }
+.sv-report .sv-result {
+  margin-top: 20px;
+  padding: 20px 0 0;
+  border: 0;
+  border-top: 1px solid var(--sv-line);
+  border-radius: 0;
+}
+.sv-report .sv-result-head {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: 8px 12px;
+}
+.sv-report .sv-result-head h4,
+.sv-report #svAnswerReader h4 { margin: 0; color: var(--sv-ink); font-size: 16px; line-height: 1.55; }
+.sv-question-no { font: 600 14px var(--font-mono); color: var(--sv-accent); }
+.sv-report .sv-summary {
+  margin: 12px 0;
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+.sv-distribution { display: grid; gap: 12px; margin-block: 16px; container-type: inline-size; }
+.sv-outcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(56%) 5.5ch;
+  align-items: baseline;
+  gap: 5px 16px;
+  font-size: 13px;
+}
+.sv-outcome-tally,
+.sv-report .sv-coverage,
+.sv-answer-status { color: var(--sv-muted); font-size: 12px; }
+.sv-outcome strong { text-align: right; white-space: nowrap; }
+.sv-meter {
+  grid-column: 1/-1;
+  border-radius: 6px;
+  height: 6px;
+  background: var(--sv-line);
+  overflow: hidden;
+}
+.sv-meter i { display: block; height: 100%; border-radius: inherit; }
+.sv-report .sv-result-foot { margin: 10px 0; }
+.sv-report .sv-coverage { margin: 0; }
+.sv-report summary {
+  padding-block: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.65;
+}
+.sv-report summary::marker { color: var(--sv-accent); }
+.sv-report summary:hover { color: var(--sv-accent); }
+.sv-report .sv-breakdown { border-top: 1px dashed var(--sv-line); }
+.sv-group-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(285px, 100%), 1fr));
+}
+.sv-group-grid section { background: var(--surface-alt); border-radius: var(--radius-sm); padding: 12px; }
+.sv-report .sv-group-grid h5 { margin: 0; color: var(--sv-accent); font-size: 13px; }
+.sv-group-grid .sv-distribution { margin: 8px 0 0; }
+.sv-group-grid .sv-outcome { gap: 3px 8px; font-size: 12px; }
+#svAnswerReader { scroll-margin-top: 15px; margin-top: 22px; border-top: 2px solid var(--sv-ink); padding-top: 18px; }
+.sv-answer-fields { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; }
+.sv-answer-fields :is(.sv-field, select, input) { min-width: 0; }
+.sv-answer-status { margin: 10px 0; }
+.sv-answer-status label { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.sv-answer-status input { accent-color: var(--sv-accent); margin: 0; }
+.sv-report .sv-transcript { padding: 0; border: 0; border-top: 1px solid var(--sv-line); border-radius: 0; }
+.sv-report .sv-transcript summary { display: list-item; }
+.sv-report .sv-transcript summary span { margin-inline-start: 6px; }
+.sv-report .sv-qa {
+  margin: 4px 0 14px 6px;
+  padding-left: 14px;
+  border-left: 2px solid var(--sv-line);
+}
+.sv-report .sv-qa-q { margin: 0; color: var(--sv-muted); font-weight: 600; font-size: 12px; }
+.sv-report .sv-qa-a { margin: 4px 0 0; font-size: 14px; line-height: 1.75; white-space: pre-wrap; }
+.sv-qa-a strong { color: var(--sv-accent); }
+.sv-qa-a b { font-size: 12px; color: var(--sv-muted); }
+.sv-report #svMoreAnswers[hidden] { display: none; }
+.sv-report #svMoreAnswers { margin-top: 12px; width: 100%; }
+
+@container (max-width: 540px) {
+  .sv-report .sv-result-head { grid-template-columns: max-content minmax(0, 1fr); }
+  .sv-result-head .sv-tag { grid-column: 2; justify-self: start; white-space: normal; }
+  .sv-answer-fields { grid-template-columns: minmax(0, 1fr); }
+  .sv-report .sv-result-actions { width: 100%; }
+  .sv-report .sv-result-actions .btn { flex: 1 1 auto; white-space: normal; }
+  .sv-report .btn, .sv-report summary, .sv-answer-status label { min-height: 44px; }
+  .sv-outcome { column-gap: 8px; }
+}
+@container (max-width: 270px) {
+  .sv-outcome { grid-template-columns: minmax(0, 1fr) max-content; }
+  .sv-outcome-tally { grid-row: 2; grid-column: 1/-1; }
+}

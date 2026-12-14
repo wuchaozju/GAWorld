@@ -40,7 +40,7 @@
         <div class="brand-copy">
           <p class="kicker" data-i18n="admin.kicker">GAWorld · Teacher Console</p>
           <h1 data-i18n="admin.headline">教师控制台</h1>
-          <p class="sub" data-i18n="admin.sub">发邀请码、看名单与用量、管理所有世界、向全班广播事件。</p>
+          <p class="sub" data-i18n="admin.sub">邀请学生加入，查看每人的模型用量，管理班级世界或向居民发送事件。</p>
         </div>
       </div>
     </header>
@@ -49,11 +49,11 @@
     <section class="panel">
       <h3 data-i18n="admin.limits">班级上限</h3>
       <div class="admin-row">
-        <label><span data-i18n="admin.max_runs">全服同时运行的仿真</span><input id="aMaxRuns" type="number" min="1"></label>
-        <label><span data-i18n="admin.max_per_user">每人同时运行</span><input id="aMaxPerUser" type="number" min="1"></label>
+        <label><span data-i18n="admin.max_runs">全站可同时运行的仿真数</span><input id="aMaxRuns" type="number" min="1"></label>
+        <label><span data-i18n="admin.max_per_user">每人可同时运行的仿真数</span><input id="aMaxPerUser" type="number" min="1"></label>
         <label><span data-i18n="admin.quota">每人每日模型调用（0 = 不限）</span><input id="aQuota" type="number" min="0" step="100"></label>
         <label><span data-i18n="admin.research_budget">成员每项研究预算上限</span><input id="aResearchBudget" type="number" min="1" step="1000"></label>
-        <button class="button primary" id="aLimitsSave" type="button" data-i18n="admin.save">保存</button>
+        <button class="button primary" id="aLimitsSave" type="button" data-i18n="admin.save">保存班级限额</button>
       </div>
     </section>
 
@@ -64,9 +64,9 @@
         <label><span data-i18n="admin.label">班级标签</span><input id="aLabel" placeholder="周三班"></label>
         <label><span data-i18n="admin.expires">有效天数</span><input id="aExpires" type="number" min="1" value="14"></label>
         <label><span data-i18n="admin.can_city">可以建城</span><input id="aCanCity" type="checkbox" checked></label>
-        <button class="button primary" id="aInvite" type="button" data-i18n="admin.generate">生成</button>
+        <button class="button primary" id="aInvite" type="button" data-i18n="admin.generate">生成邀请码</button>
       </div>
-      <p class="admin-note" data-i18n="admin.codes_note">邀请码只显示这一次，请立刻复制发给学生；学生打开链接注册并设置密码。</p>
+      <p class="admin-note" data-i18n="admin.codes_note">请现在复制邀请链接发给学生。邀请码只显示一次，学生可用链接注册并设置密码。</p>
       <div id="aCodes" class="codes" hidden></div>
       <table class="admin-table">
         <thead><tr>
@@ -102,14 +102,14 @@
 
     <section class="panel">
       <h3 data-i18n="admin.broadcast">广播事件</h3>
-      <p class="admin-note" data-i18n="admin.broadcast_note">给所选世界的每一位居民同一个生活事件：运行中的世界下一个 tick 生效，没在运行的世界下次启动时生效。</p>
+      <p class="admin-note" data-i18n="admin.broadcast_note">所选世界的每位居民都会收到同一件生活事件。正在运行的世界会在下一步处理，其他世界会在下次启动时处理。</p>
       <div id="aTargets" class="admin-row"></div>
       <div class="admin-row">
         <label><span data-i18n="admin.title">标题</span><input id="aTitle" maxlength="80" placeholder="台风过境"></label>
         <label><span data-i18n="admin.severity">强度</span><input id="aSeverity" type="range" min="0" max="1" step="0.1" value="0.6"></label>
       </div>
       <textarea id="aDesc" rows="2" data-i18n-placeholder="admin.desc_placeholder" placeholder="全市停课停工一天，地铁停运。"></textarea>
-      <div class="admin-row"><button class="button primary" id="aBroadcast" type="button" data-i18n="admin.send">广播</button></div>
+      <div class="admin-row"><button class="button primary" id="aBroadcast" type="button" data-i18n="admin.send">向所选世界发送事件</button></div>
     </section>
 
     <section class="panel">

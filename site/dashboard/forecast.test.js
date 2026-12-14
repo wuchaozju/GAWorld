@@ -57,13 +57,18 @@ var RUN = {
   city: "wuzhen",
   city_name: "乌镇",
   event: { id: "cold_wave", name: "寒潮", origin: "endogenous",
+    signature: { keywords: ["寒潮", "冷空气"] },
     honest_note: "天气域的事件由环境生成器每天产出。" },
+  horizon: "3m",
   horizon_label: "三个月后",
   seeds: 3,
   residents: 12,
   mechanism: { frequency: 0.6666667, hits: 2, ok_worlds: 3, quiet_worlds: 3, suspects: 1,
     hit_events: [{ world_id: "s1-baseline", first_day: 2,
-      matches: [{ name: "<script>alert(1)</script>寒潮", type: "natural", severity: 0.7, day: 2 }] }] },
+      matches: [{ name: "<script>alert(1)</script>寒潮", type: "natural", severity: 0.7, day: 2 },
+        { name: "冷空气", severity: 0.6, day: 3 }] },
+      { world_id: "s2-baseline", matches: [{name: "寒潮到来", severity: 0.7, day: 4}] }] },
+  rehearsal: { yes: 4, partial: 4, no: 4 },
   resident: { rate: 0.5, n: 12, invalid: 0, forms: { "本地行业停摆": 3 },
     responses: { prepare: 5 },
     labels: { response: { prepare: "提前准备" }, occurs: { yes: "会发生", partial: "部分发生" } },
@@ -73,7 +78,7 @@ var RUN = {
   verdict: { key: "likely", label: "更可能发生" },
   impact: { effects: [{ metric: "stress", metric_label: "压力", mean: 0.12,
     ci_low: 0.02, ci_high: 0.2, p: 0.03, q: 0.09, n: 12 }] },
-  cost: { total: 438, worlds: 6, steps: 5 },
+  cost: { total: 444, worlds: 6, steps: 5 },
 };
 
 var els = {};
@@ -104,6 +109,7 @@ global.clearInterval = function () {};
 /* The panel reads window.location and window.__; both are stubbed so the
    script can be loaded outside a browser. */
 global.window = {
+  GAWorldResearchLinks: { update: function (params) { this.selected = params.fc; } },
   location: { search: "", pathname: "/site/dashboard/research.html" },
   history: { replaceState: function () {} },
   alert: function () {},
@@ -113,7 +119,7 @@ global.window = {
 /* The panel reads the form's current values, so the elements it renders into
    are created up front with the values the assertions expect: three months,
    three seeds, twelve residents — 6 worlds × 5 steps × 12 residents = 360
-   briefs, plus the environment, appraisal and rehearsal calls = 438. */
+   briefs, plus environment, appraisal, judgement and rehearsal calls = 444. */
 [
   "fcCity", "fcHorizon", "fcEvent", "fcSeeds", "fcSample", "fcProvider",
   "fcCustomWrap", "fcCustomName", "fcCustomDescription", "fcCustomOrigin",
@@ -138,7 +144,7 @@ var missingKeys = [];
    it names is looked up in both locales. */
 var HTML = require("fs").readFileSync(path.join(HERE, "research.html"), "utf8");
 var htmlKeys = [];
-var keyRe = /data-i18n="(forecast\.[^"]+)"/g;
+var keyRe = /data-i18n(?:-placeholder)?="(forecast\.[^"]+)"/g;
 var found;
 while ((found = keyRe.exec(HTML)) !== null) {
   if (htmlKeys.indexOf(found[1]) < 0) htmlKeys.push(found[1]);
@@ -182,15 +188,20 @@ setTimeout(function () {
   var residents = els.fcResidentTrack.innerHTML;
   var estimate = els.fcEstimate.innerHTML;
   var bands = els.fcBands.innerHTML;
-  var all = [verdict, tracks, impact, residents, estimate, bands].join("");
+  var plan = els.fcEventNote.innerHTML;
+  var all = [verdict, tracks, impact, residents, estimate, bands, plan, els.fcMatchRule.textContent].join("");
 
   var checks = [
-    ["the verdict is shown", verdict.indexOf("更可能发生") >= 0],
-    ["the disclaimer is on the page", all.indexOf("经验频率") >= 0],
+    ["a saved result identifies its city, event and time", verdict.includes("乌镇 · 寒潮 · 三个月后")],
+    ["the selected result is linked", window.GAWorldResearchLinks.selected === RUN.id],
+    ["the disclaimer is on the page", HTML.includes("现实中的发生概率")],
+    ["the plan explains both runs and the observation window",
+      plan.includes("3 次") && plan.includes("第 90 天") && plan.includes("2 个月")],
     ["the mechanism track shows its frequency", tracks.indexOf("67%") >= 0],
     ["the resident track shows its rate", tracks.indexOf("50%") >= 0],
-    ["the two tracks' agreement is stated", tracks.indexOf("两轨一致") >= 0],
-    ["the effects table shows the interval", impact.indexOf("0.120") >= 0],
+    ["the comparison is explained by its cutoff", els.fcAgreement.textContent.includes("都达到 50%")],
+    ["the effects table shows the interval and signed gap",
+      impact.includes("+0.120") && impact.includes("[0.020, 0.200]") && impact.includes("平均高 0.120 分")],
     ["the effects table names the metric the way the report does",
       impact.indexOf("压力") >= 0],
     ["the residents' forms are listed", residents.indexOf("本地行业停摆") >= 0],
@@ -201,24 +212,24 @@ setTimeout(function () {
     ["the model picker names the providers", els.fcProvider.innerHTML.indexOf("minimax") >= 0 &&
       els.fcProvider.innerHTML.indexOf("[object Object]") < 0],
     ["labels are escaped", all.indexOf("<script>alert") < 0],
-    ["nothing leaks undefined or NaN", all.indexOf("undefined") < 0 && all.indexOf("NaN") < 0],
+    ["nothing leaks undefined, NaN or unresolved fields", !/undefined|NaN|\{\w+\}/.test(all)],
     ["every locale key the panel asks for exists", missingKeys.length === 0],
     ["the explainer's locale keys exist in both languages", missingHtmlKeys.length === 0 &&
       htmlKeys.length > 10],
 
     /* The plain-language explanations: the page has to say what the
        numbers mean, not only show them. */
-    ["the band table is drawn with the thresholds", bands.indexOf("50%–80%") >= 0 &&
-      bands.indexOf("20% 以下") >= 0],
+    ["the band table shows unambiguous boundaries", bands.includes("50% 至不足 80%") &&
+      bands.includes("低于 20%")],
     ["the run's own band is marked", bands.indexOf("is-current") >= 0 &&
-      bands.indexOf("这次落在这一档") >= 0],
-    ["the verdict says which band it landed in", verdict.indexOf("50%–80%") >= 0],
-    ["the verdict explains the band in plain words",
-      verdict.indexOf("一半以上城市走到了这一步") >= 0],
-    ["the mechanism track says what it counts", tracks.indexOf("什么都没加") >= 0],
-    ["the agreement is explained", tracks.indexOf("两条轨说的不是同一件事") >= 0],
-    ["the resident track says it is intuition, not a result",
-      tracks.indexOf("此刻的直觉") >= 0],
+      bands.includes("较常见 · 本次结果")],
+    ["the count is per completed simulation, while details count every matching record",
+      tracks.includes("3 次中有 2 次") && tracks.includes("匹配的记录（3 条）") &&
+      tracks.includes("不预设事件") && tracks.includes("只算一次")],
+    ["the rule uses the saved event's keywords", els.fcMatchRule.textContent.includes("冷空气")],
+    ["the resident score explains partial credit separately from the head count",
+      tracks.includes("12 人中有 4 人认为会发生") && tracks.includes("4 人认为会部分发生") &&
+      tracks.includes("部分发生计半分")],
     ["the events the city wrote are listed with their day",
       tracks.indexOf("寒潮") >= 0 && tracks.indexOf("第 2 天") >= 0],
     ["the residents' own sentences are shown",

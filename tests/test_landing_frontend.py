@@ -94,6 +94,18 @@ def test_homepage_local_resources_and_section_links_resolve(name):
             assert target.exists(), url
 
 
+def test_homepage_entries_share_the_interactive_city_and_bus_example():
+    html = (ROOT / "site/home/index.html").read_text()
+    assert (ROOT / "site/index.html").read_text() == html
+    page = PageLinks()
+    page.feed(html)
+    scene = "/site/home/city-scene.js"
+    assert scene in page.assets
+    assert html.index(scene) < html.index("/site/home/app.js")
+    assert "#bus-demo" in page.links
+    assert {"residents", "resident-quote", "intervention-level", "minutes-saved"} <= page.ids
+
+
 def test_homepage_manual_is_an_allowed_download():
     for name in ("site/index.html", "site/home/index.html"):
         page = PageLinks()

@@ -78,9 +78,7 @@ def derive_household_type(record: dict[str, Any]) -> str:
     """
     members = _members(record)
     resident = [m for m in members if m.get("coresident")]
-    partner = next(
-        (m for m in resident if str(m.get("role", "")) in PARTNER_ROLES), None
-    )
+    partner = next((m for m in resident if str(m.get("role", "")) in PARTNER_ROLES), None)
     has_child = any(str(m.get("role", "")) == "child" for m in resident)
     has_elder = any(str(m.get("role", "")) in ELDER_ROLES for m in resident)
     has_roommate = any(str(m.get("role", "")) == "roommate" for m in resident)
@@ -116,12 +114,10 @@ def family_facts(record: dict[str, Any]) -> dict[str, Any]:
     ask plain questions ("is there a partner?", "how old is the youngest
     child?"), so the facts are published separately.
     """
-    members = _members(record)
+    members = [m for m in _members(record) if not (m.get("kind") == "agent" and m.get("deceased"))]
     resident = [m for m in members if m.get("coresident")]
     children = [m for m in members if str(m.get("role", "")) == "child"]
-    elders = [
-        m for m in resident if str(m.get("role", "")) in ELDER_ROLES
-    ]
+    elders = [m for m in resident if str(m.get("role", "")) in ELDER_ROLES]
 
     def _age(member: dict[str, Any]) -> int:
         try:
@@ -144,6 +140,7 @@ def family_facts(record: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Eligibility — what is even possible for this person right now
 # ---------------------------------------------------------------------------
+
 
 def can_marry(agent: dict[str, Any], record: dict[str, Any]) -> bool:
     facts = family_facts(record)

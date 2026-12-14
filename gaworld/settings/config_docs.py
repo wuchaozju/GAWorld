@@ -34,11 +34,13 @@ from typing import Any
 
 from .behavior import human_realism_settings, intervention_settings, news_settings
 from .economy import economy_settings
+from .education import education_settings
 from .environment import environment_settings
 from .family import family_settings
 from .health import health_settings
 from .integrations import integration_settings
 from .llm import llm_settings
+from .media import media_settings
 from .moral import moral_settings
 from .organizations import organizations_settings
 from .personality import personality_settings
@@ -66,117 +68,108 @@ SECTIONS: tuple[tuple[str, str, Any, str, str], ...] = (
         "runtime",
         simulation_settings,
         "仿真运行",
-        "一次运行的骨架：跑几天、跑哪些居民、时间怎么推进、记忆存哪、日程有多大概率被打乱。"
-        "改这里等于换一次实验的设定，不影响正在跑的那一轮。",
+        "选择参与模拟的居民，设置运行天数、时间推进方式和记忆保存位置。这里的修改从下次运行开始生效。",
     ),
     (
         "llm",
         "llm",
         llm_settings,
         "语言模型",
-        "智能体用哪个大模型思考。providers 是可选的后端清单，routing 决定实际派给谁；"
-        "密钥不在这里，在下面的「环境变量」里。",
+        "先在模型列表中添加可用的模型，再选择默认模型或为不同任务单独指定。密钥在“环境变量”中设置。",
     ),
     (
         "environment",
         "environment",
         environment_settings,
         "环境与感知",
-        "居民能感知到的世界：所在地点挤不挤、异常事件算不算异常、外部环境服务从哪拿天气"
-        "和新闻、多机之间怎么中继。",
+        "设置居民如何判断拥挤和异常情况。还可以连接天气、新闻等外部服务，或配置多台机器之间的消息传递。",
     ),
     (
         "news",
         "behavior",
         news_settings,
         "新闻与主动检索",
-        "居民从外界读到什么：新闻 / 社交媒体 / 专业网站的信息源清单和每个人的「信息食谱」"
-        "怎么从中挑出来、刷新闻的概率、主动上网搜索的频率和搜索引擎、抓回来的正文"
-        "有多少会写进记忆。",
+        "选择居民能看的新闻、社交媒体和专业网站，设置阅读和搜索频率，以及每次记住多少内容。",
+    ),
+    (
+        "media",
+        "media",
+        media_settings,
+        "公共媒体",
+        "让本市的电视台、报纸、广播和网络媒体每天发布要闻，也可以手动发消息。每位居民能看到什么，取决于媒体的覆盖范围和个人阅读习惯。",
     ),
     (
         "intervention",
         "behavior",
         intervention_settings,
         "推荐与干预评估",
-        "信息流实验用的一层：推荐条数、毒性/不实内容的抑制阈值、立场更新速度。全部是"
-        "确定性计算，不额外调模型。",
+        "设置每次推荐几条消息、何时减少推荐有害或不实内容，以及居民改变立场的速度。系统按规则计算，无需额外调用模型。",
     ),
     (
         "human_realism",
         "behavior",
         human_realism_settings,
         "人的真实性",
-        "让居民像人：兴趣会成长也会遗忘、目标分三层并定期复盘、习惯靠重复养成、"
-        "疲劳饥饿会打断计划。",
+        "调整居民形成习惯、发展兴趣和回顾目标的方式。也可以设置疲劳和饥饿何时打断日程。",
     ),
     (
         "economy",
         "economy",
         economy_settings,
         "经济系统",
-        "钱的规则：个税、社保、消费结构、投资收益、信贷、宏观周期。改的是下一次运行的"
-        "规则；要动正在跑的那一轮，去「外部系统 → 货币系统」排干预。",
+        "设置下次运行的税率、社保、消费、投资、信贷和经济周期。要调整当前这轮模拟，请到“外部系统 → 货币系统”。",
     ),
     (
         "public_sector",
         "public_sector",
         public_sector_settings,
         "公共部门",
-        "哪个政府在执政、推行什么政策：个税、社保、医保报销、最低时薪，以及失业救济 / 养老金 / "
-        "基本收入三种按天发放的转移支付。默认关闭；打开后改写经济系统里对应的规则，居民每天"
-        "也会知道现任政府和它的政策。选政府、排换届、给跑着的仿真立即换届，去「外部系统 → 公共部门」。",
+        "默认关闭。开启后，政府政策会调整税率、社保、医保报销和最低时薪，也可以按天发放补助或养老金。要选择政府或安排换届，请到“外部系统 → 公共部门”。",
     ),
+    ("education", "education", education_settings, "学校与大学", "设置校历、学校、招生容量、实习与助学金。"),
     (
         "organizations",
         "organizations",
         organizations_settings,
         "持久组织",
-        "默认关闭。启用后，社区执行资助分配，企业发布有限岗位并由自身账户发工资。"
-        "组织身份、规则、成员、预算和历史随世界保存；需同时启用经济，仅支持单机逐 tick 与按日快进。",
+        "默认关闭。社区、企业和居民可参与组织治理、经营、公共预算与社会实验。"
+        "需要开启经济系统、关闭下方的分布式中继，并使用单机逐步仿真或按日快进。"
+        "这里的中继开关与「环境与感知」共用同一项配置。",
     ),
     (
         "family",
         "family",
         family_settings,
         "家庭与户",
-        "谁结了婚、谁还单身、谁跟父母住、谁在带娃。婚姻状态按年龄段抽样，家庭再决定日程里"
-        "的接送与晚饭、账上的育儿与赡养开销、以及一家人共担的突发事件。改的是下一次运行。",
+        "设置居民结婚、同住和照顾家人的情况。家庭关系会影响接送孩子、一起吃饭等日程，也会改变育儿和赡养支出。",
     ),
     (
         "personality",
         "personality",
         personality_settings,
         "大五人格",
-        "每个居民的开放性/尽责性/外向性/宜人性/神经质。三条通道可以分别开关：rules 影响"
-        "动作选择与打断阈值，prompt 把人格写成行为描述进决策提示词，voice 只影响日记文风。"
-        "分开是为了能区分「决策变了」和「文风变了」。",
+        "分别设置大五人格对行动选择、决策提示和日记文风的影响。想知道是哪一项起作用，可以每次只改一个开关。",
     ),
     (
         "health",
         "health",
         health_settings,
         "健康",
-        "身体与精神分开记账：两维都是 0..1，住在状态里，所以提示词、状态 CSV、"
-        "并行世界分析都能直接读到。健康会随年龄、慢性病、压力与疲劳漂移，也会被"
-        "人生事件即时改变；反过来会安排看病、买药、体检与请假，并把医疗支出记到账上。",
+        "身体和心理健康分别按 0 到 1 记录。年龄、疾病、压力、疲劳和生活事件都可能改变分数，进而影响就医、请假和医疗支出。",
     ),
     (
         "moral",
         "moral",
         moral_settings,
         "道德取向（阴暗面）",
-        "每个居民的黑暗三角（马基雅维利主义/自恋/精神病态）与共同体导向。三条通道可以分别"
-        "开关：rules 影响动作菜单与两项权衡分量，prompt 把处世方式写进决策提示词，voice "
-        "只影响日记文风。默认整个子系统关闭——打开它等于换一批人。",
+        "默认关闭。开启后，模拟居民的个人利益和集体利益偏好会影响行为。可分别调整行动规则、决策提示和日记文风。比较实验时请注意两组是否使用了相同的人格设置。",
     ),
     (
         "integrations",
         "integrations",
         integration_settings,
         "扩展与真实工作",
-        "仿真往外接的部分：自定义扩展钩子、多人协作会话、把「工作」类活动派给本地"
-        "适配器真的产出文件的 real_work 子系统，以及让居民上 Moltbook 发帖的 moltbook 集成。",
+        "配置自定义扩展和多人协作。开启实际工作后，居民的任务可以在本机生成文件。连接 Moltbook 后，居民可以向外部平台发帖。",
     ),
 )
 
@@ -197,102 +190,171 @@ SECTIONS: tuple[tuple[str, str, Any, str, str], ...] = (
 # true ("nobody has written this yet") rather than a machine-shaped guess.
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Section groups.
+#
+# The panel's navigation used to be a flat strip of sixteen tabs, which reads as
+# one undifferentiated list: a user looking for "通胀" had no idea whether it
+# lived under 经济 or 环境, and could not tell the neighbouring tabs apart.
+#
+# Groups give the rail a shape a person can navigate: what runs the simulation
+# and what thinks for it / what the residents live in / what they feel like /
+# what the society does / what connects outward / what the host machine needs.
+# The grouping is declared here rather than in the browser so it cannot drift
+# when a section is added.
+#
+# A section with no entry lands in ``other``, which the panel renders last.
+# ---------------------------------------------------------------------------
+
+#: ``section id -> group id``.
+SECTION_GROUP: dict[str, str] = {
+    # 跑起来需要什么
+    "simulation": "run",
+    "llm": "run",
+    # 居民住在什么样的世界里
+    "environment": "world",
+    "news": "world",
+    "media": "world",
+    "intervention": "world",
+    # 他们像什么样的人
+    "human_realism": "people",
+    "personality": "people",
+    "health": "people",
+    "moral": "people",
+    # 他们组成什么样的社会
+    "economy": "society",
+    "public_sector": "society",
+    "organizations": "society",
+    "family": "society",
+    # 往外接到什么
+    "integrations": "outside",
+}
+
+#: ``group id -> (Chinese title, English title)``.
+SECTION_GROUPS: dict[str, tuple[str, str]] = {
+    "run": ("跑起来", "Running"),
+    "world": ("居民的世界", "Residents' world"),
+    "people": ("他们是谁", "Who they are"),
+    "society": ("他们组成的社会", "The society they form"),
+    "outside": ("对外连接", "Outside connections"),
+    "other": ("其他", "Other"),
+}
+
 #: ``section id -> (title, help)``.
 SECTION_EN: dict[str, tuple[str, str]] = {
-    "organizations": ("Persistent organizations", "Finite community aid and company hiring with durable identities, rules, budgets and history. Requires economy; supports single-machine ticks and daily fast-forward."),
+    "education": ("Schools and universities", "Configure terms, school places, university courses, placements and student aid."),
+    "organizations": ("Persistent organizations", "Configure governance, firms, public budgets and social experiments. Enable the economy and turn off the distributed relay below for single-machine ticks or daily fast-forward. The relay setting is shared with Environment and perception."),
     "simulation": (
         "Simulation run",
-        "The skeleton of one run: how many days, which residents, how time advances, "
-        "where memory is kept, and how likely a schedule is to be disrupted. Changing "
-        "these sets up a different experiment; the run already going is unaffected.",
+        "Choose residents, set the duration and pace, and decide where to save memories. "
+        "Changes apply to the next run.",
     ),
     "llm": (
         "Language models",
-        "Which model the agents think with. `providers` is the list of available "
-        "backends and `routing` decides who actually gets each task. Keys are not "
-        "here — they are under “Environment” below.",
+        "Add available models, then choose a default or assign models to specific tasks. Set "
+        "keys under Environment variables.",
     ),
     "environment": (
         "Environment and perception",
-        "The world residents can perceive: how crowded their location is, what counts "
-        "as an anomaly, where the external environment service gets weather and news, "
-        "and how several machines relay between each other.",
+        "Set how residents detect crowds and unusual events. Connect weather and news "
+        "services or configure messaging between machines.",
     ),
     "news": (
         "News and active search",
-        "What residents read from outside: the registry of news / social / trade "
-        "sources and how each resident's media diet is drawn from it, the chance of "
-        "checking the news, how often they search the web and with which engine, and "
-        "how much of the fetched text reaches their memory.",
+        "Choose news, social media and specialist sources. Set how often residents read or "
+        "search and how much they remember.",
+    ),
+    "media": (
+        "Public media",
+        "Local TV, newspapers, radio and online outlets can publish daily news. You can also "
+        "post updates manually. Reach and reading habits affect what each resident sees.",
     ),
     "intervention": (
         "Recommendation and intervention",
-        "The layer used for feed experiments: how many items are recommended, the "
-        "suppression thresholds for toxicity and misinformation, and how fast stances "
-        "move. All of it is deterministic — no extra model calls.",
+        "Set the number of recommendations, when to reduce harmful or false content, and how "
+        "quickly opinions change. These rules require no extra model calls.",
     ),
     "human_realism": (
         "Human realism",
-        "What makes residents behave like people: interests that grow and fade, goals "
-        "in three tiers reviewed on a cycle, habits formed by repetition, and fatigue "
-        "and hunger that interrupt a plan.",
+        "Adjust how residents form habits, develop interests and review goals. Set when "
+        "hunger or fatigue interrupts their plans.",
     ),
     "economy": (
         "Economy",
-        "The rules money follows: income tax, social insurance, spending structure, "
-        "investment returns, credit, macro cycles. This changes the rules for the next "
-        "run; to act on the one already going, queue an intervention under "
-        "“External → Money system”.",
+        "Set taxes, insurance, spending, investment, credit and economic cycles for the next "
+        "run. To change an active run, go to External systems → Currency.",
     ),
     "public_sector": (
         "Public sector",
-        "Which government is in office and the policies it runs: income tax, social "
-        "insurance, medical reimbursement, the minimum wage, and three daily transfers "
-        "(unemployment benefit, pension, basic income). Off by default; when on it "
-        "rewrites the matching economy rules and residents learn each day who governs "
-        "and how. Pick a government, schedule a change, or switch a running simulation "
-        "under “External → Public sector”.",
+        "Off by default. Government policy can change taxes, insurance, health coverage and "
+        "minimum wages, and provide daily benefits or pensions. Choose a government or "
+        "schedule a transition under External systems → Public sector.",
     ),
     "family": (
         "Households",
-        "Who is married to whom, who lives with whom, and who they have to look after. "
-        "Marital status is sampled per age band; people in the same household share a "
-        "home, split the costs and affect each other's mood.",
+        "Set marriage, living arrangements and care responsibilities. Households affect "
+        "school pickups, meals, childcare costs and support for older relatives.",
     ),
     "personality": (
         "Big Five",
-        "The five personality dimensions, calibrated offline from each resident's "
-        "personality prose and then frozen. The channels decide what the scores are "
-        "allowed to change: the rules, the prompt, the diary voice.",
+        "Control how the Big Five traits affect actions, decision prompts and diary style. "
+        "Change one switch at a time to test each effect.",
     ),
     "health": (
         "Health",
-        "Body and mind are kept apart: both are 0..1 and live in the agent state, so "
-        "prompts, the state CSV and the parallel-worlds analysis read them directly. "
-        "Health drifts with age, chronic conditions, stress and fatigue, and shifts "
-        "immediately when life events strike; in return it schedules clinic visits, "
-        "medication, checkups and sick leave, and books the medical spending.",
+        "Physical and mental health each use a 0–1 scale. Age, illness, stress, fatigue and "
+        "life events can affect scores, care, sick leave and spending.",
     ),
     "moral": (
         "Moral character (the dark side)",
-        "Each resident's Dark Triad (machiavellianism, narcissism, psychopathy) and communal "
-        "orientation. The three channels switch independently: rules changes the action menu "
-        "and the two trade-off terms, prompt writes the way they deal with people into the "
-        "decision prompts, voice changes only the diary. The whole subsystem is off by "
-        "default — turning it on replaces the population.",
+        "Off by default. Model how residents weigh their own interests against those of "
+        "others. Adjust action rules, decision prompts and diary style separately. Check "
+        "that compared runs use the same traits.",
     ),
     "integrations": (
         "Extensions and real work",
-        "Where the simulation reaches outward: custom extension hooks, multi-agent "
-        "collaboration sessions, the real_work subsystem that hands “work” "
-        "activities to a local adapter and gets actual files back, and the moltbook "
-        "integration that lets residents post on the agent social network.",
+        "Configure extensions and multiplayer sessions. Real work lets tasks create files "
+        "locally. Connecting Moltbook allows residents to publish posts on that external "
+        "service.",
     ),
 }
 
 #: ``LABELS`` twin. Same keys, resolved the same full-path-first way.
 LABELS_EN: dict[str, str] = {
+    "background_population": "Background residents",
+    "background_population.size": "Background population size",
+    "background_population.seed": "Population and commute seed",
+    "background_population.closure_line": "Suspended bus line (0 for normal service)",
+    "background_population.closure_start": "First day of suspension",
+    "background_population.closure_end": "Last day of suspension",
+    "implicit_learning": "Implicit learning",
+    "implicit_learning.version": "Learning version (1 meeting only, 2 shared social cues)",
+    "implicit_learning.apply_bias": "Apply learned choice weights",
+    "implicit_learning.interruption_probability": "Audience interruption probability",
     "enabled": "Enabled",
+    "media": "Public media",
+    "media.enabled": "Off means residents only read the outside world's sources; the city has no press of its own.",
+    "media.outlets": "Media outlets",
+    "media.auto_digest": "Daily digests",
+    "media.auto_digest.enabled": "Off leaves only hand-published messages.",
+    "media.reach": "Message reach",
+    "media.reach.attention_floor": "Attention floor",
+    "media.reach.attention_weight": "Attention weight",
+    "media.reach.interest_bonus": "Interest bonus",
+    "media.reach.broadcast_bonus": "Broadcast bonus",
+    "media.effects": "Exposure effects",
+    "media.effects.enabled": "Off leaves the message in perception and memory only.",
+    "media.effects.base_scale": "Base effect size",
+    "media.effects.stress_cap": "Stress cap per message",
+    "media.effects.emotion_cap": "Emotion cap per message",
+    "media.effects.econ_cap": "Economic security cap per message",
+    "media.effects.identity_cap": "City identity cap per message",
+    "media.effects.daily_stress_cap": "Daily stress cap",
+    "media.effects.daily_emotion_cap": "Daily emotion cap",
+    "media.effects.daily_econ_security_cap": "Daily economic security cap",
+    "media.effects.daily_city_identity_cap": "Daily city identity cap",
+    "media.effects.credibility_floor": "Credibility floor",
+    "media.effects.credibility_weight": "Credibility weight",
     "output_dir": "Output directory",
     "cache_path": "Cache file",
     "timeout": "Timeout (s)",
@@ -413,6 +475,7 @@ LABELS_EN: dict[str, str] = {
     "csv_path": "Resident state table",
     "md_path": "Agent profile document",
     "map_path": "Virtual map",
+    "real_routes": "Real routes",
     "map_mode": "Map mode",
     "real_map_path": "Real map data",
     "run_output_dir": "Run output root",
@@ -442,9 +505,9 @@ LABELS_EN: dict[str, str] = {
     "skill_consolidation": "Skill consolidation",
     "skills": "Skill library",
     "global_dir": "Shared skills directory",
-    "inject_into_cognition": "Inject into thinking prompt",
-    "inject_into_work_brief": "Inject into work briefing",
-    "max_per_prompt": "Max injected per prompt",
+    "inject_into_cognition": "Include skills in decision prompts",
+    "inject_into_work_brief": "List skills in work briefings",
+    "max_per_prompt": "Maximum skills per prompt",
     "auto_search": "Search the library for work",
     "search_dirs": "Extra skill directories",
     "skills.online": "Online skill market",
@@ -506,13 +569,19 @@ LABELS_EN: dict[str, str] = {
     "concurrency": "Concurrency",
     "performance": "Runtime timings",
     "sample_limit": "Recent timing samples",
+    "cognition_cache": "Cognition cache",
+    "cognition_cache.action_space": "Cache candidate actions",
+    "cognition_cache.location_bias": "Cache location preferences by activity",
+    "cognition_cache.event_effect": "Reuse event assessments",
+    "cognition_cache.policy_effect": "Reuse policy assessments",
+    "cognition_cache.max_entries": "Maximum cached assessments",
     "run_manifest": "Run manifest",
     "html_report": "HTML report",
     "partial_write": "Partial manifest at start",
     "degraded_failure_share": "Lost-request share for 'degraded'",
     "day_routine_workers": "Schedule generation workers",
-    "external_rag": "External information injection",
-    "bootstrap": "Cold-start injection",
+    "external_rag": "External sources for residents",
+    "bootstrap": "Provide background information at startup",
     "use_seed_script": "Use the seed script",
     "only_when_empty": "Only when empty",
     "profile_items": "Profile items",
@@ -554,7 +623,7 @@ LABELS_EN: dict[str, str] = {
     "suppress_rush_hour_mult": "Stand down the static rush-hour multiplier",
     "crowd_busy_ratio": "Busy threshold",
     "crowd_packed_ratio": "Packed threshold",
-    "inject_into_perception": "Inject into perception context",
+    "inject_into_perception": "Include surroundings in resident observations",
     "crowd_anomaly_ratio": "Anomalous crowding threshold",
     "crowd_anomaly_jump": "Crowding spike threshold",
     "anomaly": "Anomaly detection",
@@ -712,7 +781,7 @@ LABELS_EN: dict[str, str] = {
     "min_rounds": "Min rounds",
     "max_rounds": "Max rounds",
     "crowdsourcing": "Swarm crowdsourcing",
-    "max_pool_size": "Crowd pool cap",
+    "max_pool_size": "Maximum participants",
     "max_participants_per_round": "Participants per round cap",
     "max_parallel_calls": "Parallel model calls",
     "default_strategy": "Default crowd strategy",
@@ -737,6 +806,7 @@ LABELS_EN: dict[str, str] = {
     "max_taken_per_agent_per_day": "Jobs taken per resident per day",
     "browse_probability_base": "Base browsing chance",
     "expire_after_sim_days": "Expire after (days)",
+    "resident_feed": "Online Community",
     "moltbook": "Moltbook",
     "accounts_path": "Accounts file",
     "moltbook.log_dir": "Action log directory",
@@ -764,11 +834,23 @@ LABELS_EN: dict[str, str] = {
     "include_x_api_key": "Send x-api-key",
     "economy": "Economy / money system",
     "public_sector": "Public sector",
+    "public_sector.modules": "Optional subsystems",
+    "public_sector.modules.opinion": "Public opinion",
+    "public_sector.modules.elections": "Elections",
+    "public_sector.modules.services": "Civic services",
+    "public_sector.options": "Options",
+    "public_sector.options.deficit_policy": "Deficit policy",
+    "public_sector.options.deficit_limit": "Deficit warning line",
+    "public_sector.options.admin_cost_rate": "Administration cost rate",
+    "public_sector.options.execution_rate": "Policy progress rate",
+    "public_sector.options.execution_delay_days": "Policy delay (days)",
     "government": "Government in office",
     "announce": "Tell residents daily",
     "public_sector.schedule": "Changes of government",
     "governments": "Governments",
     "policies": "Policies",
+    "public_sector.options.opinion_source": "Where the attitude comes from",
+    "public_sector.options.elections_mode": "How an election happens",
     "name": "Name",
     "income_tax_exemption": "Income-tax threshold (CNY/month)",
     "income_tax_rate_scale": "Income-tax burden (× baseline)",
@@ -853,10 +935,10 @@ LABELS_EN: dict[str, str] = {
     "max_outstanding_months": "Max outstanding (months)",
     "lender_buffer_months": "Lender buffer (months)",
     "willingness_factor": "Lending willingness factor",
-    "sectors": "Sector pool opening balances",
-    "initial_firms_balance": "Firms pool",
-    "initial_government_balance": "Government pool",
-    "initial_bank_balance": "Bank pool",
+    "sectors": "Opening balances by sector",
+    "initial_firms_balance": "Opening business balance",
+    "initial_government_balance": "Opening government balance",
+    "initial_bank_balance": "Opening bank balance",
     "initial_savings_months_min": "Opening savings floor (months)",
     "initial_savings_months_max": "Opening savings cap (months)",
     "inheritance_enabled": "Enable inheritance / family assets",
@@ -888,18 +970,25 @@ LABELS_EN: dict[str, str] = {
     "daily_weather_chance": "Daily weather chance",
     "extreme_chance": "Extreme weather chance",
     "weather_states": "Weather states and weights",
-    "extreme_events": "Extreme event pool",
+    "extreme_events": "Possible extreme events",
     "economic": "Economic events",
     "daily_market_volatility": "Daily market volatility",
     "daily_market_drift": "Daily market drift",
     "market_news_threshold_pct": "Market report threshold (%)",
     "macro_event_chance": "Macro event chance",
-    "macro_events": "Macro event pool",
+    "macro_events": "Possible economic events",
     "political": "Policy events",
     "daily_policy_chance": "Daily policy chance",
     "technology": "Technology events",
+    "work_technology": "Workplace technology rollout",
+    "workplace_coverage": "Share of workplaces with access (0–1)",
+    "launch_day": "First day of access",
+    "work_technology.industry": "Eligible industry (empty for all)",
+    "adoption_probability": "Daily probability of using the tool (0–1)",
+    "task_minutes": "Unassisted working minutes per task",
+    "time_saving": "Fraction of working time saved (0–1)",
     "daily_tech_chance": "Daily technology chance",
-    "tech_events": "Technology event pool",
+    "tech_events": "Possible technology events",
     "intraday": "Intraday shocks",
     "natural_shock_chance": "Natural shock chance",
     "economic_shock_chance": "Economic shock chance",
@@ -907,10 +996,10 @@ LABELS_EN: dict[str, str] = {
     "technology_shock_chance": "Technology shock chance",
     "environment": "Legacy environment events",
     "event_chance": "Event chance",
-    "natural_events": "Natural event pool",
-    "social_events": "Social event pool",
+    "natural_events": "Possible natural events",
+    "social_events": "Possible social events",
     "external_environment_service": "External environment service (client)",
-    "fallback_to_empty": "Degrade to empty when unavailable",
+    "fallback_to_empty": "Skip the day’s events if the service is unavailable",
     "environment_server": "External environment service (local server)",
     "family": "Households",
     "overrides_path": "Hand-pinned households (file)",
@@ -990,6 +1079,218 @@ LABELS_EN: dict[str, str] = {
     "checkup_cost": "Cost of one checkup",
     "checkup_interval_days": "Days between checkups",
     "sick_leave_phys_threshold": "Health level that triggers sick leave",
+    # Top-level groups that had no label of their own.
+    "city_news": "City news",
+    "event_impact": "Event impact cascade",
+    "twin": "Twin world",
+    "replan": "Replanning",
+    "openclaw": "OpenClaw bridge",
+    "spatial_preferences": "Spatial preferences",
+    "transport_habit": "Transport habits",
+    "car_ownership": "Car ownership",
+    "two_wheeler_ownership": "Two-wheeler ownership",
+    "mode_choice": "Travel mode choice",
+    "organizations": "Persistent organizations",
+    "moral": "Moral orientation",
+    "agent_import_output_dir": "Imported-residents output directory",
+    "network_output_dir": "Social-network output directory",
+    "state_output_dir": "State output directory",
+    # Economy: expense ranges / budget template / income elasticity share one
+    # vocabulary but play different roles, so each is labelled by full path.
+    "economy.expense_ranges.food": "Food · spending range",
+    "economy.expense_ranges.clothing": "Clothing · spending range",
+    "economy.expense_ranges.transport": "Transport · spending range",
+    "economy.expense_ranges.housing": "Housing · spending range",
+    "economy.expense_ranges.leisure": "Leisure · spending range",
+    "economy.expense_ranges.education": "Education · spending range",
+    "economy.expense_ranges.healthcare": "Healthcare · spending range",
+    "economy.expense_ranges.misc": "Miscellaneous · spending range",
+    "economy.spending.budget_template.food": "Food · budget share",
+    "economy.spending.budget_template.housing": "Housing · budget share",
+    "economy.spending.budget_template.transport": "Transport · budget share",
+    "economy.spending.budget_template.clothing": "Clothing · budget share",
+    "economy.spending.budget_template.leisure": "Leisure · budget share",
+    "economy.spending.budget_template.education": "Education · budget share",
+    "economy.spending.budget_template.healthcare": "Healthcare · budget share",
+    "economy.spending.budget_template.misc": "Miscellaneous · budget share",
+    "economy.spending.income_elasticity.food": "Food · income elasticity",
+    "economy.spending.income_elasticity.housing": "Housing · income elasticity",
+    "economy.spending.income_elasticity.transport": "Transport · income elasticity",
+    "economy.spending.income_elasticity.clothing": "Clothing · income elasticity",
+    "economy.spending.income_elasticity.leisure": "Leisure · income elasticity",
+    "economy.spending.income_elasticity.education": "Education · income elasticity",
+    "economy.spending.income_elasticity.healthcare": "Healthcare · income elasticity",
+    "economy.spending.income_elasticity.misc": "Miscellaneous · income elasticity",
+    # Economy: hukou bonus / asset returns / portfolios.
+    "economy.inheritance_hukou_bonus.urban": "Urban hukou bonus",
+    "economy.inheritance_hukou_bonus.city": "City hukou bonus",
+    "economy.inheritance_hukou_bonus.town": "Town hukou bonus",
+    "economy.inheritance_hukou_bonus.rural": "Rural hukou bonus",
+    "economy.inheritance_hukou_bonus.village": "Village hukou bonus",
+    "economy.investment.asset_returns.deposits": "Deposits · return range",
+    "economy.investment.asset_returns.funds": "Funds · return range",
+    "economy.investment.asset_returns.stocks": "Stocks · return range",
+    "economy.investment.portfolio_profiles.conservative.deposits": "Conservative · deposits share",
+    "economy.investment.portfolio_profiles.conservative.funds": "Conservative · funds share",
+    "economy.investment.portfolio_profiles.conservative.stocks": "Conservative · stocks share",
+    "economy.investment.portfolio_profiles.moderate.deposits": "Moderate · deposits share",
+    "economy.investment.portfolio_profiles.moderate.funds": "Moderate · funds share",
+    "economy.investment.portfolio_profiles.moderate.stocks": "Moderate · stocks share",
+    "economy.investment.portfolio_profiles.aggressive.deposits": "Aggressive · deposits share",
+    "economy.investment.portfolio_profiles.aggressive.funds": "Aggressive · funds share",
+    "economy.investment.portfolio_profiles.aggressive.stocks": "Aggressive · stocks share",
+    "economy.macro.industry_conditions.tech": "Tech industry conditions",
+    "economy.macro.industry_conditions.finance": "Finance industry conditions",
+    "economy.macro.industry_conditions.medical": "Medical industry conditions",
+    "economy.macro.industry_conditions.education": "Education industry conditions",
+    "economy.macro.industry_conditions.service": "Services industry conditions",
+    "economy.macro.industry_conditions.trade": "Trade industry conditions",
+    # Environment: traffic.
+    "traffic.mode_pcu.car": "Car · passenger-car equivalent",
+    "traffic.mode_pcu.taxi": "Taxi · passenger-car equivalent",
+    "traffic.mode_pcu.bus": "Bus · passenger-car equivalent",
+    "traffic.mode_pcu.e-bike": "E-bike · passenger-car equivalent",
+    "traffic.mode_pcu.bike": "Bicycle · passenger-car equivalent",
+    "traffic.mode_pcu.walk": "Walking · passenger-car equivalent",
+    "traffic.mode_pcu.metro": "Metro · passenger-car equivalent",
+    "traffic.road_capacity.arterial": "Arterial road · one-way capacity",
+    "traffic.road_capacity.collector": "Collector road · one-way capacity",
+    "traffic.road_capacity.local": "Local road · one-way capacity",
+    "traffic.road_capacity.road": "Road · one-way capacity",
+    # Environment: spatial preferences / transport habits / vehicle ownership.
+    "spatial_preferences.anomaly_weight": "Anomalous-place weight",
+    "spatial_preferences.avoid_threshold": "Avoidance threshold",
+    "spatial_preferences.half_life_days": "Preference half-life (days)",
+    "transport_habit.deviation_probability": "Chance of deviating from the usual habit",
+    "car_ownership.pivot_income_multiple": "Income multiple at which a car is bought",
+    "car_ownership.spread": "Car-ownership spread",
+    "car_ownership.driving_age": "Minimum driving age",
+    "two_wheeler_ownership.pivot_income_multiple": "Income multiple at which a two-wheeler is bought",
+    "two_wheeler_ownership.spread": "Two-wheeler ownership spread",
+    "two_wheeler_ownership.riding_age": "Minimum riding age",
+    "mode_choice.scored": "Pick travel mode by score",
+    # Big Five: correlations between personality dimensions.
+    "personality.sampling.correlations.oc": "Openness × Conscientiousness correlation",
+    "personality.sampling.correlations.oe": "Openness × Agreeableness correlation",
+    "personality.sampling.correlations.oa": "Openness × Extraversion correlation",
+    "personality.sampling.correlations.on": "Openness × Neuroticism correlation",
+    "personality.sampling.correlations.ce": "Conscientiousness × Emotional stability correlation",
+    "personality.sampling.correlations.ca": "Conscientiousness × Agreeableness correlation",
+    "personality.sampling.correlations.cn": "Conscientiousness × Neuroticism correlation",
+    "personality.sampling.correlations.ea": "Extraversion × Agreeableness correlation",
+    "personality.sampling.correlations.en": "Extraversion × Neuroticism correlation",
+    "personality.sampling.correlations.an": "Agreeableness × Neuroticism correlation",
+    # Travel away.
+    "travel.business.days": "Business trip · days away",
+    "travel.family.days": "Family visit · days away",
+    "travel.leisure.days": "Leisure trip · days away",
+    # Health / family / organizations / event impact.
+    "health.chronic_onset_daily_probability": "Daily probability of a chronic illness",
+    "health.clinic_phys_threshold": "Health level that triggers a clinic visit",
+    "family.members_as_agents.elders": "Co-resident elders become residents too",
+    "organizations.governance.threshold": "Vote threshold",
+    "organizations.governance.voting_days": "Voting days",
+    "organizations.seeds": "Starting organizations",
+    "organizations.participation": "Member voice and exit",
+    "organizations.founding": "Resident charters",
+    "organizations.elections": "Leadership elections and recall",
+    "organizations.elections.term_days":"Term of office (days)",
+    "organizations.elections.voting_days":"Election voting period (days)",
+    "organizations.diffusion":"Institutional learning",
+    "organizations.diffusion.observe":"Observe published peer outcomes",
+    "organizations.diffusion.visible_days":"Publication visibility (days)",
+    "organizations.opinions":"Perceived majority",
+    "organizations.opinions.feedback":"Release anonymous feedback",
+    "organizations.opinions.minimum":"Minimum responses to release",
+    "organizations.agenda":"Public agenda",
+    "organizations.agenda.slots":"Daily display slots",
+    "organizations.agenda.ranking":"Issue ranking",
+    "organizations.agenda.days":"Petition period (days)",
+    "organizations.collective":"Collective action",
+    "organizations.collective.workers":"Volunteers needed",
+    "organizations.collective.cost_cents":"Project cost (cents)",
+    "organizations.collective.duration":"Pledge period (days)",
+    "organizations.mobility":"Intergenerational mobility",
+    "organizations.mobility.bequests":"Transfer positive checking balances to children at death",
+    "organizations.labor":"Collective bargaining",
+    "organizations.labor.days":"Days per negotiation stage",
+    "organizations.delivery":"Policy delivery",
+    "organizations.delivery.budget_cents":"Funding per agency (cents)",
+    "organizations.delivery.grant_cents":"Grant per applicant (cents)",
+    "organizations.delivery.capacity":"Cases per day",
+    "organizations.delivery.days":"Processing period (days)",
+    "organizations.migration":"Intercity moves",
+    "organizations.migration.cities":"City identifiers within the world",
+    "organizations.budget":"Participatory budget",
+    "organizations.budget.budget_cents":"Maximum reserve per community (cents)",
+    "organizations.spillover":"Network spillover experiment",
+    "organizations.spillover.amount_cents":"Transfer per recipient (cents)",
+    "organizations.spillover.seed":"Assignment seed",
+    "organizations.factions": "Issue coalitions",
+    "organizations.norms": "Shared space norms",
+    "organizations.norms.observe": "Observe other members",
+    "organizations.norms.feedback": "Allow praise and reminders",
+    "organizations.norms.window_days": "Observation window (days)",
+    "organizations.norms.threshold_percent": "Minimum share of members (%)",
+    "organizations.business": "Company operations",
+    "organizations.business.capacity": "Initial daily capacity",
+    "organizations.business.unit_cost_cents": "Unit production cost (cents)",
+    "organizations.business.price_cents": "Initial unit price (cents)",
+    "organizations.business.equipment_cents": "Cost per additional unit of capacity (cents)",
+    "organizations.business.bankruptcy_days": "Consecutive days of unpaid payroll before bankruptcy",
+    "organizations.agreements": "Organization agreements and succession",
+    "organizations.agreements.decision_days": "Signing period (days)",
+    "organizations.founding.minimum_members": "Minimum founding members",
+    "organizations.founding.recruitment_days": "Recruitment period (days)",
+    "organizations.participation.petition_days": "Days for signing a petition",
+    "organizations.participation.petition_percent": "Signatures required (%)",
+    "event_impact.appraisal.llm_enabled": "Let a model appraise the impact",
+    "event_impact.appraisal.llm_min_severity": "Lowest severity that calls the model",
+    "event_impact.appraisal.max_events_per_step": "Events appraised per step",
+    "event_impact.cascade.max_impacts_per_event": "Impacts cascaded per event",
+    # Language models / OpenClaw / twin.
+    "llm.routing.fallback": "Backup model service if a call fails",
+    "llm.routing.tasks.schedule": "Model service for scheduling",
+    "llm.providers.deepseek_flash.thinking": "Deep thinking",
+    "llm.providers.deepseek_pro.thinking": "Deep thinking",
+    "llm.providers.glm_5.thinking": "Deep thinking",
+    "openclaw.auth_tokens": "Auth tokens",
+    "openclaw.id_range_start": "First resident id",
+    "openclaw.push_tick_to_relay": "Push ticks to the relay",
+    "openclaw.bridge_defaults.poll_interval_seconds": "Poll interval (seconds)",
+    "openclaw.bridge_defaults.openclaw_gateway_url": "Gateway URL",
+    "openclaw.bridge_defaults.openclaw_timeout": "Gateway timeout (seconds)",
+    "openclaw.bridge_defaults.max_inbound_per_cycle": "Messages received per cycle",
+    "twin.root": "Twin data root",
+    "twin.bindings_path": "Bindings file path",
+    "twin.snapshot_ttl_minutes": "Snapshot lifetime (minutes)",
+    "twin.max_snap_km": "Maximum match distance (km)",
+    # Schedule replanning.
+    "replan.defer_gap_minutes": "Deferral gap (minutes)",
+    # Intermediate groups. A group is a collapsible block in the tree, so it is
+    # a thing the reader sees and needs a name for — the same argument as for a
+    # leaf. The provider entries double as the backend roster.
+    "llm.providers.ollama_local": "Local Ollama (Gemma3n)",
+    "llm.providers.ollama_gemma4": "Local Ollama (Gemma 4)",
+    "llm.providers.ollama_qwen": "Local Ollama (Qwen3.5)",
+    "llm.providers.omlx_qwen": "Local MLX server (Qwen3.5)",
+    "llm.providers.openai_gpt": "OpenAI (GPT-5.4)",
+    "llm.providers.chatgpt_subscription": "ChatGPT subscription (via Codex)",
+    "llm.providers.minimax": "MiniMax (M2.7)",
+    "llm.providers.deepseek_flash": "DeepSeek (Flash)",
+    "llm.providers.deepseek_pro": "DeepSeek (Pro)",
+    "llm.providers.glm_5": "Zhipu GLM-5",
+    "llm.providers.local_qwen4b": "Local vLLM (Qwen3 4B)",
+    "event_impact.appraisal": "Event appraisal",
+    "event_impact.cascade": "Impact cascade",
+    "openclaw.bridge_defaults": "Bridge defaults",
+    "organizations.governance": "Organization governance",
+    "public_sector.governments.baseline": "Status quo",
+    "public_sector.governments.welfare": "Welfare state",
+    "public_sector.governments.minimal": "Minimal state",
+    "public_sector.governments.developmental": "Developmental state",
+    "public_sector.governments.austerity": "Austerity state",
+    "public_sector.governments.basic_income": "Basic income pilot",
 }
 
 #: ``MANUAL_HELP`` twin, key for key. Anything absent falls back to the
@@ -997,20 +1298,20 @@ LABELS_EN: dict[str, str] = {
 #: (see :func:`help_en_for`).
 MANUAL_HELP_EN: dict[str, str] = {
     "agent_ids": (
-        "Which residents take part. A single number N means the first N; a list names exactly "
-        "those. More people means more LLM calls per simulated day."
+        "A count of 7 selects the first seven residents. In an ID list, [7] selects only "
+        "resident 7 and [1, 3, 5] selects three residents."
     ),
     "sim_days": (
-        "How many simulated days to run. The day count drives both total cost and total "
-        "wall-clock time."
+        "How many days to simulate. Longer runs usually take more time and model calls with "
+        "the same settings."
     ),
     "seconds_per_day": (
-        "How many real seconds one simulated day is worth. It only actually waits when “Wait "
-        "in real time” is on; with that off it just sets the pace of the replay animation."
+        "Real seconds per simulated day. This sets the pace during real-time runs and only "
+        "affects playback otherwise."
     ),
     "simulate_realtime": (
-        "With this on the run waits in real time, like watching a livestream; with it off it "
-        "goes as fast as the CPU and the model allow. Experiments normally leave it off."
+        "Turn on to pace the simulation for live viewing. Turn off to proceed as soon as "
+        "each step finishes."
     ),
     "print_agent_profile": (
         "Print every resident's profile to the terminal before starting. For debugging — it "
@@ -1028,21 +1329,16 @@ MANUAL_HELP_EN: dict[str, str] = {
         "cost is that intra-day times get moved."
     ),
     "long_run": (
-        "Fast-forward: one step becomes one briefing (one call per resident per step), "
-        "skipping the intra-day loop. At 60- or 600-day scale this is mandatory; the cost is "
-        "that intra-day detail disappears entirely. The step can be a day, a month or a year."
+        "Fast-forward summarizes each resident once per step and skips activities within the "
+        "day. Use it for long-term changes. Run step by step to see when people leave home "
+        "or whom they meet."
     ),
     "long_run.enabled": (
-        "Turn on fast-forward. Beyond about 60 days a run will not finish without it."
+        "Skip individual activities within the day. Monthly and yearly steps automatically enable fast-forward."
     ),
     "long_run.unit": (
-        "How much time one step covers: day / month / year. `month` means one period briefing "
-        "per month, `year` one per year — a decade is only reachable at coarse granularity "
-        "(10 years × 50 residents: 500 calls by year, 180,000 by day). Simulated days advance "
-        "as usual; only the cognitive granularity changes. Picking month/year **turns "
-        "fast-forward on automatically** (no need to tick `enabled` as well): there is no "
-        "such thing as a monthly intra-day loop, and without the automatic switch the run "
-        "would grind through the whole span day by day."
+        "Choose day, month or year for each step. Month and year automatically enable "
+        "fast-forward and produce one summary per resident per month or year."
     ),
     "long_run.brief_llm": (
         "Have a model write the briefing (costly, detailed) or assemble it by rule (no calls, "
@@ -1071,10 +1367,9 @@ MANUAL_HELP_EN: dict[str, str] = {
         "day's rent."
     ),
     "simulation_mode": (
-        "individual: every resident runs the full pipeline. group: cohorts move most of the "
-        "town at one call per cohort per day and a few residents run individually — "
-        "500 people cost about as much as 60. Needs day-step fast-forward. Not for "
-        "network-diffusion questions: a cohort moves its members together."
+        "Use individual to simulate each resident separately. In group mode, most residents "
+        "update together by group. This requires daily fast-forward and is unsuitable for "
+        "tracing person-to-person spread."
     ),
     "group": (
         "The cohort tier. In group mode it carries the population; in an individual run, "
@@ -1151,6 +1446,7 @@ MANUAL_HELP_EN: dict[str, str] = {
     ),
     "md_path": "The resident profile document. This is the file Agent Studio edits.",
     "map_path": "The virtual map definition, used only when map_mode = virtual.",
+    "real_routes": "Route tick-level trips on the city’s offline street network and replay the recorded path.",
     "map_mode": (
         "A procedurally generated grid map (`virtual`) or the real OSM road network (`real`). "
         "`real` is more faithful but the map data has to be fetched by a script first."
@@ -1255,8 +1551,8 @@ MANUAL_HELP_EN: dict[str, str] = {
         "policy” controlled experiments."
     ),
     "life_events": (
-        "The per-resident life-event queue. Events can be added from the panel while a run is "
-        "going and are consumed on the next tick."
+        "You can add life events for a resident during a run. The simulation checks for "
+        "pending events at the next step."
     ),
     "life_events.severity_state_amplify": (
         "How much an event's severity amplifies its state impact. 0 = the state effect is the "
@@ -1377,6 +1673,19 @@ MANUAL_HELP_EN: dict[str, str] = {
     ),
     "performance": "Inclusive stage, model-task and memory-search timings; cumulative reports use the records directory.",
     "performance.enabled": "Record runtime timings without changing model calls or simulation decisions.",
+    "cognition_cache": (
+        "Reuse event and policy assessments within a day and optionally reuse actions across days. "
+        "Fast-forward runs do not use this cache."
+    ),
+    "cognition_cache.enabled": (
+        "Off by default. Reusing an assessment saves a model call but can reduce random variation "
+        "and change the course of a simulation. State updates still run at every tick."
+    ),
+    "cognition_cache.event_effect": "Reuse the same resident's assessment of a recurring event.",
+    "cognition_cache.policy_effect": "Reuse the same resident's assessment of an unchanged policy.",
+    "cognition_cache.action_space": "Requires the master switch. Batch missing daily activities using the resident profile. Current memory informs selection. This changes how candidates are generated.",
+    "cognition_cache.location_bias": "Requires the master switch. Reuse preferences for matching residents, places, maps, activities and choices. Stateful runs save these preferences in the world memory directory.",
+    "cognition_cache.max_entries": "Maximum number of assessments held in memory across all residents in this run.",
     "performance.sample_limit": "Recent samples per operation for P50/P95 (1–4096). Collection covers agents.built through on_simulation_end; final plots/narrative are excluded. Nested timing categories overlap.",
     "run_manifest": (
         "Structured end-of-run summary written under output/run_manifests/: git commit, "
@@ -1399,25 +1708,20 @@ MANUAL_HELP_EN: dict[str, str] = {
         "fell back to heuristic defaults."
     ),
     "llm": (
-        "Multi-backend model configuration: `providers` lists what is available, `routing` "
-        "decides which task goes where."
+        "Set up available models, then select a default and any task-specific models."
     ),
     "llm.providers": (
-        "The list of available model backends. Keys are injected through environment "
-        "variables, never written here. A backend may also declare `vision: true|false` "
-        "to say whether it accepts image input; absent that, it is guessed from the "
-        "model name. Only the group interview reads it, and it reads it *before* "
-        "attaching a picture, so a text-only model gets the caption and says so "
-        "instead of returning an opaque 400."
+        "List available models and store their keys in environment variables. For group "
+        "interviews, set vision to indicate image support or leave it unset to infer support "
+        "from the name. Text-only models receive image descriptions."
     ),
-    "llm.routing": "How tasks are handed to models.",
+    "llm.routing": "Choose a model for each task. Tasks without an assignment use the default.",
     "llm.routing.default": (
-        "Every task without its own assignment uses this backend. It drives almost all of the "
-        "cost."
+        "Tasks without an individual assignment use this model."
     ),
     "llm.routing.tasks": (
-        "Assign individual tasks their own backend — for instance sending schedule drafting, "
-        "which is high-volume and does not need to be clever, to a cheap local model."
+        "List only tasks that need a different model. For example, assign scheduling to a "
+        "local model."
     ),
     "model_name": (
         "Legacy single-model field, effective only on the old code paths that do not go "
@@ -1496,14 +1800,9 @@ MANUAL_HELP_EN: dict[str, str] = {
         "How many nearby places of the same kind to try before refusing. 0 refuses at once."
     ),
     "local_physical.rooms": (
-        "Residents stand in rooms. Every household gets its own flat in its building (the "
-        "citymap's Floor/Flat lines, with floors added when there are more households than "
-        "flats); each step puts the resident in the room that fits what they are doing (bed "
-        "for sleeping, kitchen for cooking, seating for eating out). Chance encounters then "
-        "need the same room, not just the same place, so neighbours at home no longer run "
-        "into each other; with venue capacity on, it is counted per room (a room holds the "
-        "venue's capacity times its share of the floor plan). Off by default: it changes who "
-        "meets whom, so runs before and after are not comparable."
+        "Off by default. When enabled, encounters require a shared room. Neighbors in "
+        "separate flats no longer meet just because they share a building. Venue limits are "
+        "divided by room area. Keep this setting the same across runs you compare."
     ),
     "home": (
         "Designs each agent's home (rooms, furniture, ambiance) and feeds an at-home "
@@ -1532,8 +1831,8 @@ MANUAL_HELP_EN: dict[str, str] = {
         "judged — how strongly they react to one is fixed in the behaviour code."
     ),
     "distributed": (
-        "Multi-machine runs: which residents this node owns, which the peers have, and how "
-        "messages are relayed. Not needed on a single machine."
+        "When several machines run a simulation together, specify their residents and the "
+        "relay address. Leave off when using one machine."
     ),
     "news.enabled": (
         "Off means residents read no news at all and the outside world is invisible to them."
@@ -1643,6 +1942,7 @@ MANUAL_HELP_EN: dict[str, str] = {
         "The master switch and parameters for experience accumulation and habit/need "
         "dynamics."
     ),
+    "human_realism.dynamic_friendships": "Residents can become friends through in-person conversations and reciprocal exchanges in the online community. Inactive ties can fade.",
     "human_realism.llm.max_extra_calls_per_agent_day": (
         "How many extra model calls per resident per day are allowed in the name of realism. "
         "This is the cost gate."
@@ -1655,8 +1955,8 @@ MANUAL_HELP_EN: dict[str, str] = {
         "How fast habits form. Higher means a few repetitions are enough to set one."
     ),
     "human_realism.behavior.habit_min_occurrences": (
-        "How many repetitions in the same context count as a habit. At 1, a one-off accident "
-        "becomes a habit."
+        "Minimum repetitions of one action to form a habit. It must also account for more than "
+        "half of recent choices in that context. The window holds twice this many choices."
     ),
     "human_realism.behavior.inertia_weight": (
         "Inertia weight: higher means a stronger pull to carry on with whatever is already "
@@ -1786,6 +2086,7 @@ MANUAL_HELP_EN: dict[str, str] = {
         "per resident in Agent Studio (step 7); this block says how a connected resident "
         "behaves. Every call it makes is recorded under log_dir."
     ),
+    "resident_feed.enabled": "In a single-machine simulation, residents can visit the community during free time and share public posts, reply or simply read. Fast-forward samples up to 12 residents per reporting period.",
     "moltbook.enabled": (
         "Off keeps every resident off Moltbook for the next run, whatever the per-resident "
         "switches say."
@@ -1813,8 +2114,8 @@ MANUAL_HELP_EN: dict[str, str] = {
         "of the government pool."
     ),
     "public_sector.enabled": (
-        "Off leaves this layer out entirely: the economy runs on its own settings and residents hear "
-        "nothing about a government."
+        "Enables the local government and its fiscal settlement. Published national transfer standards "
+        "also activate settlement for member cities when a simulation starts."
     ),
     "public_sector.government": (
         "The government in office at the start — a key from “Governments” below (e.g. welfare). A "
@@ -1833,6 +2134,51 @@ MANUAL_HELP_EN: dict[str, str] = {
     "public_sector.governments": (
         "Each government's name, platform and policies. A policy left null, or a scale of 1, keeps "
         "the economy's own setting; a transfer of 0 is not paid."
+    ),
+    "public_sector.modules": (
+        "Which optional subsystems are assembled. Each one is a separate plugin; the core does not "
+        "know they exist."
+    ),
+    "public_sector.modules.opinion": (
+        "Assemble the public-opinion module: each resident refreshes their support for the "
+        "government in office once a day, and writes it into their memory."
+    ),
+    "public_sector.modules.elections": (
+        "Assemble the elections module: who governs can be decided by the residents' votes."
+    ),
+    "public_sector.modules.services": (
+        "Assemble the civic-services module: schools, clinics and counters become places with a "
+        "quality, a capacity and a catchment."
+    ),
+    "public_sector.options": "The knobs of the government itself.",
+    "public_sector.options.deficit_policy": (
+        "What the government does when it runs out of money: \"debt\" borrows and pays interest "
+        "(the default), \"austerity\" brakes the adjustable spending, \"freeze\" refuses new decrees."
+    ),
+    "public_sector.options.deficit_limit": (
+        "The warning line: the debt as a share of the annualized revenue. Past it, the deficit "
+        "policy takes over (default 0.30)."
+    ),
+    "public_sector.options.admin_cost_rate": (
+        "Administration costs what running the programs costs, as a share of the spending "
+        "(default 2%)."
+    ),
+    "public_sector.options.execution_rate": (
+        "How far a policy moves toward its announced value each day (default 0.25, so about eight "
+        "days to ninety percent). The ministry's capacity multiplies it."
+    ),
+    "public_sector.options.execution_delay_days": (
+        "How many days pass before a policy starts moving at all (default 1)."
+    ),
+    "public_sector.options.opinion_source": (
+        "Where the residents' attitude comes from: \"llm\" asks the model — and falls back to the "
+        "deterministic conclusion when the model is unavailable (the default); \"deterministic\" "
+        "skips the model altogether, which is cheaper and exactly reproducible."
+    ),
+    "public_sector.options.elections_mode": (
+        "How an election happens: \"off\" never (the default), \"scheduled\" when the term is up, "
+        "\"event\" only when an intervention asks for one. The ballot is private first and public "
+        "second, so the room's mood is not mistaken for the city's."
     ),
     "economy.social_insurance.medical_reimbursement_range": (
         "The share of a medical emergency the insurance pays, drawn from this range per event. With "
@@ -1885,9 +2231,8 @@ MANUAL_HELP_EN: dict[str, str] = {
         "differ by phase."
     ),
     "economy.macro.phase_effects": (
-        "What each phase does to residents. layoff_risk and raise_chance are chances per "
-        "resident per month, added to shocks.layoff_base_prob / raise_base_prob: 0.025 means "
-        "a whole year in that phase sees about a quarter of residents laid off once."
+        "In this phase, layoff_risk and raise_chance add to the monthly base probabilities "
+        "of a layoff and a raise. Enter 0.01 to add one percentage point."
     ),
     "economy.macro.initial_inflation_rate": (
         "Starting annual inflation rate. On its own this number is display-only: nothing in "
@@ -1935,8 +2280,8 @@ MANUAL_HELP_EN: dict[str, str] = {
         "month; the medical emergency chance is per resident per day."
     ),
     "economy.routing": (
-        "Where a resident's spending goes: the merchant's labour share into the firms pool, "
-        "rent to the landlord, the rest allocated by rule."
+        "Choose who receives each type of payment. For example, rent goes to the landlord. "
+        "Other spending follows the rules here."
     ),
     "economy.friend_loans": (
         "The rules for lending between acquaintances: how many months may be owed, how much "
@@ -1984,8 +2329,8 @@ MANUAL_HELP_EN: dict[str, str] = {
         "On a multi-machine run this is what lets every node see the same world."
     ),
     "external_environment_service.fallback_to_empty": (
-        "When the service is unreachable, carry on as if nothing happened today rather than "
-        "failing the whole run."
+        "If the service is unreachable, skip its events for that day and continue. "
+        "When disabled, a connection failure produces an error."
     ),
     "environment": (
         "Legacy environment events, kept for compatibility. The current logic is under "
@@ -2055,38 +2400,15 @@ MANUAL_HELP_EN: dict[str, str] = {
         "path."
     ),
     "personality.channels": (
-        "Which routes personality takes to reach a resident; each can be switched off "
-        "separately. `rules` is the deterministic path (action choice, interruption "
-        "thresholds, spending tendency, mood baseline) — no calls and fully reproducible. "
-        "`prompt` adds a sentence or two of situation-relevant behavioural anchoring to the "
-        "decision prompt. `voice` only reaches the diary. They are split into three so the "
-        "question “did the decision change or just the prose?” has an answer — with all three "
-        "on it does not.\n\n`prompt` is off by default, on the evidence of the A4 ablation "
-        "arm (1,632 calls, proposal §15): across 87 paired probe cells, the structured choice "
-        "moved toward the anchor in only 48/87 (the criterion was 52), and the "
-        "reversed-anchor discrimination arm managed 16/30 — neither passed. The reason is not "
-        "that the anchor never reached the model: a classifier-independent text-similarity "
-        "check shows anchored and plain outputs really are less alike than two samples under "
-        "identical conditions (Cohen's d = 0.29), so it was read. It simply did not push the "
-        "choice in a direction the decision loop can see. And getting personality into the "
-        "prompt at all is already done by the corpus rewrite: each resident's “personality "
-        "and behavioural tendencies” passage **is not on this channel and renders whether it "
-        "is on or off**, and an independent scorer can read the scores back out of it (r = "
-        "0.79). The anchor adds one further generic sentence shared by everyone at the same "
-        "pole, repeating a dimension the passage already covers 89.8% of the time, at about "
-        "36 tokens a call. Turn it on to reproduce the A4 control, or to try a stronger "
-        "configuration."
+        "Rules affect actions, spending and mood. The prompt switch adds situational "
+        "personality cues to decisions. It is off by default and does not remove the "
+        "resident’s existing personality description. Voice affects only diary style. Toggle "
+        "each separately to distinguish behavior changes from writing style."
     ),
     "action_space.activities_per_call": (
-        "How many activities one action-generation call may ask for. The number is not a "
-        "guess: across 848 real responses a single activity block ran to a median of 193 "
-        "characters and a p75 of 215, while the provider's default 512-token output ceiling "
-        "holds only about 916 — so four activities sit right on the edge (37.5% truncated in "
-        "practice) and six or more never fit. A real day has ten distinct activities, which "
-        "means the unbatched call could never have succeeded: it could only salvage the first "
-        "four, and the retry hit the same wall. Three leaves a margin for a verbose agent. "
-        "Batching is no more expensive than the old behaviour — ten activities over four "
-        "successful calls, against two failures followed by one repair call per activity."
+        "Maximum activities to generate per model call. Larger batches produce longer "
+        "replies that can exceed the output limit. Reduce this number if replies get cut "
+        "off."
     ),
     "personality.profile_path": (
         "Each resident's five personality scores (z-scores; positive is high, negative is "
@@ -2133,13 +2455,9 @@ MANUAL_HELP_EN: dict[str, str] = {
         "threshold; wider means even unremarkable people get a few words of description."
     ),
     "personality.prompt.floor_z": (
-        "Below this |z| nothing is written, whatever the probability above works out to. Its "
-        "job differs from the write-in threshold: that one decides “how pronounced is worth "
-        "mentioning”, this one decides “does this person have a leaning at all”. It is also "
-        "the line between the prompt channel's two possible roles — at 0.25 the anchor mostly "
-        "repeats dimensions the “personality and behavioural tendencies” passage already "
-        "covers (that passage writes |z| ≥ 0.5), while at 0.5 the anchor only fills the gaps "
-        "the passage left."
+        "Minimum distance from the mean for adding a personality cue, measured in standard "
+        "deviations and ignoring direction. Below this threshold, no cue is added even if "
+        "other conditions are met."
     ),
     "personality.prompt.max_dims": (
         "How many personality descriptions one prompt may carry. These prompts already hold a "
@@ -2491,22 +2809,22 @@ SECTION_EXTRA_KEYS: dict[str, tuple[str, ...]] = {
 #: Full dotted path -> help text. Wins over the extracted source comment.
 MANUAL_HELP: dict[str, str] = {
     # ---- 仿真运行 ----
-    "agent_ids": "参与本次仿真的居民编号。留一个数字 N 表示取前 N 位居民；写成列表就是精确指定这几位。人越多，一天的 LLM 调用越多。",
-    "sim_days": "跑几个仿真日。天数直接决定总成本和总时长。",
-    "seconds_per_day": "一个仿真日折算成多少真实秒。只在「实时等待」打开时才真的等；关掉时它只影响回放动画的节奏。",
-    "simulate_realtime": "打开后仿真会按真实时间等待，像看直播；关掉则以 CPU/模型能跑多快就跑多快。做实验一般关掉。",
+    "agent_ids": "按人数选择时，填 7 会选前七位居民。按编号选择时，列表 [7] 只选 7 号，[1, 3, 5] 选三位。",
+    "sim_days": "模拟持续多少天。其他设置相同时，天数越多，通常需要的时间和模型调用次数也越多。",
+    "seconds_per_day": "一个模拟日对应的真实秒数。开启实时等待时控制运行速度，关闭后只影响回放速度。",
+    "simulate_realtime": "开启后，系统会按设定的节奏等待，方便实时观看。关闭后，当前一步算完就会继续下一步。",
     "print_agent_profile": "开跑前把每位居民的人物设定打印到终端。调试用，日志会很长。",
     "time_step_minutes": "日内推进的时间粒度。留空表示只在日程写明的时刻推进；填 60 就是每小时一步——步长越小，一天的 LLM 调用越多。",
     "time_grid_snap": "把所有人的日程都对齐到上面的时间格。不开时，总时刻数是「网格 ∪ 每个人自己的时间点」，人一多刻数就爆炸；开了就固定在 1440/步长，这是 100 人以上跑得起的前提。代价是日内时间会被挪动。",
-    "long_run": "长时段快进：一步压缩成一条简报（每人每步一次调用），跳过日内循环。60/600 天这种尺度必须开，代价是日内细节全部消失。步长可以是天、月、年。",
-    "long_run.enabled": "打开快进模式。跑 60 天以上时不开基本跑不完。",
-    "long_run.unit": "一步代表多长时间：day / month / year。选 month 就是一个月一条阶段简报，选 year 就是一年一条——跑十年这种尺度只能用粗粒度（10 年 × 50 人：按年 500 次调用，按天 18 万次）。仿真天数照常推进，变的只是认知粒度。选 month/year 会**自动打开快进**（enabled 不必再勾）：没有「按月的日内时刻循环」这种东西，不自动打开就等于闷头按天跑完整个跨度。",
+    "long_run": "快进时，每位居民每步生成一份简报，跳过一天内的具体活动。适合看长期变化。如果要看居民几点出门或碰到谁，请使用逐步模拟。",
+    "long_run.enabled": "开启后跳过一天内的逐项活动。按月或按年模拟时，系统自动开启快进。",
+    "long_run.unit": "选择每步代表一天（day）、一个月（month）或一年（year）。按月或按年会自动快进，每位居民每月或每年只生成一份简报。",
     "long_run.brief_llm": "简报用模型写（贵、有细节）还是按规则拼（零调用、干巴）。",
     "long_run.max_state_delta": "快进时单步状态最多变化多少。防止一天之内情绪从 0.2 跳到 0.9；按月/按年步长会自动放宽（×2 / ×3），因为变化是整段累计的。",
     "long_run.randomness": "快进期间的随机程度：越高，突发事件越频繁、状态波动越大。0 = 完全确定，同种子必然复现。粗粒度下突发事件的期望个数按步长天数放大。",
     "long_run.brief_max_chars": "每条日简报的字数上限，超了会被截断。",
     "long_run.period_brief_max_chars": "月度简报的字数上限；年度简报按 1.5 倍算。",
-    "simulation_mode": "individual：每位居民走完整管线。group：大多数人由所属群体推进（每个群体每天一次调用），少数人单独跑——500 人的花费约等于 60 人。必须按天快进。不能用来研究网络扩散：一个群体里的人一起动。",
+    "simulation_mode": "选 individual 时逐人模拟。选 group 时，多数居民按群体一起更新，少数人单独模拟。群体模式需要按天快进，不适合追踪消息如何在人与人之间传播。",
     "group": "群体层。群体模式下由它推进人口；普通运行里打开 enabled 只每天记录群体统计。",
     "group.enabled": "只对普通运行有用：每天记录人口怎么分群、怎么漂移，不改变任何人。群体模式不需要它。",
     "group.cohort_axes": "按什么分群。留空 = 年龄段 × 行业 × 户籍。分得越细调用越多、越能代表群里的人。",
@@ -2532,6 +2850,7 @@ MANUAL_HELP: dict[str, str] = {
     "csv_path": "居民初始状态表（九个 0–1 变量）。改路径等于换一批人。",
     "md_path": "居民人物设定文档。Agent Studio 编辑的就是这个文件。",
     "map_path": "虚拟地图定义文件，仅在 map_mode = virtual 时使用。",
+    "real_routes": "逐时模拟按城市离线路网计算路程与耗时，回放显示同一条轨迹。",
     "map_mode": "用程序生成的网格地图（virtual），还是真实杭州的 OSM 路网（real）。real 更真实，但需要先跑脚本把地图数据抓下来。",
     "real_map_path": "真实地图数据包路径，仅在 map_mode = real 时使用。缺文件会退回虚拟地图。",
     "stateful": "跨轮次保留记忆。关掉后每次运行都从空白记忆开始，适合做干净的对照实验。",
@@ -2561,7 +2880,7 @@ MANUAL_HELP: dict[str, str] = {
     "skills.auto_search": "接到工作时在整个技能库里按任务搜索合适的技能（关掉 = 只看自己已有的）。交付成功后，用上的技能会挂到居民身上。",
     "skills.online": "本地技能不够时去 skills.sh 搜索。只下载 SKILL.md 文本、从不执行，缓存在 cache_dir。需要联网，默认关。",
     "policy_events": "预先排好的政策事件。到点自动触发，用来做「有政策 / 无政策」对照实验。",
-    "life_events": "针对个人的生活事件队列。仿真跑着的时候也能从面板往里加，下一个 tick 就会被消费。",
+    "life_events": "在模拟运行中也能为居民添加生活事件。系统会在下一步检查并处理待执行的事件。",
     "life_events.severity_state_amplify": "事件严重度对状态冲击的放大系数。0 = 不论多严重，状态影响都一样。",
     "life_events.reshape": "严重事件当天直接改写后面的日程，而不是只掷一次「要不要改计划」的骰子——不然一个高承诺度的活动总会赢，出了大事人还在照常上班。",
     "life_events.aftermath": "严重事件的余波会延续好几天并逐日衰减，作为「你还没缓过来」写进后面几天的计划约束。",
@@ -2598,6 +2917,13 @@ MANUAL_HELP: dict[str, str] = {
     "concurrency.day_routine_workers": "每日日程生成阶段的并发线程数。受限于模型服务端的并发能力。",
     "performance": "记录认知阶段、模型任务和记忆检索耗时，累计报告写入当前运行的 records 目录。",
     "performance.enabled": "记录耗时，不改变模型调用和模拟决策。",
+    "cognition_cache": "精细模式下可复用当天事件与政策影响评估，也可单独勾选跨日候选动作库和地点动作偏好。快进模式不使用此缓存。",
+    "cognition_cache.enabled": "默认关闭。复用评估可减少模型调用，但也可能减少随机波动，改变模拟轨迹。每一步仍会更新居民状态。",
+    "cognition_cache.event_effect": "同一事件重复出现时，复用该居民对事件影响的评估。",
+    "cognition_cache.policy_effect": "政策持续生效且内容未变时，复用该居民对政策影响的评估。",
+    "cognition_cache.action_space": "需打开认知缓存总开关。按居民档案为当天日程批量补齐动作，选择时仍参考当前记忆。会改变候选生成方式，可能影响仿真结果。",
+    "cognition_cache.location_bias": "需打开认知缓存总开关。按居民、地点、活动复用偏好，地图或候选变化时重算。开启状态持久化后可在同一世界续用。",
+    "cognition_cache.max_entries": "本次运行中所有居民合计最多可在内存中保留多少条评估结果。",
     "performance.sample_limit": "每类操作保留多少个最近耗时样本计算 P50/P95（1–4096）。采集从居民构建完成到仿真结束钩子，末尾绘图和总结模型调用不计入；阶段包含内部模型和检索时间，不可相加。",
     "run_manifest": (
         "运行清单：结束时把 git commit、依赖版本、seed、effective config、LLM 调用统计、"
@@ -2616,16 +2942,13 @@ MANUAL_HELP: dict[str, str] = {
         "——那些决策退回了规则默认值，这次运行已经不是配置描述的那次运行。"
     ),
     # ---- 语言模型 ----
-    "llm": "多后端模型配置：providers 是可用后端清单，routing 决定哪个任务派给谁。",
+    "llm": "先配置可用模型，再选择默认模型和需要单独指定模型的任务。",
     "llm.providers": (
-        "可用的模型后端清单。密钥通过环境变量注入，不写在这里。每个后端还可以写 "
-        "`vision: true|false` 声明它收不收图片；不写就按模型名启发式判断。只有群体采访会读它，"
-        "而且是在**挂图片之前**读——纯文本模型于是拿到图片说明并被标注为降级，"
-        "而不是回一个看不懂的 400。"
+        "列出可用模型。密钥请放在环境变量中。群体采访需要发图时，用 vision 指明模型能否读图。留空时系统按模型名判断。纯文本模型只会收到图片说明。"
     ),
-    "llm.routing": "任务怎么派给模型。",
-    "llm.routing.default": "没有单独指定的任务都用这个后端。它决定了绝大部分成本。",
-    "llm.routing.tasks": "给个别任务单独指定后端，比如把排日程这种量大又不需要聪明的活派给便宜的本地模型。",
+    "llm.routing": "为每种任务选择模型。没有单独设置的任务使用默认模型。",
+    "llm.routing.default": "没有单独指定模型的任务都使用这个模型。",
+    "llm.routing.tasks": "只填写需要换用其他模型的任务。例如，安排日程时可以单独使用本地模型。",
     "model_name": "旧版单模型字段，只在没走 llm.routing 的老代码路径上生效。",
     "ollama_url": "旧版 Ollama 地址，只在没走 llm.routing 的老代码路径上生效。",
     "llm_timeout": "旧版全局超时（秒）。新代码用各 provider 自己的 timeout。",
@@ -2636,7 +2959,7 @@ MANUAL_HELP: dict[str, str] = {
     "local_physical.capacity.categories": "哪些类别的地方会满。住宅、单位、学校、医院、车站永远不限：被它们拒之门外不是这里要模拟的事。",
     "local_physical.capacity.agents_represent": "数人头时一个居民代表多少真人。留空沿用道路拥堵的设定。这是建模旋钮：取 1 时，500 人的小镇永远挤不满一个 600 人容量的地方，所以关于「被拒多少」的结论要在几个取值下都成立。",
     "local_physical.capacity.redirect_top_k": "被拒之前先试附近几个同类场所。0 = 满了直接拒绝。",
-    "local_physical.rooms": "居民待在房间里：每个家庭在自己那栋楼里分到一户（用城市地图里的 Floor/Flat，户数不够就往上加层）；每一步按正在做的事把人放进合适的房间（睡觉在卧室、做饭在厨房、在外吃饭在座位区）。偶遇要同一个房间才算，所以同楼的邻居在家里不再「碰面」；场所容量也开着时按房间算（房间容量 = 场所容量 × 面积占比）。默认关——它改变谁会碰到谁，开启前后的 run 不可比。",
+    "local_physical.rooms": "默认关闭。开启后，居民只有在同一房间才可能偶遇。例如两户邻居都在家时，不会因为同住一栋楼就碰面。若已限制场所人数，房间容量按面积占比分配。这个开关会改变相遇机会，比较两轮模拟时请保持一致。",
     "home": "给每个居民设计一个家（房间、家具、氛围），居民真的在家时，把一句在家情况（所在房间 + 光线、声音、温度、整洁度）写进感知。默认按程序生成、可复现：同一个种子跑两次，家一模一样；`llm_enrich` 可以再润色家具名和整体氛围。",
     "home.llm_enrich": "每个居民调一次大模型，润色家具名并写一句氛围描述。默认关——程序生成的结果已经够用，润色只改文字，不影响在家观察。",
     "home.inject_into_perception": "是否把在家的房间与氛围那一句写进居民的感知上下文。关掉后照样记录，只是不进提示词。",
@@ -2648,7 +2971,7 @@ MANUAL_HELP: dict[str, str] = {
     "traffic.agents_represent": "一个仿真居民代表多少真实出行者。仿真人口是抽样，填 1 的话路上永远是空的，拥堵根本不会发生。这是个建模旋钮，不是这座城的事实：不要拿某一个取值下的结果去立论，要证明结论在一段取值范围内都成立。",
     "traffic.suppress_rush_hour_mult": "旧的固定高峰减速倍数，是对「高峰期路上更慢」的静态代替，而这正是本层现在要从真实车流算出来的东西。保持打开，否则高峰被罚两次。打车的高峰加价是计价规则，不受影响。",
     "anomaly": "什么才算「异常」。普通的下雨和小幅行情波动不算；极端天气、突发事故、高严重度事件才算。这里只调「怎么判定异常」，判定之后反应有多大是写死在行为代码里的。",
-    "distributed": "多机联跑：本机负责哪些居民、对端有哪些、消息怎么中继。单机跑用不到。",
+    "distributed": "多台机器一起模拟时，指定各自负责的居民和传递消息的中继地址。只用一台机器时可以关闭。",
     # ---- 新闻 ----
     "news.enabled": "关掉后居民完全不看新闻，外部世界对他们不可见。",
     "news.use_cache_first": "优先用缓存的新闻而不是每次真的联网。省时间省配额，代价是内容不新。",
@@ -2681,10 +3004,11 @@ MANUAL_HELP: dict[str, str] = {
     "goals.event_review_severity": "严重度超过这个值的事件会立刻触发一次计划外复盘，不等到下个周期。",
     "goals.max_reviews_per_day": "每个仿真日最多做几次周期性复盘（事件触发的不受限）。超出的人排到第二天，防止大规模人口在同一天集体烧钱。",
     "human_realism": "经验积累与习惯/需求动力学的总开关及其参数。",
+    "human_realism.dynamic_friendships": "居民可以通过线下交谈或线上社区互相回复结识朋友。长期失联的普通关系会退出活跃联系人。",
     "human_realism.llm.max_extra_calls_per_agent_day": "为了「更真实」每人每天最多额外调用几次模型。这是成本闸门。",
     "human_realism.memory.recall": "各个环节（计划、行动、反思、采访）各召回几条记忆。全都调大 = 提示词全面变长。",
     "human_realism.behavior.habit_learning_rate": "习惯养成的速度。越大，重复几次就固化成习惯。",
-    "human_realism.behavior.habit_min_occurrences": "同一情境重复几次才算习惯。设成 1 的话，一次意外也会被当成习惯。",
+    "human_realism.behavior.habit_min_occurrences": "同一情境下，形成习惯所需的最少重复次数。只看最近两倍于此数的选择，同一动作还需占一半以上。",
     "human_realism.behavior.inertia_weight": "惯性权重：越大越倾向于继续做正在做的事。",
     "human_realism.behavior.decision_noise": "决策噪声：越大越不可预测，也越不像有稳定人格。",
     "human_realism.behavior.commitment_weights": "高/中/低承诺度的活动各有多难被打断。",
@@ -2718,17 +3042,30 @@ MANUAL_HELP: dict[str, str] = {
     "real_work.market": "模拟的接活市场：居民可以去浏览并接任务。",
     "real_work.external_hooks": "把任务转发到外部 webhook 或 MCP 服务。留空表示只在本地跑。",
     "moltbook": "Moltbook：AI 智能体的社交网络。哪些居民接进去在智能体工作台（第 7 步）逐人决定；这里只管接进去之后怎么表现。它发出的每一次调用都记在 log_dir 下。",
+    "resident_feed.enabled": "下次单机仿真生效。居民可在空闲时逛社区，发公开帖、回复或只读。快进时每个报告周期最多 12 人。",
     "moltbook.enabled": "关掉后下一次运行所有居民都不上 Moltbook，不管逐人开关怎么设。",
     "moltbook.min_post_interval_seconds": "同一居民两次发帖之间的真实时间间隔。Moltbook 限制 30 分钟一帖；落在间隔里的仿真日会并进下一篇帖子，不会丢。",
     "moltbook.compose_with_llm": "开着时由模型用居民自己的口吻把这一天写成帖子（每帖一次调用）；关掉则发一份当天行动的原样摘要。",
     "moltbook.read_feed": "发完帖顺手读一遍信息流前几篇并记下来——记录里因此既有他说了什么，也有他看到了什么。",
     # ---- 公共部门 ----
     "public_sector": "哪个政府在执政、推行什么政策。打开后它改写经济系统里的个税、社保、医保报销和最低时薪，并从政府池按天给居民发钱。",
-    "public_sector.enabled": "关掉时这一块完全不参与：经济按自己的配置跑，居民也不会听到任何关于政府的消息。",
+    "public_sector.enabled": "开启本市政府与财政结算。所属国家有生效的补贴标准时，城市也会在仿真启动时启用公共部门结算。",
     "public_sector.government": "开局执政的政府，填下面「政府档案」里的键名（如 welfare）。写错了仿真不会启动，免得悄悄换成别的政府跑完一整轮。",
     "public_sector.announce": "开着时每位居民每天第一次感知会读到一句现任政府和政策的简报（以及上次领到的补贴）；换届当刻会通知所有人。关掉则政策照样生效，只是居民不知道。",
     "public_sector.schedule": "仿真中途的换届，如 [{\"day\": 30, \"government\": \"welfare\", \"note\": \"换届选举\"}]。到那天的日开始生效；比较「换届前 / 换届后」用这里。",
     "public_sector.governments": "每个政府的名称、施政说明和政策。政策里留空（null）或倍数为 1 的项沿用经济系统的设置；三种转移支付填 0 就是不发。",
+    "public_sector.modules": "装配哪些可选子系统。每一个都是独立的插件包，核心不知道它们存在。",
+    "public_sector.modules.opinion": "装配民意模块：每位居民每天刷新一次对现任政府的支持度，并写进自己的记忆。",
+    "public_sector.modules.elections": "装配选举模块：执政者可以由居民的选票决定。",
+    "public_sector.modules.services": "装配公共服务模块：学校、诊所与政务窗口成为有质量、有容量、有片区的实体。",
+    "public_sector.options": "政府自己的那几个旋钮。",
+    "public_sector.options.deficit_policy": "财政吃紧时怎么办：debt 举债付息（默认）、austerity 自动削减可调支出、freeze 拒绝颁布新政策。",
+    "public_sector.options.deficit_limit": "赤字警戒线：欠款占年化收入的比例，超过就由赤字政策接管（默认 0.30）。",
+    "public_sector.options.admin_cost_rate": "行政成本：运转这些项目本身的开销，按支出比例计（默认 2%）。",
+    "public_sector.options.execution_rate": "政策推进速度：每天向公告值靠近多少（默认 0.25，约八天到九成）。处室能力再乘在上面。",
+    "public_sector.options.execution_delay_days": "政策生效的滞后天数：公布之后过几天才开始推进（默认 1 天）。",
+    "public_sector.options.opinion_source": "态度从哪来：llm 让模型回答（模型不可用时自动回落到确定性结论，默认），deterministic 完全不用模型，零成本且完全可复现。",
+    "public_sector.options.elections_mode": "选举怎么发生：off 不选（默认）、scheduled 任期满自动选、event 只在干预要求时选。先私投再公开，免得把房间里最响的声音当成全城的心意。",
     "economy.social_insurance.medical_reimbursement_range": "每次突发医疗时医保报销的比例，在这个区间里随机取。公共部门打开时由现任政府的政策决定。",
     # ---- 经济 ----
     "economy": "钱的全套规则。这里改的是下一次运行的初始条件；要动正在跑的那一轮，去「外部系统 → 货币系统」排一次干预。",
@@ -2744,7 +3081,7 @@ MANUAL_HELP: dict[str, str] = {
     "economy.investment": "投资收益模型：各类资产的均值/波动，以及保守/稳健/激进三种组合画像。",
     "economy.credit": "信贷：能借多少（按月收入的倍数）、年利率多少。利率越高，欠债的人越难翻身。",
     "economy.macro": "宏观周期：扩张 → 顶峰 → 收缩 → 谷底循环。不同阶段的涨薪和裁员概率不一样。",
-    "economy.macro.phase_effects": "每个阶段对居民的影响。layoff_risk 和 raise_chance 是每人每月的概率，叠加在 shocks 的裁员 / 涨薪底噪上：0.025 意味着一整年都在这个阶段的话，约四分之一的人会被裁一次。",
+    "economy.macro.phase_effects": "在这个经济阶段，layoff_risk 和 raise_chance 分别表示每月裁员和涨薪概率在基础值上增加多少。填 0.01 表示增加 1 个百分点。",
     "economy.macro.initial_inflation_rate": "初始年通胀率。单靠它只是一个显示用的数字：账本里没有任何东西读它或物价指数。要让物价真的进账本，打开 macro.inflation。",
     "economy.macro.inflation": "让物价真的进账本：支出（含房租）乘以物价指数，通胀率由居民决定——按实际消费相对开头一个月的偏离（demand）、按统计出的失业率（phillips），或沿用周期随机游走（exogenous）。默认关；开启前后的 run 不可比。",
     "economy.macro.inflation.driver": "demand：实际消费比开头多，通胀就往上走，少就往下走。phillips：失业率高于自然失业率时通胀往下走。exogenous：原来的随机游走，只是现在真的计入价格。",
@@ -2754,7 +3091,7 @@ MANUAL_HELP: dict[str, str] = {
     "economy.macro.unemployment_from_agents": "失业率按「到底有多少人真的有工作」统计出来，而不是让它自己随机漂。关掉的话，会出现全城人人有工作、面板上却写着 5.2% 失业的情况。仿真里没有任何东西读这个数，所以它只决定你看到的数字是不是真的。退休和在读学生不计入。",
     "economy.macro.initial_unemployment_rate": "一个景气指标，本身不会让谁丢工作；真正决定裁员的是各阶段的 layoff_risk。",
     "economy.shocks": "个体层面的意外：裁员、涨薪、医疗急症。裁员和涨薪的概率（这里的和各阶段的 layoff_risk / raise_chance）是每人每月的；医疗急症的概率是每人每天的。",
-    "economy.routing": "居民花出去的钱流向谁：商户的劳动分成进企业池，房租进房东，其余按规则分配。",
+    "economy.routing": "设置居民的每笔支出由谁收取。例如房租付给房东，其他支出按这里的规则分配。",
     "economy.friend_loans": "熟人之间借钱的规则：最多欠几个月、出借方要留多少缓冲、有多大意愿借。",
     "economy.sectors": "企业池 / 政府池 / 银行池的初始余额。这三个池子加上所有居民账户构成系统总货币，正常情况下总量守恒。",
     "economy.rent_income_ratio": "房租占收入的比例，是大多数居民最大的一笔固定支出。",
@@ -2767,7 +3104,7 @@ MANUAL_HELP: dict[str, str] = {
     "external_environment.political": "政策事件。政策会提高全员改变日程的概率。",
     "external_environment.intraday": "日内突发：不在早上一次性生成，而是白天随机插进来，最容易打断正在进行的活动。",
     "external_environment_service": "从外部服务拿环境事件，而不是本机生成。多机联跑时让所有节点看到同一个世界。",
-    "external_environment_service.fallback_to_empty": "服务不通时当作「今天没事发生」继续跑，而不是让整轮仿真失败。",
+    "external_environment_service.fallback_to_empty": "开启后，如果外部服务无法连接，系统会跳过当天的外部环境事件，继续模拟。关闭时会报告错误。",
     "environment": "旧版环境事件（保留兼容）。新逻辑在 external_environment 里；两边都开会同时产生事件。",
     # ---- 家庭与户 ----
     "family": "家庭系统总开关。关掉就回到改动前的状态：所有居民都是单身，日程和账目里没有家人。",
@@ -2784,8 +3121,8 @@ MANUAL_HELP: dict[str, str] = {
     "family.finance.pooling_rate": "伴侣手头紧时，另一方最多拿出自己富余现金的多大比例去补。这是两人账户之间的转账，不凭空产生钱。",
     "family.finance.child_cost_monthly": "每个孩子每月的花销（托育、学费、杂项）。这笔钱按收入在家里挣钱的人之间分摊，走的是经济模块正常的支出通道。",
     # ---- 大五人格 ----
-    "personality.channels": "人格从哪几条路影响居民，可以分别关掉。rules 是确定性规则（动作选择、打断阈值、消费倾向、情绪基线），零调用且可复现；prompt 在决策提示词里额外加一两句本场景相关的行为锚句；voice 只进日记。分成三条是为了能回答「到底是决策变了还是文风变了」——全开时这个问题无解。\n\nprompt 默认关，依据是 A4 消融臂（1,632 次调用，提案 §15）：87 格配对探针，结构化选择朝锚句方向移动的只有 48/87（判据 52），反向锚句判别臂 16/30，两项都不达标。原因不是锚句没进模型——与分类器无关的文本相似度检验显示 anchor 与 plain 的输出确实比同条件两次采样更不像（Cohen d = 0.29），模型读了；是它没把选择推到决策循环看得见的方向。而人格进提示词这件事本身已由语料重写完成：每位居民的「人格与行为倾向」段落**不在这条通道上，无论开关都会渲染**，独立打分器能从中把分数读回来（r = 0.79）。锚句是在那之上再加一句所有同极人共用的泛泛话，89.8% 重复段落已写的维度，成本约 36 tokens/次。要做 A4 对照或想试更强的配置，把它打开即可。",
-    "action_space.activities_per_call": "一次动作生成调用最多问几个活动。这个数不是拍的：848 条真实响应里，单个活动块中位 193 字、p75 215 字，而 provider 默认 512 token 的输出上限只放得下约 916 字——4 个活动正好卡在边上（实测 37.5% 被截断），6 个以上必然装不下。而真实一天有 10 个不重复活动，所以不分批的那次调用从来就不可能成功：它只能救回前 4 个，重试再撞同一堵墙。取 3 是给啰嗦的智能体留一档余量。分批不比原来贵——10 个活动分 4 次都成功，对比原来 2 次失败之后每个活动还要各补一次。",
+    "personality.channels": "rules 调整行动、消费和情绪等规则。prompt 在决策时补充与当前处境有关的性格提示，默认关闭。关闭后，居民档案中的人格描述仍然保留。voice 只影响日记文风。想区分行为变化和文风变化，可以分别开关这三项。",
+    "action_space.activities_per_call": "一次最多让模型生成几项活动。数值越大，单次回答越长，可能超过输出上限。如果回答经常被截断，可以调小这个数，分几次生成。",
     "personality.profile_path": "每位居民的五个人格分数（z 分，正数偏高、负数偏低）。由 scripts/calibrate_big5.py 从人物设定里的「性格与情绪特征」离线标定一次后冻结在这里，运行时只读不改：每次开跑都重新打分既费钱，也会让同一个种子的两次运行对不上。文件不在时改用人群先验采样。",
     "personality.strength": "人格总开关的力度。所有通道一起缩放，调到 0 等于人格不起作用但数据还在（可以拿来做对照组），调到 1 以上会让人格盖过情境。",
     "personality.style_fit_amplitude": "人格在「选哪个动作」里占多大权重。参照系是旁边已有的权重项：成长动机 0.6、习惯惯性约 0.9。调过 0.9 人格就和习惯一样强了，那不符合人格只解释一到两成行为差异的实证量级。改完先跑 scripts/big5_effect_ceiling.py 看隐含相关落没落在 0.10-0.40。",
@@ -2793,7 +3130,7 @@ MANUAL_HELP: dict[str, str] = {
     "personality.residual_ratio": "每个人身上与人格无关的个体差异有多大。设成 0 会让人格与行为变成精确映射，观测窗口一长相关就趋近 1，那时测到的是天数不是人格。",
     "personality.prompt.render_midpoint": "一个维度要多突出才会被写进提示词。这不是硬阈值：写不写按概率抽，刚好卡在中点的人是五五开，越极端越必然被写。用硬阈值会把连续的人格切成高/中/低三类，还在阈值处留一个跳变。",
     "personality.prompt.render_spread": "上面那个概率的过渡带宽度。调小就接近硬阈值，调大则连普通人也会被描述几句。",
-    "personality.prompt.floor_z": "低于这个 |z| 就完全不写，无论上面的概率算出多少。和写入门槛的分工不同：那个决定「多突出才值得一提」，这个决定「这个人到底有没有偏向」。它也是 prompt 通道两种定位的分界——0.25 时锚句大多在重复「人格与行为倾向」段落已经写过的维度（段落写 |z| ≥ 0.5），0.5 时锚句只补段落没写的空档。",
+    "personality.prompt.floor_z": "设定添加性格提示所需的最低偏离程度。系统看的是居民得分与平均值相差多少个标准差，取绝对值。低于这个门槛时，即使满足其他条件也不会添加提示。",
     "personality.prompt.max_dims": "每段提示词最多写几条人格描述。这些提示词本来就有十几段上下文，人格写多了会把当天的处境挤掉——人格压过处境正是最常见的失真。",
     "personality.emotion_baseline": "给情绪一个属于个人的基准线。原先的情绪传染只把人往邻居的平均情绪上拉、没有任何东西把他拉回自己，跑久了全城情绪会收敛成一个数——个体差异被抹平。神经质要能起作用，必须先修这里。",
     "personality.emotion_baseline.contagion_weight": "被周围人情绪带走的速度。原来写死是 0.1，调低后个人基线才拉得回来。",
@@ -2956,7 +3293,40 @@ MANUAL_HELP: dict[str, str] = {
 
 #: Full dotted path (or bare last segment) -> Chinese label. Full path wins.
 LABELS: dict[str, str] = {
+    "background_population": "背景居民",
+    "background_population.size": "背景居民人数",
+    "background_population.seed": "人口与通勤随机种子",
+    "background_population.closure_line": "停运公交线路（0 为正常开行）",
+    "background_population.closure_start": "停运首日",
+    "background_population.closure_end": "停运末日",
+    "implicit_learning": "内隐学习",
+    "implicit_learning.version": "学习版本（1 仅例会，2 跨社交场景）",
+    "implicit_learning.apply_bias": "应用习得的动作权重",
+    "implicit_learning.interruption_probability": "听众打断发言的概率",
     # 通用
+    "media": "公共媒体",
+    "media.enabled": "关掉这一层，居民就只读城外的信息源，城内不再有任何媒体。",
+    "media.outlets": "媒体机构",
+    "media.auto_digest": "每日摘要",
+    "media.auto_digest.enabled": "关掉就没有自动要闻，只剩手动发布的消息。",
+    "media.reach": "消息传播范围",
+    "media.reach.attention_floor": "基础关注度",
+    "media.reach.attention_weight": "关注度权重",
+    "media.reach.interest_bonus": "兴趣匹配加成",
+    "media.reach.broadcast_bonus": "全城广播加成",
+    "media.effects": "阅读影响",
+    "media.effects.enabled": "关掉就只进感知与记忆，不改任何状态。",
+    "media.effects.base_scale": "基础影响强度",
+    "media.effects.stress_cap": "单条压力影响上限",
+    "media.effects.emotion_cap": "单条情绪影响上限",
+    "media.effects.econ_cap": "单条经济安全感影响上限",
+    "media.effects.identity_cap": "单条城市认同影响上限",
+    "media.effects.daily_stress_cap": "每日压力影响上限",
+    "media.effects.daily_emotion_cap": "每日情绪影响上限",
+    "media.effects.daily_econ_security_cap": "每日经济安全感影响上限",
+    "media.effects.daily_city_identity_cap": "每日城市认同影响上限",
+    "media.effects.credibility_floor": "可信度基础影响",
+    "media.effects.credibility_weight": "可信度权重",
     "enabled": "启用", "output_dir": "输出目录", "cache_path": "缓存文件", "timeout": "超时(秒)",
     "url": "地址", "base_url": "地址", "host": "监听地址", "port": "端口", "seed": "随机种子",
     "mode": "模式", "model": "模型", "type": "类型", "api_key": "密钥（明文）",
@@ -3017,6 +3387,7 @@ LABELS: dict[str, str] = {
     "rescale": "采样后重标定",
     "calendar": "日历", "start_date": "开局日期", "start_weekday": "开局星期", "weekend_days": "周末",
     "background": "时代背景", "csv_path": "居民状态表", "md_path": "人物设定文档",
+    "real_routes": "真实路线",
     "map_path": "虚拟地图", "map_mode": "地图模式", "real_map_path": "真实地图数据",
     "run_output_dir": "运行产物根目录",
     "stateful": "跨轮保留记忆", "memory_dir": "记忆目录", "log_dir": "日志目录",
@@ -3029,8 +3400,8 @@ LABELS: dict[str, str] = {
     "memory": "记忆机制", "salience_weight": "重要度加权", "decay_halflife_days": "衰减半衰期(天)",
     "growth_boost": "成长相关加权", "growth_boost_strength": "成长加权强度",
     "consolidation": "记忆整理", "decay": "遗忘", "skill_consolidation": "技能沉淀",
-    "skills": "技能库", "global_dir": "公共技能目录", "inject_into_cognition": "注入思考提示词",
-    "inject_into_work_brief": "注入工作简报", "max_per_prompt": "每次提示词最多注入",
+    "skills": "技能库", "global_dir": "公共技能目录", "inject_into_cognition": "居民做决定时提供技能提示",
+    "inject_into_work_brief": "在工作简报中列出技能", "max_per_prompt": "每次最多提供的技能数",
     "auto_search": "工作时自动搜技能", "search_dirs": "额外技能目录", "skills.online": "联网技能市场",
     "skills.online.api_base": "市场地址", "skills.online.cache_dir": "下载缓存目录",
     "skills.online.min_installs": "最低安装数",
@@ -3059,9 +3430,15 @@ LABELS: dict[str, str] = {
     "max_override_bonus": "覆盖加成上限",
     "concurrency": "并行度", "day_routine_workers": "日程生成并发数",
     "performance": "运行耗时", "sample_limit": "最近耗时样本数",
+    "cognition_cache": "认知缓存",
+    "cognition_cache.action_space": "候选动作库缓存",
+    "cognition_cache.location_bias": "地点动作偏好缓存",
+    "cognition_cache.event_effect": "复用事件影响评估",
+    "cognition_cache.policy_effect": "复用政策影响评估",
+    "cognition_cache.max_entries": "缓存条数上限",
     "run_manifest": "运行清单", "html_report": "HTML 报告", "partial_write": "开跑时写 partial",
     "degraded_failure_share": "判为降级的失败请求占比",
-    "external_rag": "外部信息注入", "bootstrap": "冷启动注入", "use_seed_script": "使用种子脚本",
+    "external_rag": "为居民提供外部资料", "bootstrap": "模拟开始时提供背景资料", "use_seed_script": "使用种子脚本",
     "only_when_empty": "仅在为空时", "profile_items": "画像条数", "web_items": "网络条数",
     "use_web_search": "使用联网搜索", "prefer_cached_news": "优先用缓存新闻",
     "max_chars_per_item": "单条最大字数", "runtime_absorb": "运行中持续吸收",
@@ -3083,7 +3460,7 @@ LABELS: dict[str, str] = {
     "traffic.decay": "拥堵遗留权重", "agents_represent": "一个居民代表多少出行者",
     "max_congestion": "拥堵倍数上限", "mode_pcu": "各出行方式折算车当量",
     "road_capacity": "各等级道路通行能力", "suppress_rush_hour_mult": "让静态高峰倍数让位",
-    "inject_into_perception": "注入感知上下文", "crowd_anomaly_ratio": "异常拥挤阈值",
+    "inject_into_perception": "让居民感知周围环境", "crowd_anomaly_ratio": "异常拥挤阈值",
     "crowd_anomaly_jump": "拥挤突增阈值",
     "anomaly": "异常判定", "intraday_threshold": "日内突发阈值",
     "distributed": "分布式中继", "cluster": "集群名", "node_id": "节点 ID",
@@ -3160,7 +3537,7 @@ LABELS: dict[str, str] = {
     "max_concurrent_sessions": "并发会话上限", "max_context_events": "上下文事件上限",
     "step_retries": "步骤重试次数", "discussion": "讨论", "default_rounds": "默认轮数",
     "min_rounds": "最少轮数", "max_rounds": "最多轮数",
-    "crowdsourcing": "群体智能众包", "max_pool_size": "参与池上限",
+    "crowdsourcing": "群体智能众包", "max_pool_size": "最多参与人数",
     "max_participants_per_round": "每轮参与人数上限", "max_parallel_calls": "并发模型调用数",
     "default_strategy": "默认众包策略", "learning_rate": "报价学习率",
     "real_work": "真实工作执行", "queue_path": "任务队列", "artifacts_dir": "产物目录",
@@ -3173,6 +3550,7 @@ LABELS: dict[str, str] = {
     "browse_probability_base": "浏览基础概率", "expire_after_sim_days": "过期天数",
     "auto_replenish": "自动补货", "replenish_threshold": "补货阈值",
     "external_hooks": "外部钩子", "webhook_url": "Webhook 地址", "mcp_server": "MCP 服务",
+    "resident_feed": "线上社区",
     "moltbook": "Moltbook", "accounts_path": "账号文件", "moltbook.log_dir": "行动记录目录",
     "submolt": "默认版块", "min_post_interval_seconds": "发帖最小间隔(秒)",
     "compose_with_llm": "由模型写帖子", "read_feed": "发帖后浏览信息流", "feed_limit": "浏览条数",
@@ -3186,7 +3564,20 @@ LABELS: dict[str, str] = {
     # 经济（与 site/dashboard/external.js 的标签表保持一致）
     "economy": "经济 / 货币系统", "currency": "币种",
     "public_sector": "公共部门", "government": "现任政府", "announce": "每天告知居民",
+    "public_sector.modules": "可选子系统",
+    "public_sector.modules.opinion": "民意模块",
+    "public_sector.modules.elections": "选举模块",
+    "public_sector.modules.services": "公共服务模块",
+    "public_sector.options": "参数",
+    "public_sector.options.deficit_policy": "赤字政策",
+    "public_sector.options.deficit_limit": "赤字警戒线",
+    "public_sector.options.admin_cost_rate": "行政成本比例",
+    "public_sector.options.execution_rate": "政策推进速度",
+    "public_sector.options.execution_delay_days": "政策生效滞后（天）",
     "public_sector.schedule": "换届安排", "governments": "政府档案", "policies": "政策",
+
+    "public_sector.options.opinion_source": "态度从哪来",
+    "public_sector.options.elections_mode": "选举怎么发生",
     "name": "名称", "income_tax_exemption": "个税起征点（元/月）",
     "income_tax_rate_scale": "个税税负（基准的倍数）",
     "social_insurance_rate_scale": "社保个人缴费（基准的倍数）",
@@ -3226,8 +3617,8 @@ LABELS: dict[str, str] = {
     "landlord_share": "房东分成", "landlord_keywords": "房东关键词",
     "friend_loans": "熟人借贷", "max_outstanding_months": "最大未偿月数",
     "lender_buffer_months": "出借方缓冲月数", "willingness_factor": "出借意愿系数",
-    "sectors": "部门池初始余额", "initial_firms_balance": "企业池",
-    "initial_government_balance": "政府池", "initial_bank_balance": "银行池",
+    "sectors": "各部门的初始余额", "initial_firms_balance": "企业部门初始余额",
+    "initial_government_balance": "政府初始余额", "initial_bank_balance": "银行初始余额",
     "initial_savings_months_min": "初始存款下限（月）",
     "initial_savings_months_max": "初始存款上限（月）",
     "inheritance_enabled": "启用继承/家庭资产", "inheritance_base_probability": "继承基准概率",
@@ -3246,19 +3637,26 @@ LABELS: dict[str, str] = {
     "generator": "生成方式", "history_days": "回看天数",
     "natural": "自然事件", "daily_weather_chance": "每日天气概率",
     "extreme_chance": "极端天气概率", "weather_states": "天气状态与权重",
-    "extreme_events": "极端事件池", "economic": "经济事件",
+    "extreme_events": "备选极端事件", "economic": "经济事件",
     "daily_market_volatility": "市场日波动", "daily_market_drift": "市场日漂移",
     "market_news_threshold_pct": "行情播报阈值(%)", "macro_event_chance": "宏观事件概率",
-    "macro_events": "宏观事件池", "political": "政策事件",
+    "macro_events": "备选宏观经济事件", "political": "政策事件",
     "daily_policy_chance": "每日政策概率", "technology": "科技事件",
-    "daily_tech_chance": "每日科技概率", "tech_events": "科技事件池",
+    "work_technology": "工作场所新技术投放",
+    "workplace_coverage": "工作场所覆盖比例（0–1）",
+    "launch_day": "技术上线日",
+    "work_technology.industry": "适用行业（留空为全部）",
+    "adoption_probability": "居民每日采用概率（0–1）",
+    "task_minutes": "常规任务工时（分钟）",
+    "time_saving": "采用后节省工时比例（0–1）",
+    "daily_tech_chance": "每日科技概率", "tech_events": "备选科技事件",
     "intraday": "日内突发", "natural_shock_chance": "自然突发概率",
     "economic_shock_chance": "经济突发概率", "political_shock_chance": "政策突发概率",
     "technology_shock_chance": "科技突发概率",
     "environment": "旧版环境事件（兼容）", "event_chance": "事件概率",
-    "natural_events": "自然事件池", "social_events": "社会事件池",
+    "natural_events": "备选自然事件", "social_events": "备选社会事件",
     "external_environment_service": "外部环境服务（客户端）",
-    "fallback_to_empty": "不可用时降级为空",
+    "fallback_to_empty": "服务不可用时跳过当天事件",
     "environment_server": "外部环境服务（本机服务端）",
     # 家庭与户
     "family": "家庭与户", "overrides_path": "手工指定的家庭（文件）",
@@ -3302,6 +3700,171 @@ LABELS: dict[str, str] = {
     "medication_cost": "每种慢病月药费", "medication_interval_days": "买药间隔天数",
     "checkup_cost": "一次体检花费", "checkup_interval_days": "体检间隔天数",
     "sick_leave_phys_threshold": "请假的身体门槛",
+    # ---- 顶层分组（还没有中文标签的那些） ----
+    # 这些键本身就是一棵子树的名字。面板把分组标题渲染成它的标签，
+    # 没有标签就只剩一个英文蛇形词（`city_news` / `event_impact` / `twin`）。
+    "city_news": "城市新闻", "event_impact": "事件影响级联",
+    "twin": "孪生世界", "replan": "重规划", "openclaw": "OpenClaw 桥接",
+    "spatial_preferences": "空间偏好", "transport_habit": "出行习惯",
+    "car_ownership": "汽车拥有", "two_wheeler_ownership": "两轮车拥有",
+    "mode_choice": "出行方式选择", "organizations": "持久组织",
+    "moral": "道德取向", "agent_import_output_dir": "导入居民输出目录",
+    "network_output_dir": "社交网络输出目录", "state_output_dir": "状态输出目录",
+    # ---- 经济：支出结构 / 预算模板 / 收入弹性 共用同一批词 ----
+    # 三个子树各有一套 food/housing/... ，含义相同（花在哪儿）但角色不同
+    # （区间 / 模板 / 弹性），所以按全路径写，不能只写末段。
+    "economy.expense_ranges.food": "食品支出区间", "economy.expense_ranges.clothing": "衣着支出区间",
+    "economy.expense_ranges.transport": "交通支出区间", "economy.expense_ranges.housing": "住房支出区间",
+    "economy.expense_ranges.leisure": "休闲支出区间", "economy.expense_ranges.education": "教育支出区间",
+    "economy.expense_ranges.healthcare": "医疗支出区间", "economy.expense_ranges.misc": "其他支出区间",
+    "economy.spending.budget_template.food": "食品·预算占比", "economy.spending.budget_template.housing": "住房·预算占比",
+    "economy.spending.budget_template.transport": "交通·预算占比", "economy.spending.budget_template.clothing": "衣着·预算占比",
+    "economy.spending.budget_template.leisure": "休闲·预算占比", "economy.spending.budget_template.education": "教育·预算占比",
+    "economy.spending.budget_template.healthcare": "医疗·预算占比", "economy.spending.budget_template.misc": "其他·预算占比",
+    "economy.spending.income_elasticity.food": "食品·收入弹性", "economy.spending.income_elasticity.housing": "住房·收入弹性",
+    "economy.spending.income_elasticity.transport": "交通·收入弹性", "economy.spending.income_elasticity.clothing": "衣着·收入弹性",
+    "economy.spending.income_elasticity.leisure": "休闲·收入弹性", "economy.spending.income_elasticity.education": "教育·收入弹性",
+    "economy.spending.income_elasticity.healthcare": "医疗·收入弹性", "economy.spending.income_elasticity.misc": "其他·收入弹性",
+    # ---- 经济：户籍加成 / 资产收益 / 组合 ----
+    "economy.inheritance_hukou_bonus.urban": "城镇户籍加成", "economy.inheritance_hukou_bonus.city": "城市户籍加成",
+    "economy.inheritance_hukou_bonus.town": "县城户籍加成", "economy.inheritance_hukou_bonus.rural": "农村户籍加成",
+    "economy.inheritance_hukou_bonus.village": "乡村户籍加成",
+    "economy.investment.asset_returns.deposits": "存款收益率区间", "economy.investment.asset_returns.funds": "基金收益率区间",
+    "economy.investment.asset_returns.stocks": "股票收益率区间",
+    "economy.investment.portfolio_profiles.conservative.deposits": "保守型·存款占比",
+    "economy.investment.portfolio_profiles.conservative.funds": "保守型·基金占比",
+    "economy.investment.portfolio_profiles.conservative.stocks": "保守型·股票占比",
+    "economy.investment.portfolio_profiles.moderate.deposits": "稳健型·存款占比",
+    "economy.investment.portfolio_profiles.moderate.funds": "稳健型·基金占比",
+    "economy.investment.portfolio_profiles.moderate.stocks": "稳健型·股票占比",
+    "economy.investment.portfolio_profiles.aggressive.deposits": "激进型·存款占比",
+    "economy.investment.portfolio_profiles.aggressive.funds": "激进型·基金占比",
+    "economy.investment.portfolio_profiles.aggressive.stocks": "激进型·股票占比",
+    "economy.macro.industry_conditions.tech": "科技业景气度", "economy.macro.industry_conditions.finance": "金融业景气度",
+    "economy.macro.industry_conditions.medical": "医疗业景气度", "economy.macro.industry_conditions.education": "教育业景气度",
+    "economy.macro.industry_conditions.service": "服务业景气度", "economy.macro.industry_conditions.trade": "贸易业景气度",
+    # ---- 环境：交通 ----
+    "traffic.mode_pcu.car": "小汽车·通行当量", "traffic.mode_pcu.taxi": "出租车·通行当量",
+    "traffic.mode_pcu.bus": "公交车·通行当量", "traffic.mode_pcu.e-bike": "电动车·通行当量",
+    "traffic.mode_pcu.bike": "自行车·通行当量", "traffic.mode_pcu.walk": "步行·通行当量",
+    "traffic.mode_pcu.metro": "地铁·通行当量",
+    "traffic.road_capacity.arterial": "主干道·单向通行量", "traffic.road_capacity.collector": "次干道·单向通行量",
+    "traffic.road_capacity.local": "支路·单向通行量", "traffic.road_capacity.road": "道路·单向通行量",
+    # ---- 环境：空间偏好 / 出行习惯 / 车辆拥有 ----
+    "spatial_preferences.anomaly_weight": "异常地点权重", "spatial_preferences.avoid_threshold": "回避阈值",
+    "spatial_preferences.half_life_days": "偏好半衰期(天)",
+    "transport_habit.deviation_probability": "偏离既定习惯的概率",
+    "car_ownership.pivot_income_multiple": "购车收入倍数", "car_ownership.spread": "购车离散度",
+    "car_ownership.driving_age": "最低驾驶年龄",
+    "two_wheeler_ownership.pivot_income_multiple": "购车收入倍数", "two_wheeler_ownership.spread": "购车离散度",
+    "two_wheeler_ownership.riding_age": "最低骑行年龄",
+    "mode_choice.scored": "按打分选择出行方式",
+    # ---- 大五人格：人格维度间的相关（oc=开放性·尽责性 …） ----
+    "personality.sampling.correlations.oc": "开放性×尽责性 相关", "personality.sampling.correlations.oe": "开放性×宜人性 相关",
+    "personality.sampling.correlations.oa": "开放性×外向性 相关", "personality.sampling.correlations.on": "开放性×神经质 相关",
+    "personality.sampling.correlations.ce": "尽责性×情绪稳定 相关", "personality.sampling.correlations.ca": "尽责性×宜人性 相关",
+    "personality.sampling.correlations.cn": "尽责性×神经质 相关", "personality.sampling.correlations.ea": "外向性×宜人性 相关",
+    "personality.sampling.correlations.en": "外向性×神经质 相关", "personality.sampling.correlations.an": "宜人性×神经质 相关",
+    # ---- 外出旅行 ----
+    "travel.business.days": "出差·在外天数", "travel.family.days": "探亲·在外天数",
+    "travel.leisure.days": "旅行·在外天数",
+    # ---- 健康 / 家庭 / 组织 / 事件影响 ----
+    "health.chronic_onset_daily_probability": "慢性病每日发病率", "health.clinic_phys_threshold": "就医的身体门槛",
+    "family.members_as_agents.elders": "同住长辈也成为居民",
+    "organizations.governance.threshold": "表决通过门槛", "organizations.governance.voting_days": "表决天数",
+    "organizations.seeds": "初始组织",
+    "organizations.participation": "成员发声与退出",
+    "organizations.founding": "居民自发结社",
+    "organizations.elections": "负责人选举与罢免",
+    "organizations.elections.term_days":"任期（天）",
+    "organizations.elections.voting_days":"选举投票期（天）",
+    "organizations.diffusion":"制度学习与扩散",
+    "organizations.diffusion.observe":"观察同类组织公开业绩",
+    "organizations.diffusion.visible_days":"公开业绩可见期（天）",
+    "organizations.opinions":"多数意见误判",
+    "organizations.opinions.feedback":"公开匿名汇总",
+    "organizations.opinions.minimum":"汇总所需最少答复数",
+    "organizations.agenda":"公共议程",
+    "organizations.agenda.slots":"每日展示名额",
+    "organizations.agenda.ranking":"诉求排序",
+    "organizations.agenda.days":"征集期限（天）",
+    "organizations.collective":"集体行动",
+    "organizations.collective.workers":"所需劳动人数",
+    "organizations.collective.cost_cents":"项目费用（分）",
+    "organizations.collective.duration":"募集天数",
+    "organizations.mobility":"代际流动",
+    "organizations.mobility.bequests":"去世时分配活期存款给子女",
+    "organizations.labor":"劳资协商",
+    "organizations.labor.days":"每轮协商天数",
+    "organizations.delivery":"政策执行",
+    "organizations.delivery.budget_cents":"每个机构的专项拨款（分）",
+    "organizations.delivery.grant_cents":"每人补助（分）",
+    "organizations.delivery.capacity":"每日办理上限",
+    "organizations.delivery.days":"办理期限（天）",
+    "organizations.migration":"跨城流动",
+    "organizations.migration.cities":"同一世界内的城市代号列表",
+    "organizations.budget":"参与式预算",
+    "organizations.budget.budget_cents":"每个社区预留上限（分）",
+    "organizations.spillover":"网络溢出实验",
+    "organizations.spillover.amount_cents":"每人干预金额（分）",
+    "organizations.spillover.seed":"随机分配种子",
+    "organizations.factions": "组织内部派系",
+    "organizations.norms": "公共空间规范",
+    "organizations.norms.observe": "观察其他成员的做法",
+    "organizations.norms.feedback": "允许赞许与提醒",
+    "organizations.norms.window_days": "观察窗口（天）",
+    "organizations.norms.threshold_percent": "最低成员占比（%）",
+    "organizations.business": "企业经营",
+    "organizations.business.capacity": "初始日产能（件）",
+    "organizations.business.unit_cost_cents": "生产成本（分/件）",
+    "organizations.business.price_cents": "初始单价（分）",
+    "organizations.business.equipment_cents": "增加一件日产能的设备费用（分）",
+    "organizations.business.bankruptcy_days": "触发破产的连续欠薪天数",
+    "organizations.agreements": "组织签约与重组",
+    "organizations.agreements.decision_days": "签署期限（天）",
+    "organizations.founding.minimum_members": "成立所需人数（含发起人）",
+    "organizations.founding.recruitment_days": "招募期限（天）",
+    "organizations.participation.petition_days": "联署期限（天）",
+    "organizations.participation.petition_percent": "联署门槛（%）",
+    "event_impact.appraisal.llm_enabled": "用模型评估影响", "event_impact.appraisal.llm_min_severity": "调用模型的最低严重度",
+    "event_impact.appraisal.max_events_per_step": "每步最多评估事件数",
+    "event_impact.cascade.max_impacts_per_event": "每个事件最多级联影响数",
+    # ---- 语言模型 / OpenClaw / 孪生 ----
+    "llm.routing.fallback": "调用失败时的备用模型服务", "llm.routing.tasks.schedule": "日程安排使用的模型服务",
+    "llm.providers.deepseek_flash.thinking": "深度思考", "llm.providers.deepseek_pro.thinking": "深度思考",
+    "llm.providers.glm_5.thinking": "深度思考",
+    "openclaw.auth_tokens": "授权令牌", "openclaw.id_range_start": "居民编号起点",
+    "openclaw.push_tick_to_relay": "把 tick 推给中继",
+    "openclaw.bridge_defaults.poll_interval_seconds": "轮询间隔(秒)",
+    "openclaw.bridge_defaults.openclaw_gateway_url": "网关地址",
+    "openclaw.bridge_defaults.openclaw_timeout": "网关超时(秒)",
+    "openclaw.bridge_defaults.max_inbound_per_cycle": "每轮最多接收消息数",
+    "twin.root": "孪生数据根目录", "twin.bindings_path": "绑定文件路径",
+    "twin.snapshot_ttl_minutes": "快照保留(分钟)", "twin.max_snap_km": "最大匹配距离(公里)",
+    # ---- 日程重规划 ----
+    "replan.defer_gap_minutes": "延后间隔(分钟)",
+    # ---- 中间分组：树里的折叠块也得有名字 ----
+    "llm.providers.ollama_local": "本地 Ollama（Gemma3n）",
+    "llm.providers.ollama_gemma4": "本地 Ollama（Gemma 4）",
+    "llm.providers.ollama_qwen": "本地 Ollama（Qwen3.5）",
+    "llm.providers.omlx_qwen": "本地 MLX 服务（Qwen3.5）",
+    "llm.providers.openai_gpt": "OpenAI（GPT-5.4）",
+    "llm.providers.chatgpt_subscription": "ChatGPT 订阅（通过 Codex）",
+    "llm.providers.minimax": "MiniMax（M2.7）",
+    "llm.providers.deepseek_flash": "DeepSeek（Flash 快速版）",
+    "llm.providers.deepseek_pro": "DeepSeek（Pro 深度版）",
+    "llm.providers.glm_5": "智谱 GLM-5",
+    "llm.providers.local_qwen4b": "本地 vLLM（Qwen3 4B）",
+    "event_impact.appraisal": "事件评估",
+    "event_impact.cascade": "影响级联",
+    "openclaw.bridge_defaults": "桥接默认参数",
+    "organizations.governance": "组织治理规则",
+    "public_sector.governments.baseline": "现行体制",
+    "public_sector.governments.welfare": "福利型政府",
+    "public_sector.governments.minimal": "小政府",
+    "public_sector.governments.developmental": "发展型政府",
+    "public_sector.governments.austerity": "紧缩型政府",
+    "public_sector.governments.basic_income": "基本收入试点",
 }
 
 
@@ -3419,11 +3982,62 @@ def help_en_for(path: str) -> str:
     return MANUAL_HELP_EN.get(path, "")
 
 
+# Shared paths in the society settings tree. Keep repeated program fields scoped
+# to education (e.g. "high" is a school stage here, not an intensity).
+_SOCIETY_LABELS = {
+    "resident_lifecycle": ("居民生命周期", "Resident lifecycle"),
+    "resident_lifecycle.annual_mortality": ("年死亡率", "Annual mortality"),
+    "resident_lifecycle.age_doubling_years": ("死亡风险翻倍间隔（年）", "Mortality doubling time (years)"),
+    "resident_lifecycle.frailty_multiplier": ("衰弱风险倍数", "Frailty multiplier"),
+    "human_realism.dynamic_friendships": ("动态朋友关系", "Evolving friendships"),
+    "creativity": ("居民创造力", "Resident creativity"),
+    "civic_window": ("政务服务窗口", "Civic service desk"),
+    "civic_window.opening_hour": ("开门时间（小时）", "Opening hour"),
+    "education": ("学校与大学", "Schools and universities"),
+    "education.terms": ("学期安排", "Academic calendar"),
+    "education.programs": ("培养项目", "Programs"),
+    "education.students": ("在读学生", "Enrolled students"),
+    "education.aid_budget_cents": ("助学金预算（分）", "Student aid budget (cents)"),
+    "education.aid_source": ("助学金来源", "Student aid source"),
+    "promises": ("竞选承诺", "Campaign pledges"),
+}
+_PROGRAM_LABELS = {
+    "preschool": ("学前教育", "Preschool"),
+    "primary": ("小学", "Primary school"),
+    "middle": ("初中", "Junior high school"),
+    "high": ("普通高中", "Senior high school"),
+    "vocational": ("中职", "Vocational school"),
+    "college": ("大专", "Junior college"),
+    "nursing": ("护理学", "Nursing"),
+    "accounting": ("会计学", "Accounting"),
+    "masters": ("硕士", "Master's program"),
+    "doctorate": ("博士", "Doctoral program"),
+    "capacity": ("名额", "Places"),
+    "courses": ("课程", "Courses"),
+    "department": ("院系", "Department"),
+    "entry_degrees": ("入学学历要求", "Entry qualifications"),
+    "mentors": ("导师配置", "Supervision"),
+    "导师组": ("导师组名额", "Supervisor group capacity"),
+    "milestones": ("培养环节", "Milestones"),
+    "practice": ("实习安排", "Placement"),
+    "provider": ("实习单位", "Placement provider"),
+    "school": ("学校", "School"),
+    "stage": ("学段", "Stage"),
+    "terms": ("学期数", "Number of terms"),
+    "version": ("培养方案版本", "Curriculum version"),
+}
+for _path, (_zh, _en) in _SOCIETY_LABELS.items():
+    LABELS[_path] = _zh
+    LABELS_EN[_path] = _en
+
+
 def label_for(path: str) -> str:
     """Chinese label for a dotted config path, falling back to the raw key."""
     if path in LABELS:
         return LABELS[path]
     last = path.rsplit(".", 1)[-1]
+    if path.startswith("education.programs.") and last in _PROGRAM_LABELS:
+        return _PROGRAM_LABELS[last][0]
     return LABELS.get(last, last)
 
 
@@ -3435,6 +4049,9 @@ def label_en_for(path: str) -> str:
     """
     if path in LABELS_EN:
         return LABELS_EN[path]
+    last = path.rsplit(".", 1)[-1]
+    if path.startswith("education.programs.") and last in _PROGRAM_LABELS:
+        return _PROGRAM_LABELS[last][1]
     return LABELS_EN.get(path.rsplit(".", 1)[-1], "")
 
 
@@ -3466,6 +4083,7 @@ def section_meta() -> list[dict[str, str]]:
             "help": help_text,
             "title_en": english[0],
             "help_en": english[1],
+            "group": SECTION_GROUP.get(section_id, "other"),
         })
     return out
 
@@ -3474,6 +4092,7 @@ __all__ = [
     "LABELS",
     "MANUAL_HELP",
     "SECTIONS",
+    "SECTION_GROUPS",
     "help_for",
     "label_for",
     "section_index",

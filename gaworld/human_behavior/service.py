@@ -19,32 +19,8 @@ from gaworld.worlds import paths as world_paths
 
 from .config import resolve as preflight
 from .contracts import HBEError
+from .result_view import ARTIFACTS, read_view
 from .storage import atomic_json
-
-ARTIFACTS = {
-    "p3": ("p3.json", "application/json"),
-    "p2": ("p2.json", "application/json"),
-    "needs": ("needs.json", "application/json"),
-    "model_requests": ("model_requests.json", "application/json"),
-    "model_responses": ("model_responses.json", "application/json"),
-    "manifest": ("manifest.json", "application/json"),
-    "metrics": ("metrics.json", "application/json"),
-    "validation": ("validation.json", "application/json"),
-    "performance": ("performance.json", "application/json"),
-    "report": ("report.md", "text/markdown; charset=utf-8"),
-    "episodes": ("episodes.jsonl", "application/x-ndjson"),
-    "decisions": ("decisions.jsonl", "application/x-ndjson"),
-    "ledger": ("ledger.jsonl", "application/x-ndjson"),
-    "receipts": ("receipts.jsonl", "application/x-ndjson"),
-    "reservations": ("reservations.jsonl", "application/x-ndjson"),
-    "trajectory": ("trajectory_15min.csv", "text/csv; charset=utf-8"),
-    "profiles": ("profiles.json", "application/json"),
-    "households": ("households.json", "application/json"),
-    "obligations": ("obligations.json", "application/json"),
-    "parameters": ("parameters.json", "application/json"),
-    "provenance": ("provenance.json", "application/json"),
-    "capabilities": ("capabilities.json", "application/json"),
-}
 
 
 def root() -> Path:
@@ -82,10 +58,30 @@ def owned_job(job_id: object) -> tuple[Path, dict[str, Any]]:
     return path, job
 
 
-def require_write() -> None:
+def can_manage() -> bool:
     user = context.USER.get()
-    if user is not None and not policy.allows(user, "world", context.WORLD.get()):
+    return user is None or policy.allows(user, "world", context.WORLD.get())
+
+
+def require_write() -> None:
+    if not can_manage():
         raise HBEError("FORBIDDEN", "only the world's owner may manage runs")
+
+
+def result_view(job_id: object, agent: str | None, page: int) -> dict:
+    path, job = owned_job(job_id)
+    directory = path / "result"
+    if directory.is_symlink():
+        raise HBEError("NOT_FOUND", "result directory not available")
+    attempt = job_status(path, job)
+    body = read_view(
+        directory, agent=agent, page=page, status=attempt["status"], config=job.get("config", {})
+    )
+    recoverable = (
+        attempt["status"] in {"interrupted", "stopped", "failed"}
+        and body["progress"]["commit_index"] is not None
+    )
+    return body | {"job": attempt, "can_manage": can_manage(), "can_resume": can_manage() and recoverable}
 
 
 def worker_alive(path: Path) -> bool:
@@ -114,8 +110,14 @@ def foreign_pid() -> int | None:
 
 def status(job_id: object) -> dict[str, Any]:
     path, job = owned_job(job_id)
+    return job_status(path, job)
+
+
+def job_status(path, job):
     result = {key: job[key] for key in ("id", "run_id", "world_id", "submitted_at", "kind")}
-    result.update({key: job[key] for key in ("owner_id", "owner") if key in job})
+    result.update({key: job[key] for key in ("owner_id", "owner", "mobile_mode") if key in job})
+    if job.get("mobile_mode"):
+        result["mobile_population"] = job["config"]["simulation"]["agents"]
     pointer = path.parent / "lineages" / f"{job['run_id']}.json"
     result["current_attempt_id"] = read_json(pointer)["current_attempt_id"] if pointer.exists() else None
     with runs._RUNS_LOCK:
@@ -197,7 +199,7 @@ def launch(state: dict, payload: dict) -> None:
 
 def submit(payload: dict, *, recovery: bool = False) -> dict[str, Any]:
     require_write()
-    allowed = {"id"} if recovery else {"config", "disruption"}
+    allowed = {"id"} if recovery else {"config", "disruption", "mobile"}
     if set(payload) - allowed:
         raise HBEError("CONFIG_INVALID", "unknown request fields")
     source = None
@@ -224,6 +226,11 @@ def submit(payload: dict, *, recovery: bool = False) -> dict[str, Any]:
         or simulation["agents"] * simulation["days"] > 30000
     ):
         raise HBEError("CONFIG_INVALID", "dashboard synthetic limit: 1000 agents, 365 days, 30000 agent-days")
+    mobile = payload.get("mobile")
+    if mobile is not None:
+        from .mobile_service import validate_options
+
+        validate_options(mobile, config)
     with runs._RUNS_LOCK:
         state = runs.run_state()
         proc = state.get("process")
@@ -256,9 +263,21 @@ def submit(payload: dict, *, recovery: bool = False) -> dict[str, Any]:
                     job[key] = original[key]
                 else:
                     job.pop(key, None)
+        device = None
+        if mobile is not None:
+            from .mobile_compute import VERSION, Desk, bundle_digest
+
+            job["mobile_mode"] = mobile["mode"]
+            job["mobile_rule_version"] = VERSION
+            job["mobile_bundle_sha256"] = bundle_digest()
+            with Desk.create(path, mobile["mode"]) as desk:
+                device = desk.grant(mobile["agents"])
         atomic_json(path / "job.json", job)
         runs.start_managed({"hbe_id": job_id}, launch, worker_id=job_id)
-        return status(job_id)
+        reply = status(job_id)
+        if device:
+            reply["device_grant"] = device
+        return reply
 
 
 def stop(job_id: object) -> dict[str, Any]:

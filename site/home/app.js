@@ -36,6 +36,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   );
   var language = "zh",
     scene = 0,
+    resident = 0,
     persona = "family",
     network = "family";
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -46,37 +47,71 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     if (savedMotion === "paused" || savedMotion === "running")
       motionOverride = savedMotion;
   } catch (_) {}
+  // One illustrated morning, not a live feed or a sample of research results.
+  var morning = [
+    {
+      arrival: 6,
+      zh: ["林夏", "护士", "八点交班，得赶上这班车。", "我把新时刻表发给了同事。", "这下能早点到医院交班了。"],
+      en: ["Lin Xia", "Nurse", "My shift starts at eight.", "I sent the times to my team.", "More time before my shift."],
+    },
+    {
+      arrival: 12,
+      zh: ["陈远", "工程师", "送完女儿，刚到车站。", "邻居约我拼车送孩子。", "晚了两分钟，还是等下一班。"],
+      en: ["Chen Yuan", "Engineer", "School drop-off, then work.", "A neighbor offered a ride.", "Missed it by two minutes."],
+    },
+    {
+      arrival: 9,
+      zh: ["唐悦", "店主", "赶去开店，得比熟客先到。", "熟客说，明早会来得更早。", "赶上了，能提前开门了。"],
+      en: ["Tang Yue", "Shop owner", "Time to open up the shop.", "My regulars may come early.", "I can open the shop earlier."],
+    },
+    {
+      arrival: 16,
+      zh: ["周伯", "退休教师", "散完步，坐车回家吃早饭。", "我在邻里群里看到了新班次。", "我照旧坐七点二十那班。"],
+      en: ["Mr. Zhou", "Retired teacher", "A walk before the bus home.", "Neighbors shared the news.", "Still the 7:20 bus for me."],
+    },
+  ];
+  // Minutes after 07:00. Both worlds use the very same arrival.
+  var regularBus = 20, extraBus = 10;
+  function waitPair(arrival) {
+    var nextBus = arrival <= extraBus ? extraBus : regularBus;
+    return {
+      time: "07:" + String(arrival).padStart(2, "0"),
+      usual: regularBus - arrival,
+      extra: nextBus - arrival,
+      change: nextBus - regularBus,
+    };
+  }
+  function renderExamples() {
+    var rows = morning.map(function (person) {
+      var wait = waitPair(person.arrival);
+      var row = document.createElement("tr");
+      [person[language][0], wait.time, wait.usual, wait.extra, String(wait.change).replace("-", "−")]
+        .forEach(function (value, i) {
+          var cell = document.createElement(i === 0 ? "th" : "td");
+          if (i === 0) cell.scope = "row";
+          cell.textContent = value;
+          row.appendChild(cell);
+        });
+      return row;
+    });
+    document.getElementById("morning-examples").replaceChildren(...rows);
+  }
   var text = {
     zh: {
       scenes: [
-        [
-          "01 / CITY",
-          "城市是舞台，居民是故事。",
-          "/console#city",
-          "进入城市功能",
-        ],
-        [
-          "02 / CONNECTIONS",
-          "生活相遇，关系由此生长。",
-          "/console#survey",
-          "进入群体采访",
-        ],
-        [
-          "03 / POSSIBILITIES",
-          "同一个起点，展开两种可能。",
-          "/console#worlds",
-          "进入平行世界",
-        ],
+        ["走进城市", "/console#city"],
+        ["采访居民", "/console#survey"],
+        ["比较平行世界", "/console#worlds"],
       ],
       persona: {
-        family: "当家庭需要照顾，今天的计划也会重新排序。",
-        work: "过去的工作经历，会进入下一次职业选择的考量。",
-        change: "面对突发变化，记忆与性格影响如何理解眼前的处境。",
+        family: "送孩子去幼儿园，林夏得先绕到街区另一头。她把闹钟提前了十分钟。",
+        work: "上周工作交接时迟到过一次。这回，林夏决定提早一班出发。",
+        change: "窗外突然下起雨。林夏收起骑行头盔，查了查最近一班公交。",
       },
       network: {
-        family: "共同生活，让一次选择牵动不止一个人。",
-        work: "工作中的协作，让信息与行动沿同事关系展开。",
-        community: "弱联系连接不同生活圈，让消息走出熟人之间。",
+        family: "林夏赶早班车，家人接手了今天的送学安排。",
+        work: "接到林夏的消息，同事把新时刻表贴在了值班室。",
+        community: "消息转进邻里群。街口的唐悦看到了，开始琢磨要不要早点开门。",
       },
       pause: "暂停动画",
       play: "播放动画",
@@ -84,36 +119,21 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     },
     en: {
       scenes: [
-        [
-          "01 / CITY",
-          "A stage for individual lives.",
-          "/console#city",
-          "Open cities",
-        ],
-        [
-          "02 / CONNECTIONS",
-          "Lives intersect. Connections emerge.",
-          "/console#survey",
-          "Open group interviews",
-        ],
-        [
-          "03 / POSSIBILITIES",
-          "One baseline. Different possibilities.",
-          "/console#worlds",
-          "Open parallel worlds",
-        ],
+        ["Explore cities", "/console#city"],
+        ["Interview residents", "/console#survey"],
+        ["Compare worlds", "/console#worlds"],
       ],
       persona: {
-        family: "When family needs care, today's plans may have to change.",
-        work: "Past experiences at work inform the next career decision.",
+        family: "A detour to kindergarten means Lin Xia sets her alarm ten minutes earlier.",
+        work: "After arriving late for a shift last week, Lin Xia takes an earlier bus.",
         change:
-          "Memory and personality shape how an unexpected change is understood.",
+          "Rain starts. Lin Xia puts down her bike helmet and checks the bus schedule.",
       },
       network: {
-        family: "Shared lives mean a choice can affect more than one person.",
-        work: "Collaboration carries information and action through workplace ties.",
+        family: "Lin Xia catches the early bus. Her family takes over the school run.",
+        work: "A colleague pins the timetable Lin Xia sent on the staff noticeboard.",
         community:
-          "Weaker ties connect different circles and let news travel further.",
+          "A neighbor forwards the news to a group chat. Tang Yue considers opening her shop earlier.",
       },
       pause: "Pause animation",
       play: "Play animation",
@@ -127,6 +147,65 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   try {
     context = canvas.getContext("2d");
   } catch (_) {}
+  var city = context && window.createCityScene?.(context);
+  var residents = document.getElementById("residents");
+  var pins = city ? morning.map(function (_, index) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "resident-pin";
+    button.addEventListener("click", function () {
+      resident = scene === 2 ? (resident + 1) % morning.length : index;
+      updateResidents();
+      draw();
+    });
+    residents.appendChild(button);
+    return button;
+  }) : [];
+
+  function placePin(el, anchor) {
+    el.style.setProperty("--pin-x", (anchor[0] / 800) * 100 + "%");
+    el.style.setProperty("--pin-y", (anchor[1] / 530) * 100 + "%");
+    el.style.setProperty("--pin-size", (anchor[2] * 2.25 / 800) * 100 + "cqw");
+  }
+
+  function updateResidents() {
+    if (!city) return;
+    var comparison = scene === 2;
+    var anchors = city.anchors[scene];
+    var person = morning[resident][language];
+    var english = language === "en";
+    pins.forEach(function (pin, i) {
+      pin.hidden = !anchors[i];
+      if (pin.hidden) return;
+      placePin(pin, anchors[i]);
+      if (comparison) {
+        pin.removeAttribute("aria-pressed");
+        pin.setAttribute("aria-label", english ? "Show next resident" : "换一位居民");
+      } else {
+        pin.setAttribute("aria-pressed", String(resident === i));
+        pin.setAttribute("aria-label", morning[i][language].slice(0, 2).join(" · "));
+      }
+    });
+    placePin(viewport, anchors[comparison ? 0 : resident]);
+    viewport.classList.toggle("quote-below", !comparison && resident === 2);
+    viewport.classList.toggle("quote-inset", !comparison && resident === 3);
+    document.getElementById("resident-name").textContent = person[0];
+    document.getElementById("resident-role").textContent = person[1];
+    var wait = waitPair(morning[resident].arrival);
+    document.getElementById("story-time").textContent = comparison
+      ? (english ? "At stop " : "到站 ") + wait.time : wait.time;
+    document.getElementById("resident-quote").textContent = person[scene + 2];
+    document.getElementById("world-waits").hidden = !comparison;
+    if (comparison) {
+      var waitLabel = function (minutes) {
+        return english ? minutes + " min wait" : "等 " + minutes + " 分钟";
+      };
+      document.getElementById("wait-usual").textContent = waitLabel(wait.usual);
+      document.getElementById("wait-extra").textContent = waitLabel(wait.extra);
+    }
+    document.getElementById("scene-hint").textContent = english
+      ? "Demo · Tap a portrait" : "示例 · 点头像切换居民";
+  }
   var frame = null,
     previousTime = null,
     elapsed = 0,
@@ -140,12 +219,10 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   function updateDynamicText() {
     var copy = text[language],
       item = copy.scenes[scene];
-    document.getElementById("scene-tag").textContent = item[0];
-    document.getElementById("scene-title").textContent = item[1];
-    var link = document.getElementById("scene-link");
-    link.href = gwURL(item[2]);
-    link.setAttribute("aria-label", item[3]);
+    document.getElementById("scene-title").textContent = item[0];
+    document.getElementById("scene-link").href = gwURL(item[1]);
     viewport.setAttribute("aria-labelledby", "tab-" + scene);
+    updateResidents();
     tabs.forEach(function (tab, i) {
       tab.setAttribute("aria-selected", String(i === scene));
       tab.tabIndex = i === scene ? 0 : -1;
@@ -154,9 +231,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       copy.persona[persona];
     document.getElementById("network-caption").textContent =
       copy.network[network];
-    document.getElementById("motion-label").textContent = running()
-      ? copy.pause
-      : copy.play;
+    updateMotionLabel();
   }
   function setLanguage() {
     document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
@@ -171,6 +246,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     );
     [
       ["#main-nav", "主导航", "Main navigation"],
+      ["#residents", "选择示例居民", "Choose an example resident"],
       [".scene-nav", "示意视角", "Illustration views"],
       [".persona-switch", "人物决策情境", "Decision contexts"],
       [".network-switch", "关系类型", "Types of connection"],
@@ -180,6 +256,8 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
         .setAttribute("aria-label", labels[language === "zh" ? 1 : 2]);
     });
     document.title = text[language].title;
+    renderExamples();
+    updateBranch();
     updateDynamicText();
   }
   document.getElementById("language").addEventListener("click", function () {
@@ -233,15 +311,21 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   });
   var slider = document.getElementById("intervention-level");
   function updateBranch() {
-    var value = Number(slider.value),
-      y = 130 + value * 2.1;
-    document.getElementById("intervention-value").textContent = String(value);
-    document
-      .getElementById("intervention-curve")
-      .setAttribute("d", "M240 210C350 210 410 " + y + " 620 " + y);
-    document
-      .getElementById("world-b")
-      .setAttribute("transform", "translate(620 " + y + ")");
+    // Five rows of twenty. The filled path covers complete rows and a
+    // partial row without creating 100 separate DOM nodes per input event.
+    var count = Number(slider.value);
+    var y = Math.floor(count / 20) * 27;
+    var x = (count % 20) * 24;
+    document.getElementById("intervention-curve").setAttribute(
+      "d", "M0 0H480V" + y + "H" + x + "V" + (y + 27) + "H0Z",
+    );
+    document.getElementById("intervention-value").textContent = String(count);
+    var saved = (count * (regularBus - extraBus) / 100).toFixed(1);
+    document.getElementById("minutes-saved").textContent = saved;
+    document.getElementById("mean-change").textContent = (count ? "−" : "") + saved;
+    slider.setAttribute("aria-valuetext", language === "zh"
+      ? count + " 人，人均少等 " + saved + " 分钟"
+      : count + " passengers, " + saved + " minutes saved per person");
   }
   slider.addEventListener("input", updateBranch);
   document
@@ -251,6 +335,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     .getElementById("network-caption")
     .setAttribute("aria-live", "polite");
 
+  function updateMotionLabel() {
+    var label = running() ? text[language].pause : text[language].play;
+    document.getElementById("motion-label").textContent = label;
+    document.getElementById("motion-toggle").title = label;
+  }
+
   // The renderer only runs while it can be seen, and freezes its clock on pause.
   function syncAnimation() {
     var active = running();
@@ -258,10 +348,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     document
       .getElementById("motion-toggle")
       .setAttribute("aria-pressed", String(!active));
-    document.querySelector(".motion-icon").textContent = active ? "Ⅱ" : "▷";
-    document.getElementById("motion-label").textContent = active
-      ? text[language].pause
-      : text[language].play;
+    updateMotionLabel();
     document.querySelectorAll("svg").forEach(function (svg) {
       if (!active || document.hidden || svg.closest(".is-outside")) {
         if (svg.pauseAnimations) svg.pauseAnimations();
@@ -272,7 +359,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       frame = null;
     }
     previousTime = null;
-    if (active && !document.hidden && heroVisible && context)
+    if (active && !document.hidden && heroVisible && city)
       frame = requestAnimationFrame(tick);
     draw();
   }
@@ -299,210 +386,15 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     draw();
     frame = requestAnimationFrame(tick);
   }
-  function line(points, stroke, weight, fill) {
-    context.beginPath();
-    points.forEach(function (point, i) {
-      if (i) context.lineTo(point[0], point[1]);
-      else context.moveTo(point[0], point[1]);
-    });
-    if (fill) {
-      context.closePath();
-      context.fillStyle = fill;
-      context.fill();
-    }
-    if (stroke) {
-      context.strokeStyle = stroke;
-      context.lineWidth = weight || 1;
-      context.stroke();
-    }
-  }
-  function dot(x, y, radius, color) {
-    context.beginPath();
-    context.arc(x, y, radius, 0, Math.PI * 2);
-    context.fillStyle = color;
-    context.fill();
-  }
-  function iso(x, z, elevation) {
-    return [(x - z) * 31, (x + z) * 15 - (elevation || 0)];
-  }
-  var buildings = [];
-  for (var bx = -4; bx <= 4; bx++)
-    for (var bz = -4; bz <= 4; bz++) {
-      if ((bx + bz + 18) % 3 === 0 || bx === 0 || bz === 0) continue;
-      buildings.push({
-        x: bx,
-        z: bz,
-        h: 23 + ((bx * bx * 13 + bz * bz * 7 + 17) % 66),
-      });
-    }
-  buildings.sort(function (a, b) {
-    return a.x + a.z - b.x - b.z;
-  });
-  function city(cx, cy, scale, alternative) {
-    context.save();
-    context.translate(cx, cy);
-    context.scale(scale, scale);
-    var ground = [iso(-5, -5), iso(5, -5), iso(5, 5), iso(-5, 5)];
-    line(ground, "#698c5c80", 1, "#244b37");
-    line(
-      [iso(5, -5), iso(5, 5), iso(-5, 5), [-310, 12], [0, 162], [310, 12]],
-      null,
-      0,
-      "#0a241b",
-    );
-    // Roads between blocks leave room for pedestrians and moving signals.
-    for (var lane = -4.5; lane <= 4.5; lane++) {
-      line([iso(lane, -5), iso(lane, 5)], "#afcb9433", 3);
-      line([iso(-5, lane), iso(5, lane)], "#afcb9433", 3);
-    }
-    buildings.forEach(function (building, index) {
-      var x = building.x,
-        z = building.z,
-        h = building.h;
-      var a = iso(x - 0.31, z - 0.31),
-        b = iso(x + 0.31, z - 0.31),
-        c = iso(x + 0.31, z + 0.31),
-        d = iso(x - 0.31, z + 0.31);
-      var at = [a[0], a[1] - h],
-        bt = [b[0], b[1] - h],
-        ct = [c[0], c[1] - h],
-        dt = [d[0], d[1] - h];
-      var warm = alternative && index % 5 === 0;
-      line([d, c, ct, dt], "#97b78040", 0.6, warm ? "#966947" : "#6e9063");
-      line([b, c, ct, bt], "#97b78040", 0.6, warm ? "#6a5038" : "#365b43");
-      line(
-        [at, bt, ct, dt],
-        "#d5e7b05c",
-        0.7,
-        warm ? "#e8a078" : index % 7 === 0 ? "#c4ef8a" : "#aec58e",
-      );
-      for (var floor = 13; floor < h - 6; floor += 12) {
-        line(
-          [
-            [d[0] + 3, d[1] - floor],
-            [c[0] - 3, c[1] - floor - 1.5],
-          ],
-          "#cfe3b288",
-          0.9,
-        );
-      }
-    });
-    for (var i = 0; i < 65; i++) {
-      var progress = (elapsed * (0.04 + (i % 5) * 0.004) + i * 0.137) % 1;
-      var corridor = -4.5 + (i % 10);
-      var p =
-        i % 2
-          ? iso(-4.8 + progress * 9.6, corridor)
-          : iso(corridor, 4.8 - progress * 9.6);
-      var color = i % 5 === 0 ? "#efa97b" : "#cfec9d";
-      dot(p[0], p[1] - 2, 4.5, "#c4ef8a10");
-      dot(p[0], p[1] - 2, 1.7 + (i % 3) * 0.2, color);
-    }
-    context.restore();
-  }
-  function drawCity() {
-    context.save();
-    context.strokeStyle = "#b4d78f16";
-    context.lineWidth = 1;
-    for (var i = 0; i < 4; i++) {
-      context.beginPath();
-      context.ellipse(405, 280, 240 + i * 40, 110 + i * 18, 0, 0, Math.PI * 2);
-      context.stroke();
-    }
-    context.restore();
-    city(400, 288, 0.93, false);
-    var angle = elapsed * 0.22;
-    dot(405 + 300 * Math.cos(angle), 280 + 138 * Math.sin(angle), 3, "#e8a078");
-  }
-  function drawNetwork() {
-    var nodes = [],
-      count = 95,
-      yaw = elapsed * 0.09;
-    for (var i = 0; i < count; i++) {
-      var phi = Math.acos(1 - (2 * (i + 0.5)) / count),
-        theta = i * 2.39996 + yaw;
-      var x = Math.sin(phi) * Math.cos(theta) * 205,
-        z = Math.sin(phi) * Math.sin(theta) * 205,
-        y = Math.cos(phi) * 190;
-      nodes.push({
-        x: 400 + x,
-        y: 258 + y + z * 0.16,
-        depth: z,
-        r: 2 + (z + 205) / 165,
-      });
-    }
-    nodes.forEach(function (node, index) {
-      [1, 7, 14].forEach(function (gap) {
-        var other = nodes[(index + gap) % count],
-          distance = Math.hypot(node.x - other.x, node.y - other.y);
-        if (distance < 115)
-          line(
-            [
-              [node.x, node.y],
-              [other.x, other.y],
-            ],
-            "#a9cf7c" + (node.depth > 0 ? "45" : "14"),
-            0.7,
-          );
-      });
-    });
-    for (var j = 0; j < 12; j++) {
-      var a = nodes[j * 7],
-        b = nodes[(j * 7 + 7) % count],
-        f = (elapsed * 0.23 + j * 0.17) % 1;
-      dot(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, 2.2, "#eda97b");
-    }
-    nodes
-      .slice()
-      .sort(function (a, b) {
-        return a.depth - b.depth;
-      })
-      .forEach(function (node, index) {
-        if (index % 17 === 0) dot(node.x, node.y, node.r + 7, "#c4f08a13");
-        dot(
-          node.x,
-          node.y,
-          node.r,
-          index % 17 === 0 ? "#eda97b" : node.depth > 0 ? "#d0eea4" : "#57794c",
-        );
-      });
-    context.beginPath();
-    context.ellipse(400, 258, 300, 80, -0.3, 0, Math.PI * 2);
-    context.strokeStyle = "#aacd7e35";
-    context.lineWidth = 1;
-    context.stroke();
-  }
-  function drawWorlds() {
-    context.beginPath();
-    context.moveTo(115, 270);
-    context.lineTo(225, 270);
-    context.bezierCurveTo(285, 270, 270, 150, 350, 150);
-    context.moveTo(225, 270);
-    context.bezierCurveTo(285, 270, 270, 390, 350, 390);
-    context.strokeStyle = "#aacd7e80";
-    context.lineWidth = 1.2;
-    context.stroke();
-    dot(115, 270, 26, "#a6c486");
-    dot(115, 270, 8, "#173a2b");
-    city(495, 175, 0.53, false);
-    city(495, 405, 0.53, true);
-    context.fillStyle = "#bad59d";
-    context.font = "11px monospace";
-    context.fillText("A / CONTROL", 410, 48);
-    context.fillStyle = "#e8a078";
-    context.fillText("B / INTERVENTION", 410, 289);
-    var f = (elapsed * 0.25) % 1;
-    dot(115 + 110 * f, 270, 3, "#e8a078");
-  }
   function draw() {
-    if (!context || !width || !height) return;
+    if (!city || !width || !height) return;
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     context.clearRect(0, 0, width, height);
     var scale = Math.min(width / 800, height / 530);
     context.translate(width / 2, height / 2);
     context.scale(scale, scale);
     context.translate(-400, -265);
-    [drawCity, drawNetwork, drawWorlds][scene]();
+    city.draw(scene, elapsed, document.documentElement.dataset.theme === "dark", resident);
   }
   function resize() {
     if (!context) return;
@@ -514,8 +406,12 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     viewport.classList.add("canvas-ready");
     draw();
   }
-  if (context) {
+  if (city) {
     resize();
+    new MutationObserver(draw).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "lang"],
+    });
     if (typeof ResizeObserver !== "undefined")
       new ResizeObserver(resize).observe(viewport);
     else window.addEventListener("resize", resize);
@@ -568,12 +464,36 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       });
     }
   }
+  // A short marker follows the section being read. Leave the header neutral
+  // at the top and when the reader is outside the three linked chapters.
+  var chapterLinks = Array.from(document.querySelectorAll('#main-nav a[href^="#"]'));
+  var chapters = chapterLinks.map(function (link) { return document.querySelector(link.hash); });
+  var currentChapter = -1;
+  function markChapter() {
+    var line = header.offsetHeight + 32;
+    var current = chapters.findIndex(function (section) {
+      var rect = section.getBoundingClientRect();
+      return rect.top <= line && rect.bottom > line;
+    });
+    var ties = document.getElementById("connections").getBoundingClientRect();
+    if (ties.top <= line && ties.bottom > line)
+      current = chapterLinks.findIndex(function (link) { return link.hash === "#story"; });
+    if (current === currentChapter) return;
+    currentChapter = current;
+    chapterLinks.forEach(function (link, i) {
+      if (i === current) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    });
+  }
+  window.addEventListener("scroll", markChapter, { passive: true });
+  window.addEventListener("resize", markChapter);
   var menu = document.getElementById("menu-toggle"),
     nav = document.getElementById("main-nav"),
     navigationPanel = document.getElementById("navigation-panel"),
     homeTools = document.getElementById("homeTools"),
     header = document.querySelector(".header"),
     mobileNav = window.matchMedia("(max-width: 1100px)");
+  markChapter();
   var menuBackground = Array.from(document.querySelectorAll("main, footer"));
   function closeMenu(restoreFocus) {
     var wasOpen = menu.getAttribute("aria-expanded") === "true";
@@ -662,7 +582,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           : "Commands selected. Please copy them manually.";
     });
   document.documentElement.classList.add("js-ready");
-  updateBranch();
   setLanguage();
   syncAnimation();
 })();

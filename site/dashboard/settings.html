@@ -14,45 +14,52 @@
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
 <body class="studio-body">
-  <main class="studio-shell">
-    <header class="studio-top">
-      <div class="brand">
-        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
-        <div class="brand-copy">
-          <p class="kicker" data-i18n="settings.kicker">GAWorld 配置</p>
-          <h1 data-i18n="settings.headline">所有旋钮在一个地方，改之前先知道它管什么</h1>
-          <p class="sub" data-i18n="settings.sub">
-            全部配置项集中在这里 —— 鼠标停在任何一项上，会告诉你它是干什么的、默认是多少、当前这个值是从哪来的。
-          </p>
+  <main class="studio-shell set-shell">
+    <header class="set-top">
+      <div class="set-identity">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M3 7h5m6 0h15M3 16h16m6 0h4M3 25h8m6 0h12" />
+          <circle cx="11" cy="7" r="3"/><circle cx="22" cy="16" r="3"/><circle cx="14" cy="25" r="3"/>
+        </svg>
+        <div>
+          <h1 data-i18n="settings.headline">仿真配置</h1>
+          <p class="set-topmeta" id="setTopMeta"></p>
         </div>
       </div>
-      <div class="set-topmeta" id="setTopMeta"></div>
+      <div class="set-toolbar" role="search">
+        <label class="set-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input id="setSearch" type="search" autocomplete="off" aria-keyshortcuts="/"
+            data-i18n-aria="settings.search_label" aria-label="搜索全部配置"
+            data-i18n-placeholder="settings.search_placeholder" placeholder="搜索名称、路径或说明" />
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+        <label class="set-filter" data-i18n-title="settings.only_overridden_hint">
+          <input id="setOnlyOverridden" type="checkbox" />
+          <span data-i18n="settings.only_overridden">只看已配置</span>
+        </label>
+      </div>
     </header>
 
-    <div class="set-toolbar">
-      <label class="set-search">
-        <span class="set-search-icon">⌕</span>
-        <input id="setSearch" type="search" data-i18n-placeholder="settings.search_placeholder" placeholder="搜索配置项：名称、路径或说明，例如 通胀 / sim_days / 记忆" />
-      </label>
-      <label class="set-filter">
-        <input id="setOnlyOverridden" type="checkbox" />
-        <span><span data-i18n="settings.only_overridden">只看被改过的</span>
-          <span class="help-tip" data-i18n-help="settings.only_overridden_hint" data-help="只显示当前值与代码默认值不同的项 —— 也就是被 dashboard_config.json、环境变量或 environment_config.json 覆盖过的那些。用来快速回答「这一轮到底改了什么」。"></span>
-        </span>
-      </label>
+    <div class="set-layout">
+      <nav class="set-rail" id="setRail" data-i18n-aria="settings.nav_aria" aria-label="配置分区"></nav>
+      <section class="set-main" aria-labelledby="setSectionTitle">
+        <div class="set-section-head">
+          <h2 class="set-section-title" id="setSectionTitle"></h2>
+          <select id="setSectionSelect" data-i18n-aria="settings.nav_aria" aria-label="配置分区"></select>
+          <span id="setSearchCount" aria-live="polite"></span>
+          <button type="button" id="setExpand" hidden></button>
+          <button type="button" id="setClear" hidden data-i18n="settings.clear">清除筛选</button>
+        </div>
+        <div class="set-body" id="setBody">
+          <p class="set-hint" data-i18n="settings.loading">正在加载配置…</p>
+        </div>
+      </section>
     </div>
 
-    <nav class="studio-steps set-tabs" id="setTabs"></nav>
-
-    <section class="set-main">
-      <div class="set-body" id="setBody">
-        <p class="set-hint" data-i18n="settings.loading">正在加载配置…</p>
-      </div>
+    <footer class="set-bottom">
       <aside class="set-side" id="setSide"></aside>
-    </section>
-
-    <footer class="studio-foot set-foot">
-      <div class="set-status" id="setStatus"></div>
+      <div class="set-status" id="setStatus" role="status"></div>
       <div class="set-actions">
         <button class="button subtle" id="setReload" data-i18n="settings.reload">重新读取</button>
         <button class="button" id="setDiscard" data-i18n="settings.discard" disabled>放弃修改</button>
@@ -61,8 +68,9 @@
     </footer>
   </main>
   <script src="/site/dashboard/i18n.js"></script>
-  
-  <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/help.js"></script>
+  <script src="/site/dashboard/_button-busy.js"></script>
+  <script src="/site/dashboard/help.js"></script>
+  <script src="/site/dashboard/settings-core.js"></script>
   <script src="/site/dashboard/settings.js"></script>
 </body>
 </html>

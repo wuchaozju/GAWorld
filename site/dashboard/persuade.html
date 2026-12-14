@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="persuade.page_title">GAWorld · 说服游戏</title>
-  <meta name="description" data-i18n-content="persuade.meta_description" content="GAWorld 说服游戏 — 问一个居民一个问题，在限定轮数内聊天试图说服他；复问时答案改变即说服成功。" />
+  <meta name="description" data-i18n-content="persuade.meta_description" content="选一位模拟居民讨论问题。裁判模型比较对话前后的回答，判断居民是否改变立场。" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/games.css" />
@@ -20,10 +20,8 @@
         <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <div class="brand-copy">
           <p class="kicker" data-i18n="persuade.kicker">GAWorld Playground · Persuasion</p>
-          <h1 data-i18n="persuade.headline">说服游戏：你能让他改口吗</h1>
-          <p class="sub" data-i18n="persuade.sub">
-            选一个对手 → 提一个问题 → 记下他的第一答案 → 限定轮数内聊天 → 复问同一个问题，答案真的变了就算赢。
-          </p>
+          <h1 data-i18n="persuade.headline">你能让居民改变看法吗？</h1>
+          <p class="sub" data-i18n="persuade.sub">选一位居民，提出一个有明确选项的问题。先看居民的回答，再用几轮对话尝试说服对方。最后系统会再问一次原题，裁判模型会比较两次回答，判断立场是否改变。</p>
         </div>
       </div>
       <div class="top-actions">
@@ -43,7 +41,7 @@
         </label>
 
         <label class="field">
-          <span data-i18n="persuade.agent_label">对手</span>
+          <span data-i18n="persuade.agent_label">对话居民</span>
           <select id="pAgent"></select>
         </label>
 
@@ -51,16 +49,14 @@
           <span data-i18n="persuade.question_label">问题</span>
           <textarea id="pQuestion" data-i18n-placeholder="persuade.question_placeholder" placeholder="例如：如果社区要在你家楼下建一个垃圾中转站，你支持吗？"></textarea>
         </label>
-        <p class="persuade-hint" data-i18n="persuade.question_hint">
-          问题要有明确立场可选（支持 / 反对、搬 / 不搬），复问时才判得出他有没有改口。
-        </p>
+        <p class="persuade-hint" data-i18n="persuade.question_hint">建议问“你支持把小区空地改成停车场吗？”这样前后两次回答就能比较。</p>
 
         <label class="field">
           <span data-i18n="persuade.max_turns_label">最大聊天轮数</span>
           <input id="pMaxTurns" type="number" min="1" max="20" value="5" />
         </label>
         <p class="persuade-hint" data-i18n="persuade.max_turns_hint">
-          用完最后一轮会自动复问结算。中途想收手，点「复问并结算」。
+          最后一轮结束后，居民会再答一次原题，裁判会比较前后回答。也可以提前结束对话。
         </p>
 
         <div class="persuade-actions">
@@ -94,17 +90,17 @@
           <div id="pChat" class="persuade-chat"></div>
 
           <div class="persuade-compose">
-            <textarea id="pMessage" data-i18n-placeholder="persuade.message_placeholder" placeholder="说点能打动他的话…（Ctrl/⌘ + Enter 发送）"></textarea>
+            <textarea id="pMessage" data-i18n-placeholder="persuade.message_placeholder" placeholder="写下你的理由（按 Ctrl 或 ⌘ 加回车发送）"></textarea>
             <div class="stack">
               <button id="pSendBtn" class="button primary" data-i18n="persuade.send">发送</button>
-              <button id="pSettleBtn" class="button" data-i18n="persuade.settle">复问并结算</button>
+              <button id="pSettleBtn" class="button" data-i18n="persuade.settle">结束对话，再问原题</button>
             </div>
           </div>
 
           <div id="pVerdict" class="persuade-verdict" hidden></div>
         </div>
 
-        <p id="pIdle" class="persuade-idle" data-i18n="persuade.idle_hint">左边选个对手、写个问题，点「开始这一局」。</p>
+        <p id="pIdle" class="persuade-idle" data-i18n="persuade.idle_hint">选择居民，写好问题，再点“开始这一局”。</p>
       </section>
     </section>
   </main>

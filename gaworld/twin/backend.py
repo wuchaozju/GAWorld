@@ -7,13 +7,12 @@ accepts an agent id from the caller.
 
 from __future__ import annotations
 
+import math
+import sqlite3
 import time
 
-import math
-
 from gaworld.io.avatar import build_agent_avatar_svg
-from gaworld.twin import binding, geo, life, places, roster, store
-
+from gaworld.twin import binding, companion, geo, life, personal, places, roster, shared_profile, store
 
 ACTION_TAGS = (
     "commute",
@@ -63,9 +62,13 @@ class TwinBackend:
         city_places=None,
         roster_path="",
         simulated_ids=(),
+        profiles_path="",
+        model=None,
     ):
+        self.profiles_path = profiles_path
+        self.model = model or companion.local_model
         self.roster_path = roster_path
-        self.simulated_ids = set(int(i) for i in (simulated_ids or ()))
+        self.simulated_ids = {int(i) for i in (simulated_ids or ())}
         # Read once: naming a coordinate must never touch the network, and
         # re-reading the bundles per report would be pointless IO.
         self.city_places = (
@@ -97,11 +100,78 @@ class TwinBackend:
             return None, _unauthorized()
         if status["agent_id"] is None:
             return None, {"ok": False, "status": 409, "error": "no agent selected"}
+        if status["agent_id"] < 0 and status["agent_id"] not in self._private(token):
+            return None, {"ok": False, "status": 409, "error": "private resident unavailable"}
         return status["agent_id"], None
+
+    def _private(self, token):
+        return companion.mine(self.root, binding.personal_owner(token, self.bindings_path))
+
+    def onboarding(self, token, action, payload):
+        owner = binding.personal_owner(token, self.bindings_path)
+        if not owner:
+            return _unauthorized()
+        if not isinstance(payload, dict):
+            return {"ok": False, "status": 400, "error": "expected JSON object"}
+        try:
+            if action == "distill":
+                return companion.preview(payload, self.model)
+            if action == "create":
+                agent_id = companion.create(self.root, owner, payload)
+                return self.bind(token, agent_id)
+            if action == "advance":
+                agent_id, error = self._resolve(token)
+                if error:
+                    return error
+                if type(payload.get("bound_agent")) is not int or agent_id != payload["bound_agent"]:
+                    raise companion.Conflict
+                identity, context = self._day_inputs(token, owner, agent_id)
+                result = companion.advance(
+                    self.root, owner, agent_id, payload.get("day"), identity, context, self.model,
+                    lambda: self._agent_for(token) == agent_id,
+                )
+                return {"ok": True, "agent_id": agent_id, "personal_day": result}
+        except ValueError:
+            return {"ok": False, "status": 400, "error": "invalid portrait or day"}
+        except companion.Conflict:
+            return {"ok": False, "status": 409, "error": "selection or day changed"}
+        except companion.BusyError:
+            return {"ok": False, "status": 429, "error": "model busy"}
+        except (OSError, sqlite3.Error):
+            return {"ok": False, "status": 503, "error": "private store unavailable"}
+        return {"ok": False, "status": 404, "error": "unknown operation"}
+
+    def _day_inputs(self, token, owner, agent_id):
+        from gaworld.sim.agent_setup import load_profile_from_md
+
+        context = []
+        if agent_id < 0:
+            identity = self._private(token).get(agent_id)
+        else:
+            identity = next((p for p in roster.load_roster(self.roster_path) if p["id"] == agent_id), None)
+            if identity and self.profiles_path:
+                try:
+                    context.append(load_profile_from_md(agent_id, self.profiles_path)[:4000])
+                except (OSError, ValueError):
+                    pass
+            if identity:
+                identity["state"] = life.latest_state(agent_id, state_dir=self.state_dir)
+        if not identity:
+            raise companion.Conflict
+        shared = shared_profile.read(self.root, owner, agent_id)["text"]
+        if shared:
+            context.append("已确认的补充资料：" + shared)
+        if binding.unique_owner(agent_id, self.bindings_path) == owner:
+            recent = store.read_snapshot(agent_id, root=self.root)
+            if recent:
+                context.append("最近一次同步的活动：" + str(recent.get("action_tag")) + " " + str(recent.get("note"))[:1000])
+        return identity, context
 
     def authenticate(self, code):
         """Exchange an invite code for a bearer token."""
         token = binding.redeem_code(code, path=self.bindings_path)
+        if not token and isinstance(code, str) and code.startswith("pair-"):
+            token = binding.redeem_pair(code, path=self.bindings_path)
         if token is None:
             return {"ok": False, "status": 403, "error": "invalid or revoked code"}
         return {
@@ -113,10 +183,88 @@ class TwinBackend:
             "agent_id": binding.resolve_token(token, path=self.bindings_path),
         }
 
+    def logout(self, token):
+        if not token or not binding.forget_device(token, self.bindings_path):
+            return _unauthorized()
+        return {"ok": True}
+
+    def pair_device(self, token):
+        code = binding.issue_pair(token, self.bindings_path)
+        return {"ok": True, "code": code, "expires_in": 600} if code else _unauthorized()
+
+    def devices(self, token):
+        devices = binding.devices(token, self.bindings_path)
+        return _unauthorized() if devices is None else {"ok": True, "devices": devices}
+
+    def disconnect(self, token, device_id):
+        status = binding.disconnect(token, device_id, self.bindings_path)
+        return {"ok": status == 200, "status": status}
+
+    def personal(self, token, since=0):
+        owner = binding.personal_owner(token, self.bindings_path)
+        if not owner:
+            return _unauthorized()
+        try:
+            since = int(since)
+            if not 0 <= since < 2**63:
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            return {"ok": False, "status": 400, "error": "无效的同步版本。"}
+        return {"ok": True, "owner": owner, "records": personal.changes(self.root, owner, since)}
+
+    def save_personal(self, token, payload):
+        owner = binding.personal_owner(token, self.bindings_path)
+        if not owner:
+            return _unauthorized()
+        try:
+            record, status = personal.save(self.root, owner, payload)
+        except ValueError as exc:
+            return {"ok": False, "status": 400, "error": str(exc)}
+        return {"ok": status == 200, "status": status, "record": record}
+
+    def shared(self, token, *, payload=None, write=False):
+        agent_id, error = self._resolve(token)
+        if error:
+            return error
+        owner = binding.personal_owner(token, self.bindings_path)
+        if not owner:
+            return _unauthorized()
+        if not write:
+            return {"ok": True, **shared_profile.read(self.root, owner, agent_id)}
+        if binding.unique_owner(agent_id, self.bindings_path) != owner:
+            return {"ok": False, "status": 409, "error": "ambiguous binding"}
+        try:
+            return shared_profile.save(self.root, owner, agent_id, payload)
+        except ValueError as exc:
+            return {"ok": False, "status": 400, "error": str(exc)}
+
     # -- write -----------------------------------------------------------
 
     def _enrich(self, raw):
         """Attach server-computed geo fields and normalize client input."""
+        tag = str(raw.get("action_tag") or "other")
+        return {
+            "report_id": str(raw.get("report_id") or ""),
+            "ts": float(raw.get("ts") or 0),
+            "tz_offset": int(raw.get("tz_offset") or 0),
+            **self._position(raw),
+            "action_tag": tag if tag in ACTION_TAGS else "other",
+            "note": str(raw.get("note") or ""),
+        }
+
+    def _position(self, raw):
+        # Missing coordinates are a deliberate opt-out. Keep the web client's
+        # activity-only sentinel, never project it as an actual position.
+        if not _has_location(raw):
+            return {
+                "loc": {"lat": 0, "lng": 0, "acc_m": 0, "source": "manual"},
+                "grid": None,
+                "node_id": None,
+                "snap_km": None,
+                "out_of_map": True,
+                "place": "",
+                "has_location": False,
+            }
         loc = raw.get("loc") or {}
         located = geo.locate(
             loc.get("lng"),
@@ -124,11 +272,7 @@ class TwinBackend:
             city_map=self.city_map,
             max_snap_km=self.max_snap_km,
         )
-        tag = str(raw.get("action_tag") or "other")
         return {
-            "report_id": str(raw.get("report_id") or ""),
-            "ts": float(raw.get("ts") or 0),
-            "tz_offset": int(raw.get("tz_offset") or 0),
             "loc": {
                 "lat": float(loc.get("lat") or 0),
                 "lng": float(loc.get("lng") or 0),
@@ -145,8 +289,6 @@ class TwinBackend:
             "place": places.describe(
                 loc.get("lat"), loc.get("lng"), city_places=self.city_places
             ),
-            "action_tag": tag if tag in ACTION_TAGS else "other",
-            "note": str(raw.get("note") or ""),
         }
 
     def submit(self, token, reports):
@@ -208,6 +350,8 @@ class TwinBackend:
             (a for a in roster.load_roster(self.roster_path) if a["id"] == agent_id),
             None,
         )
+        if agent_id < 0:
+            profile = self._private(token).get(agent_id)
         agent = {
             "id": agent_id,
             "name": (profile or {}).get("name") or label or f"agent_{agent_id}",
@@ -220,6 +364,7 @@ class TwinBackend:
             "status": 200,
             "agent_id": agent_id,
             "label": label,
+            "personal_owner": binding.personal_owner(token, self.bindings_path),
             "avatar_svg": build_agent_avatar_svg(agent, size=128),
             "action_tags": list(ACTION_TAGS),
         }
@@ -275,9 +420,14 @@ class TwinBackend:
         claimed = binding.claimed_agent_ids(
             path=self.bindings_path, exclude_token=token
         )
-        rows = []
+        rows = [
+            {"id": i, "name": data["name"], "job": data["job"], "age": "", "simulated": False, "taken": False}
+            for i, data in self._private(token).items()
+        ]
         for agent in roster.load_roster(self.roster_path):
             agent_id = agent["id"]
+            if agent_id < 0:  # reserved for private companions
+                continue
             rows.append({
                 "id": agent_id,
                 "name": agent["name"],
@@ -298,13 +448,19 @@ class TwinBackend:
         status = binding.token_status(token, path=self.bindings_path)
         if not status["valid"]:
             return _unauthorized()
+        if isinstance(agent_id, bool) or not isinstance(agent_id, (str, int)):
+            return {"ok": False, "status": 400, "error": "agent_id must be an integer"}
         try:
             agent_id = int(agent_id)
+            if not -(2**63) < agent_id < 2**63:
+                raise ValueError
         except (TypeError, ValueError):
             return {"ok": False, "status": 400, "error": "agent_id must be an integer"}
 
         known = {agent["id"] for agent in roster.load_roster(self.roster_path)}
-        if known and agent_id not in known:
+        if (agent_id < 0 and agent_id not in self._private(token)) or (
+            agent_id >= 0 and known and agent_id not in known
+        ):
             return {"ok": False, "status": 404, "error": "unknown agent"}
 
         claimed = binding.claimed_agent_ids(
@@ -313,7 +469,8 @@ class TwinBackend:
         if agent_id in claimed:
             return {"ok": False, "status": 409, "error": "agent already twinned"}
 
-        binding.bind_token(token, agent_id, path=self.bindings_path)
+        if not binding.bind_token(token, agent_id, path=self.bindings_path):
+            return _unauthorized()
         return {
             "ok": True,
             "status": 200,
@@ -330,6 +487,9 @@ class TwinBackend:
             "ok": True,
             "status": 200,
             "agent_id": agent_id,
+            "personal_day": companion.latest(
+                self.root, binding.personal_owner(token, self.bindings_path), agent_id
+            ),
             "diary": life.latest_diary(agent_id, diary_dir=self.diary_dir),
             "state": life.latest_state(agent_id, state_dir=self.state_dir),
             "goals": life.active_goals(agent_id, memory_dir=self.memory_dir),

@@ -60,7 +60,9 @@ def _remote_parents(record):
     return [
         m
         for m in (record or {}).get("members", []) or []
-        if m.get("role") in ("father", "mother", "parent") and not m.get("coresident")
+        if m.get("role") in ("father", "mother", "parent")
+        and not m.get("coresident")
+        and not (m.get("kind") == "agent" and m.get("deceased"))
     ]
 
 
@@ -112,9 +114,7 @@ FAMILY_EVENT_TEMPLATES: list[dict[str, Any]] = [
         "weight": 1.2,
         "when": lambda r: _partner(r) is not None,
         "title": lambda r: f"和{_partner(r)['name']}吵了一架",
-        "description": lambda r: (
-            f"为家务、开销或长辈的事和{_partner(r)['name']}起了争执，一晚上没说几句话。"
-        ),
+        "description": lambda r: f"为家务、开销或长辈的事和{_partner(r)['name']}起了争执，一晚上没说几句话。",
         "severity": 0.60,
         "impact_tags": ["family", "conflict"],
         "state_effects": {"emotion": -0.11, "stress": 0.10, "self_control": -0.05},

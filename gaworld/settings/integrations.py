@@ -82,6 +82,7 @@ def integration_settings() -> dict[str, Any]:
                 "mcp_server": "",
             },
         },
+        "resident_feed": {"enabled": False},
         # Moltbook (gaworld/moltbook/*): the social network for AI agents.
         # The per-resident switch lives in accounts_path and is flipped from
         # Agent Studio; this block only says how a connected resident behaves.

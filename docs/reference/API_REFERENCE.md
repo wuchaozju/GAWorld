@@ -1,6 +1,6 @@
 # GAWorld API 参考
 
-> **类型**：参考 ｜ **状态**：✅ 可用 ｜ **更新**：2026-11-09 ｜ [文档索引](../README.md)
+> **类型**：参考 ｜ **状态**：✅ 可用 ｜ **更新**：2026-12-13 ｜ [文档索引](../README.md)
 > 中文 | [English](API_REFERENCE.en.md)
 
 GAWorld 对外暴露三种 API 表面，覆盖从单条 CLI 命令到多服务 HTTP 集成的全部用法：
@@ -44,7 +44,7 @@ python dashboard_server.py
 - `x-gaworld-access`：开启账号后需要的级别（`public` / `member` / `city` / `world` / `admin`，取自 `gaworld/accounts/policy.py`）；`x-gaworld-quota: true` 标出会花模型调用、成员当日额度用完后被拒的请求。
 - 分布式世界节点用的 `/api/cluster/node*`、`/api/cluster/relay/*` 标 `security: node`（节点令牌）。
 
-`tests/test_openapi.py` 双向校验它不与代码脱节：文档合法；文档里的每个 GET 都逐条请求、确认已注册，每个 POST 的路径段都在代码里；反过来，服务端代码和控制台脚本里出现的每个 `/api/…` 路由都必须在文档里——**新加路由时同时在 `openapi.py` 里加一条**，否则测试失败。
+`tests/test_openapi.py` 双向校验它不与代码脱节：文档合法；文档里的每个 GET 都逐条请求、确认已注册，每个 POST 的路径段都在代码里；反过来，服务端代码和控制台脚本里出现的每个 `/api/…` 路由都必须在文档里：**新加路由时同时在 `openapi.py` 里加一条**，否则测试失败。
 
 **状态码**（错误体一律 `{"error": "..."}`）：
 
@@ -104,9 +104,10 @@ python dashboard_server.py
 | GET | `/api/trace/meta` | 最近一次 trace 的元信息（输出目录、agent 数） | `dashboard_server._latest_trace_meta` |
 | GET | `/api/trace/data` | 最近一次 trace 的帧数据 | `dashboard_server._trace_payload` |
 | GET | `/api/replay/runs` | 全部历史 run 目录，可用于 `/api/analytics/{section}?run=<id>` | `dashboard_server._replay_runs` |
-| GET | `/api/life-events` | 整城生命事件列表 | `dashboard_server._life_events_payload` |
-| POST | `/api/life-events` | 注入一个生命事件：`{title, description, severity, agent_id \| agent_ids, schedule_mode, day?, time?, state_effects?, impact_tags?}`，或只给 `{candidate_key, agent_id}` 由候选目录补全 | `dashboard_server._add_life_event` |
-| GET | `/api/life-events/candidates?agent_id=&limit=` | 给定 agent 的候选事件（用于"今晚让 ta 遇到什么"面板） | `dashboard_server._life_event_candidates_payload` |
+| GET | `/api/life-events` | 给出当前世界的模板、强度系数和事件记录。状态包括待触发、已触发、已撤回和重复跳过。 | `dashboard_server._life_events_payload` |
+| POST | `/api/life-events` | 提交模板、个人推荐或自定义事件。用 `agent_id` 或 `agent_ids` 指定对象，`candidate_key` 必须对应一人。普通事件省略对象或传 `[]` 代表全体。可传 `resident_scope` 核对城市和世界。支持 `title`、`description`、`severity`（0–1）、`new_job`、`state_effects`、`impact_tags`。推荐事件使用目录中的效果。预约用 `schedule_mode=scheduled`、`day`（从 1 开始）和可选 `time`（HH:MM）。 | `dashboard_server._add_life_event` |
+| POST | `/api/life-events/cancel` | 传 `{"id":"事件编号"}` 撤回一条待触发事件，保留 `cancelled` 记录。可传 `resident_scope` 核对城市和世界。编号不存在返回 404，已触发、已撤回或编号重复返回 409。 | `life_event_cancel_api.handle_post` |
+| GET | `/api/life-events/candidates?agent_id=&limit=` | 按居民的处境筛选和排序推荐事件。 | `dashboard_server._life_event_candidates_payload` |
 | GET | `/api/todos` | 整个 todo 看板 | `dashboard_server._todo_board_payload` |
 | POST | `/api/todos` | `body.items` 整体替换 todo 列表 | `dashboard_server._save_todo_board` |
 | POST | `/api/todos/create` | 新建一条 todo | `dashboard_server._create_todo_item` |
@@ -121,7 +122,7 @@ python dashboard_server.py
 
 | Method | 路径 | 用途 |
 | --- | --- | --- |
-| POST | `/api/run/start` | 在当前世界启动（或在名额满时排队）一次仿真子进程：`{config?, reset?}`——`config` 是配置补丁（`sim_span`、`time_step_minutes`、`agent_ids`…），先写入再启动；`reset` 先清空产物。已有运行或排队 → **409** |
+| POST | `/api/run/start` | 在当前世界启动（或在名额满时排队）一次仿真子进程：`{config?, reset?}`，`config` 是配置补丁（`sim_span`、`time_step_minutes`、`agent_ids`…），先写入再启动；`reset` 先清空产物。已有运行或排队 → **409** |
 | POST | `/api/run/stop` | 停止当前世界的仿真 |
 | POST | `/api/run/schedule` | 定时启动：`{at, config?, reset?}`，`at` 为 ISO 时间或 `HH:MM` |
 | POST | `/api/run/schedule/cancel` | 取消已安排的定时仿真 |
@@ -154,7 +155,8 @@ python dashboard_server.py
 | `games/` | `gaworld/apps/games_api.py` | 游戏场。`GET /api/games/agents?city=`、`/api/games/persuasion/sessions[/{id}]`；`POST /api/games/persuasion/start`（body `{city, agent_id, question, max_turns}` → 完整 session，含 `initial_answer`）、`/api/games/persuasion/say`（`{session_id, message}`，用完最后一轮时连带结算）、`/api/games/persuasion/settle`（`{session_id}` → 复问 + 裁判，`outcome ∈ {success, failed}`）。会话只在内存里（≤ 50 局）。**谁是真人**转发给 `whois_api.py`：`GET /api/games/whois/catalogue`（话题与人数上限）`\|/rooms`（自己的房间）`\|/rooms/{id}?seat=`（不带 `seat` 是房主视图，含座位链接与谁还没发 / 没投；带 `seat` 只看得到座位号、聊天记录和自己的状态，揭晓前没有身份）；`POST /api/games/whois/rooms`（`{city, agent_ids?, agents, humans, rounds, topic_id\|custom}`，建房即开第一轮，不阻塞，居民在后台写）、`/rooms/{id}/say`（`{seat, text}`）、`/rooms/{id}/vote`（`{seat, verdicts: {座位号: "human"\|"resident"}, reason?}`，要覆盖除自己外的每个座位）、`/rooms/{id}/next`（房主：不等缺席的人收这一轮）、`/rooms/{id}/reveal`（房主：不等没投的人揭晓）。房间只在内存里，揭晓时存档到 `output/games/whois/` 供 Bench Track D。**灾害模式**转发给 `gaworld/apps/disaster_api.py`：`GET /api/games/disaster/catalogue\|/api/games/disaster/runs\|/api/games/disaster/jobs/{id}`；`POST /api/games/disaster/run`（body `{city, agent_ids, disaster_id|custom, stages}` → `{job_id}`，作业跑完 `result` 是整场推演：逐人 `reactions` + 逐幕 `stats` + `summary`）。**谣言扩散局**转发给 `gaworld/apps/rumor_api.py`：`GET /api/games/rumor/catalogue\|/api/games/rumor/graph?city=&agent_ids=1,2,3`（关系图预览，**不花模型调用**）`\|/api/games/rumor/runs\|/api/games/rumor/jobs/{id}`；`POST /api/games/rumor/run`（body `{city, agent_ids, rumor_id|custom, seeds, rounds}` → `{job_id}`，作业跑完 `result` 含 `nodes` / `edges` / `transmissions`（传播树）/ 逐轮 `rounds` / `stats`（含 `superspreader`、`firewalls`）/ `summary`）。关系图按档案推导（同小区 / 同姓 / 同行 / 同学 / 同龄），每人限 6 条边。**双队竞赛**转发给 `gaworld/apps/duel_api.py`：`GET /api/games/duel/catalogue`（内置任务，每个自带一对相反的办法）`\|/api/games/duel/runs\|/api/games/duel/jobs/{id}`；`POST /api/games/duel/run`（body `{city, team_a, team_b, task_id|custom, rounds}` → `{job_id}`，作业跑完 `result` 含逐队 `members[].moves` / 逐轮 `plans` / `verdict`（四维打分、`order` 蒙名顺序、`judge_said`）/ `stats`）。评审拿到的是「方案一 / 方案二」且顺序随机，赢家由**总分**决定而不是模型说了算；自定义任务必须给两个办法，同一个人不能在两队。**公投局**转发给 `referendum_api.py`：`GET /api/games/referendum/catalogue\|/runs\|/jobs/{id}`；`POST /api/games/referendum/run`（body `{city, agent_ids, motion_id|custom, campaign}` → `{job_id}`，先私下表态再公开表决，`result` 含逐人 `private`/`public`、`flips`、`stats.swing`）。**猜人局**转发给 `guess_api.py`：`GET /api/games/guess/catalogue\|/scoreboard\|/rounds/{id}`；`POST /api/games/guess/deal`（发牌，**不花调用**）、`/answer`（`{round_id, guess}` → 对错）、`/again`（复问同一人同一题，量档案稳定性）。**小说局** `novel_api.py`：`GET /api/games/novel/catalogue\|/agents?city=\|/runs\|/jobs/{id}`；`POST /api/games/novel/run`（`{city, agent_ids, style_id\|style_custom, target_words, chunks_per_chapter, outline?, title_hint?}`）。**陪审团** `jury_api.py`：`GET /api/games/jury/catalogue\|/runs\|/jobs/{id}`；`POST /api/games/jury/run`（`{city, agent_ids, case_id\|custom, rounds, question_key?}`）。**新闻评论** `commentary_api.py`：`GET /api/games/commentary/catalogue\|/runs\|/jobs/{id}`；`POST /api/games/commentary/run`（`{city, agent_ids, url\|title+body}`）。所有 `…/run` 都返回 **202** + `{job_id}`。后台作业用 `gaworld/apps/game_jobs.py` 的 `JobStore`，每个游戏一个。斗兽场仍在 `arena` 命名空间 | [PLAYGROUND_TUTORIAL](../guides/PLAYGROUND_TUTORIAL.md) |
 | `family` | `gaworld/apps/family_api.py` | `GET /api/family/overview`（`/api/family` 同）`\|/api/family/preview?agent_id=`（`GET /api/family/override` 同）`\|/api/family/agent?agent_id=`；`POST /api/family/override`（`{agent_id, override\|clear}`） | [FAMILY_DESIGN](../design/FAMILY_DESIGN.md) |
 | `interview/`（带尾斜杠，避开单 agent 旧接口） | `gaworld/apps/interview_api.py` | `GET /api/interview/roster\|/api/interview/sessions\|/api/interview/jobs/{id}\|/api/interview/sessions/{id}[/export]`；`POST /api/interview/plan`、`/api/interview/run`、`/api/interview/delete` | [GROUP_INTERVIEW_TUTORIAL](../guides/GROUP_INTERVIEW_TUTORIAL.md) |
-| `research/` | `gaworld/apps/research_api.py` | `GET /api/research/context\|/api/research/plans\|/api/research/jobs/{id}\|/api/research/plans/{id}[/export]\|/api/research/studies[/{id}]`；`POST /api/research/digest`、`/api/research/analyze`、`/api/research/extract`、`/api/research/delete`、`/api/research/studies`（可带 `design_index` 选实验设计）、`/api/research/studies/{id}`（动作：update / approve / run / pause / resume / stop / reset / delete；另一项研究在跑 → 409）。**严肃游戏** `serious_game_api.py`：`GET /api/research/games\|/games/{game_id}\|/games/jobs/{id}\|/games/sessions/{id}[/export]?seat=`；`POST /api/research/games/design`（202）、`/games/sessions`、`/games/sessions/{id}/act\|resolve\|delete`、`/games/{game_id}/update\|delete`。**政策仿真** `policy_sim_api.py`：`GET /api/research/policy\|/policy/{run_id}[/export]\|/policy/jobs/{id}`；`POST /api/research/policy/run`（202，`{policy, candidate?, city, sample_size, seed, verify, provider}`）、`/policy/{run_id}/delete`。**社会调查/实验拟合度** `replication_api.py`：`GET /api/research/replication\|/replication/{run_id}[/export]\|/replication/jobs/{id}`；`POST /api/research/replication/extract`（202，`{text, title, provider}`）、`/replication/check`（`{spec}`）、`/replication/run`（202，`{spec, city, sample_size, seed, design, provider}`）、`/replication/{run_id}/delete` | [EXPERIMENTS_REPORT](../archive/EXPERIMENTS_REPORT.md) |
+| `research/` | `gaworld/apps/research_api.py` | `GET /api/research/context\|/api/research/plans\|/api/research/jobs/{id}\|/api/research/plans/{id}[/export]\|/api/research/studies[/{id}]`；`POST /api/research/digest`、`/api/research/analyze`、`/api/research/extract`、`/api/research/delete`、`/api/research/studies`（可带 `design_index` 选实验设计）、`/api/research/studies/{id}`（动作：update / approve / run / pause / resume / stop / reset / delete；另一项研究在跑 → 409）。**严肃游戏** `serious_game_api.py`：`GET /api/research/games\|/games/{game_id}\|/games/jobs/{id}\|/games/sessions/{id}[/export]?seat=`；`POST /api/research/games/design`（202）、`/games/sessions`、`/games/sessions/{id}/act\|resolve\|delete`、`/games/{game_id}/update\|delete`。**社会调查/实验拟合度** `replication_api.py`：`GET /api/research/replication\|/replication/{run_id}[/export]\|/replication/jobs/{id}`；`POST /api/research/replication/extract`（202，`{text, title, provider}`）、`/replication/check`（`{spec}`）、`/replication/run`（202，`{spec, city, sample_size, seed, design, provider}`）、`/replication/{run_id}/delete` | [EXPERIMENTS_REPORT](../archive/EXPERIMENTS_REPORT.md) |
+| `research/policy` | `gaworld/apps/policy_sim_api.py` | 居民反应仿真及记录、经济政策检验、家庭搬迁。见下方政策仿真接口。 | [研究工作台 §14](../guides/RESEARCH_WORKBENCH_TUTORIAL.md#14-政策仿真与优化) |
 | `persona/` | `gaworld/apps/persona_api.py` | `GET /api/persona/list\|/api/persona/jobs/{id}\|/api/persona/detail/{slug}`；`POST /api/persona/distill`、`/api/persona/deploy`、`/api/persona/install-skill`、`/api/persona/delete` | [PERSONA_DISTILL_TUTORIAL](../guides/PERSONA_DISTILL_TUTORIAL.md) |
 | `external-systems` | `gaworld/apps/external_systems_api.py` | `GET /api/external-systems/overview\|/api/external-systems/health\|/api/external-systems/interventions`；`POST /api/external-systems/config`、`/api/external-systems/interventions`、`/api/external-systems/interventions/cancel` | [EXTERNAL_SYSTEMS_TUTORIAL](../guides/EXTERNAL_SYSTEMS_TUTORIAL.md) |
 | `parallel-worlds` | `gaworld/apps/parallel_worlds_api.py` | `GET /api/parallel-worlds/overview\|/api/parallel-worlds/experiments\|/api/parallel-worlds/experiment?root={root}[&baseline={world}]\|/api/parallel-worlds/heterogeneity?root=&world=&metric=[&baseline=]\|/api/parallel-worlds/interpretation?root=[&baseline=]\|/api/parallel-worlds/job?id={id}`；`POST /api/parallel-worlds/preview`、`/api/parallel-worlds/sweep`（把一个数值参数的几组取值展开成世界，不运行）、`/api/parallel-worlds/start`（可带 `seeds: [..]` 重复多个种子）、`/api/parallel-worlds/stop`、`/api/parallel-worlds/interpret` | [PARALLEL_WORLDS_TUTORIAL](../guides/PARALLEL_WORLDS_TUTORIAL.md) |
@@ -162,10 +164,31 @@ python dashboard_server.py
 | `city` | `gaworld/apps/city_api.py` | `GET /api/city/overview\|/api/city/detail?city=\|/api/city/catalogue\|/api/city/agents?city=&q=&limit=&offset=\|/api/city/agent?city=&id=\|/api/city/map?city=\|/api/city/knowledge?city=\|/api/city/news?city=`；`POST /api/city/create`、`/api/city/population`、`/api/city/agent`、`/api/city/migrate`、`/api/city/knowledge`、`/api/city/news`、`/api/city/select`、`/api/city/delete` | [CITY_TUTORIAL](../guides/CITY_TUTORIAL.md) |
 | `infosources/`（只读） | `gaworld/apps/infosources_api.py` | `GET /api/infosources/sources`（注册表 + 各源缓存条数、上次抓取时间）、`/api/infosources/feed?source_id=&limit=`（缓存中的条目）、`/api/infosources/diets[?agent_id=]`（每位居民读哪些源、权重与理由）、`/api/infosources/reads?url=&source_id=&agent_id=&limit=`（`infosources.read` 记录，最新在前）。写入走干预：`POST /api/interventions/inject_info_item` | — |
 | `bench/` | `gaworld/apps/bench_api.py` | `POST /api/bench/run`（body `kind: "bench"\|"rubric"` + 白名单选项，对应 `benchmark/gaworld_bench.py` / `rubric_bench.py` 的 CLI 参数：bench 支持 `track`（`A｜B｜C｜D`）`, all, synthetic, output_dir, games_dir, comparisons_root, run, days, seed, seeds, resume, fast, llm_provider`；rubric 支持 `output_dir, synthetic, synthetic_mode, judges, samples_per_judge, min_days, ablate, dim`；路径必须在仓库内）→ `202` + job；同一时间只跑一个（结果文件共用），否则 `409`。`GET /api/bench/jobs[/{id}]`（状态、命令、日志尾部、**该次运行的 scorecard 快照**）、`/api/bench/scorecard`（两套最新 scorecard）、`/api/bench/reports[/{name}]`（历史报告 Markdown）。Track R 人类锚点校准：`GET /api/bench/calibration`（校准集列表、各人标注数、结论）、`GET /api/bench/calibration/{set_id}?annotator=`（题目，只附该标注者自己的标注；不含哪些题被改坏）、`POST /api/bench/calibration/build`（`output_dir?, n?, seed?`，默认取当前世界的运行目录）、`POST …/{set_id}/label`（`annotator, task_id, score: 0｜1｜2｜null, note?`）、`POST …/{set_id}/analyze`；judge 打分走 `POST /api/bench/run`（`kind: "calibration", judge: true, set, judges`，会调模型） | [GAWORLD_BENCH_DESIGN](../../benchmark/GAWORLD_BENCH_DESIGN.md) |
-| `economy/`（只读） | `gaworld/apps/economy_api.py` | `GET /api/economy/overview`（宏观状态、部门资金池、货币守恒审计、财富分布、城市日账——与 External Systems 面板同一份数据）、`/api/economy/loans`（居民间借贷图：`borrower → lender, amount`，银行负债榜，以及借贷双方账目是否对得上：`consistent` / `mismatches`）、`/api/economy/ledger?agent_id=&limit=`（单个居民的逐期账本 + 当前欠/借出）。经济干预仍走 `POST /api/external-systems/interventions`（按天排期） | — |
+| `economy/`（只读） | `gaworld/apps/economy_api.py` | `GET /api/economy/overview`（宏观状态、部门资金池、货币守恒审计、财富分布、城市日账，与 External Systems 面板同一份数据）、`/api/economy/loans`（居民间借贷图：`borrower → lender, amount`，银行负债榜，以及借贷双方账目是否对得上：`consistent` / `mismatches`）、`/api/economy/ledger?agent_id=&limit=`（单个居民的逐期账本 + 当前欠/借出）。经济干预仍走 `POST /api/external-systems/interventions`（按天排期） | — |
 | `moltbook` | `gaworld/apps/moltbook_api.py` | `GET /api/moltbook/agent?id=`；`POST /api/moltbook/toggle`（`{agent_id, enabled, name?}`）、`/api/moltbook/refresh`（`{agent_id}`） | — |
 | `home` | `gaworld/apps/home_api.py` | `GET /api/home`（有户型设计的居民）、`/api/home/{agent_id}?tail=`（户型 + 最近的在家观察；还没设计 → 404） | — |
 | 单 agent 旧接口 | `dashboard_server._interview_agent` | `POST /api/interview`（body `{agent_id, questions, context?, timeout?}`，见 1.1.1） | [TUTORIAL](../guides/TUTORIAL.md) |
+
+##### 政策仿真接口
+
+居民反应仿真使用后台任务，另外两个实验同步返回结果。
+
+| 方法和路径 | 请求与返回 |
+| --- | --- |
+| `GET /api/research/policy` | 当前用户可见的 `runs`、抽样参数和 `scoring_version`。版本 2 支持自定义评分和共同样本比较。 |
+| `POST /api/research/policy/run` | `{policy, candidate?, city?, city_name?, sample_size?, seed?, verify?, provider?, goal?, weights?, max_hurt_rate?}` → HTTP 202 和 `{job_id}`。 |
+| `GET /api/research/policy/jobs/{job_id}` | 任务完成后取 `result.run_id`。 |
+| `GET /api/research/policy/{run_id}` | `metrics` 按各版有效回答统计。`comparison` 仅纳入对所有版本均有效作答的居民，含人数 `n`、排除人数 `excluded`、各版 `metrics`、相对 A 的 `deltas`、分组 `groups` 和超限版本 `ineligible`。 |
+| `GET /api/research/policy/{run_id}/export` | `{filename, markdown}`。 |
+| `POST /api/research/policy/{run_id}/delete` | 删除指定仿真记录，返回 `{deleted, run_id}`。 |
+| `POST /api/research/policy/economic-test` | `{city?, lever, value, alternatives?, budget}`。主候选结果仍在顶层。`options` 按输入顺序列出全部候选结果，含主候选。 |
+| `POST /api/research/policy/housing-renewal` | `{rent_increase?, subsidy?, vacancies?, seed?}` → 设计 `design`、无补贴组 `control` 和补贴组 `candidate`，两组均含逐户结果。 |
+
+原政策 `policy` 必填，候选政策 `candidate` 可选，每版最多 4,000 字。`sample_size` 为 3–30，`seed` 为 0–2147483647 的整数。`goal` 最多 600 字，仅供模型修订时参考。`weights` 需同时给出 `support`、`wellbeing`、`finance` 和 `compliance`，数值非负且总和大于零，程序按总和归一化。`max_hurt_rate` 为生活评分低于零的人数占比上限，取 0–1，省略或传 `null` 即不设限。
+
+当 `comparison.status` 为 `ranked` 时，`best` 给出未超限版本中综合分最高的版本。只有一版（`single`）、共同有效样本不足 3 人（`insufficient`）或所有版本都超限（`over_limit`）时，`best` 为空字符串。
+
+经济政策的 `alternatives` 最多包含 7 个额外数值，与 `value` 一起须互不重复。候选值和预算最多保留两位小数。`budget` 是该样本 30 天新增财政净支出上限，单位为元。`recommended_value` 是预算内提高样本可支配收入总额最多的候选值。仅 `null` 表示保留现行值，数字 `0` 也是有效候选值。
 
 #### 1.1.5 协作（discussion / cooperation）
 
@@ -189,7 +212,7 @@ python dashboard_server.py
 
 仿真是 dashboard 起的**子进程**，HTTP 侧拿不到 `SimContext`，所以干预走文件队列
 `output/kernel/interventions.json`：仿真启动时写入清单（pid + 内核与各插件注册的全部干预名），
-**每个 tick 与每天开始**时经 `controller.intervene` 消费——与进程内调用一样被审计到
+**每个 tick 与每天开始**时经 `controller.intervene` 消费：与进程内调用一样被审计到
 `controller.intervention` 记录表。插件新注册的干预自动出现在这里，不需要新路由。
 
 | Method | 路径 | 用途 |
@@ -448,7 +471,7 @@ run_server(host="0.0.0.0", port=8767, backend=build_backend())
 
 ### 3.4 HTTP 客户端（`gaworld.client`）
 
-只用标准库，连一个正在运行的 Dashboard。命名方法覆盖常用流程；其余接口用 `call(operationId, …)`——操作表在第一次调用时从 `/api/openapi.json` 读取，所以服务端新增的路由不用改客户端。
+只用标准库，连一个正在运行的 Dashboard。命名方法覆盖常用流程；其余接口用 `call(operationId, …)`，操作表在第一次调用时从 `/api/openapi.json` 读取，所以服务端新增的路由不用改客户端。
 
 ```python
 from gaworld.client import GAWorldClient, ConflictError, JobFailed

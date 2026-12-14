@@ -5,6 +5,58 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
+test("agreement operations bind replies to the offering organization and include only their terms", () => {
+  const ui=require("./organizations.js");
+  const terms={agent_id:"4",target_id:"care",invitee_id:"8",name:"支会",amount:"12.34"};
+  const base={agent_id:4,type:"offer",organization_id:"union"};
+  for(const [operation,expected] of Object.entries({
+    share:{target_id:"care",amount_cents:1234},dissolve:{},split:{target_id:"care",name:"支会"},
+    recruit:{invitee_id:8},merge:{target_id:"care"}
+  })) assert.deepEqual(ui.buildCommand("offer",{...terms,operation},"union"),{...base,operation,...expected});
+  assert.deepEqual(ui.buildCommand("sign",{agent_id:"4",choice:"accept",agreement:"care:a1"},"union"),
+    {type:"sign",organization_id:"care",agent_id:4,agreement_id:"a1",choice:"accept"});
+  assert.throws(()=>ui.buildCommand("offer",{...terms,operation:"share",amount:"0"},"union"));
+  const org={status:"open",kind:"community",governance:{mode:"member_vote"},agreements:[
+    {organization_id:"care",target_id:"union",operation:"share",agreement_id:"a1",status:"pending",
+      amount_cents:1234,deadline:6,required:[1,4],eligible:[1,4],signatures:[{agent_id:1,choice:"accept",day:2}]}]};
+  assert.ok(ui.operationsFor(org,true,false,true).includes("sign"));
+  assert.ok(ui.operationsFor(org,true,false,true).includes("offer"));
+  const html=ui.renderDetail(org);
+  for(const text of ["共享资金","12.34","待签署","Day 6","#4"]) assert.ok(html.includes(text),text);
+});
+
+test("charters are visible before formation and proxy commands do not smuggle a roster or funds", () => {
+  const ui = require("./organizations.js");
+  const data = {organization_id:"free",agent_id:"1",name:"照护会",goal:"托管",rule:"equal_split",mode:"leader"};
+  assert.deepEqual(ui.buildCommand("found",{...data,member_ids:"1,2",initial_balance:"50"}),
+    {...data,type:"found",agent_id:1});
+  assert.deepEqual(ui.buildCommand("charter",{agent_id:"2",choice:"join"},"free"),
+    {organization_id:"free",type:"charter",agent_id:2,choice:"join"});
+  const rows = [{...data,goal:"<img>",status:"recruiting",signers:[1,2],founder_id:1,minimum_members:3,
+    deadline:8,governance:{mode:"leader"},history:[{choice:"join",agent_id:2,day:3}]}];
+  const html = ui.renderCharters(rows);
+  for (const part of ["招募中","2 / 3","Day 8","负责人决策","&lt;img&gt;","加入"]) assert.ok(html.includes(part),part);
+  assert.doesNotMatch(html,/<img>/);
+  assert.match(ui.renderCharters([{...rows[0],status:"formed",founding_members:[1,2,3]}]),/已成立/);
+});
+
+test("members respond to one version, silence and historical exits stay visible", () => {
+  const ui = require("./organizations.js");
+  const org = {name:"互助会",status:"open",kind:"community",rule_version:2,governance:{mode:"member_vote"},
+    participation:[{rule_version:2,cohort:[1,2,3,4],silent_ids:[1],voluntary_exits:[4],stayed_ids:[2],
+      complainants:[3],signers:[3],required:2,deadline:9,petition_status:"collecting",
+      responses:[{agent_id:3,choice:"complain",reason:"<img>",day:1}]}]};
+  assert.ok(ui.operationsFor(org,true,true).includes("respond"));
+  assert.ok(!ui.operationsFor(org,true,false).includes("respond"));
+  assert.deepEqual(ui.buildCommand("respond",{agent_id:"3",rule_version:"2",choice:"petition"},"care"),
+    {type:"respond",organization_id:"care",agent_id:3,rule_version:2,choice:"petition",reason:""});
+  assert.throws(()=>ui.buildCommand("respond",{agent_id:"3",rule_version:"2",choice:"fake"},"care"));
+  const html = ui.renderDetail(org);
+  for (const label of ["原成员 4","未表态 1","主动退出 1","明确留下 1","联署 1 / 2","投诉","Day 9","&lt;img&gt;"]) {
+    assert.ok(html.includes(label),label);
+  }
+});
+
 test("governance forms carry strict proposal and ballot commands", () => {
   const ui = require("./organizations.js");
   assert.deepEqual(ui.buildCommand("set_governance", {mode:"member_vote",threshold:"quorum_majority",voting_days:"1"}, "care"),
@@ -265,4 +317,74 @@ test("export errors create no file and repeated clicks share one in-flight reque
   assert.equal(page.downloads.length,0);
   assert.match(page.element("orgStatus").textContent,/该日没有指标档案/);
   assert.equal(page.element("orgDownload").disabled,false);
+});
+
+test("preflight distinguishes unknown residents from known residents outside the saved run", () => {
+  const ui = require("./organizations.js");
+  const payload = {leader_id:1, member_ids:[1,2,2,4]};
+  const roster = {agents:[{id:"1",configured:true}, {id:2,configured:false}]};
+  const check = ui.rosterCheck(payload, roster);
+  assert.deepEqual(check.ids,[1,2,4]);
+  assert.deepEqual(check.missing,[2]);
+  assert.deepEqual(check.unknown,[4]);
+  assert.ok(check.warning);
+  assert.equal(ui.rosterCheck(payload, null).warning,false);
+  assert.deepEqual(ui.rosterCheck(payload, {agents:[]}).unknown,[1,2,4]);
+  assert.deepEqual(ui.rosterCheck(payload, {agents:[{id:1,configured:false}]}).missing,[]);
+  const html = ui.renderPreview({organization_id:"shop",payload:{...payload,name:"<shop>",kind:"company",initial_balance_cents:12345}});
+  assert.match(html,/拟拨资金.*¥123.45/);
+  assert.match(html,/拟加入成员 · 3 人/);
+  assert.match(html,/&lt;shop&gt;/);
+  assert.doesNotMatch(html,/<shop>|账面余额/);
+});
+
+test("community qualifications round trip without imposing an unrequested aid cap", () => {
+  const ui = require("./organizations.js");
+  const fields = {kind:"community",rule:"need_first",min_age:"0",members_only:"false",cap:""};
+  const payload = ui.buildCommand("create",{...fields,name:"救助站",organization_id:"help",leader_id:"1",
+    member_ids:"1，2 2 3",decision_interval:"3",seed:"42",initial_balance:"125.55"});
+  assert.deepEqual(payload.member_ids,[2,3]);
+  assert.deepEqual(payload.rule_params,{min_age:0,members_only:false});
+  assert.deepEqual(ui.buildCommand("set_rule",{...fields,cap:"0.90"},"help").rule_params,
+    {min_age:0,members_only:false,max_award_cents:90});
+  assert.throws(()=>ui.buildCommand("set_rule",{...fields,min_age:"151"},"help"));
+  assert.throws(()=>ui.buildCommand("create",{...payload,name:" ",initial_balance:"1",member_ids:""}));
+});
+
+test("directory respects both status and type and recognizes pending creates", () => {
+  const {matches} = require("./organizations.js");
+  const org = {organization_id:"Care-1",kind:"community",status:"open",leader_id:13,name:"长桥"};
+  assert.ok(matches(org,"care","open",false));
+  assert.ok(matches(org,"#13","community",false));
+  assert.ok(matches(org,"长桥","pending",true));
+  assert.ok(!matches(org,"长桥","open",true));
+  assert.ok(!matches(org,"","company",false));
+});
+
+test("accounts reserve commitments once, retain leavers and show requested and paid aid separately", () => {
+  const ui = require("./organizations.js");
+  const detail = ui.renderDetail({kind:"community", balance_cents:10000,committed_cents:4000,arrears_cents:2500,
+    members:[{agent_id:3,left_day:8,active:false,role:"member"}],
+    applications:[{agent_id:3,kind:"aid",amount_cents:2000,paid_cents:1099,status:"paid"}]});
+  for (const phrase of ["¥60.00","¥100.00","¥40.00","¥25.00","在册 0 人","Day 8 已退出","¥20.00 / ¥10.99"]) {
+    assert.ok(detail.includes(phrase), phrase);
+  }
+  assert.doesNotMatch(detail,/¥35.00|岗位与工资/);
+  assert.match(ui.renderDetail({balance_cents:2000,committed_cents:3000}),/可用资金<\/dt><dd>¥0.00/);
+});
+
+test("vacancies and closed organizations constrain the management menu", () => {
+  const ui = require("./organizations.js");
+  const org = {kind:"company",status:"open",leader_id:1, members:[{agent_id:1},{agent_id:2,left_day:1}],
+    jobs:[{status:"closed",vacancies:2,occupied:0},{status:"open",vacancies:3,occupied:3}]};
+  assert.ok(!ui.operationsFor(org).includes("apply_job"));
+  assert.ok(!ui.operationsFor(org).includes("handover"));
+  org.jobs[1].occupied = 1;
+  assert.ok(ui.operationsFor(org).includes("apply_job"));
+  assert.match(ui.renderDetail(org),/2 \/ 3/);
+  org.status = "closed";
+  org.members.push({agent_id:4});
+  assert.deepEqual(ui.operationsFor(org,true),["fund","remove_member","handover"]);
+  org.retired_by = "agreement";
+  assert.deepEqual(ui.operationsFor(org,true),[]);
 });

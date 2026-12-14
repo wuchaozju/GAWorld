@@ -28,7 +28,12 @@ function apiPath(p) {
 }
 
 async function api(path, options = {}) {
-  const resp = await fetch(path, options);
+  let resp;
+  try {
+    resp = await fetch(path, options);
+  } catch (error) {
+    return { ok: false, status: 0, body: { error: error.message } };
+  }
   let body = null;
   try { body = await resp.json(); } catch (_) { body = null; }
   return { ok: resp.ok, status: resp.status, body };
@@ -229,8 +234,7 @@ async function startRun() {
     payload.style_custom = { text, shot_style: $("#sCustomStyleShot").value.trim() || "中近景为主,自然光" };
   }
 
-  $("#sRunBtn").disabled = true;
-    state.runRelease = setButtonBusy($("#sRunBtn"), "novel.running", "正在写…");
+  state.runRelease = setButtonBusy($("#sRunBtn"), "novel.running", "正在写…");
   $("#sStatus").textContent = "启动中…";
   $("#sBar").style.width = "0%";
   $("#sPct").textContent = "0%";
@@ -258,27 +262,36 @@ function clampInt(raw, lo, hi, fallback) {
   return Math.max(lo, Math.min(hi, v));
 }
 
+function finishPolling() {
+  clearInterval(state.pollHandle);
+  state.pollHandle = null;
+  state.jobId = null;
+  if (state.runRelease) { state.runRelease(); state.runRelease = null; }
+}
+
 async function pollJob() {
   if (!state.jobId) return;
-  const resp = await api(`/api/games/serial/jobs/${encodeURIComponent(state.jobId)}`);
-  if (!resp.ok) return;
+  const id = state.jobId;
+  const resp = await api(`/api/games/serial/jobs/${encodeURIComponent(id)}`);
+  if (state.jobId !== id) return;
+  if (!resp.ok) {
+    $("#sStatus").textContent = resp.body?.error || `HTTP ${resp.status}`;
+    if (resp.status >= 400 && resp.status < 500 && resp.status !== 429) finishPolling();
+    return;
+  }
   const job = resp.body;
   const pct = Math.round((job.progress || 0) * 100);
   $("#sBar").style.width = pct + "%";
   $("#sPct").textContent = pct + "%";
   $("#sStatus").textContent = job.message || job.status || "";
   if (job.status === "failed") {
-    clearInterval(state.pollHandle);
-    state.pollHandle = null;
-    if (state.runRelease) { state.runRelease(); state.runRelease = null; }
+    finishPolling();
     $("#sStatus").textContent = "失败：" + (job.error || "未知错误");
     return;
   }
   if (job.status === "done" && job.result) {
-    clearInterval(state.pollHandle);
-    state.pollHandle = null;
+    finishPolling();
     state.result = job.result;
-    if (state.runRelease) { state.runRelease(); state.runRelease = null; }
     renderResult(job.result);
     await loadHistory();
   }
@@ -383,7 +396,7 @@ function renderShot(shot) {
   promptRow.innerHTML = gwHTML(`
     <span class="serial-shot-label">画面提示</span>
     <p>${escapeHtml(shot.visual_prompt || "（模型未给出画面描述）")}</p>
-    <button class="button small" type="button" data-copy="${encodeURIComponent(shot.visual_prompt || "")}">复制</button>
+    <button class="button small" type="button" data-copy="${encodeURIComponent(shot.visual_prompt || "")}" data-i18n="raw.copy">${escapeHtml(__("raw.copy", "复制"))}</button>
   `);
   card.appendChild(promptRow);
 
@@ -449,7 +462,7 @@ function renderPromptsList(result) {
       li.innerHTML = gwHTML(`
         <span class="serial-prompts-no">${n}</span>
         <code>${escapeHtml(shot.visual_prompt || "")}</code>
-        <button class="button small" type="button" data-copy="${encodeURIComponent(shot.visual_prompt || "")}">复制</button>
+        <button class="button small" type="button" data-copy="${encodeURIComponent(shot.visual_prompt || "")}" data-i18n="raw.copy">${escapeHtml(__("raw.copy", "复制"))}</button>
       `);
       ol.appendChild(li);
     }
@@ -466,22 +479,30 @@ function renderPromptsList(result) {
 function copyToClipboard(text, btn) {
   if (!text) return;
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => flash(btn, "已复制"));
+    navigator.clipboard.writeText(text).then(
+      () => flash(btn, __("research.sg_copied", "已复制")),
+      () => flash(btn, __("raw.copy_failed", "复制失败"))
+    );
   } else {
     const ta = document.createElement("textarea");
     ta.value = text;
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand("copy"); flash(btn, "已复制"); } catch (_) { flash(btn, "失败"); }
+    try {
+      flash(btn, document.execCommand("copy") ? __("research.sg_copied", "已复制") : __("raw.copy_failed", "复制失败"));
+    } catch (_) {
+      flash(btn, __("raw.copy_failed", "复制失败"));
+    }
     document.body.removeChild(ta);
   }
 }
 
 function flash(btn, msg) {
   if (!btn) return;
-  const old = btn.textContent;
+  const key = btn.dataset.i18n;
+  const original = __(key, btn.textContent);
   btn.textContent = msg;
-  setTimeout(() => { btn.textContent = old; }, 1200);
+  setTimeout(() => { btn.textContent = __(key, original); }, 1200);
 }
 
 function switchTab(name) {

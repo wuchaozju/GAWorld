@@ -61,6 +61,7 @@ cover/
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
+/data/countries.sqlite*
 
 # Flask stuff:
 instance/
@@ -172,6 +173,9 @@ celerybeat.pid
 !/site/assets/**
 !/site/home/
 /site/home/*
+!/site/home/city-scene.js
+!/site/home/benchmark/
+!/site/home/teaching/
 !/site/home/media/
 !/site/home/media/**
 !/site/mobile/
@@ -256,8 +260,16 @@ fos/test_results/
 !/site/documentation/_static/media/**
 !/site/home/docs/
 /site/home/docs/*
+!/site/home/docs/_images/
+/site/home/docs/_images/*
+!/site/home/docs/_images/docs-city.svg
 !/site/home/docs/_static/
 /site/home/docs/_static/*
 !/site/home/docs/_static/media/
 !/site/home/docs/_static/media/**
 /site/**/.DS_Store
+
+# User-managed place reference libraries
+data/**/place-library.sqlite*
+data/place-library.sqlite*
+data/country-libraries/

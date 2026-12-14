@@ -139,8 +139,8 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       <header class="news-block-head">
         <span class="news-block-tag">${esc(t("commentary.news_related", "相关新闻"))}</span>
         <div class="news-mode-toggle">
-          <button class="button is-on" type="button" data-mode="paste">${esc(t("commentary.mode_paste", "📝 贴文本"))}</button>
-          <button class="button" type="button" data-mode="url">${esc(t("commentary.mode_url", "🔗 给网址"))}</button>
+          <button class="button is-on" type="button" data-mode="paste">${esc(t("commentary.mode_paste", "📝 粘贴正文"))}</button>
+          <button class="button" type="button" data-mode="url">${esc(t("commentary.mode_url", "🔗 输入网址"))}</button>
         </div>
         <button class="button" type="button" data-role="remove">${esc(t("commentary.remove", "删除"))}</button>
       </header>
@@ -229,7 +229,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     // live inside #relatedList and were added by addRelatedBlock().
     const blocks = $$(".news-block", $("#newsTitle"));
     const mainBlock = blocks.find((b) => b.classList.contains("is-main"));
-    if (!mainBlock) throw new Error(t("commentary.no_input", "请填写一条新闻"));
+    if (!mainBlock) throw new Error(t("commentary.no_input", "请粘贴主新闻的正文或输入网址。"));
     const mainIdx = blockIndex(mainBlock);
     const main = readOneBlock(mainBlock, mainIdx);
     const relatedBlocks = $$("#relatedList .news-block");
@@ -330,7 +330,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   // -- the run ------------------------------------------------------------
   async function startRun() {
-    if (!state.picked.size) return setStatus(t("commentary.need_agents", "先选几个居民"), true);
+    if (!state.picked.size) return setStatus(t("commentary.need_agents", "请至少选择一位居民。"), true);
     let newsPayload;
     try {
       newsPayload = readAllNews();
@@ -339,7 +339,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     }
     const body = Object.assign({ city: state.city, agent_ids: Array.from(state.picked) }, newsPayload);
 
-    $("#cRunBtn").disabled = true;
     state.runRelease = setButtonBusy($("#cRunBtn"), "commentary.running", "评论中…");
     setProgress(0);
     setStatus(t("commentary.running", "评论中…"));
@@ -476,7 +475,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       .filter((stance) => counts[stance])
       .map((stance) => [stance, counts[stance]]);
     if (!rows.length) {
-      $("#cStanceBars").innerHTML = gwHTML(`<p class="disaster-empty">${esc(t("commentary.no_stance", "这次没人发言"))}</p>`);
+      $("#cStanceBars").innerHTML = gwHTML(`<p class="disaster-empty">${esc(t("commentary.no_stance", "没有可统计的立场"))}</p>`);
       return;
     }
     $("#cStanceBars").innerHTML = gwHTML(rows.map(([stance, n]) => `<div class="disaster-bar">

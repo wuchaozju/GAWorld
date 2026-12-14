@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="commentary.page_title">GAWorld · 新闻评论</title>
-  <meta name="description" data-i18n-content="commentary.meta_description" content="GAWorld 新闻评论 — 贴一条新闻或给一个网址，挑几个居民，让他们各自写下评论和立场。" />
+  <meta name="description" data-i18n-content="commentary.meta_description" content="邀请 1–12 位模拟居民分别评论一条新闻，对比他们的立场和理由。" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/games.css" />
@@ -19,11 +19,9 @@
       <div class="brand">
         <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <div class="brand-copy">
-          <p class="kicker" data-i18n="commentary.kicker">GAWorld Playground · News Commentary</p>
-          <h1 data-i18n="commentary.headline">新闻评论：让居民自己说</h1>
-          <p class="sub" data-i18n="commentary.sub">
-            给一条新闻（贴一段文字或一个网址），挑几个居民，每人会用他自己的口吻写一句评论，挑一个立场，再给个强度。一次调用 + 一个总览，不传不扩散，每个人都是独立看完新闻之后开口的。
-          </p>
+          <p class="kicker" data-i18n="commentary.kicker">GAWorld 游戏场</p>
+          <h1 data-i18n="commentary.headline">同一条新闻，居民怎么看？</h1>
+          <p class="sub" data-i18n="commentary.sub">粘贴新闻正文或网址，再选 1–12 位模拟居民。每人独立写一条短评，说明自己的立场和态度有多强烈。评论不会传给其他居民。</p>
         </div>
       </div>
       <div class="top-actions">
@@ -35,7 +33,7 @@
     <section class="disaster-grid">
       <!-- Left column: set up one run -->
       <aside class="disaster-side panel">
-        <h3 data-i18n="commentary.section_setup">本场设置</h3>
+        <h3 data-i18n="commentary.section_setup">评论设置</h3>
 
         <label class="field">
           <span data-i18n="commentary.city_label">城市</span>
@@ -43,19 +41,19 @@
         </label>
 
         <div class="disaster-block">
-          <h4 data-i18n="commentary.news_title">新闻</h4>
+          <h4 data-i18n="commentary.news_title">新闻材料</h4>
           <p class="disaster-hint" data-i18n="commentary.news_hint">
-            第一条是「主新闻」，所有人针对它表态。下方可加最多 5 条「相关新闻」，它们只作为背景出现在 prompt 里，不会单独产生评论卡。
+            主新闻必填。粘贴正文或填写网址，然后选择发表评论的居民。还可添加最多 5 条相关新闻，供居民评论主新闻时参考。
           </p>
 
           <div id="newsTitle">
             <!-- 第一个新闻块：主新闻 -->
             <div class="news-block is-main" data-news-index="0">
               <header class="news-block-head">
-                <span class="news-block-tag" data-i18n="commentary.news_main">主新闻</span>
+                <span class="news-block-tag" data-i18n="commentary.news_main">要评论的新闻</span>
                 <div class="news-mode-toggle">
-                  <button class="button is-on" type="button" data-mode="paste" data-i18n="commentary.mode_paste">📝 贴文本</button>
-                  <button class="button" type="button" data-mode="url" data-i18n="commentary.mode_url">🔗 给网址</button>
+                  <button class="button is-on" type="button" data-mode="paste" data-i18n="commentary.mode_paste">📝 粘贴正文</button>
+                  <button class="button" type="button" data-mode="url" data-i18n="commentary.mode_url">🔗 输入网址</button>
                 </div>
               </header>
 
@@ -85,8 +83,8 @@
         </div>
 
         <div class="disaster-block">
-          <h4><span data-i18n="commentary.agents_title">参演居民</span> <b id="cPicked">0</b></h4>
-          <p class="disaster-hint" data-i18n="commentary.agents_hint">最多 12 人。每个人的职业和立场都会影响他的反应——杂一点更能看到分化。</p>
+          <h4><span data-i18n="commentary.agents_title">发表评论的居民</span> <b id="cPicked">0</b></h4>
+          <p class="disaster-hint" data-i18n="commentary.agents_hint">选择 1–12 位居民。每人针对同一条主新闻写一条评论。</p>
           <div class="disaster-toolbar">
             <button class="button" id="cPickRandom" data-i18n="commentary.pick_random">🎲 随机 6 人</button>
             <button class="button" id="cPickNone" data-i18n="commentary.pick_none">清空</button>
@@ -95,11 +93,11 @@
         </div>
 
         <div class="disaster-actions">
-          <button id="cRunBtn" class="button primary" data-i18n="commentary.run">让他们说</button>
+          <button id="cRunBtn" class="button primary" data-i18n="commentary.run">生成居民评论</button>
         </div>
 
         <section class="disaster-history">
-          <h4 data-i18n="commentary.history">最近评论</h4>
+          <h4 data-i18n="commentary.history">最近的评论记录</h4>
           <ul id="cHistory"></ul>
         </section>
       </aside>
@@ -108,8 +106,8 @@
       <section class="disaster-main panel">
         <header class="disaster-main-head">
           <div>
-            <h3 id="cTitle" data-i18n="commentary.section_board">评论</h3>
-            <p id="cStatus" class="disaster-status" data-i18n="commentary.idle">还没开始</p>
+            <h3 id="cTitle" data-i18n="commentary.section_board">居民评论</h3>
+            <p id="cStatus" class="disaster-status" data-i18n="commentary.idle">尚未生成评论</p>
           </div>
           <div class="disaster-progress">
             <div class="bar"><span id="cBar" style="width:0%"></span></div>
@@ -126,12 +124,12 @@
           </section>
 
           <section id="cRelatedBox" class="commentary-related" hidden>
-            <h4 data-i18n="commentary.related_box_title">相关阅读</h4>
+            <h4 data-i18n="commentary.related_box_title">相关新闻</h4>
             <ul id="cRelatedList" class="commentary-related-list"></ul>
           </section>
 
           <section id="cSummaryBox" class="disaster-summary" hidden>
-            <h4 data-i18n="commentary.summary">总览</h4>
+            <h4 data-i18n="commentary.summary">评论概览</h4>
             <p id="cSummary"></p>
           </section>
 
@@ -140,7 +138,7 @@
           <div id="cCards" class="disaster-cards"></div>
         </div>
 
-        <p id="cIdle" class="disaster-idle" data-i18n="commentary.idle_hint">左边贴一段新闻，挑几个居民，点「让他们说」。</p>
+        <p id="cIdle" class="disaster-idle" data-i18n="commentary.idle_hint">添加一条新闻，选择居民，再点“生成居民评论”。</p>
       </section>
     </section>
   </main>

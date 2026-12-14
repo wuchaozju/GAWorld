@@ -2,7 +2,7 @@
 
 > **类型**：教程 ｜ **状态**：✅ 可用 ｜ **更新**：2026-05-25 ｜ [文档索引](../README.md)
 
-让仿真居民根据其职业 / 技能 / 兴趣去做**真实**的工作（HTML 页面、Python 脚本、Markdown 文章、教案/研究笔记），并且可以从一个 mock 工作机会市场上**浏览、接单、结算**。本文档讲怎么打开它、怎么扩它、产物在哪、出问题怎么排查。
+让仿真居民根据其职业 / 技能 / 兴趣去做真实的工作（HTML 页面、Python 脚本、Markdown 文章、教案/研究笔记），并且可以从一个 mock 工作机会市场上浏览、接单、结算。本文档讲怎么打开它、怎么扩它、产物在哪、出问题怎么排查。
 
 设计文档：[`docs/REAL_WORK_DESIGN.md`](../design/REAL_WORK_DESIGN.md)。
 
@@ -10,7 +10,7 @@
 
 ## 1. 启用 / 关闭
 
-默认是**关闭**的——`config.py` 里 `CONFIG["real_work"]["enabled"] = False`。关着的时候，整条新代码路径都是 no-op，仿真行为与之前完全一致。
+默认是关闭的，`config.py` 里 `CONFIG["real_work"]["enabled"] = False`。关着的时候，整条新代码路径都是 no-op，仿真行为与之前完全一致。
 
 打开它：
 
@@ -132,16 +132,16 @@ for j in m.all_jobs():
 
 注意：
 
-- `deliverable` **必须**在枚举内，否则启动时会被静默跳过。
+- `deliverable` 必须在枚举内，否则启动时会被静默跳过。
 - `required_job_labels` 留空数组 `[]` 表示开放给所有职业。
-- `deadline_window_days` 是**相对天数**——市场加载时按 `posted_sim_day + window` 计算实际截止日，所以同一个 seed 在不同启动日都能用。
+- `deadline_window_days` 是**相对天数**：市场加载时按 `posted_sim_day + window` 计算实际截止日，所以同一个 seed 在不同启动日都能用。
 - `job_id` 必须唯一；当 `auto_replenish` 重新洗牌时，会自动加 `_d{day}` 后缀避免冲突。
 
 加完直接重启仿真即可（市场会自动 replenish），不需要改代码。
 
 ### 对照组任务
 
-`market_seed.json` 里有一条 `mj_016` 故意要求 `["doctor"]`——50 个杭州居民里没有医生，这条任务永远不会被接，作为筛选生效的反向证明。删它之前先想想要不要保留这个验证位。
+`market_seed.json` 里有一条 `mj_016` 故意要求 `["doctor"]`，50 个杭州居民里没有医生，这条任务永远不会被接，作为筛选生效的反向证明。删它之前先想想要不要保留这个验证位。
 
 ---
 
@@ -175,7 +175,7 @@ for j in m.all_jobs():
 ```
 
 adapter（`CodeAdapter` / `WebDesignAdapter` 等）原本就把 `brief_text` 整段拼进 LLM
-prompt，所以 **adapter 代码不需要改**——Skill 的指导内容会自然出现在工作产物的上下文里。
+prompt，所以 adapter 代码不需要改，Skill 的指导内容会自然出现在工作产物的上下文里。
 
 调用侧：
 
@@ -240,7 +240,7 @@ class VideoStoryboardAdapter:
 
 ## 8. 与仿真复现性
 
-`gaworld/core/runner.py` 那条规则在这里同样适用——**adapter 不要碰全局 `random`**。如果你写的 adapter 需要随机，请用 `random.Random(seed)` 局部实例。否则在 `max_concurrent_tasks > 1` 时会破坏 `random_seed` 复现性。
+`gaworld/core/runner.py` 那条规则在这里同样适用，adapter 不要碰全局 `random`。如果你写的 adapter 需要随机，请用 `random.Random(seed)` 局部实例。否则在 `max_concurrent_tasks > 1` 时会破坏 `random_seed` 复现性。
 
 router 和市场的所有概率判定都已经走 `deterministic_random(agent_id, sim_day, salt)`，不动全局状态。
 
@@ -252,7 +252,7 @@ router 和市场的所有概率判定都已经走 `deterministic_random(agent_id
 "real_work": {"enabled": False}
 ```
 
-或者整个 `real_work` 节删掉。改后跑 `pytest tests/`，应该与 baseline 100% 一致——这是设计的硬约束。
+或者整个 `real_work` 节删掉。改后跑 `pytest tests/`，应该与 baseline 100% 一致：这是设计的硬约束。
 
 ---
 

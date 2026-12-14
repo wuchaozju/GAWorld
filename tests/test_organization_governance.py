@@ -8,13 +8,14 @@ from gaworld.organizations.service import OrganizationService
 from tests.test_economy_conservation import _build_agent, _build_config
 
 
-def boot(tmp_path, day=1, ids=(1, 2, 3, 4), enabled=True, stateful=True):
+def boot(tmp_path, day=1, ids=(1, 2, 3, 4), enabled=True, stateful=True, **options):
     cfg = _build_config(str(tmp_path))
     cfg.update(stateful=stateful, csv_path=str(tmp_path / "population.csv"))
     cfg["organizations"] = {
         "enabled": True,
         "output_dir": str(tmp_path / "organizations"),
         "governance": {"enabled": enabled},
+        **options,
     }
     people = [_build_agent(i) for i in ids]
     ctx = {"config": cfg, "agents": people, "extension_state": {}, "day": day}

@@ -52,6 +52,10 @@ def llm_settings() -> dict[str, Any]:
                     "temperature": 0.2,
                     "timeout": 600,
                 },
+                "chatgpt_subscription": {
+                    "type": "chatgpt_subscription",
+                    "timeout": 120,
+                },
                 "openai_gpt": {
                     "type": "openai",
                     "base_url": "https://api.openai.com/v1",
@@ -135,3 +139,62 @@ def llm_settings() -> dict[str, Any]:
             },
         },
     }
+
+
+def _routing_entry_value(entry):
+    """Normalise a routing entry to a ``(provider, model)`` tuple.
+
+    Phase 4 entries are dicts ``{"provider": ..., "model": ...}``; legacy
+    routing values are plain provider-name strings.
+    """
+    if isinstance(entry, dict):
+        return entry.get("provider"), entry.get("model")
+    return entry, None
+
+
+def resolve_llm_target(routing, task=None, agent_id=None, provider=None):
+    """Resolve which provider/model a call should hit — the single
+    resolution point for Phase 4 routing.
+
+    Precedence, deterministic and never dict/registration/env order:
+
+    1. explicit per-call ``provider`` override
+    2. per-agent assignment (``routing["agents"][str(agent_id)]`` —
+       keys are exact GAWorld int IDs, JSON gives them as strings)
+    3. per-task assignment (``routing["tasks"][task]``)
+    4. experiment/default (``routing["default"]``)
+
+    Returns ``{"provider": str|None, "model": str|None,
+    "source": "explicit"|"agent"|"task"|"default"}``. A ``None``
+    provider means "no routing config matched — fall back to the
+    registered default", preserving standalone GAWorld behaviour.
+    """
+    routing = routing or {}
+    if provider:
+        return {"provider": str(provider), "model": None, "source": "explicit"}
+    agents = routing.get("agents") or {}
+    if agent_id is not None:
+        hit = agents.get(str(agent_id))
+        if hit:
+            name, model = _routing_entry_value(hit)
+            if name:
+                return {"provider": str(name), "model": model, "source": "agent"}
+    tasks = routing.get("tasks") or {}
+    if task:
+        hit = tasks.get(task)
+        if hit:
+            name, model = _routing_entry_value(hit)
+            if name:
+                return {"provider": str(name), "model": model, "source": "task"}
+    name, model = _routing_entry_value(routing.get("default"))
+    if name:
+        return {"provider": str(name), "model": model, "source": "default"}
+    return {"provider": None, "model": None, "source": "default"}
+
+
+def resident_model_key(llm: dict, task: str, agent_id: int) -> tuple[str | None, str | None]:
+    """Group calls by the endpoint and model they actually use."""
+    target = resolve_llm_target(llm.get("routing"), task=task, agent_id=agent_id)
+    provider = target["provider"]
+    preset = (llm.get("providers") or {}).get(provider) or {}
+    return provider, target["model"] or preset.get("model")

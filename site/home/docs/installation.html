@@ -359,23 +359,26 @@ python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </sp
 gaworld<span class="w"> </span>--help
 </pre></div>
 </div>
+<p>检查通过后，可先用<a class="reference internal" href="quickstart.html"><span class="std std-doc">第一次仿真</span></a>开头的群体练习验证安装。无需密钥，也无需先创建城市。</p>
 </section>
 <section id="id5">
 <h2>创建工作区<a class="headerlink" href="#id5" title="链接到此标题。">¶</a></h2>
+<p>通过 GitHub 安装包的用户，可以选一个新的空目录作为工作区。</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>gaworld<span class="w"> </span>init<span class="w"> </span>./my-world
 <span class="nb">cd</span><span class="w"> </span>my-world
 gaworld<span class="w"> </span>dashboard
 </pre></div>
 </div>
-<p>在浏览器打开 <a class="reference external" href="http://127.0.0.1:8766">http://127.0.0.1:8766</a>。工作区保存运行代码、数据、配置和输出。</p>
+<p>在浏览器打开 <a class="reference external" href="http://127.0.0.1:8766/console">本地控制台</a>。保持终端运行。工作区保存运行代码、数据、配置和输出。</p>
+<p>从源码进行可编辑安装时，仓库本身就是工作区。在项目根目录直接运行 <code class="docutils literal notranslate"><span class="pre">gaworld</span> <span class="pre">dashboard</span></code> 即可。</p>
 <div class="admonition note">
 <p class="admonition-title">备注</p>
-<p>直接运行 <code class="docutils literal notranslate"><span class="pre">gaworld</span> <span class="pre">dashboard</span></code> 时，首次启动会创建默认工作区 <code class="docutils literal notranslate"><span class="pre">~/.local/share/gaworld/workspaces/default</span></code>。使用 <code class="docutils literal notranslate"><span class="pre">gaworld</span> <span class="pre">init</span></code> 可以为不同项目指定各自的目录。</p>
+<p>使用安装包并在工作区外运行 <code class="docutils literal notranslate"><span class="pre">gaworld</span> <span class="pre">dashboard</span></code> 时，启动器会准备默认工作区 <code class="docutils literal notranslate"><span class="pre">~/.local/share/gaworld/workspaces/default</span></code>。使用 <code class="docutils literal notranslate"><span class="pre">gaworld</span> <span class="pre">init</span></code> 可以为不同项目指定各自的目录。</p>
 </div>
 </section>
 <section id="id6">
 <h2>配置模型<a class="headerlink" href="#id6" title="链接到此标题。">¶</a></h2>
-<p>本地单人使用在启动控制台的终端设置模型密钥；团队服务器用户登录后保存个人密钥。按 <a class="reference internal" href="models.html"><span class="std std-doc">模型与运行配置</span></a> 选择对应路径、测试连接，再设置默认模型与日程模型。</p>
+<p>浏览控制台和文档无需模型密钥。准备生成居民的个人行动时，按<a class="reference internal" href="models.html"><span class="std std-doc">模型与运行配置</span></a>测试后端，再设置默认模型和日程模型。使用云服务时，真实请求可能收费。</p>
 </section>
 <section id="id7">
 <h2>升级<a class="headerlink" href="#id7" title="链接到此标题。">¶</a></h2>

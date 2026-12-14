@@ -449,8 +449,11 @@ def daily_update(
         phys_target = min(phys_target, clip01(1.0 - float(cfg.get("illness_phys_drag", 0.55)) * severity))
 
     # --- 松弛：向目标回归（跨度越大，回归越彻底） -----------------------
-    phys_rate = float(cfg.get("phys_recovery_rate", 0.025))
-    mental_rate = float(cfg.get("mental_recovery_rate", 0.012))
+    # A clinic the resident actually used and liked heals them faster; one
+    # they never used leaves the ordinary rate alone.
+    service_factor = float(store.get("service_factor") or 1.0) or 1.0
+    phys_rate = float(cfg.get("phys_recovery_rate", 0.025)) * service_factor
+    mental_rate = float(cfg.get("mental_recovery_rate", 0.012)) * service_factor
     phys_before = _current(agent, PHYS_KEY, phys_target)
     mental_before = _current(agent, MENTAL_KEY, mental_target)
     phys_after = phys_before + (phys_target - phys_before) * (1.0 - (1.0 - phys_rate) ** span)
@@ -789,7 +792,8 @@ def care_plan(
 
     # 请假
     threshold = float(cfg.get("sick_leave_phys_threshold", 0.38))
-    if info["phys"] < threshold or (info["sick"] and info["sick_severity"] > 0.6):
+    infant = agent.get("born_in_run") and age_of(agent) < 3
+    if not infant and (info["phys"] < threshold or (info["sick"] and info["sick_severity"] > 0.6)):
         actions.append(
             {
                 "kind": "sick_leave",

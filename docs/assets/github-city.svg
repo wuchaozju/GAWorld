@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1360 384" width="1360" height="384" role="img" aria-labelledby="title desc">
+  <title id="title">GAWorld — Generative Social Simulation</title>
+  <desc id="desc">Three residents connected across a lakeside city. A morning bus crosses the bridge between homes and offices.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".3">
+      <stop stop-color="#f1f8ea"/>
+      <stop offset=".48" stop-color="#f9f7e5"/>
+      <stop offset="1" stop-color="#c5eadf"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#c3e9d4"/>
+      <stop offset="1" stop-color="#7ec7b8"/>
+    </linearGradient>
+    <pattern id="windows" width="16" height="19" patternUnits="userSpaceOnUse">
+      <path d="M2 3h8v11H2z" fill="#e1f1d9"/>
+    </pattern>
+    <pattern id="rails" width="14" height="16" patternUnits="userSpaceOnUse">
+      <path d="M2 0v16" stroke="#235e52" stroke-width="3"/>
+    </pattern>
+    <g id="tree">
+      <path d="M0 0v-44" stroke="#184f48" stroke-width="5"/>
+      <path d="M0-12C-26-12-18-68 0-68S26-12 0-12" fill="currentColor"/>
+      <path d="M0-11v-36m0 21 9-9M0-35l-7-7" stroke="#164e42" stroke-width="2.5" fill="none"/>
+    </g>
+    <g id="bird" fill="none" stroke="#256055" stroke-linecap="round" stroke-width="3">
+      <path d="M-12-5Q-4-5 0 1 3-6 11-8"/>
+    </g>
+    <g id="roof">
+      <path d="M-12-11Q-20-2-38-4L-28 2H28L38-4Q20-2 12-11Z" fill="#236657"/>
+      <path d="M-23 2h46v14h-46z" fill="#d19955"/>
+      <path d="M-16 5h32v11h-32z" fill="#ffdc95"/>
+      <path d="M-6 4v12M6 4v12" stroke="#a76b3d" stroke-width="3"/>
+    </g>
+    <g id="block">
+      <path d="M0 0h75v150H0z" fill="currentColor"/>
+      <path d="M75 0l23 12v138H75z" fill="#276d66"/>
+      <path d="M6 9h64v141H6z" fill="url(#windows)"/>
+      <path d="M83 12v138M91 16v134" stroke="#80bc9b" stroke-width="3"/>
+    </g>
+    <g id="walker" fill="none" stroke="#103e33" stroke-linecap="round" stroke-width="4">
+      <path d="M-9 0l6-8 4-9L8 0"/>
+      <path d="M-3-14l4-12" stroke="currentColor" stroke-width="10"/>
+      <path d="M-2-24l-7 7M2-25l6 7h3" stroke="currentColor"/>
+      <circle cx="2" cy="-34" r="4.5" fill="#f3b779" stroke="none"/>
+      <path d="M-2-34q1-7 8-3"/>
+    </g>
+    <clipPath id="portrait"><circle r="38"/></clipPath>
+    <g id="pin">
+      <path d="M-12 35 0 56 12 35" fill="#fffdf1"/>
+      <circle r="43" fill="#fffdf1"/>
+      <circle r="38" fill="currentColor"/>
+    </g>
+  </defs>
+
+  <path fill="url(#sky)" d="M0 0h1360v384H0z"/>
+  <circle cx="955" cy="126" r="81" fill="#ffcb77"/>
+  <path fill="#ffffef" d="M727 98q6-12 24-10c19-35 74-28 81-3q31-5 38 13zm395-29q6-14 24-13c17-30 61-20 67 3q17-3 23 10z"/>
+  <use xlink:href="#bird" transform="translate(569 57) scale(.85)"/>
+  <use xlink:href="#bird" transform="translate(597 43) scale(.68)"/>
+  <use xlink:href="#bird" transform="translate(626 65) scale(.56)"/>
+
+  <!-- Distant hills and the lake shore -->
+  <path fill="#c8e4ca" d="M0 294Q85 250 206 287T449 277Q555 248 612 215T730 168C813 154 849 226 948 167S1111 75 1200 130Q1284 164 1360 116V330H0Z"/>
+  <path fill="#9acfb2" d="M0 275C143 248 185 347 398 299S588 200 708 220 820 199 917 187 1049 221 1160 176 1267 187 1360 139V328H0Z"/>
+  <path fill="#6cb49b" d="M0 283Q125 283 248 321L642 313C722 279 758 222 817 222 875 220 894 270 1020 240S1190 196 1360 191V334H0Z"/>
+  <path fill="#4e997e" d="M482 303Q567 285 629 260T780 262Q898 303 1004 252V318H431Z"/>
+  <path fill="url(#lake)" d="M0 306h1360v78H0z"/>
+  <path fill="#e6f7d7" d="M0 306h712l-229 8-330 1 203 4-71 6 161 4-446-4z"/>
+  <path fill="none" stroke="#f8ffe3" stroke-width="3" stroke-linecap="round" d="M120 342h100m21 3h103m-12 18h59m27-25h27m-6 10h74m54-14h66m68 27h57m76 6h50m49-23h25m42 18h60m120-22h79"/>
+
+  <!-- Pagoda, apartments and offices -->
+  <g transform="translate(798 118)">
+    <path d="M0-36V-8" stroke="#286a59" stroke-width="3"/>
+    <path d="M0-25Q-5-10-23-4H23Q5-10 0-25" fill="#286a59"/>
+    <use xlink:href="#roof" transform="scale(.66)"/>
+    <use xlink:href="#roof" transform="translate(0 15) scale(.76)"/>
+    <use xlink:href="#roof" transform="translate(0 32) scale(.86)"/>
+    <use xlink:href="#roof" transform="translate(0 51) scale(.94)"/>
+    <use xlink:href="#roof" transform="translate(0 72) scale(1.05)"/>
+    <path fill="#276554" d="M-32 88h64l13 13h-90z"/>
+  </g>
+  <path fill="#418b74" d="M660 265Q736 200 798 204T943 265Z"/>
+  <g fill="#8bc7b3">
+    <path d="M871 251v-68h43v25h17v-66h24v-9h19v18h16v71h9V103h65v126h15v-59h51v-65h52v112h48V94h42v141h17V119h71v150z"/>
+    <path d="M1030 111V74m-84 68v-25m310-7V63" stroke="#8bc7b3" stroke-width="4"/>
+  </g>
+  <use xlink:href="#block" transform="translate(976 172) scale(.74)" color="#488d7b"/>
+  <use xlink:href="#block" transform="translate(1060 92) scale(1.08 1.28)" color="#4f9e8e"/>
+  <path d="M1066 92V80h39v12m21 0V57" fill="#34776c" stroke="#34776c" stroke-width="4"/>
+  <use xlink:href="#block" transform="translate(1142 162) scale(.92)" color="#7eb691"/>
+  <use xlink:href="#block" transform="translate(1280 104) scale(1.08)" color="#367970"/>
+  <path d="M1178 211h69v55h-69z" fill="#fff0c5"/>
+  <path d="M1171 212l41-31 42 31z" fill="#e67845"/>
+  <path d="M1192 222h13v17h-13zm26 0h13v17h-13z" fill="#347967"/>
+  <g color="#26836b">
+    <use xlink:href="#tree" transform="translate(672 275) scale(.93)"/>
+    <use xlink:href="#tree" transform="translate(702 275) scale(1.16)" color="#69a756"/>
+    <use xlink:href="#tree" transform="translate(729 275) scale(.82)"/>
+    <use xlink:href="#tree" transform="translate(962 275)"/>
+    <use xlink:href="#tree" transform="translate(996 275) scale(1.32)" color="#81bb5a"/>
+    <use xlink:href="#tree" transform="translate(1040 275) scale(.86)"/>
+    <use xlink:href="#tree" transform="translate(1162 275) scale(1.22)" color="#447d51"/>
+    <use xlink:href="#tree" transform="translate(1252 275) scale(.86)"/>
+    <use xlink:href="#tree" transform="translate(1283 275) scale(1.28)" color="#7bac4e"/>
+    <use xlink:href="#tree" transform="translate(1335 275) scale(1.64)"/>
+  </g>
+
+  <!-- Morning traffic on the viaduct -->
+  <path fill="#255e53" d="M492 280h868v46h-53c-22-47-127-47-151 0h-36c-24-47-129-47-151 0h-36c-24-47-129-47-151 0h-36c-24-47-129-47-151 0H492z"/>
+  <path fill="#397c67" d="M492 281h868v45h-44c-15-53-155-53-169 0h-18c-15-53-155-53-169 0h-18c-15-53-155-53-169 0h-18c-15-53-155-53-169 0h-94z"/>
+  <path fill="#103e35" d="M511 273h849v9H511z"/>
+  <path fill="#e5e6b5" d="M511 282h849v4H511z"/>
+  <path fill="url(#rails)" d="M520 262h840v11H520z"/>
+  <path stroke="#235e52" stroke-width="3" d="M520 262h840"/>
+  <path fill="#559d88" d="M559 326h38l-11 4h-38zm166 0h55l19 3h-41l23 4h-38zm184 0h68l-14 4h-14l9 4h-43l22-5zm204 0h59l-26 6h-32zm184 0h63v9z"/>
+  <g transform="translate(772 223)">
+    <path d="M31 0h80v7H31z" fill="#276455"/>
+    <rect y="4" width="162" height="42" rx="7" fill="#ff9a43"/>
+    <path fill="#fff1c7" d="M0 29h162v7H0z"/>
+    <path fill="#143f3b" d="M5 11h123v16H5zm130 0h20l6 16h-26z"/>
+    <path stroke="#ffb356" stroke-width="4" d="M25 9v19m21-19v19m21-19v19m21-19v19m21-19v19"/>
+    <path fill="#235f56" d="M111 11h15v34h-15z"/>
+    <path fill="#12352e" d="M3 43h154v4H3z"/>
+    <path stroke="#fffbe0" stroke-width="4" d="M153 39h9"/>
+    <g fill="#113c35" stroke="#153c36" stroke-width="5">
+      <circle cx="30" cy="45" r="7" fill="#d7e2c9"/>
+      <circle cx="136" cy="45" r="7" fill="#d7e2c9"/>
+    </g>
+  </g>
+  <use xlink:href="#walker" transform="translate(644 275) scale(.84)" color="#f7863a"/>
+  <use xlink:href="#walker" transform="translate(661 275) scale(.68)" color="#eabb54"/>
+  <use xlink:href="#walker" transform="translate(1037 275) scale(-1 1)" color="#fff2c8"/>
+  <use xlink:href="#walker" transform="translate(1062 275) scale(-.81 .81)" color="#de6542"/>
+  <path d="M1095 275v-55q0-16 18-16h10" stroke="#164c3e" stroke-width="4" fill="none"/>
+  <rect x="1111" y="201" width="19" height="8" rx="4" fill="#164c3e"/>
+  <g transform="translate(1192 265)">
+    <g fill="none" stroke-width="3">
+      <g stroke="#163f39"><circle cx="-15" r="10"/><circle cx="16" r="10"/></g>
+      <path d="M-15 0l7-12L0 0l11-14H-8M0 0h-15M16 0l-9-22" stroke="#ffc04d"/>
+      <path d="M-7-13l8 4-3 12M-3-25l9 5h6" stroke="#103e33" stroke-linecap="round"/>
+    </g>
+    <path d="M-10-13l7-12" stroke="#e67941" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="0" cy="-33" r="5" fill="#123d35"/>
+  </g>
+
+  <!-- A social graph with three residents -->
+  <path d="M669 157Q794-36 930 87Q1062 171 1218 100" stroke="#227d67" stroke-dasharray="5 10" stroke-linecap="round" stroke-width="3" fill="none"/>
+  <g transform="translate(674 151) scale(.94)">
+    <use xlink:href="#pin" color="#ffce84"/>
+    <g clip-path="url(#portrait)">
+      <path d="M-24 15q3-43 24-43 19 0 24 43z" fill="#163f36"/>
+      <path d="M-29 43q4-30 29-30t29 30" fill="#138e79"/>
+      <rect x="-6" y="6" width="12" height="16" rx="6" fill="#eb995f"/>
+      <ellipse cy="-3" rx="15" ry="18" fill="#ffbd83"/>
+      <path d="M-17-2q12-3 16-15 4 7 17 10-4-16-17-16T-17-2" fill="#163f36"/>
+      <path d="M-6-3v4M6-3v4" stroke="#143e35" stroke-width="3"/>
+      <path d="M-4 6q4 4 8 0" stroke="#a34428" stroke-width="2" fill="none"/>
+    </g>
+  </g>
+  <g transform="translate(930 83) scale(.94)">
+    <use xlink:href="#pin" color="#b9de8a"/>
+    <g clip-path="url(#portrait)">
+      <path d="M-30 43q6-28 30-28t30 28" fill="#194738"/>
+      <path d="M-11 15 0 35 11 15" fill="#fff5da"/>
+      <rect x="-6" y="7" width="12" height="15" rx="6" fill="#c76b42"/>
+      <rect x="-16" y="-20" width="32" height="35" rx="15" fill="#e99662"/>
+      <path d="M-16 0q-13-24 1-22 9-16 30-4l5-3q4 13-5 16H-9Z" fill="#133830"/>
+      <g fill="none" stroke="#143e35" stroke-width="2.3">
+        <circle cx="-7" cy="-2" r="5"/><circle cx="7" cy="-2" r="5"/>
+        <path d="M-2-3h4M-4 7q4 4 8 0"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(1218 99) scale(.94)">
+    <use xlink:href="#pin" color="#8ed7c8"/>
+    <g clip-path="url(#portrait)">
+      <path d="M-30 43q5-30 30-30t30 30" fill="#e86d34"/>
+      <circle cy="-25" r="11" fill="#573529"/>
+      <circle cy="-6" r="20" fill="#573529"/>
+      <rect x="-6" y="6" width="12" height="16" rx="6" fill="#db8256"/>
+      <ellipse cy="-2" rx="15" ry="17" fill="#ffbf89"/>
+      <path d="M-16-6q14-1 20-12l13 14-3-14-15-5-14 4z" fill="#573529"/>
+      <path d="M-6-3v4M6-3v4" stroke="#143e35" stroke-width="3"/>
+      <path d="M-4 6q4 4 8 0" stroke="#a34428" stroke-width="2" fill="none"/>
+    </g>
+  </g>
+
+  <!-- Foreground banks -->
+  <path d="M0 279q93-2 148 39L0 334zm363 3q61-1 80-9t49-6q26-24 53-15 25-37 50 11 33-12 47 17h25l-38 16-165 6-134-6z" fill="#5d9d64"/>
+  <path d="M0 304q65-4 128 23L0 345zm404-15q68-12 99-4 46-34 76-9 23-11 57 16l-49 11-181-4z" fill="#296e57"/>
+  <path d="M322 315q37-23 93-20 29-13 58-1 43-30 75-5 32-11 82 5-49 7-47 29l-191 1 71-6z" fill="#417f56"/>
+  <path d="M380 324q58-7 97-14 23-20 57-7 59-10 72 8l-33 17z" fill="#266954"/>
+  <path d="M351 325h253l-56 3 17 3-118-2z" fill="#5da790"/>
+  <g transform="translate(280 343)">
+    <path d="M-37-6q32 4 74 0L27 1h-54z" fill="#165344"/>
+    <path d="M-15-5q1-15 15-15T15-5z" fill="#e6ab58"/>
+    <path d="M-16-5q0-15 8-15T0-5z" fill="#29644d"/>
+    <path d="M-36 5h65m-46 5h18" stroke="#f2fada" stroke-width="2"/>
+  </g>
+  <path d="M1360 287q-53-7-89 27-49-7-80 28-84 1-118 42h287z" fill="#438a61"/>
+  <path d="M1360 301q-47-4-63 21-51 3-69 30-48-6-77 32h209zM0 327q69-9 104 23 56-6 117 34H0z" fill="#195a49"/>
+  <use xlink:href="#tree" transform="translate(1310 357) scale(1.52)" color="#92bc55"/>
+  <use xlink:href="#tree" transform="translate(1263 370) scale(1.1)" color="#448d5c"/>
+  <path d="M1360 316q-43 6-74 40-60-4-83 28h157z" fill="#123f35"/>
+
+  <g font-family="'Avenir Next','Trebuchet MS','DejaVu Sans',sans-serif" fill="#103d30">
+    <text x="65" y="175" font-size="111" font-weight="800" letter-spacing="-2.5">GAWorld</text>
+    <text x="72" y="230" font-size="35" font-weight="500" letter-spacing="-.8" fill="#21604f">Generative Social Simulation</text>
+  </g>
+</svg>

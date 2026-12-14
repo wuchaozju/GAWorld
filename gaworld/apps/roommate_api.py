@@ -4,7 +4,7 @@ Pick 2–6 residents, give them a one-line apartment vibe (the player writes it,
 the game does not), and watch them live together. The game is the playground's
 first *long-lived* one: the others answer in a few seconds, finish, and yield a
 result. A roommate session keeps running: every "tick" of virtual time the
-residents pick something to do, bump into each other in rooms, and (sometimes)
+residents continue or finish activities, bump into each other in rooms, and (sometimes)
 talk — the play observes rather than plays, and the model is only called when
 something interesting actually happens, so the cost stays bounded.
 
@@ -13,26 +13,22 @@ Five things worth knowing before reading the code:
 * **Apartment is fixed; residents are the variable.** The floor plan is a
   constant — kitchen, living room, master bedroom, second bedroom, study,
   bathroom, balcony — so the player can draw it once and read it every time.
-  Residents are randomly assigned to bedrooms; the rest of the apartment is
-  shared.
+  Residents take the five bedrooms in move-in order and share common areas.
 * **Activity drives co-presence.** Each resident has an ``activity`` and a
-  ``location``; two residents in the same room for two consecutive ticks
-  *may* spark an interaction, with a probability scaled by their personality
-  affinity. An activity like "cook" raises the probability; "study alone"
-  lowers it. The model is called for the interaction; idle ticks cost nothing.
+  room. Meeting in a shared room can spark an interaction, as can an
+  invitation to discuss chores. Cooking raises the chance of conversation,
+  while studying alone lowers it. Idle ticks cost no model calls.
 * **One model call per interaction, structured JSON.** The prompt asks for a
   short dialogue line, an inner thought, a mood delta, and a relationship
   delta with whoever triggered it. ``first_json_object`` and a tiny
   post-processor turn whatever the model says into a row in the event log;
   no judge call is needed because every dial is what the model reports.
-* **Time is virtual, accelerated.** ``tick_minutes = 5`` by default. The
-  session clock is ``now - session_started`` advanced in 5-minute hops; the
-  player sees a clock on the dashboard that ticks as the page polls.
-  ``tick()`` is exposed so the front-end controls pacing (1x / 2x / pause).
+* **Time is virtual.** The clock starts at the chosen hour (08:00 by
+  default). Each tick advances it by ``tick_minutes`` (default 5), capped
+  at the deadline. Reading a session leaves its clock unchanged.
 * **Everything stays in memory.** A roommate session lives in a dict, like a
-  persuasion session, and the city bundle is never written back. Reloading
-  the dashboard loses the room; a player who wants persistence uses the
-  Markdown export.
+  persuasion session, and the city bundle is never written back. Sessions
+  can be reopened after a page reload until evicted or the service restarts.
 
 Conventions follow :mod:`gaworld.apps.games_api` and
 :mod:`gaworld.apps.competence_api`: a long-lived in-memory session, an
@@ -54,8 +50,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from gaworld.accounts import ownership
+from gaworld.apps import roommate_dishes, roommate_engagement
 from gaworld.apps.games_api import first_json_object, load_persona, persona_block
-from gaworld.apps import roommate_engagement
 from gaworld.apps.roommate_context import context_block, contradiction, remember
 from gaworld.logging_setup import get_logger
 
@@ -79,6 +75,9 @@ _INTERACTION_TIMEOUT = 90.0
 #: Residents in one session. Two is "roommates", six is "a share house".
 MIN_AGENTS = 2
 MAX_AGENTS = 6
+
+#: Hour of the first frame when the player leaves the clock at its default.
+DEFAULT_START_HOUR = 8
 
 #: Virtual minutes per tick. 5 minutes keeps dialogue density believable
 #: (you don't talk to your roommate every five minutes of real time, but you
@@ -104,8 +103,7 @@ DAWN_HOUR = 6
 #: flooding the page; smaller values let them see a per-tick board.
 MAX_TICKS_PER_REQUEST = 6
 
-#: Resident activity vocabulary. Picked each tick based on the resident's
-#: role + a small randomness; an activity is always paired with a room.
+#: Resident activity vocabulary. An activity is always paired with a room.
 ACTIVITIES: tuple[str, ...] = (
     "做早餐",
     "吃早餐",
@@ -173,6 +171,10 @@ ACTIVITY_ROOM: dict[str, str] = {
     "做午餐": "kitchen",
     "吃午餐": "kitchen",
     "做晚餐": "kitchen",
+    "帮忙备菜": "kitchen",
+    "拿饮料": "kitchen",
+    "洗手": "kitchen",
+    "洗碗": "kitchen",
     "吃晚餐": "kitchen",
     "看书": "study",
     "写日记": "study",
@@ -264,8 +266,7 @@ RELATIONSHIP_DECAY_PER_TICK = 1.0
 #: in the kitchen usually do.
 BASE_INTERACTION_PROB = 0.55
 
-#: Maximum events kept in the dashboard board. Older events fall off the
-#: end; the simulation history is not capped (the player can export it).
+#: Number of recent events available in dashboard snapshots and diary downloads.
 MAX_EVENTS = 200
 
 #: How much of the profile goes into the persona block. Big enough for
@@ -319,7 +320,12 @@ class Resident:
     #: Avatar emoji chosen for the dashboard tile.
     emoji: str = "🙂"
 
-    def to_dict(self) -> dict[str, Any]:
+    activity_until: int = 0  # absolute virtual minute of the next activity decision
+    paused_dinner: int = 0  # minutes of kitchen work still needed
+    helping_cook: int | None = None
+    dinner_day: int = -1
+
+    def to_dict(self, clock: int) -> dict[str, Any]:
         return {
             "agent_id": self.agent_id,
             "name": self.name,
@@ -328,6 +334,10 @@ class Resident:
             "job": self.job,
             "bedroom": self.bedroom,
             "activity": self.activity,
+            "activity_remaining": max(0, self.activity_until - clock),
+            "dinner_remaining": (
+                max(0, self.activity_until - clock) if self.activity == "做晚餐" else self.paused_dinner
+            ),
             "room": self.room,
             "mood": round(self.mood, 2),
             "mood_label": _mood_label(self.mood),
@@ -392,11 +402,11 @@ class RoommateSession:
     tick_minutes: int
     max_hours: int
     tick_index: int = 0
-    virtual_clock_minutes: int = 8 * 60  # session starts at 08:00 in the morning
+    virtual_clock_minutes: int = DEFAULT_START_HOUR * 60
     #: The clock at which the session was opened — the deadline is anchored
     #: to *this*, not re-derived on every ``tick`` call, so the deadline does
     #: not drift forward each time the front-end advances the simulation.
-    opening_clock_minutes: int = 8 * 60
+    opening_clock_minutes: int = DEFAULT_START_HOUR * 60
     events: list[Event] = field(default_factory=list)
     #: ``relationships[a_id][b_id]`` is a dict with three dimension
     #: scores (``affinity``, ``trust``, ``closeness``), a derived
@@ -420,12 +430,41 @@ class RoommateSession:
     pending_since: float = 0.0
     pending_actors: list[int] = field(default_factory=list)
     pending_room: str = ""
+    dinner_served_at: int | None = None
+    dinner_dishes: set[int] = field(default_factory=set)
+    dish_promises: dict[int, roommate_dishes.DishPromise] = field(default_factory=dict)
     engagement_last_attempt: int = 0
     pending_future: Future[Any] | None = field(default=None, repr=False)
 
     @property
     def settled(self) -> bool:
         return self.finished_at is not None
+
+    @property
+    def deadline(self) -> int:
+        return self.opening_clock_minutes + self.max_hours * 60
+
+    def _overview(self) -> dict[str, Any]:
+        """Metadata shared by the session picker and the full apartment view."""
+        return {
+            "id": self.id,
+            "city": self.city,
+            "vibe": self.vibe,
+            "tick_index": self.tick_index,
+            "tick_minutes": self.tick_minutes,
+            "max_hours": self.max_hours,
+            "start_hour": self.opening_clock_minutes // 60,
+            "opening_clock_minutes": self.opening_clock_minutes,
+            "virtual_clock_minutes": self.virtual_clock_minutes,
+            "virtual_clock": _format_clock(self.virtual_clock_minutes),
+            "running": self.running,
+            "finished": self.settled,
+            "created_at": self.created_at,
+        }
+
+    def summary(self) -> dict[str, Any]:
+        with self.lock:
+            return {**self._overview(), "residents": [r.name for r in self.residents]}
 
     def to_dict(self) -> dict[str, Any]:
         with self.lock:
@@ -446,23 +485,14 @@ class RoommateSession:
         else:
             night_progress = 0.0
         return {
-            "id": self.id,
-            "city": self.city,
-            "vibe": self.vibe,
-            "tick_index": self.tick_index,
-            "tick_minutes": self.tick_minutes,
-            "max_hours": self.max_hours,
-            "virtual_clock_minutes": self.virtual_clock_minutes,
-            "virtual_clock": _format_clock(self.virtual_clock_minutes),
+            **self._overview(),
             "is_night": is_night,
             "night_progress": night_progress,
-            "running": self.running,
-            "finished": self.settled,
-            "created_at": self.created_at,
             "finished_at": self.finished_at,
             "last_seq": self.last_seq,
-            "residents": [r.to_dict() for r in self.residents],
+            "residents": [r.to_dict(self.virtual_clock_minutes) for r in self.residents],
             "events": [e.to_dict() for e in self.events[-MAX_EVENTS:]],
+            "dish_promises": [p.snapshot(self.virtual_clock_minutes) for p in self.dish_promises.values()],
             "events_truncated": len(self.events) > MAX_EVENTS,
             "engagement_version": roommate_engagement.VERSION,
             "interaction_status": "generating"
@@ -798,50 +828,185 @@ def _mood_nudge_for_activity(
     resident.mood = max(-1.0, min(1.0, resident.mood + delta))
 
 
-def _step_resident(resident: Resident, session: RoommateSession, rng: random.Random) -> Event | None:
-    """Update one resident for this tick. Returns a 'move' event when they
-    physically move to a new room, so the front-end can animate it.
+# Durations are game pacing in virtual minutes. A decision is observed on
+# the first tick at or after its due time, independently of playback speed.
+_ACTIVITY_MINUTES = {
+    "做晚餐": 30,
+    "做午餐": 25,
+    "做早餐": 15,
+    "吃晚餐": 20,
+    "帮忙备菜": 10,
+    "拿饮料": 5,
+    "洗手": 5,
+    "打电话": 10,
+    "看书": 30,
+    "追剧": 30,
+    "看电视": 30,
+    "午睡": 30,
+    "处理工作邮件": 30,
+}
 
-    Night-time rule: between :data:`NIGHT_HOUR` and midnight every
-    resident gets pulled back to their own bedroom regardless of what
-    they were doing. This keeps the apartment from feeling restless
-    when the player's virtual clock rolls past bedtime, and gives the
-    scene an obvious day/night rhythm.
 
-    Time-of-day mood nudge: each activity that resolves to a
-    satisfying (or lonely) state nudges ``resident.mood`` by a small
-    amount. The nudge is the primary driver of the mood bar; the
-    conversation deltas are layered on top. This makes the bar move
-    even when two residents never crossed paths in a tick.
-    """
-    old_room = resident.room
-    hour = _current_hour(session)
-    is_night = hour >= NIGHT_HOUR or hour < DAWN_HOUR
-    activity = _activity_for_hour(hour, rng)
-    room = _activity_to_room(activity, resident)
-
-    if is_night and resident.bedroom:
-        # Bedrooms are private — once they're home, leave them there.
-        activity = "睡前阅读" if hour >= NIGHT_HOUR - 1 else "睡觉"
-        room = resident.bedroom
-
-    # Apply the time-of-day mood nudge for the resolved activity. This
-    # is the base driver of mood movement; interactions layer on top.
-    _mood_nudge_for_activity(resident, activity, is_night, session)
-
-    resident.activity = activity
-    if room != old_room:
-        resident.room = room
-        return Event(
-            seq=0,  # filled in by the caller
+def _activity_event(
+    session: RoommateSession, resident: Resident, note: str, *, kind: str = "activity"
+) -> None:
+    _append_event(
+        session,
+        Event(
+            seq=0,
             tick=session.tick_index,
             at=time.time(),
-            kind="move",
+            kind=kind,
             actor_ids=[resident.agent_id],
-            room=room,
-            note=f"{resident.name} 去{_room_label(room)}{activity}",
+            room=resident.room,
+            note=note,
+        ),
+    )
+
+
+def _begin_activity(
+    session: RoommateSession,
+    resident: Resident,
+    activity: str,
+    room: str,
+    *,
+    cook: Resident | None = None,
+    dishes: roommate_dishes.DishPromise | None = None,
+) -> None:
+    now = session.virtual_clock_minutes
+    old_room = resident.room
+    first_activity = not resident.activity
+    if resident.activity == "吃晚餐" and now > resident.activity_until - _ACTIVITY_MINUTES["吃晚餐"]:
+        session.dinner_dishes.add(resident.dinner_day)
+    if resident.activity == "洗碗":
+        for promise in session.dish_promises.values():
+            if promise.owner_id == resident.agent_id and promise.status == "washing":
+                promise.stop_washing(now)
+                message = (
+                    f"暂停洗碗，约定还差{promise.remaining}分钟。"
+                    if promise.remaining
+                    else "洗完了晚餐的碗，兑现了约定。"
+                )
+                _activity_event(session, resident, resident.name + message)
+                break
+    if resident.activity == "做晚餐" and activity != "做晚餐":
+        resident.paused_dinner = max(0, resident.activity_until - now)
+        if resident.paused_dinner:
+            message = f"{resident.name}关火，暂停做晚餐，还差{resident.paused_dinner}分钟。"
+        else:
+            session.dinner_served_at = now
+            message = f"{resident.name}做好了晚餐，把饭菜端上桌。"
+        _activity_event(session, resident, message)
+        for helper in session.residents:
+            if helper.helping_cook == resident.agent_id:
+                _begin_activity(session, helper, "洗手", "kitchen")
+
+    duration = _ACTIVITY_MINUTES.get(activity, 15)
+    note = f"{resident.name}开始{activity}"
+    if activity == "做晚餐" and resident.paused_dinner:
+        duration = resident.paused_dinner
+        resident.paused_dinner = 0
+        note = f"{resident.name}继续做晚餐，还差{duration}分钟。"
+    elif cook is not None:
+        note = f"{resident.name}留下给{cook.name}帮忙备菜。"
+        duration = min(duration, cook.activity_until - now)
+    if dishes is not None:
+        action = "继续" if dishes.status == "paused" else "开始"
+        duration = dishes.remaining
+        dishes.started_at = now
+        dishes.status = "washing"
+        note = f"{resident.name}到水槽{action}洗碗，还需{duration}分钟。"
+    if activity == "吃晚餐":
+        resident.dinner_day = now // 1440
+    unchanged = (resident.activity, resident.room, resident.helping_cook) == (
+        activity,
+        room,
+        cook.agent_id if cook is not None else None,
+    )
+    resident.activity = activity
+    resident.room = room
+    resident.activity_until = now + duration
+    resident.helping_cook = cook.agent_id if cook is not None else None
+    if first_activity:
+        # Initial placement isn't an observed movement or a player command.
+        return
+    if room != old_room:
+        _activity_event(session, resident, f"{resident.name}去{_room_label(room)}{activity}", kind="move")
+    if not unchanged and (room == old_room or activity in {"做晚餐", "帮忙备菜", "洗碗"}):
+        _activity_event(session, resident, note)
+
+
+def _available_cook(session: RoommateSession, visitor: Resident) -> Resident | None:
+    return next(
+        (
+            r
+            for r in session.residents
+            if r is not visitor
+            and r.activity == "做晚餐"
+            and r.room == "kitchen"
+            and r.activity_until > session.virtual_clock_minutes
+        ),
+        None,
+    )
+
+
+def _update_activity(resident: Resident, session: RoommateSession, rng: random.Random) -> None:
+    now = session.virtual_clock_minutes
+    hour = _current_hour(session)
+    is_night = hour >= NIGHT_HOUR or hour < DAWN_HOUR
+    if is_night and resident.bedroom:
+        bedtime = "睡前阅读" if hour >= NIGHT_HOUR else "睡觉"
+        if resident.activity != bedtime or resident.room != resident.bedroom:
+            _begin_activity(session, resident, bedtime, resident.bedroom)
+        # Night reading lasts until midnight, then sleep until dawn.
+        resident.activity_until = now - now % 1440 + (1440 if hour >= NIGHT_HOUR else DAWN_HOUR * 60)
+    elif now >= resident.activity_until or resident.activity == "睡觉":
+        cook = None
+        dishes = next(
+            (
+                p
+                for day, p in session.dish_promises.items()
+                if p.owner_id == resident.agent_id
+                and p.status in {"pending", "paused"}
+                and day in session.dinner_dishes
+                and now >= day * 1440 + 18 * 60
+            ),
+            None,
         )
-    return None
+        if resident.activity == "做晚餐":
+            activity = "吃晚餐"
+        elif resident.paused_dinner:
+            activity = "做晚餐"
+        elif dishes is not None:
+            activity = "洗碗"
+        else:
+            activity = _activity_for_hour(hour, rng)
+            if activity in {"做晚餐", "吃晚餐"}:
+                other_cook = _available_cook(session, resident)
+                if other_cook and activity == "做晚餐":
+                    activity, cook = "帮忙备菜", other_cook
+                elif resident.dinner_day == now // 1440:
+                    activity = "拿饮料"
+                elif session.dinner_served_at is not None and now - session.dinner_served_at <= 60:
+                    activity = "吃晚餐"
+                elif other_cook:
+                    activity = "拿饮料"
+                else:
+                    activity = "做晚餐"
+        _begin_activity(
+            session,
+            resident,
+            activity,
+            _activity_to_room(activity, resident),
+            cook=cook,
+            dishes=dishes if activity == "洗碗" else None,
+        )
+
+
+def _step_resident(resident: Resident, session: RoommateSession, rng: random.Random) -> None:
+    _update_activity(resident, session, rng)
+    hour = _current_hour(session)
+    _mood_nudge_for_activity(resident, resident.activity, hour >= NIGHT_HOUR or hour < DAWN_HOUR, session)
 
 
 def _co_present_pairs(session: RoommateSession) -> list[tuple[Resident, Resident, str]]:
@@ -922,6 +1087,22 @@ def _interact_prompt(a: Resident, b: Resident, room: str, vibe: str, session: Ro
         if rel
         else "当前关系: 还没说过几次话"
     )
+    kitchen_context = ""
+    if room == "kitchen" and "做晚餐" in (a.activity, b.activity):
+        kitchen_context = "晚餐还在做，可以边做边说。拿饮料的人只是路过。\n"
+    dish_context = []
+    for day, promise in session.dish_promises.items():
+        if promise.owner_id not in (a.agent_id, b.agent_id):
+            continue
+        if promise.status == "done" and day != session.virtual_clock_minutes // 1440:
+            continue
+        owner = a if promise.owner_id == a.agent_id else b
+        dish_context.append(
+            f"第{day + 1}天晚餐的碗：{owner.name}答应了，{roommate_dishes.STATUS_LABELS[promise.status]}。"
+        )
+    if kitchen_context and session.virtual_clock_minutes // 1440 not in session.dish_promises:
+        dish_context.append("可以聊聊饭后谁洗碗。愿意的人可以亲口说“今晚我来洗碗”，也可以婉拒。")
+    dish_context_text = "\n".join(dish_context)
     return (
         f"{persona_block(persona_a)}\n\n"
         f"{persona_block(persona_b)}\n\n"
@@ -931,7 +1112,8 @@ def _interact_prompt(a: Resident, b: Resident, room: str, vibe: str, session: Ro
         "不得擅自改变就学状态，不要编造未记录的实习、婚育或工作经历。"
         "档案未写明的经历不要当成已发生的自传事实。\n"
         f"现在是虚拟时间 **{clock_str} ({phase})**。{a.name}和{b.name}在公寓的「{_room_label(room)}」碰上了。"
-        f"两人刚才各自在：{a.activity} / {b.activity}。\n"
+        f"两人此刻各自在：{a.activity} / {b.activity}。"
+        f"{kitchen_context}{dish_context_text}\n"
         f"公寓的氛围：{vibe or '几个合得来的朋友住在同一间公寓里。'}\n"
         f"{rel_summary}。\n\n"
         f"{context_block(session, a, b)}\n"
@@ -1148,6 +1330,7 @@ def start_session(
     city: str,
     agent_ids: list[int],
     vibe: str = "",
+    start_hour: int = DEFAULT_START_HOUR,
     tick_minutes: int = DEFAULT_TICK_MINUTES,
     max_hours: int = DEFAULT_MAX_HOURS,
     reaction_fn: Callable[[str], str] | None = None,
@@ -1165,6 +1348,8 @@ def start_session(
         raise ValueError(f"同居模式最多 {MAX_AGENTS} 位居民")
     if len(set(ids)) != len(ids):
         raise ValueError("同一个居民只能选一次")
+    if isinstance(start_hour, bool) or not isinstance(start_hour, int) or not 0 <= start_hour <= 23:
+        raise ValueError("入住时间必须是 0 至 23 之间的整数小时")
     tick = max(1, min(int(tick_minutes or DEFAULT_TICK_MINUTES), 30))
     hours = max(1, min(int(max_hours or DEFAULT_MAX_HOURS), 999))
 
@@ -1180,14 +1365,13 @@ def start_session(
         residents=residents,
         tick_minutes=tick,
         max_hours=hours,
+        opening_clock_minutes=start_hour * 60,
+        virtual_clock_minutes=start_hour * 60,
     )
-    session.opening_clock_minutes = session.virtual_clock_minutes
-    # Seed the simulation: give each resident an opening activity so the first
-    # frame the front-end renders isn't everyone in the living room doing
-    # nothing.
+    # Use the same bedtime and shared dinner rules as subsequent ticks,
+    # without charging mood, elapsed time or interaction calls at check-in.
     for r in residents:
-        r.activity = _activity_for_hour(8, rng)
-        r.room = _room_for_activity(r.activity)
+        _update_activity(r, session, rng)
 
     # Stash the reaction fn on the session for later ticks; tests inject a
     # fake one here so the loop never talks to a real provider.
@@ -1209,19 +1393,7 @@ def list_sessions() -> list[dict[str, Any]]:
     with _SESSIONS_LOCK:
         sessions = [s for s in _SESSIONS.values() if ownership.visible({"owner_id": s.owner_id})]
     sessions.sort(key=lambda s: -s.created_at)
-    return [
-        {
-            "id": s.id,
-            "city": s.city,
-            "vibe": s.vibe,
-            "tick_index": s.tick_index,
-            "running": s.running,
-            "finished": s.settled,
-            "created_at": s.created_at,
-            "residents": [r.name for r in s.residents],
-        }
-        for s in sessions
-    ]
+    return [s.summary() for s in sessions]
 
 
 def end_session(session_id: str) -> dict[str, Any] | None:
@@ -1251,6 +1423,8 @@ _DIRECT_ACTIVITIES: frozenset[str] = frozenset(
         "做午餐",
         "吃午餐",
         "做晚餐",
+        "帮忙备菜",
+        "拿饮料",
         "吃晚餐",
         "看书",
         "写日记",
@@ -1267,6 +1441,7 @@ _DIRECT_ACTIVITIES: frozenset[str] = frozenset(
         "午睡",
         "睡前阅读",
         "发呆",
+        "看窗外",
         "洗澡",
         "洗衣服",
         "晾衣服",
@@ -1319,9 +1494,13 @@ def direct_resident(
         target_room = (room or _activity_to_room(activity, resident) or "").strip() or resident.room
         if not any(r["id"] == target_room for r in ROOMS):
             raise ValueError(f"房间 '{target_room}' 不存在")
-        old_room = resident.room
-        resident.activity = activity
-        resident.room = target_room
+        if activity in {"做晚餐", "帮忙备菜", "拿饮料"} and target_room != "kitchen":
+            raise ValueError(f"{activity}需要在厨房进行")
+        cook = _available_cook(session, resident) if activity == "帮忙备菜" else None
+        if activity == "帮忙备菜" and cook is None:
+            raise ValueError("现在没有室友在做晚餐")
+        if (resident.activity, resident.room) != (activity, target_room):
+            _begin_activity(session, resident, activity, target_room, cook=cook)
 
         # If a reaction_fn is injected (tests), let the model add a one-liner;
         # otherwise we just write the player's intent back as the bubble.
@@ -1346,6 +1525,9 @@ def direct_resident(
         if not thought_text:
             thought_text = f"({resident.name}按玩家的意思做了这件事)"
         turns = [{"who": resident.name, "text": turn_text}]
+        roommate_dishes.record_promise(
+            session.dish_promises, turns, {resident.name: aid}, session.virtual_clock_minutes
+        )
         event = Event(
             seq=0,
             tick=session.tick_index,
@@ -1358,21 +1540,6 @@ def direct_resident(
             turns=turns,
             note=(note or f"玩家让 {resident.name} 去{_room_label(target_room)}{activity}"),
         )
-        if old_room != target_room:
-            # Also append a move event so the side panel reads like a journal:
-            # the player sees "X 去厨房做早餐" (move) followed by "X: …" (direct).
-            _append_event(
-                session,
-                Event(
-                    seq=0,
-                    tick=session.tick_index,
-                    at=time.time(),
-                    kind="move",
-                    actor_ids=[aid],
-                    room=target_room,
-                    note=f"{resident.name} 去{_room_label(target_room)}{activity}",
-                ),
-            )
         _append_event(session, event)
         # Bump mood a tiny amount — being directed is mildly annoying
         # (autonomy loss) but doing an activity you chose is mildly pleasant.
@@ -1398,18 +1565,12 @@ def tick(session_id: str, *, steps: int = 1) -> dict[str, Any] | None:
     steps = max(1, min(int(steps or 1), MAX_TICKS_PER_REQUEST))
     reaction_fn: Callable[[str], str] | None = getattr(session, "_reaction_fn", None)
     rng: random.Random = getattr(session, "_rng", None) or random.Random()
-    #: The deadline is anchored to ``opening_clock_minutes`` (set when the
-    #: session was created) and is *not* recomputed on every call — otherwise
-    #: each tick would push the deadline forward and the session would never
-    #: finish.
-    deadline = session.opening_clock_minutes + session.max_hours * 60
-
     for _ in range(steps):
         with session.lock:
             if session.settled:
                 break
             _advance_one_tick(session, rng=rng, reaction_fn=reaction_fn)
-            if session.virtual_clock_minutes >= deadline:
+            if session.virtual_clock_minutes >= session.deadline:
                 session.running = False
                 session.finished_at = time.time()
                 session.pending_tick = None
@@ -1426,13 +1587,18 @@ def _advance_one_tick(
     reaction_fn: Callable[[str], str] | None,
 ) -> None:
     session.tick_index += 1
-    session.virtual_clock_minutes += session.tick_minutes
+    # A duration need not be an exact multiple of the selected tick size.
+    session.virtual_clock_minutes = min(
+        session.virtual_clock_minutes + session.tick_minutes, session.deadline
+    )
 
-    # 1) every resident picks a new activity + room
+    # Collect dishes from finished dinners before any roommate picks their next activity.
     for resident in session.residents:
-        move_event = _step_resident(resident, session, rng)
-        if move_event is not None:
-            _append_event(session, move_event)
+        if resident.activity == "吃晚餐" and resident.activity_until <= session.virtual_clock_minutes:
+            session.dinner_dishes.add(resident.dinner_day)
+    # Settle cooks first so the meal is available to everyone deciding on this tick.
+    for resident in sorted(session.residents, key=lambda r: r.activity != "做晚餐"):
+        _step_resident(resident, session, rng)
 
     # 2) mood / relationships drift toward neutral
     _mood_decay(session)
@@ -1440,7 +1606,7 @@ def _advance_one_tick(
 
     # 3) every co-present pair *may* spark an interaction — dispatched
     # to a worker pool so a slow LLM does not block the front-end tick.
-    if session.virtual_clock_minutes >= session.opening_clock_minutes + session.max_hours * 60:
+    if session.virtual_clock_minutes >= session.deadline:
         return
     if session.pending_tick is not None:
         if time.monotonic() - session.pending_since <= _INTERACTION_TIMEOUT:
@@ -1589,6 +1755,10 @@ def _apply_interaction(
         tick=tick_idx,
     )
     remember(session, a, b, parsed, tick_idx)
+    if a.name != b.name:
+        roommate_dishes.record_promise(
+            session.dish_promises, lines, {a.name: a.agent_id, b.name: b.agent_id}, clock
+        )
     _append_event(
         session,
         Event(
@@ -1630,7 +1800,9 @@ def _trigger_interaction(
 
 def _append_event(session: RoommateSession, event: Event) -> None:
     if not event.virtual_clock:
-        event.virtual_clock = _format_clock(session.opening_clock_minutes + event.tick * session.tick_minutes)
+        # Older interactions use their original tick. The final tick can be shorter.
+        clock = session.opening_clock_minutes + event.tick * session.tick_minutes
+        event.virtual_clock = _format_clock(min(clock, session.deadline))
     session.last_seq += 1
     event.seq = session.last_seq
     session.events.append(event)
@@ -1674,6 +1846,8 @@ def handle_get(path: str, query: dict[str, Any] | None = None) -> tuple[dict[str
             return {
                 "max_agents": MAX_AGENTS,
                 "min_agents": MIN_AGENTS,
+                "supports_start_hour": True,
+                "default_start_hour": DEFAULT_START_HOUR,
                 "default_tick_minutes": DEFAULT_TICK_MINUTES,
                 "default_max_hours": DEFAULT_MAX_HOURS,
                 "max_ticks_per_request": MAX_TICKS_PER_REQUEST,
@@ -1705,6 +1879,7 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
                 city=str(payload.get("city") or ""),
                 agent_ids=[int(i) for i in (payload.get("agent_ids") or [])],
                 vibe=str(payload.get("vibe") or ""),
+                start_hour=payload.get("start_hour", DEFAULT_START_HOUR),
                 tick_minutes=int(payload.get("tick_minutes") or DEFAULT_TICK_MINUTES),
                 max_hours=int(payload.get("max_hours") or DEFAULT_MAX_HOURS),
             ), 200
@@ -1747,6 +1922,7 @@ def handle_post(path: str, payload: dict[str, Any]) -> tuple[dict[str, Any], int
 
 __all__ = [
     "DEFAULT_MAX_HOURS",
+    "DEFAULT_START_HOUR",
     "DEFAULT_TICK_MINUTES",
     "MAX_AGENTS",
     "MAX_TICKS_PER_REQUEST",

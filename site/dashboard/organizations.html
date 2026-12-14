@@ -8,94 +8,289 @@
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/organizations.css" />
+  <link rel="stylesheet" href="/site/dashboard/organization-residents.css" />
+  <link rel="stylesheet" href="/site/dashboard/organization-budget.css" />
+  <link rel="stylesheet" href="/site/dashboard/organization-institutions.css" />
   <link rel="stylesheet" href="/site/brand.css" />
   <link rel="stylesheet" href="/site/city-lab.css" />
   <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png" />
 </head>
 <body class="studio-body">
   <main class="studio-shell org-shell">
-    <header class="studio-top">
-      <div class="brand">
-        <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
-        <div class="brand-copy">
-          <p class="kicker">GAWorld · Organizations</p>
-          <h1>组织：共同生活，共同承担</h1>
-          <p class="sub">为社区分配有限资源，为企业登记岗位与工资。身份、规则、账目和历史随本世界保存。</p>
+    <header class="org-cover">
+      <div class="org-heading" data-pane-set="community">
+        <p class="kicker">GAWorld · Organizations</p>
+        <h1>社区组织与企业</h1>
+        <p>组建团队、分配资助，或经营一家提供工作岗位的企业。</p>
+        <div class="org-links">
+          <button class="button" type="button" id="orgNew" disabled aria-haspopup="dialog">创建组织</button>
+          <a href="../../docs/guides/ORGANIZATIONS_TUTORIAL.md" target="_blank" rel="noopener">使用教程 ↗</a>
         </div>
       </div>
-      <div class="top-actions">
-        <button class="button" id="orgDownload" type="button" disabled>下载完成日指标 JSON</button>
-        <button class="button" id="orgRefresh" type="button">刷新记录</button>
+      <div class="org-heading" data-pane-set="university" hidden>
+        <p class="kicker">GAWorld · University</p>
+        <h1 data-i18n="org.campus">大学教务</h1>
+        <p data-i18n="org.campusIntro">查看招生名额、课程与实习安排，跟进每届学生的毕业去向。</p>
+        <div class="org-links">
+          <button class="button" type="button" id="uniManage" disabled aria-haspopup="dialog" data-i18n="org.studentDesk">查询与办理学籍</button>
+          <a href="../../docs/guides/SCHOOL_SYSTEM.md" target="_blank" rel="noopener" data-i18n="org.guide">使用教程 ↗</a>
+        </div>
+      </div>
+      <div class="org-heading" data-pane-set="tv" hidden>
+        <p class="kicker">GAWorld · Television</p>
+        <h1 data-i18n="org.newsroom">电视台</h1>
+        <p data-i18n="org.tvIntro">编写本地新闻，查看每条播报有哪些模拟居民收看。</p>
+        <div class="org-links">
+          <button class="button" type="button" id="tvCompose" disabled aria-haspopup="dialog" data-i18n="org.compose">编写播报</button>
+          <a href="../../docs/design/PUBLIC_MEDIA_DESIGN.md" target="_blank" rel="noopener" data-i18n="org.mediaGuide">了解如何播报 ↗</a>
+        </div>
+      </div>
+      <img src="/site/dashboard/organization-street.svg" alt="" />
+      <div class="org-tabs" role="tablist" aria-label="组织" data-i18n-aria="nav.organizations">
+        <button type="button" role="tab" id="orgCommunityTab" data-view="community" aria-selected="true" aria-controls="orgCommunity" data-i18n="org.community">社区与企业</button>
+        <button type="button" role="tab" id="orgUniversityTab" data-view="university" aria-selected="false" tabindex="-1" aria-controls="orgUniversity" data-i18n="org.university">大学</button>
+        <button type="button" role="tab" id="orgTvTab" data-view="tv" aria-selected="false" tabindex="-1" aria-controls="orgTv" data-i18n="org.newsroom">电视台</button>
       </div>
     </header>
-
-    <p id="orgStatus" class="org-status" role="status" aria-live="polite">正在读取当前世界的组织……</p>
+    <div id="orgCommunity" role="tabpanel" aria-labelledby="orgCommunityTab">
+    <div class="org-bar">
+      <div class="org-status">
+        <span id="orgStatus" role="status">正在读取当前世界的组织……</span>
+        <a id="orgSettingsLink" href="/console#settings?tab=organizations" target="_top" hidden>打开配置</a>
+        <a id="orgRunLink" href="/console#dashboard" target="_top" hidden>打开运行面板</a>
+      </div>
+      <div class="org-tools">
+        <button class="button" id="orgRefresh" type="button">刷新记录</button>
+        <button class="button" id="orgDownload" type="button" disabled>下载已结算日期的指标（JSON）</button>
+      </div>
+    </div>
     <div class="org-board">
       <aside class="org-sidebar">
         <section class="panel">
           <div class="org-section-head"><h2>本世界的组织</h2><span id="orgCount" class="org-counter">—</span></div>
+          <div class="org-filters" id="orgFilters">
+            <label class="org-search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+              <input type="search" id="orgSearch" placeholder="名称、代号或负责人" aria-label="搜索组织名称、代号或负责人" />
+            </label>
+            <select id="orgFilter" aria-label="按类型或状态筛选组织">
+              <option value="">全部</option><option value="community">社区</option><option value="company">企业</option>
+              <option value="pending">待创建</option><option value="open">运行中</option><option value="closed">已关闭</option>
+            </select>
+          </div>
           <div id="orgList" class="org-list"></div>
         </section>
-        <section class="panel org-create">
-          <h2>创建组织</h2>
-          <p class="org-note">先登记制度与资金来源。创建命令将在日边界执行，初始资金只发放一次。</p>
-          <form id="orgCreateForm">
-            <fieldset id="orgCreateFields">
-              <label class="field"><span>组织模板</span><select name="kind" id="orgKind"><option value="community">社区资源分配组织</option><option value="company">企业</option></select></label>
-              <label class="field"><span>稳定组织 ID</span><input name="organization_id" required placeholder="例如：mutual-aid" pattern="[A-Za-z0-9_-]+" maxlength="80" /></label>
-              <label class="field"><span>名称</span><input name="name" required maxlength="120" placeholder="例如：河畔互助会" /></label>
-              <label class="field"><span>目标</span><textarea name="goal" rows="2" placeholder="这个组织共同承担什么？"></textarea></label>
-              <div class="org-form-row">
-                <label class="field"><span>负责人居民 ID</span><input name="leader_id" type="number" min="1" step="1" required /></label>
-                <label class="field"><span>初始资金（元）</span><input name="initial_balance" type="text" inputmode="decimal" value="0" required /></label>
+        <details class="panel org-create" id="orgFoundPanel" hidden>
+          <summary>代居民发起互助会</summary>
+          <p class="org-note">发起人担任首任负责人。招募达到约定人数后才成立，起始余额为零。</p>
+          <form id="orgFoundForm">
+            <fieldset id="orgFoundFields" disabled>
+              <label class="field"><span>发起人居民编号</span><input type="number" min="1" name="agent_id" required /></label>
+              <label class="field"><span>组织代号</span><input name="organization_id" required pattern="[A-Za-z0-9_\-]+" maxlength="80" /></label>
+              <label class="field"><span>互助会名称</span><input name="name" required maxlength="120" /></label>
+              <label class="field"><span>共同目标</span><textarea name="goal" required rows="2" maxlength="500"></textarea></label>
+              <label class="field"><span>资助规则</span><select name="rule"><option value="equal_split">等额分配</option><option value="need_first">困难优先</option></select></label>
+              <label class="field"><span>治理方式</span><select name="mode"><option value="member_vote">成员表决</option><option value="leader">负责人决策</option></select></label>
+              <button class="button primary" type="submit">提交结社倡议</button>
+            </fieldset>
+          </form>
+        </details>
+      </aside>
+
+      <dialog id="orgCreateDialog" class="org-create" aria-labelledby="orgCreateTitle">
+        <div class="org-section-head">
+          <h2 id="orgCreateTitle">创建组织</h2>
+          <button type="button" class="button" id="orgDismiss">关闭</button>
+        </div>
+        <form id="orgCreateForm">
+          <fieldset id="orgCreateFields" disabled>
+            <div class="org-form-row">
+              <label class="field"><span>组织类型</span><select name="kind" id="orgKind"><option value="community">社区资助组织</option><option value="company">企业</option></select></label>
+              <label class="field"><span>名称</span><input id="orgName" name="name" required maxlength="120" placeholder="例如：河畔互助会" /></label>
+            </div>
+            <div class="org-form-row">
+              <label class="field"><span>组织代号</span><input name="organization_id" required placeholder="例如：mutual-aid" pattern="[A-Za-z0-9_\-]+" maxlength="80" title="只能使用字母、数字、下划线和短横线" /></label>
+              <label class="field"><span>目标（选填）</span><input name="goal" maxlength="2000" placeholder="这个组织共同承担什么？" /></label>
+            </div>
+            <label class="field"><span data-i18n="org.leaderNumber">负责人的居民编号（必填）</span><input name="leader_id" type="number" min="1" step="1" required /></label>
+            <label class="field"><span data-i18n="org.memberNumbers">其他成员的居民编号（选填，用逗号分隔）</span><input name="member_ids" placeholder="例如：2, 3, 4" /></label>
+            <div class="org-form-row">
+              <label class="field"><span>初始资金（元）</span><input name="initial_balance" type="text" inputmode="decimal" value="0" required /></label>
+              <label class="field"><span>拨款来源</span><select name="funding_source" id="orgFunding"><option value="government">政府资金账户</option><option value="firms">企业资金账户</option></select></label>
+              <label class="field"><span id="orgRuleLabel">资助规则</span><select name="rule" id="orgCreateRule"></select></label>
+              <label class="field" id="orgCapField"><span>单人资助上限（元）</span><input name="cap" type="text" inputmode="decimal" value="100" placeholder="留空不设上限" /></label>
+            </div>
+            <details id="orgAdvanced">
+              <summary>更多设置</summary>
+              <div class="org-form-row" id="orgEligibility">
+                <label class="field"><span>资助范围</span><select name="members_only"><option value="true">仅限成员</option><option value="false">所有居民</option></select></label>
+                <label class="field"><span>最低年龄（岁）</span><input name="min_age" type="number" min="0" max="150" step="1" value="18" required /></label>
               </div>
-              <label class="field"><span>成员居民 ID（逗号分隔）</span><input name="member_ids" placeholder="例如：2, 3, 4" /></label>
-              <label class="field"><span>拨款来源</span><select name="funding_source" id="orgFunding"><option value="government">政府部门池</option><option value="firms">企业部门池</option></select></label>
-              <label class="field"><span>决策规则</span><select name="rule" id="orgCreateRule"></select></label>
-              <label class="field" id="orgCapField"><span>单人资助上限（元）</span><input name="cap" type="text" inputmode="decimal" value="100" /></label>
               <div class="org-form-row">
-                <label class="field"><span>决策间隔（天）</span><input name="decision_interval" type="number" min="1" step="1" value="1" /></label>
-                <label class="field"><span>组织随机种子</span><input name="seed" type="number" step="1" value="42" /></label>
+                <label class="field"><span>决策间隔（天）</span><input name="decision_interval" type="number" min="1" step="1" value="1" required /></label>
+                <label class="field"><span>组织随机种子</span><input name="seed" type="number" step="1" value="42" required /></label>
               </div>
-              <button class="button primary" type="submit">排队创建组织</button>
+            </details>
+            <p id="orgCreateReview" class="org-note" aria-live="polite"></p>
+            <p id="orgCreateError" role="alert"></p>
+            <button class="button primary" type="submit">提交创建申请</button>
+          </fieldset>
+        </form>
+      </dialog>
+
+      <div class="org-main" id="orgMain">
+        <section class="panel" id="orgPreview" hidden></section>
+        <section class="panel" id="orgCharterPanel" hidden>
+          <div class="org-section-head"><h2>居民结社倡议</h2></div>
+          <div id="orgCharters"></div>
+          <form id="orgCharterForm" hidden>
+            <fieldset id="orgCharterFields" disabled>
+              <label class="field"><span>招募中的倡议</span><select name="organization_id" id="orgCharterId" required></select></label>
+              <div class="org-form-row">
+                <label class="field"><span>居民编号</span><input type="number" name="agent_id" min="1" required /></label>
+                <label class="field"><span>选择</span><select name="choice" required><option value="">请选择</option><option value="join">加入</option><option value="decline">拒绝</option><option value="withdraw">撤回签署</option></select></label>
+              </div>
+              <p class="org-note">发起人撤回会取消整项倡议。其余居民可以撤回自己的签署。</p>
+              <button class="button" type="submit">代居民回应倡议</button>
             </fieldset>
           </form>
         </section>
-      </aside>
-
-      <div class="org-main">
-        <section class="panel org-detail-panel">
-          <div id="orgDetail"><div class="org-empty">选择一个组织，查看账户、成员与实际执行记录。</div></div>
+        <section class="panel org-detail-panel" id="orgDetailPanel" hidden>
+          <div id="orgDetail"></div>
+          <div id="orgBudget" hidden></div>
         </section>
         <section class="panel" id="orgOperations" hidden>
-          <div class="org-section-head"><h2>提交管理命令</h2><span class="org-boundary">下一日边界生效</span></div>
+          <div class="org-section-head"><h2>管理这个组织</h2><span class="org-boundary">下一个模拟日开始时处理</span></div>
           <form id="orgCommandForm">
             <fieldset id="orgCommandFields">
               <label class="field"><span>操作</span><select name="type" id="orgCommandType"></select></label>
               <div id="orgCommandInputs" class="org-command-inputs"></div>
-              <button class="button primary" type="submit">提交并排队</button>
+              <button class="button primary" type="submit">提交管理申请</button>
             </fieldset>
           </form>
-          <p class="org-note">居民编号只在当前世界有效。负责人离开前须先交接；关闭组织会保留账目与已有义务。</p>
+          <p class="org-note" id="orgFeedback" role="status"></p>
+          <p class="org-note">请使用当前世界的居民编号。负责人要先交接才能离开。组织关闭后，账目和已有义务仍会保留。</p>
         </section>
         <section class="panel">
-          <div class="org-section-head"><h2>命令队列</h2><span class="org-boundary">排队 ≠ 已执行</span></div>
-          <p class="org-note">未启用组织或未运行时，命令等待下一次启用组织的运行。已应用与拒绝结果均保留。</p>
+          <div class="org-section-head">
+            <h2>申请与处理结果</h2>
+            <select id="orgReceiptFilter" aria-label="筛选申请记录">
+              <option value="">全部记录</option><option value="selected">所选组织</option><option value="pending">待处理</option>
+              <option value="applied">已应用</option><option value="rejected">已拒绝</option>
+            </select>
+          </div>
           <div id="orgCommands" class="org-command-list"></div>
+          <button type="button" class="button" id="orgMore" hidden>显示更多记录</button>
         </section>
         <section class="panel" id="orgHistoryPanel" hidden>
-          <div class="org-section-head"><h2>决策与交易历史</h2><span class="org-boundary">实际持久记录</span></div>
+          <div class="org-section-head"><h2>决策与交易历史</h2><span class="org-boundary">已保存的模拟记录</span></div>
           <div id="orgHistory" class="org-history"></div>
         </section>
       </div>
     </div>
     <footer class="studio-foot">
-      <span>运行范围：单机逐 tick、按日快进；月 / 年快进与分布式世界暂不支持。</span>
-      <a href="../../docs/guides/ORGANIZATIONS_TUTORIAL.md" target="_blank" rel="noopener">组织使用教程 ↗</a>
+      <span>请在单机上逐步模拟或按日快进。暂不支持按月或按年快进，也不支持分布式世界。</span>
+      <span>日终结算完成后，可下载当日累计指标。</span>
     </footer>
+    </div>
+    <div id="orgInstitutions" hidden>
+      <div class="org-bar">
+        <div class="org-status">
+          <span id="instStatus" role="status"></span>
+          <button id="instEnable" class="org-link" type="button" hidden></button>
+          <a id="instRun" href="/console#dashboard" target="_top" data-i18n="org.run" hidden>打开运行面板</a>
+        </div>
+        <div class="org-tools">
+          <a class="org-link" id="instSettings" target="_top" hidden></a>
+          <button class="button" id="instRefresh" type="button" data-i18n="org.refresh">刷新记录</button>
+        </div>
+      </div>
+      <div class="org-feedback" id="instFeedback" role="status" hidden></div>
+      <div class="org-command-list" id="instReceipts" hidden></div>
+      <div class="org-board" id="orgUniversity" role="tabpanel" aria-labelledby="orgUniversityTab" hidden>
+        <aside class="org-sidebar">
+          <section class="panel">
+            <div class="org-section-head"><h2 data-i18n="org.directory">院校与专业</h2><span id="uniCount" class="org-counter"></span></div>
+            <label class="field"><input type="search" id="uniSearch" placeholder="搜索院校、院系或专业" aria-label="搜索院校、院系或专业" data-i18n-placeholder="org.search" data-i18n-aria="org.search" /></label>
+            <div class="org-list" id="uniList"></div>
+          </section>
+        </aside>
+        <div class="org-main" id="uniMain"></div>
+      </div>
+      <div class="org-board" id="orgTv" role="tabpanel" aria-labelledby="orgTvTab" hidden>
+        <aside class="org-sidebar">
+          <section class="panel">
+            <div class="org-section-head"><h2 data-i18n="org.stations">本地电视台</h2><span id="tvCount" class="org-counter"></span></div>
+            <div class="org-list" id="tvList"></div>
+            <div id="tvProfile"></div>
+          </section>
+        </aside>
+        <div class="org-main" id="tvMain">
+          <section class="panel">
+            <div class="org-section-head">
+              <h2 data-i18n="org.archive">播报记录</h2>
+              <form id="tvFilter">
+                <input id="tvDay" type="number" min="1" max="1000000000" placeholder="模拟日" aria-label="模拟日" data-i18n-placeholder="org.simDay" data-i18n-aria="org.simDay" />
+                <button class="button" type="submit" data-i18n="org.filter">筛选</button>
+                <button class="org-link" type="reset" data-i18n="org.allDays">全部</button>
+              </form>
+            </div>
+            <div id="tvArchive"></div>
+            <button class="org-link" type="button" id="tvMore" hidden data-i18n="org.more">加载更多</button>
+          </section>
+        </div>
+      </div>
+    </div>
+    <dialog class="org-create org-institution-dialog" id="uniDialog" aria-labelledby="uniDialogTitle">
+      <div class="org-section-head">
+        <h2 id="uniDialogTitle" data-i18n="org.studentDesk">查询与办理学籍</h2>
+        <button class="button" type="button" data-close data-i18n="org.close">关闭</button>
+      </div>
+      <form id="uniLookup">
+        <label class="field"><span data-i18n="org.resident">居民编号</span><input name="agent_id" type="number" min="1" required /></label>
+        <button class="button" type="submit" data-i18n="org.lookup">查询</button>
+      </form>
+      <div id="uniStudent" role="status"></div>
+      <form id="uniChange" hidden>
+        <fieldset>
+          <label class="field"><span data-i18n="org.action">办理事项</span><select id="uniAction" required></select></label>
+          <label class="field" id="uniTargetField"><span id="uniTargetLabel"></span><select id="uniTarget"></select></label>
+          <p class="org-note" id="uniHint"></p>
+          <button class="button primary" type="submit" data-i18n="org.submit">提交申请</button>
+        </fieldset>
+      </form>
+      <p role="alert" class="org-error" id="uniError"></p>
+    </dialog>
+    <dialog class="org-create org-institution-dialog" id="tvDialog" aria-labelledby="tvDialogTitle">
+      <div class="org-section-head">
+        <h2 id="tvDialogTitle" data-i18n="org.compose">编写播报</h2>
+        <button class="button" type="button" data-close data-i18n="org.close">关闭</button>
+      </div>
+      <form id="tvForm">
+        <fieldset>
+          <p id="tvChannel"></p>
+          <label class="field"><span data-i18n="org.headline">新闻标题</span><input name="title" required maxlength="160" /></label>
+          <label class="field"><span data-i18n="org.body">播报正文</span><textarea name="body" rows="4" maxlength="4000"></textarea></label>
+          <div class="org-form-row">
+            <label class="field"><span data-i18n="org.topic">主题</span><select name="topic" required></select></label>
+            <label class="tv-broadcast"><input type="checkbox" name="broadcast" /><span data-i18n="org.broadcast">全市广播</span></label>
+            <label class="field"><span data-i18n="org.tone">语气（负面 −1 到正面 1）</span><input name="tone" type="number" min="-1" max="1" step="any" value="0" required /></label>
+            <label class="field"><span data-i18n="org.importance">重要性（0 到 1）</span><input name="importance" type="number" min="0" max="1" step="any" value="0.5" required /></label>
+          </div>
+          <p class="org-note" id="tvAudience"></p>
+          <p class="org-note" id="tvHint"></p>
+          <button class="button primary" type="submit" data-i18n="org.publish">提交播报</button>
+        </fieldset>
+      </form>
+      <p role="alert" class="org-error" id="tvError"></p>
+    </dialog>
   </main>
   <script src="/site/dashboard/i18n.js"></script>
   
-  <script src="/site/dashboard/_button-busy.js"></script><script src="/site/dashboard/organizations.js"></script>
+  <script src="/site/dashboard/_button-busy.js"></script>
+  <script src="/site/dashboard/organization-residents.js"></script>
+  <script src="/site/dashboard/organization-budget.js"></script>
+  <script src="/site/dashboard/organizations.js"></script>
+  <script type="module" src="/site/dashboard/organization-institutions.js"></script>
 </body>
 </html>

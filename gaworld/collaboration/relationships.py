@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 from gaworld.collaboration.models import utc_now
+from gaworld.social.friendships import FRIEND_SCORE
+from gaworld.social.friendships import merge_persisted_agent_edges as merge_persisted_agent_edges
 from gaworld.social.network import ensure_relationship_schema, role_config
 
 
@@ -130,6 +132,12 @@ class RelationshipService:
         ensure_relationship_schema(record, role=role, kind="agent", tie_origin="dashboard")
         record["kind"] = "agent"
         record["role"] = role
+        if record.pop("dormant", False):
+            # A dashboard friendship takes effect on the next simulation start.
+            record.update(last_contact_day=0, last_interaction_day=0)
+            record.pop("last_encounter_day", None)
+        if "friendship_score" in record:
+            record["friendship_score"] = FRIEND_SCORE
         if existing_role in {"", "acquaintance"}:
             defaults = role_config(role)
             record["channels"] = list(defaults["channels"])
@@ -198,32 +206,3 @@ class RelationshipService:
                     os.replace(restore, paths[agent_id])
             raise
         return result
-
-
-def merge_persisted_agent_edges(agents: list[dict[str, Any]]) -> None:
-    for agent in agents:
-        if not isinstance(agent.get("social_neighbors"), list):
-            agent["social_neighbors"] = []
-    by_id = {int(agent["id"]): agent for agent in agents}
-    edges: set[tuple[int, int]] = set()
-    for agent in agents:
-        left = int(agent["id"])
-        relationships = agent.get("relationships", {})
-        if not isinstance(relationships, dict):
-            continue
-        for raw_peer, record in relationships.items():
-            if not isinstance(record, dict) or record.get("kind", "agent") != "agent":
-                continue
-            try:
-                right = int(raw_peer)
-            except (TypeError, ValueError):
-                continue
-            if right in by_id and right != left:
-                edges.add(tuple(sorted((left, right))))
-    for left, right in sorted(edges):
-        left_neighbors = by_id[left].setdefault("social_neighbors", [])
-        right_neighbors = by_id[right].setdefault("social_neighbors", [])
-        if right not in left_neighbors:
-            left_neighbors.append(right)
-        if left not in right_neighbors:
-            right_neighbors.append(left)

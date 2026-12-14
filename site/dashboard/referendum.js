@@ -92,7 +92,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       state.maxAgents = data.max_agents || 14;
       sel.innerHTML = gwHTML(state.motions
         .map((m) => `<option value="${esc(m.id)}">${esc(m.emoji + " " + m.title)}</option>`)
-        .join("") + `<option value="${CUSTOM}">✍️ ${esc(t("vote.custom_option", "自己写一个议案…"))}</option>`);
+        .join("") + `<option value="${CUSTOM}">✍️ ${esc(t("vote.custom_option", "自定义议案…"))}</option>`);
       renderMotionText();
     } catch (err) {
       sel.innerHTML = gwHTML(`<option value="">${esc(String(err))}</option>`);
@@ -105,7 +105,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     $("#vCustomBlock").hidden = !custom;
     const found = state.motions.find((m) => m.id === id);
     $("#vMotionText").textContent = custom
-      ? t("vote.custom_hint", "写清楚投什么、谁得利、谁吃亏。")
+      ? t("vote.custom_hint", "写明议案的内容，以及它会如何影响不同居民。")
       : (found ? found.text : "");
   }
 
@@ -169,7 +169,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
   // -- the run ------------------------------------------------------------
   async function startRun() {
-    if (state.picked.size < 2) return setStatus(t("vote.need_two", "至少选两个人才叫表决"), true);
+    if (state.picked.size < 2) return setStatus(t("vote.need_two", "请至少选择两位居民参与表决。"), true);
     const id = $("#vMotion").value;
     const body = {
       city: state.city,
@@ -181,7 +181,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       body.custom = { title: $("#vCustomTitle").value.trim(), text: $("#vCustomText").value };
     }
 
-    $("#vRunBtn").disabled = true;
     state.runRelease = setButtonBusy($("#vRunBtn"), "vote.running", "表决中…");
     setProgress(0);
     setStatus(t("vote.running", "表决中…"));
@@ -257,14 +256,14 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       <span class="tally">${esc(t("vote.for", "支持"))} ${pub["支持"] || 0} ·
         ${esc(t("vote.against", "反对"))} ${pub["反对"] || 0} ·
         ${esc(t("vote.abstain", "弃权"))} ${pub["弃权"] || 0}</span>
-      <span class="swing">${esc(t("vote.swing", "较私下表态"))} ${stats.swing > 0 ? "+" : ""}${stats.swing} ·
+      <span class="swing">${esc(t("vote.swing", "支持票净变化"))} ${stats.swing > 0 ? "+" : ""}${stats.swing} ·
         ${stats.flips} ${esc(t("vote.flipped", "人改票"))}</span>
-      ${run.campaign ? `<span class="campaign">${esc(t("vote.campaign_used", "宣传口径"))}：「${esc(run.campaign)}」</span>` : ""}
+      ${run.campaign ? `<span class="campaign">${esc(t("vote.campaign_used", "本次展示的宣传语"))}：「${esc(run.campaign)}」</span>` : ""}
     `);
 
     $("#vBars").innerHTML = gwHTML([
-      stanceBar(t("vote.private", "私下"), stats.private || {}, stats.total),
-      stanceBar(t("vote.public", "正式"), pub, stats.total),
+      stanceBar(t("vote.private", "私下表态"), stats.private || {}, stats.total),
+      stanceBar(t("vote.public", "正式投票"), pub, stats.total),
     ].join(""));
 
     const flips = run.flips || [];
@@ -292,7 +291,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           <p class="detail">${esc(v.job || "")}${v.residence ? " · " + esc(v.residence) : ""}</p>
           ${pubV.say ? `<p class="say">「${esc(pubV.say)}」</p>` : ""}
           <footer>
-            <span class="belief">${esc(t("vote.private", "私下"))} ${esc(priv.stance || "—")} → ${esc(pubV.stance || "—")}</span>
+            <span class="belief">${esc(t("vote.private", "私下表态"))} ${esc(priv.stance || "—")} → ${esc(pubV.stance || "—")}</span>
             <span class="help">${esc(t("vote.strength", "坚定度"))} ${pubV.strength == null ? "—" : pubV.strength}</span>
           </footer>
         </article>`;
@@ -318,7 +317,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
     return `<div class="vote-bar">
       <span class="label">${esc(label)}</span>
       <span class="track">${parts}</span>
-      <span class="n">${esc(t("vote.avg_strength", "坚定度"))} ${counts.avg_strength == null ? "—" : counts.avg_strength}</span>
+      <span class="n">${esc(t("vote.avg_strength", "平均坚定度"))} ${counts.avg_strength == null ? "—" : counts.avg_strength}</span>
     </div>`;
   }
 

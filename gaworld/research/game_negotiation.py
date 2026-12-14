@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import re
 from typing import Any
 
@@ -62,13 +63,10 @@ def decision(value: Any, session: dict[str, Any], rid: str) -> dict[str, Any]:
                 raise ValueError("只能修改自己提出的提案；请另建提案")
         else:
             proposal = session.get("proposals", {}).get(pid)
-            try:
-                version = int(value.get("proposal_version", 0))
-            except (ValueError, TypeError) as exc:
-                raise ValueError("提案版本无效") from exc
-            if not proposal or proposal["version"] != version:
+            version = value.get("proposal_version")
+            if not proposal or str(version) != str(proposal["version"]):
                 raise ValueError("请明确回应当前有效的提案版本")
-            result["proposal_version"] = version
+            result["proposal_version"] = proposal["version"]
     if intent == "withdraw" and rid not in session["spec"]["negotiation"]["withdrawal_roles"]:
         raise ValueError("本角色没有登记的退出权限")
     target = str(value.get("target_role_id", ""))
@@ -81,21 +79,41 @@ def decision(value: Any, session: dict[str, Any], rid: str) -> dict[str, Any]:
         raise ValueError("披露信息须为id列表")
     role = next(r for r in session["spec"]["roles"] if r["id"] == rid)
     known = {f["id"]: f for f in role.get("private_facts", [])}
-    if any(fid not in known or not known[fid]["disclosable"] for fid in facts):
+    if any(not isinstance(fid, str) or fid not in known or not known[fid]["disclosable"] for fid in facts):
         raise ValueError("不能披露不存在或受限制的私密事实")
     result["disclose_fact_ids"] = list(dict.fromkeys(facts))
     return result
 
 
-def settle(session: dict[str, Any]) -> None:
-    policy = session["spec"]["negotiation"]
-    proposals = session.setdefault("proposals", {})
+def preview(session: dict[str, Any]) -> dict[str, Any]:
+    """Compute the public result for the facilitator without publishing a pending round."""
     decisions = {
-        rid: move.get("decision", {"intent": "maintain"}) for rid, move in session["actions"].items()
+        rid: move.get("decision", {"intent": "maintain"})
+        for rid, move in session["actions"].items()
+        if not move.get("skipped")
     }
+    disclosed = dict(session.get("disclosed_facts", {}))
+    for role in session["spec"]["roles"]:
+        rid = role["id"]
+        selected = decisions.get(rid, {}).get("disclose_fact_ids", [])
+        for fact in role.get("private_facts", []):
+            if fact["disclosable"] and fact["id"] in selected:
+                disclosed.setdefault(
+                    f"{rid}:{fact['id']}",
+                    {"role_id": rid, "text": fact["text"], "round": session["round_index"]},
+                )
+    last = session["round_index"] + 1 >= len(session["spec"]["rounds"])
+    if session["spec"].get("game_type") == "scenario":
+        return {
+            "disclosed_facts": disclosed,
+            "decision_errors": [],
+            "outcome": {**session["outcome"], "kind": "completed" if last else "ongoing"},
+        }
+    policy = session["spec"]["negotiation"]
+    proposals = copy.deepcopy(session.get("proposals", {}))
     proposed_ids = [d["proposal_id"] for d in decisions.values() if d["intent"] == "propose"]
     collisions = {pid for pid in proposed_ids if proposed_ids.count(pid) > 1}
-    session["decision_errors"] = [
+    errors = [
         {
             "role_id": rid,
             "proposal_id": d["proposal_id"],
@@ -131,15 +149,14 @@ def settle(session: dict[str, Any]) -> None:
                 if rid not in p[field]:
                     p[field].append(rid)
                 p[opposite] = [r for r in p[opposite] if r != rid]
-        role = next(r for r in session["spec"]["roles"] if r["id"] == rid)
-        for fact in role.get("private_facts", []):
-            if fact["id"] in d.get("disclose_fact_ids", []):
-                key = f"{rid}:{fact['id']}"
-                session.setdefault("disclosed_facts", {})[key] = {
-                    "role_id": rid,
-                    "text": fact["text"],
-                    "round": session["round_index"],
-                }
+            elif p:
+                errors.append(
+                    {
+                        "role_id": rid,
+                        "proposal_id": d["proposal_id"],
+                        "reason": f"提案 {p['id']} 在本轮更新至 v{p['version']}，对 v{d['proposal_version']} 的决定未生效。请重新核对条款。",
+                    }
+                )
     required = set(policy["required_roles"])
     accepted = [p for p in proposals.values() if required <= set(p["accepted_by"])]
     issues = set(policy["issues"] or ["main"])
@@ -157,9 +174,21 @@ def settle(session: dict[str, Any]) -> None:
         kind = "shelved"
     elif kind != "agreement" and all(decisions.get(rid, {}).get("intent") == "defer" for rid in required):
         kind = "deferred"
-    session["outcome"] = {
+    elif kind == "ongoing" and last:
+        kind = "unresolved"
+    outcome = {
         "kind": kind,
         "agreements": [p["id"] for p in accepted],
         "unresolved_issues": sorted(issues - covered),
         "source": "registered_rules",
     }
+    return {
+        "proposals": proposals,
+        "decision_errors": errors,
+        "disclosed_facts": disclosed,
+        "outcome": outcome,
+    }
+
+
+def settle(session: dict[str, Any]) -> None:
+    session.update(preview(session))

@@ -466,3 +466,51 @@ def test_current_sample_change_records_original_population(workspace):
     child = study.load_study(result["study_id"])
     assert child.protocol_changes["sample"]["before"]["agent_ids"] == [8]
     assert child.protocol_changes["sample"]["after"]["agent_ids"] == [1]
+
+
+@pytest.mark.parametrize("kind", ["repeat", "design"])
+def test_hypothesis_follow_up_creates_reviewable_child(workspace, kind):
+    p = protocol_data()
+    p.update(execution_mode="tick", purpose="confirmatory")
+    h = p["hypotheses"][0]
+    h2 = {**h, "id": "H2", "statement": "Second hypothesis"}
+    p["hypotheses"].append(h2)
+    row = {**h2, "verdict": "inconclusive", "seeds_with_data": 1, "effects": [{"seed": 42, "effect": 0.02}]}
+    record = save_study(protocol=p, evaluation={"hypotheses": [row]}, stage="reported")
+    original = study.load_study(record.id).to_dict()
+    change = {"repetitions": 3} if kind == "repeat" else {"changes": {"statement": "Revised H2"}}
+    payload = {"request_id": "same-form", "follow_up": {"kind": kind, "hypothesis_id": "H2", **change}}
+    result, status = api.handle_post(f"/api/research/studies/{record.id}/revise", payload)
+    assert status == 200, result
+    child = study.load_study(result["study_id"])
+    retried, status = api.handle_post(f"/api/research/studies/{record.id}/revise", payload)
+    assert status == 200 and retried["study_id"] == child.id
+    assert len(study.list_studies()) == 2
+    assert child.protocol_changes.get("follow_up") == {"hypothesis_id": "H2", "kind": kind}
+    assert child.protocol["hypotheses"][0] == h
+    if kind == "repeat":
+        assert child.protocol["validity"]["seeds"] == [42, 43, 44]
+    else:
+        assert child.protocol["hypotheses"][1]["statement"] == "Revised H2"
+    assert child.stage == "protocol" and not child.runs and not child.approval
+    assert child.parent_study_id == record.id and child.preflight
+    assert study.load_study(record.id).to_dict() == original
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"kind": "repeat", "hypothesis_id": "H1", "repetitions": 1},
+        {"kind": "repeat", "hypothesis_id": "H1", "repetitions": 2000},
+        {"kind": "repeat", "hypothesis_id": "absent", "repetitions": 2},
+        {"kind": "design", "hypothesis_id": "H1", "changes": {"control": "treat"}},
+        {"kind": "design", "hypothesis_id": "H1", "changes": {"id": "different"}},
+    ],
+)
+def test_invalid_hypothesis_follow_up_does_not_create_a_draft(workspace, change):
+    record = save_study(
+        evaluation={"hypotheses": [{"id": "H1", "verdict": "inconclusive"}]}, stage="reported"
+    )
+    _, status = api.handle_post(f"/api/research/studies/{record.id}/revise", {"follow_up": change})
+    assert status == 400
+    assert len(study.list_studies()) == 1

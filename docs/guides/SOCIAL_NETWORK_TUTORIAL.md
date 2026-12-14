@@ -10,25 +10,25 @@
 
 ## 1. 这套机制做了什么
 
-在没有这套扩展之前，一个智能体的社交圈只包含和它在 `social_neighbors` 里的其他智能体——它会因为"今天没见到"就完全脱离社交。
+在没有这套扩展之前，一个智能体的社交圈只包含和它在 `social_neighbors` 里的其他智能体，它会因为"今天没见到"就完全脱离社交。
 
 加上 Social Network 扩展之后：
 
-- 每个智能体启动时会被自动配上一份**场外熟人名单**（ghost roster）：父母、兄弟姐妹、伴侣或前任、几位老朋友/老同学、前同事、邻居等。这些人**不在仿真里运行**，但活在该智能体的 `relationships` 里。
+- 每个智能体启动时会被自动配上一份**场外熟人名单**（ghost roster）：父母、兄弟姐妹、伴侣或前任、几位老朋友/老同学、前同事、邻居等。这些人不在仿真里运行，但活在该智能体的 `relationships` 里。
 - 每天有一定概率（默认 ≈ 18%）会有一位场外熟人"发来消息"：可能是妈妈生病、老同学结婚、前任来借钱、远房朋友突然问候。这些事件走的是 GAWorld 既有的 `life_events` 管道，会影响 emotion/stress 等 state。
 - 长期不联系的关系会**自动衰减**（亲属衰减慢、网友衰减快），同时会累积"愧疚"（obligation 上调，封顶为基线的 1.4 倍）。
-- 一个智能体的关系名单不会无限膨胀——超过 150 时会按弱连接优先裁剪，**亲属永远受保护**。
+- 一个智能体的关系名单不会无限膨胀，超过 150 时会按弱连接优先裁剪，亲属永远受保护。
 - 两个智能体之间如果存在共同熟人（同乡、校友、共同朋友），可以被 `shared_ghosts()` 检测出来作为对话/相遇时的 homophily 信号。
-- 一个智能体不会"凭空知道"另一个智能体的家庭——需要在对话中显式被告知（`disclose_ghost`）才会出现在 `known_others`。
+- 一个智能体不会"凭空知道"另一个智能体的家庭：需要在对话中显式被告知（`disclose_ghost`）才会出现在 `known_others`。
 
-> **和家庭系统的分工（2026-08 起）**：配偶、子女、前任、室友这几个角色现在由
-> [家庭系统](../design/FAMILY_DESIGN.md)统一决定——它保证 A 的配偶就是 B、两人共享住处、
+> 和家庭系统的分工（2026-08 起）：配偶、子女、前任、室友这几个角色现在由
+> [家庭系统](../design/FAMILY_DESIGN.md)统一决定，它保证 A 的配偶就是 B、两人共享住处、
 > 一件家事同时落到全家人身上。本页描述的 ghost 名单仍然负责父母、兄弟姐妹、
-> 老同学、前同事、邻居这些**家庭之外**的场外关系。
+> 老同学、前同事、邻居这些家庭之外的场外关系。
 > 两者在 `relationships` 里共存：家庭系统在 `on_simulation_start` 写入亲属边，
-> 并**剪掉** LLM 名单里与已分配家庭矛盾的配偶/子女（编出来的母亲、老同学不动）；
+> 并剪掉 LLM 名单里与已分配家庭矛盾的配偶/子女（编出来的母亲、老同学不动）；
 > 名单生成的 prompt 也会被告知该居民的家庭状况，不要另编。
-> 父母的键名 `g_father` / `g_mother` 两边是同一套，说的是**同一个人**。
+> 父母的键名 `g_father` / `g_mother` 两边是同一套，说的是同一个人。
 > `ROLE_CONFIG` 另外新增了 `roommate`（合租室友）。
 
 ---
@@ -36,7 +36,7 @@
 ## 2. 启用条件
 
 - `HUMAN_REALISM_ENABLED = True`（项目默认开启）。如果你关掉了它，bootstrap/decay/dunbar/ghost-event 全都不会跑。
-- LLM 可用时会用 LLM 生成更拟真的 backstory 与 ghost 事件描述；LLM 不可用时会用启发式 fallback，**仿真依然完整可跑**。
+- LLM 可用时会用 LLM 生成更拟真的 backstory 与 ghost 事件描述；LLM 不可用时会用启发式 fallback，仿真依然完整可跑。
 
 ---
 
@@ -138,13 +138,13 @@ from llm_providers import call_llm
 bootstrap_social_roster(agent, call_llm, current_day=day, force=True)
 ```
 
-`force=True` 会在保留旧记录的前提下追加新生成的 ghost——如果想完全替换，先手动清空 `agent["relationships"]` 中 `kind == "ghost"` 的条目。
+`force=True` 会在保留旧记录的前提下追加新生成的 ghost，如果想完全替换，先手动清空 `agent["relationships"]` 中 `kind == "ghost"` 的条目。
 
 ---
 
 ## 7. 把它接进对话（高级）
 
-`shared_ghosts(a, b)` 与 `disclose_ghost(observer, source_id, ghost_record, ghost_key)` 是为对话 / 反思阶段准备的钩子，目前**没有自动调用**——这是有意的，避免在你不需要时偷偷消耗 token。
+`shared_ghosts(a, b)` 与 `disclose_ghost(observer, source_id, ghost_record, ghost_key)` 是为对话 / 反思阶段准备的钩子，目前没有自动调用，这是有意的，避免在你不需要时偷偷消耗 token。
 
 典型接入位置：在两个 agent 真的产生对话时（比如 `generative_city_sim` 的 social_context 构造阶段）调用 `shared_ghosts(a, b)`，把命中的桥放进 prompt：
 
@@ -193,8 +193,8 @@ python -m unittest \
 
 ---
 
-> **obligation 现在有出口了。** 本模块每天给疏于联系的亲友抬高 `obligation`，
-> 而在很长一段时间里这个量**只能涨**——它没有任何行为后果。
+> obligation 现在有出口了。本模块每天给疏于联系的亲友抬高 `obligation`，
+> 而在很长一段时间里这个量**只能涨**：它没有任何行为后果。
 > 打开 `CONFIG["travel"]["enabled"]` 之后，越过阈值会把人真的拉去那座城市探亲，
 > 回来时 `last_contact_day` 重置、closeness 上升、obligation 回落。
 > 角色表里那个一直写着却从未落成一次位移的 `visit` 渠道，指的就是这件事。
@@ -206,6 +206,6 @@ python -m unittest \
 - 配偶 / 子女 / 前任 / 室友已不由本机制决定（见第 1 节末尾的分工说明）。
 - 生日 / 节日还没有真实日期，只是按 closeness 阈值随机触发。
 - 离职等"岗位级"事件不会自动把现 coworker 转成 former_coworker，需要外部触发或额外脚本。
-- `shared_ghosts` / `disclose_ghost` 还没有在 GAWorld 默认对话流里自动调用——按你的偏好接入。
+- `shared_ghosts` / `disclose_ghost` 还没有在 GAWorld 默认对话流里自动调用：按你的偏好接入。
 
 如果上面任何一点是你最想要的，给我提一下，下一轮再上。

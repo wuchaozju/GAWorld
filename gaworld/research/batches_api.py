@@ -15,10 +15,8 @@ HTTP module to reach it. The machinery lives here now;
 from __future__ import annotations
 
 import copy
-import json
 import shutil
 import threading
-from pathlib import Path
 from typing import Any
 
 from gaworld.city.bundle import resolve_city
@@ -27,6 +25,7 @@ from gaworld.core.comparability import CURRENT_EPOCH
 from gaworld.research import batch_compare, batch_inputs, batches, workspaces
 from gaworld.research.editing import protocol_edit
 from gaworld.research.protocol import Protocol
+from gaworld.research.review_artifacts import ReviewFiles
 from gaworld.settings.overrides import deep_update
 
 _LOCK = threading.RLock()
@@ -41,11 +40,23 @@ def _research() -> Any:
     return runtime
 
 
+def _interrupted(record: dict[str, Any]) -> bool:
+    return record["status"] in {"running", "paused", "stopping"} and record["id"] not in _ACTIVE
+
+
+def history() -> list[dict[str, Any]]:
+    records = batches.listing()
+    for record in records:
+        if _interrupted(record):
+            record["status"] = "interrupted"
+    return records
+
+
 def read(batch_id: str) -> dict[str, Any]:
     record = batches.load(batch_id)
     if not workspaces.visible(record):
         raise LookupError("找不到此批次")
-    if record["status"] in {"running", "paused", "stopping"} and batch_id not in _ACTIVE:
+    if _interrupted(record):
         record["status"] = "interrupted"
         for cell in record["cells"]:
             if cell["status"] in {"running", "queued"}:
@@ -156,10 +167,6 @@ def detail(record: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _batch_dir(record: dict[str, Any]) -> Path:
-    return batches.directory(record["id"])
-
-
 def _critic_provider(record: dict[str, Any]) -> str:
     """The reviewer model: the configured one, else the batch's own first model."""
     limits = _research()._base_config().get("research_workbench") or {}
@@ -185,7 +192,7 @@ def _batch_audit_context(record: dict[str, Any]) -> Any:
     )
 
 
-def batch_audit(record: dict[str, Any]) -> dict[str, Any]:
+def _compute_audit(record: dict[str, Any]) -> dict[str, Any]:
     """The critique of one batch, with the reviewer model asked to annotate it."""
     from gaworld.research import audit
 
@@ -203,10 +210,19 @@ def batch_audit(record: dict[str, Any]) -> dict[str, Any]:
         "critic_provider": provider,
         "markdown": audit.markdown(checks, critique_result, verdict=verdict, counts=counts),
     }
-    directory = _batch_dir(record)
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "audit.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    (directory / "audit.md").write_text(str(result.get("markdown") or ""), encoding="utf-8")
+    return result
+
+
+def _save_review(record: dict[str, Any], audit: dict[str, Any], paper: dict[str, Any] | None = None) -> None:
+    with _LOCK:
+        files = ReviewFiles.batch(record)
+        files.check_current(ReviewFiles.batch(read(record["id"])))
+        files.save(audit, paper)
+
+
+def batch_audit(record: dict[str, Any]) -> dict[str, Any]:
+    result = _compute_audit(record)
+    _save_review(record, result)
     return result
 
 
@@ -217,7 +233,7 @@ def batch_manuscript(record: dict[str, Any]) -> dict[str, Any]:
     context = _batch_audit_context(record)
     evaluation = context.evaluation or {}
     comparison = context.comparison or {}
-    audit_result = batch_audit(record)
+    audit_result = _compute_audit(record)
     slots = manuscript.build_slots(record["protocol"], evaluation, comparison, audit_result)
     provider = _critic_provider(record)
     prose = manuscript.write_prose(
@@ -233,58 +249,32 @@ def batch_manuscript(record: dict[str, Any]) -> dict[str, Any]:
         _research()._manuscript_audit(audit_result),
         prose=prose,
     )
-    directory = _batch_dir(record)
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "manuscript.md").write_text(str(result["markdown"]), encoding="utf-8")
-    (directory / "manuscript.json").write_text(
-        json.dumps(
-            {
-                "sections": result["sections"],
-                "verdict": result["verdict"],
-                "warnings": result["warnings"],
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
+    _save_review(record, audit_result, result)
     return result
 
 
 def batch_audit_result(record: dict[str, Any]) -> dict[str, Any]:
-    """The critique the last run left behind. It is read, never recomputed."""
-    path = _batch_dir(record) / "audit.json"
-    if not path.is_file():
-        raise LookupError("还没有审计结果，请先运行审计")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return ReviewFiles.batch(record).audit()
 
 
 def batch_manuscript_result(record: dict[str, Any]) -> dict[str, Any]:
-    """The manuscript the last run left behind. It is read, never recomputed."""
-    path = _batch_dir(record) / "manuscript.md"
-    if not path.is_file():
-        raise LookupError("还没有论文，请先生成论文")
-    return {"batch_id": record["id"], "markdown": path.read_text(encoding="utf-8")}
+    return ReviewFiles.batch(record).manuscript()
 
 
 def batch_submission(record: dict[str, Any]) -> dict[str, Any]:
-    """The submission draft. A batch its own critique blocked cannot ship."""
-    result = batch_manuscript_result(record)
-    audit_result = batch_audit_result(record)
-    verdict = str(audit_result.get("verdict") or "")
-    if verdict == "not_publishable":
-        raise ValueError("评审判定为不建议发表，不能导出投稿稿；请先处理评审提出的问题")
-    banner = ""
-    if verdict == "major_revision":
-        banner = "> **本稿的评审判定为「需大修」。** 这是未经修订的初稿，请勿直接投稿。\n\n"
-    return {
-        "filename": f"{record['id']}-submission.md",
-        "markdown": banner + str(result.get("markdown") or ""),
-    }
+    return ReviewFiles.batch(record).submission()
+
+
+def _require_results(record: dict[str, Any]) -> None:
+    if not any(
+        cell["status"] == "done" and (cell.get("result") or {}).get("valid") for cell in record["cells"]
+    ):
+        raise ValueError("批次还没有有效的已完成实验，请先运行批次")
 
 
 def _launch_batch_audit(record: dict[str, Any]) -> str:
     """Run the batch's critique as a job: the model layer is the slow part."""
+    _require_results(record)
     job_id = _research()._new_job("batch_audit")
     _research()._update_job(job_id, batch_id=record["id"])
 
@@ -300,6 +290,7 @@ def _launch_batch_audit(record: dict[str, Any]) -> str:
 
 def _launch_batch_manuscript(record: dict[str, Any]) -> str:
     """Write the batch's manuscript as a job: the critique first, then the prose."""
+    _require_results(record)
     job_id = _research()._new_job("batch_manuscript")
     _research()._update_job(job_id, batch_id=record["id"])
 
@@ -324,6 +315,7 @@ __all__ = [
     "cell_protocol",
     "create",
     "detail",
+    "history",
     "preflight",
     "read",
 ]

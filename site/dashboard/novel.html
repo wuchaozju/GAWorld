@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="novel.page_title">GAWorld · 小说局</title>
-  <meta name="description" data-i18n-content="novel.meta_description" content="GAWorld 小说局 — 选几个居民当主角,给一段大纲和字数,让模型写一本他们做主角的小说,人物的口吻和决定都按档案来。" />
+  <meta name="description" data-i18n-content="novel.meta_description" content="选择 2–6 位模拟居民担任主角，按指定风格和目标字数生成小说。" />
   <link rel="stylesheet" href="/site/dashboard/styles.css" />
   <link rel="stylesheet" href="/site/dashboard/page-shell.css" />
   <link rel="stylesheet" href="/site/dashboard/games.css" />
@@ -19,11 +19,9 @@
       <div class="brand">
         <span class="brand-mark brand-logo" aria-hidden="true"><img class="gaworld-logo" src="/site/auth/brand/gaworld-symbol-a.png" alt="" width="46" height="46" /></span>
         <div class="brand-copy">
-          <p class="kicker" data-i18n="novel.kicker">GAWorld Playground · Novel</p>
-          <h1 data-i18n="novel.headline">小说局:让城里人当主角</h1>
-          <p class="sub" data-i18n="novel.sub">
-            挑几个居民当主角,写一段故事大纲,定一个目标字数。模型会按他们档案里的职业、年龄、口吻写一本他们做主角的小说——不是把名字贴上去,而是让他们活过来。
-          </p>
+          <p class="kicker" data-i18n="novel.kicker">GAWorld 游戏场</p>
+          <h1 data-i18n="novel.headline">选几位居民当小说主角</h1>
+          <p class="sub" data-i18n="novel.sub">选 2–6 位主角，设定文风和目标字数。模型会参考居民档案，分章写出小说。你可以自己写大纲，也可以让模型拟一份。</p>
         </div>
       </div>
       <div class="top-actions">
@@ -35,7 +33,7 @@
     <section class="disaster-grid">
       <!-- Left column: setup -->
       <aside class="disaster-side panel">
-        <h3 data-i18n="novel.section_setup">本场设置</h3>
+        <h3 data-i18n="novel.section_setup">小说设置</h3>
 
         <label class="field">
           <span data-i18n="novel.city_label">城市</span>
@@ -50,11 +48,11 @@
 
         <div id="nCustomStyleBlock" hidden>
           <label class="field">
-            <span data-i18n="novel.custom_style_label">自定义风格</span>
-            <textarea id="nCustomStyleText" data-i18n-placeholder="novel.custom_style_placeholder" placeholder="例如:轻巧、节奏快、对话多于描写,人物说话短而有力。"></textarea>
+            <span data-i18n="novel.custom_style_label">描述想要的文风</span>
+            <textarea id="nCustomStyleText" data-i18n-placeholder="novel.custom_style_placeholder" placeholder="例如，节奏轻快，人物多用短句对话。"></textarea>
           </label>
           <label class="field">
-            <span data-i18n="novel.custom_style_pov">视角</span>
+            <span data-i18n="novel.custom_style_pov">叙述视角</span>
             <select id="nCustomStylePov">
               <option value="第三人称">第三人称</option>
               <option value="第一人称轮换">第一人称轮换</option>
@@ -65,27 +63,27 @@
 
         <label class="field">
           <span data-i18n="novel.target_words_label">目标字数</span>
-          <input id="nTargetWords" type="number" min="1000" max="80000" step="500" value="10000" />
+          <input id="nTargetWords" type="number" min="1000" max="80000" step="1" value="10000" />
         </label>
         <p class="disaster-hint" data-i18n="novel.target_words_hint">
-          中文字符。模型会按字数分章,实际字数通常在 ±10% 以内。8 章 ≈ 8000–12000 字。
+          填写 1,000–80,000 之间的目标字数，按中文字符计。生成的篇幅可能与目标有出入。
         </p>
 
         <label class="field">
-          <span data-i18n="novel.title_label">书名(可选)</span>
-          <input id="nTitleHint" type="text" data-i18n-placeholder="novel.title_placeholder" placeholder="留空则模型从情境里取" />
+          <span data-i18n="novel.title_label">书名（选填）</span>
+          <input id="nTitleHint" type="text" data-i18n-placeholder="novel.title_placeholder" placeholder="留空时由模型拟定书名" />
         </label>
 
         <label class="field">
-          <span data-i18n="novel.outline_label">故事大纲</span>
-          <textarea id="nOutline" data-i18n-placeholder="novel.outline_placeholder" placeholder="一两段话讲清核心情境、关键转折、想要的结尾氛围。可以留空让模型自由发挥。"></textarea>
+          <span data-i18n="novel.outline_label">故事大纲（选填）</span>
+          <textarea id="nOutline" data-i18n-placeholder="novel.outline_placeholder" placeholder="可以写下故事背景、转折和结局。"></textarea>
         </label>
-        <p class="disaster-hint" data-i18n="novel.outline_optional">留空也可以：模型会按你选的主角团自己设计一条完整故事线。</p>
+        <p class="disaster-hint" data-i18n="novel.outline_optional">大纲选填。留空时，模型会根据所选主角设计故事。</p>
 
         <div class="disaster-block">
-          <h4><span data-i18n="novel.agents_title">主角团</span> <b id="nPicked">0</b><span class="muted" data-i18n="novel.agents_count_suffix">/6</span></h4>
+          <h4><span data-i18n="novel.agents_title">主角</span> <b id="nPicked">0</b><span class="muted" data-i18n="novel.agents_count_suffix">/6</span></h4>
           <p class="disaster-hint" data-i18n="novel.agents_hint">
-            至少 2 人,最多 6 人。每个人的职业、年龄、口吻都会进到正文里——选人不同,写出来的小说就不一样。
+            选择 2–6 位居民担任主角。人物的身份、性格和说话方式来自各自的档案。
           </p>
           <div class="disaster-toolbar">
             <button class="button" id="nPickNone" data-i18n="novel.pick_none">清空</button>
@@ -94,11 +92,13 @@
         </div>
 
         <div class="disaster-actions">
-          <button id="nRunBtn" class="button primary" data-i18n="novel.run">开始写</button>
+          <button id="nRunBtn" disabled aria-describedby="nRunHint" class="button primary" data-i18n="novel.run">生成小说</button>
         </div>
 
+        <p id="nRunHint" class="disaster-hint" role="status"></p>
+
         <section class="disaster-history">
-          <h4 data-i18n="novel.history">最近几本</h4>
+          <h4 data-i18n="novel.history">最近生成的小说</h4>
           <ul id="nHistory"></ul>
         </section>
       </aside>
@@ -127,7 +127,7 @@
 
           <section class="novel-premise-edit">
             <h4 data-i18n="novel.premise_edit_title">故事梗概</h4>
-            <p class="muted" data-i18n="novel.premise_edit_hint">改这段话就能重写所有正文——主角团、风格、字数都不变。</p>
+            <p class="muted" data-i18n="novel.premise_edit_hint">修改梗概后，点“按新梗概重新生成”重写全文。主角、文风和目标字数保持不变。</p>
             <textarea id="nPremiseEdit" rows="3"></textarea>
             <div class="disaster-actions">
               <button id="nRegenBtn" class="button primary" type="button" data-i18n="novel.regenerate_btn">按新梗概重新生成</button>
@@ -141,7 +141,7 @@
 
           <section id="nReaderPane" class="novel-pane">
             <section class="novel-toc">
-              <h4 data-i18n="novel.toc">目录</h4>
+              <h4 data-i18n="novel.toc">章节目录</h4>
               <ol id="nToc"></ol>
             </section>
 
@@ -152,29 +152,27 @@
 
           <section id="nVizPane" class="novel-pane" hidden>
             <section class="novel-viz-panel">
-              <h4 data-i18n="novel.viz_flow_title">章节流向</h4>
-              <p class="muted" data-i18n="novel.viz_flow_hint">按顺序连接所有章节,节点宽度=字数,颜色=出场角色数。点击跳到对应章节。</p>
+              <h4 data-i18n="novel.viz_flow_title">各章篇幅与出场人数</h4>
+              <p class="muted" data-i18n="novel.viz_flow_hint">每一格代表一章。格子越宽，字数越多。颜色越深，出场角色越多。点选章节可跳到正文。</p>
               <div id="nFlowChart" class="novel-flow"></div>
             </section>
 
             <section class="novel-viz-panel">
-              <h4 data-i18n="novel.viz_arc_title">角色弧线</h4>
-              <p class="muted" data-i18n="novel.viz_arc_hint">横轴=章节,纵轴=每个角色在该章的"出场强度"(0–100,基于章节正文中提及该角色的段落占比)。</p>
+              <h4 data-i18n="novel.viz_arc_title">各章提到角色的频率</h4>
+              <p class="muted" data-i18n="novel.viz_arc_hint">横轴表示章节，纵轴表示提到该角色的段落占本章段落的百分比。</p>
               <div id="nArcChart" class="novel-arc"></div>
               <ul id="nArcLegend" class="novel-arc-legend"></ul>
             </section>
 
             <section class="novel-viz-panel">
-              <h4 data-i18n="novel.viz_net_title">同框关系</h4>
-              <p class="muted" data-i18n="novel.viz_net_hint">两个角色同章出现的次数决定连线的粗细——一眼读出"谁跟谁最常一起出场"。</p>
+              <h4 data-i18n="novel.viz_net_title">同章出场的角色</h4>
+              <p class="muted" data-i18n="novel.viz_net_hint">两位角色在同一章出现的次数越多，连线越粗。</p>
               <div id="nNetChart" class="novel-net"></div>
             </section>
           </section>
         </div>
 
-        <p id="nIdle" class="disaster-idle" data-i18n="novel.idle_hint">
-          左边选几个居民当主角,填一段故事大纲,设个目标字数,点「开始写」。
-        </p>
+        <p id="nIdle" class="disaster-idle" data-i18n="novel.idle_hint">选择主角、写作风格和目标字数，再点“生成小说”。</p>
       </section>
     </section>
   </main>

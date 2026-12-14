@@ -66,15 +66,38 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--seed", type=int, default=20261115)
         command.add_argument("--out", required=True)
         command.add_argument("--csv", required=name == "import")
+    diary = fixture_commands.add_parser("diary")
+    diary.add_argument("--out", required=True, type=Path)
+    diary.add_argument("--seed", type=int, default=21)
+    dataset = commands.add_parser("dataset")
+    data_commands = dataset.add_subparsers(dest="dataset_command", required=True)
+    preparation = data_commands.add_parser("prepare")
+    withdrawal = data_commands.add_parser("withdraw")
+    withdrawal.add_argument("--dataset", type=Path, required=True)
+    withdrawal.add_argument("--source-checksum", required=True)
+    preparation.add_argument("--registry", type=Path, required=True)
+    preparation.add_argument("--source", type=Path, required=True)
+    preparation.add_argument("--output", type=Path, required=True)
+    preparation.add_argument("--seed", type=int, default=21)
+    calibration = commands.add_parser("calibrate")
+    calibration.add_argument("--dataset", type=Path, required=True)
+    calibration.add_argument("--split", required=True)
+    calibration.add_argument("--search-config", type=Path, required=True)
+    calibration.add_argument("--output", type=Path, required=True)
+    holdout = commands.add_parser("holdout")
+    holdout.add_argument("--dataset", type=Path, required=True)
+    holdout.add_argument("--fit", type=Path, required=True)
+    holdout.add_argument("--output", type=Path, required=True)
     experiment = commands.add_parser("experiment")
-    experiment.add_argument(
+    design = experiment.add_mutually_exclusive_group(required=True)
+    design.add_argument("--matrix", type=Path)
+    design.add_argument(
         "--scenario",
         choices=["household_subsidy", "community_participation", "subsidy_delivery", "community_norms"],
-        required=True,
     )
-    experiment.add_argument("--agents", type=int, default=6)
-    experiment.add_argument("--days", type=int, default=3)
-    experiment.add_argument("--seed", type=int, default=21)
+    experiment.add_argument("--agents", type=int)
+    experiment.add_argument("--days", type=int)
+    experiment.add_argument("--seed", type=int)
     experiment.add_argument("--output", required=True)
     test = commands.add_parser("test")
     test.add_argument(
@@ -114,11 +137,21 @@ def main(argv: list[str] | None = None) -> int:
                 else "p1",
                 "acceptance_status": "not_checked_by_doctor",
                 "provider": config["llm"]["provider"],
-                "supported": ["offline synthetic run", "validate", "replay", "resume", "compare"],
+                "supported": [
+                    "offline synthetic run",
+                    "validate",
+                    "replay",
+                    "resume",
+                    "compare",
+                    "authorized dataset preparation",
+                    "local diary calibration",
+                    "heldout evaluation",
+                    "benchmark matrix",
+                    "console HBE results and downloads",
+                ],
                 "not_implemented": [
-                    "console HBE view",
                     "empirically calibrated learning",
-                    "calibration",
+                    "external intervention validation",
                 ],
                 "empirical_status": "pending",
                 "config": config,
@@ -129,10 +162,42 @@ def main(argv: list[str] | None = None) -> int:
                 result["model_probe"] = probe(config, args.output)
                 result["valid"] = result["valid"] and result["model_probe"]["valid"]
                 result["status"] = result["model_probe"]["status"]
+        elif args.command == "dataset" and args.dataset_command == "withdraw":
+            from .p4_withdrawal import withdraw
+
+            result = withdraw(args.dataset, args.source_checksum)
+        elif args.command == "dataset":
+            from .p4_data import prepare
+
+            result = prepare(args.registry, args.source, args.output, seed=args.seed)
+        elif args.command == "calibrate":
+            from .p4_calibration import calibrate
+
+            result = calibrate(args.dataset, args.split, args.search_config, args.output)
+        elif args.command == "holdout":
+            from .p4_calibration import final_evaluate
+
+            result = final_evaluate(args.dataset, args.fit, args.output)
+        elif args.command == "experiment" and args.matrix is not None:
+            if any(value is not None for value in (args.agents, args.days, args.seed)):
+                raise HBEError("CONFIG_INVALID", "population, horizon and seeds are frozen in the matrix")
+            from .p4_matrix import experiment as run_matrix
+
+            result = run_matrix(args.matrix, Path(args.output))
         elif args.command == "experiment":
             from .p3_experiments import experiment as run_experiment
 
-            result = run_experiment(Path(args.output), args.scenario, args.agents, args.days, args.seed)
+            result = run_experiment(
+                Path(args.output),
+                args.scenario,
+                6 if args.agents is None else args.agents,
+                3 if args.days is None else args.days,
+                21 if args.seed is None else args.seed,
+            )
+        elif args.command == "fixtures" and args.fixture_command == "diary":
+            from .p4_fixture import build
+
+            result = build(args.out, args.seed)
         elif args.command == "fixtures":
             result = build_files(
                 args.out,
@@ -251,6 +316,8 @@ def main(argv: list[str] | None = None) -> int:
                     if store.get("meta:quality_gate")["hash"] != digest(gate):
                         raise HBEError("CONFIG_INVALID", "database quality gate differs from snapshot")
                     result = evaluate(store)
+        if result.get("restricted") and args.command in {"calibrate", "holdout"}:
+            result = {key: result[key] for key in ("valid", "status", "restricted", "empirical_status")}
         print(canonical(result))
         return (
             0

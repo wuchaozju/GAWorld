@@ -76,7 +76,7 @@
 > 债务 26 → 12（apps 反依赖 11，CLI 1）。
 > 剩下的都是需要设计的：`sim/_stages.py → apps/visualizer`，以及 `apps/` 里躺着的领域代码
 > （`research_api` / `import_api` / `runs` / `resident_dossier` / `game_reactions` / `distributed_comm_server`），
-> 还有 `interview/local.py` 对 CLI 入口的依赖——它需要一套「按 id 重建居民」的公开 API，不是搬文件能解决的。
+> 还有 `interview/local.py` 对 CLI 入口的依赖，它需要一套「按 id 重建居民」的公开 API，不是搬文件能解决的。
 > **这 12 条怎么逐条拆，见 [P3 分层计划](P3_LAYERING_PLAN.md)。**
 
 ---
@@ -91,7 +91,7 @@
 - `docs/PROJECT_STRUCTURE.md`："GAWorld is mid-migration from a flat script layout to a package layout."
 - `gaworld/` 已包含 `core/`、`apps/`、`io/`、`llm/`、`settings/`、`work/` 六个子域。
 - 迁移规约已定：legacy 模块 `from gaworld import ...`，反之不行；新增代码进 `gaworld/`。
-- `tests/` 下 46 个测试文件——已有安全网，允许带测试重构。
+- `tests/` 下 46 个测试文件，已有安全网，允许带测试重构。
 
 **结论**：正确策略 = **加速并完成既有迁移**，并在迁移过程中顺便修掉性能、鲁棒性、耦合三类问题。**不要另起炉灶**。
 
@@ -139,7 +139,7 @@ L 5668  Main loop（run_simulation —— 单函数 1,370 行，含 13 个 `for 
 L 7114  Entry（CLI argparse + dispatch）
 ```
 
-`run_simulation()` 1,370 行是单文件最大问题——已经把现成的段落标好了，但没切。
+`run_simulation()` 1,370 行是单文件最大问题，已经把现成的段落标好了，但没切。
 
 ---
 
@@ -170,7 +170,7 @@ L 7114  Entry（CLI argparse + dispatch）
 6. **`call_llm` 在循环里散落 25 次（generative_city_sim 内部）**
    有些可以批处理 / 并行；有些受 schedule 顺序约束不能动。需要逐个判定。
 
-7. **`gaworld/llm/__init__.py` 是空的**，但 `llm_providers.py` 在根目录——预备好的迁移位置没填。
+7. **`gaworld/llm/__init__.py` 是空的**，但 `llm_providers.py` 在根目录：预备好的迁移位置没填。
 
 8. **文档落后于代码现状**
    `PROJECT_STRUCTURE.md` 没列出 `dynamic_behavior` 等近期新增；`README.md` "Project Structure" 段列的是 legacy 路径，没体现 `gaworld/` 子包。
@@ -224,14 +224,14 @@ gaworld/
 
 ## 五、分阶段执行计划
 
-每个阶段都有**明确的可验证成功标准**——测试全过 + 静态指标达标。每阶段独立可 review、独立可回滚。
+每个阶段都有**明确的可验证成功标准**，测试全过 + 静态指标达标。每阶段独立可 review、独立可回滚。
 
 ### 阶段 0：基线快照（半小时）
 
 - 跑全量 `pytest tests/`，记录通过数 / 时长 / 覆盖率
 - 跑 `ruff check .` 记 baseline
 - 用 `cProfile` 跑一次 `--days 2 --agents 3` 短模拟，存基线 profile
-- **成功标准**：报告里有 3 个数字——测试 N pass / lint M warnings / sim T 秒
+- **成功标准**：报告里有 3 个数字，测试 N pass / lint M warnings / sim T 秒
 
 ### 阶段 1：拆 `generative_city_sim.py` 巨石 — 不改语义
 
@@ -311,7 +311,7 @@ gaworld/
 2. **`gaworld/sim/` 子结构 OK 吗？** 你想要 `phases/` 这种细粒度，还是 `pipeline.py` 一个文件即可？
 3. **`gaworld/` 下还要拆出 `world/`、`env/`、`cognition/`、`memory/` 等吗？** 还是合成 `gaworld/domain/` 一个总命名空间？
 4. **兼容 shim 保留几个版本？** 默认我留 1 个 minor 版本，CHANGELOG 标 deprecation，下个版本删。
-5. **跑测试需要外部 LLM 吗？** 我看到 `tests/fixtures/mock_llm.py`——是否所有路径都被 mock 覆盖？阶段 0 我会确认。
+5. **跑测试需要外部 LLM 吗？** 我看到 `tests/fixtures/mock_llm.py`，是否所有路径都被 mock 覆盖？阶段 0 我会确认。
 
 ---
 

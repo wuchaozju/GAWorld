@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title data-i18n="jobBoard.title">工作介绍所</title>
+  <link rel="icon" type="image/png" href="/site/auth/brand/gaworld-symbol-a.png">
+  <script src="/site/theme.js"></script>
+  <link rel="stylesheet" href="/site/tokens.css">
+  <link rel="stylesheet" href="/site/dashboard/job-board.css">
+  <link rel="stylesheet" href="/site/city-lab.css">
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1 data-i18n="jobBoard.title">工作介绍所</h1>
+      <p data-i18n="jobBoard.intro">发布一份委托。居民根据专长和兴趣选择是否接单，交付后由你验收并支付模拟报酬。</p>
+    </div>
+    <svg viewBox="0 0 296 138" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M5 130h285M19 124h16m168 0h22m38 0h14M14 52h44M33 35h36M238 27h42" opacity=".5"/>
+      <path d="M72 127V33h128v94m-136 3h147M65 33v-9h142v9z" fill="var(--card)"/>
+      <path d="M92 24V10h88v14" fill="var(--paper-deep)"/>
+      <path d="M105 17h35m7 0h18M82 73h67v40H82zM158 73h31v54h-31z" fill="var(--green-soft)"/>
+      <path d="M176 77v44m-13-20h3M88 84h24v22H88zm30-5h22v22h-22z" fill="var(--card)"/>
+      <path d="M93 91h14m-14 5h8m21-11h14m-14 5h10M57 54l15-21h128l15 21v5a11 11 0 0 1-22 0 11.5 11.5 0 0 1-23 0 11 11 0 0 1-22 0 11.5 11.5 0 0 1-23 0 11.5 11.5 0 0 1-23 0 11 11 0 0 1-22 0 11.5 11.5 0 0 1-23 0z" fill="var(--card)"/>
+      <path d="M57 54l15-21h18L80 54v5a11.5 11.5 0 0 1-23 0zm45 0 7-21h18l-2 21v5a11.5 11.5 0 0 1-23 0zm46 0-3-21h18l7 21v5a11 11 0 0 1-22 0zm45 0-11-21h18l15 21v5a11 11 0 0 1-22 0z" fill="var(--green)"/>
+      <path d="M57 54h158M40 129V85m-10-3 10 10 12-13M248 129V38" />
+      <path d="M20 95C4 73 41 41 51 66c20 25 2 43-9 34-8 5-17 3-22-5Z" fill="var(--green-soft)"/>
+      <path d="M40 124V80m-9 5 9 8 9-12m192 45h14M234 66h28v35h-28z" fill="var(--card)"/>
+      <circle cx="248" cy="49" r="16" fill="var(--card)"/>
+      <path d="M248 39v10l8 5m-15 22h14m-14 6h14m-14 6h8"/>
+    </svg>
+  </header>
+  <p id="notice" role="alert"></p>
+  <div class="board">
+    <aside>
+      <div class="bar">
+        <h2 data-i18n="jobBoard.history">我的委托</h2>
+        <button type="button" id="refresh" class="link" data-i18n="jobBoard.refresh">刷新</button>
+      </div>
+      <button type="button" id="new" hidden data-i18n="jobBoard.new">＋ 新建委托</button>
+      <p id="empty" hidden data-i18n="jobBoard.empty">还没有委托。发布后可在这里查看接单和交付进度。</p>
+      <div id="jobs"></div>
+      <div id="examples" hidden>
+        <h3 data-i18n="jobBoard.examples">从示例开始</h3>
+        <button type="button" data-example="copy"><b>TXT</b><span data-i18n="jobBoard.copy.title">写一则周末市集招募启事</span></button>
+        <button type="button" data-example="table"><b>CSV</b><span data-i18n="jobBoard.table.title">整理活动报名名单</span></button>
+        <button type="button" data-example="code"><b>PY</b><span data-i18n="jobBoard.code.title">编写库存预警脚本</span></button>
+      </div>
+    </aside>
+    <section id="desk" tabindex="-1">
+      <p id="loading" role="status" data-i18n="jobBoard.loading">正在读取委托…</p>
+      <p id="readonly" hidden data-i18n="jobBoard.readonly">请切换到你管理的世界后发布任务。</p>
+      <div id="composer" hidden>
+        <h2 data-i18n="jobBoard.compose">新建委托</h2>
+        <section class="import-panel">
+          <form id="urlForm">
+            <label for="sourceUrl" data-i18n="jobBoard.urlLabel">从网页导入</label>
+            <div class="url-row">
+              <input id="sourceUrl" type="url" inputmode="url" maxlength="2048" autocomplete="off" required
+                     placeholder="https://…" aria-describedby="urlHint" spellcheck="false">
+              <button type="submit" id="fetchTasks" data-i18n="jobBoard.fetchTasks">抓取任务</button>
+            </div>
+          </form>
+          <p class="hint" id="urlHint" data-i18n="jobBoard.urlHint">粘贴公开任务列表或详情页网址。先预览，再选一项填入下方。</p>
+          <p id="urlStatus" role="status"></p>
+          <div id="pagePreview" hidden>
+            <div class="bar">
+              <button type="button" class="link" id="backToList" hidden data-i18n="jobBoard.backToList">← 返回列表</button>
+              <span class="hint" id="pageTitle"></span>
+            </div>
+            <div id="urlResults"></div>
+            <p id="cut" class="hint" hidden data-i18n="jobBoard.cut">仅展示前 20 项任务和前 3 万字正文。请对照原网页核对完整要求。</p>
+            <details id="rawPreview">
+              <summary data-i18n="jobBoard.raw">查看网页正文</summary>
+              <pre id="pageText" tabindex="0"></pre>
+            </details>
+            <div id="assist" class="bar">
+              <span class="hint" data-i18n="jobBoard.assist">想从段落中找任务？可将预览的正文发送给当前模型识别，会调用模型 1 次。</span>
+              <button type="button" id="extractTasks" data-i18n="jobBoard.extract">用模型识别</button>
+            </div>
+          </div>
+        </section>
+        <div id="chosenSource" hidden>
+          <a class="source-link" id="sourceLink" target="_blank" rel="noopener noreferrer"></a>
+          <button type="button" class="link" id="detach" data-i18n="jobBoard.detach">移除来源</button>
+        </div>
+      </div>
+      <form id="post" hidden>
+        <label><span data-i18n="jobBoard.task">任务名称</span>
+          <input id="title" maxlength="100" required data-i18n-placeholder="jobBoard.titleHint" placeholder="要交付什么？">
+        </label>
+        <div>
+          <div class="bar">
+            <label for="brief" data-i18n="jobBoard.brief">任务说明与原始材料</label>
+            <button id="attach" type="button" class="link" data-i18n="jobBoard.attach">＋ 导入文本</button>
+            <input id="file" type="file" accept=".txt,.md,.csv,.json,.py" hidden>
+          </div>
+          <textarea id="brief" rows="5" required maxlength="16000" data-i18n-placeholder="jobBoard.briefHint" placeholder="写明用途、具体要求，粘贴要处理的原文或数据。"></textarea>
+        </div>
+        <label><span data-i18n="jobBoard.skills">相关技能或兴趣（选填）</span>
+          <input id="skills" maxlength="500" data-i18n-placeholder="jobBoard.skillsHint" placeholder="如文案写作、摄影、园艺，用逗号分隔">
+        </label>
+        <label><span data-i18n="jobBoard.criteria">验收标准（选填）</span>
+          <textarea id="criteria" rows="2" maxlength="2000" data-i18n-placeholder="jobBoard.criteriaHint" placeholder="列出你会核对的内容、篇幅或结果。"></textarea>
+        </label>
+        <div class="pair">
+          <label><span data-i18n="jobBoard.format">交付文件</span>
+            <select id="format">
+              <option value="md" data-i18n="jobBoard.md">Markdown 文档 (.md)</option>
+              <option value="txt" data-i18n="jobBoard.txt">纯文本 (.txt)</option>
+              <option value="csv" data-i18n="jobBoard.csv">CSV 表格 (.csv)</option>
+              <option value="json">JSON (.json)</option>
+              <option value="py" data-i18n="jobBoard.py">Python 源码 (.py)</option>
+            </select>
+          </label>
+          <label><span data-i18n="jobBoard.reward">报酬（模拟元）</span>
+            <input id="reward" type="number" value="100" min="1" max="1000000" step="1" required>
+          </label>
+        </div>
+        <div class="submit">
+          <p class="hint" data-i18n="jobBoard.cost">最多依次邀请 3 位居民，首位接单者交付。发布会将材料发送给所选模型，最多调用 4 次。</p>
+          <button type="submit" class="primary" id="publish" data-i18n="jobBoard.publish">发布任务</button>
+        </div>
+      </form>
+      <article id="detail" hidden></article>
+    </section>
+  </div>
+</main>
+<script src="i18n.js"></script>
+<script src="job-board.js"></script>
+</body>
+</html>

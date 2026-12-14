@@ -70,7 +70,7 @@ _ESTIMATED_MINUTES = {
 }
 
 
-def _activity_is_work(activity: str) -> bool:
+def activity_is_work(activity: str) -> bool:
     if not activity:
         return False
     return any(k in activity for k in _WORK_ACTIVITY_KEYWORDS)
@@ -205,7 +205,7 @@ class RealWorkRouter:
 
         if not self.config.get("enabled"):
             return None
-        if not _activity_is_work(activity):
+        if not activity_is_work(activity):
             return None
 
         agent_id = int(agent.get("id", 0) or 0)

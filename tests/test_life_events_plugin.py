@@ -91,6 +91,12 @@ class TestLifeEventsPlugin(unittest.TestCase):
         self.assertEqual(len(tick_events), 1)
         self.assertTrue(tick_events[0]["life_event"])
 
+    def test_zero_severity_survives_the_environment_projection(self):
+        self._queue_event(severity=0)
+        self._drain()
+        events = self.ctx.bus.collect("env.events.tick", day=1, time_str="08:30")
+        self.assertEqual(events[0]["severity"], 0.0)
+
     def test_agent_events_step_key_and_recording(self):
         self._queue_event()
         self._drain()

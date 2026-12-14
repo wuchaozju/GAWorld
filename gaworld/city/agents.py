@@ -17,21 +17,27 @@ that has to follow the destination city is which districts it names.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import random
 import re
+import shutil
+from copy import deepcopy
+from dataclasses import replace as copy_with
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
-from gaworld.city.bundle import CityBundle
+from gaworld.city.bundle import CityBundle, load_bundle
 from gaworld.city.culture import load_culture
 from gaworld.city.knowledge import CityProfile
 from gaworld.city.locale import load_locale
 from gaworld.city.procedural import districts_from_spec, seed_from_name
 from gaworld.city.region import load_region
+from gaworld.kernel.filelock import file_lock
 from gaworld.logging_setup import get_logger
-from gaworld.population.generate import generate_population
+from gaworld.population.generate import GeneratedPopulation, generate_population
 from gaworld.population.schema import (
     CSV_COLUMNS,
     PRESETS,
@@ -155,12 +161,12 @@ def _read_rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def _write_rows(path: Path, rows: list[dict[str, str]]) -> None:
+def _write_rows(path: Path, rows: list[dict[str, str]], columns: tuple[str, ...] = CSV_COLUMNS) -> None:
     buffer = io.StringIO(newline="")
-    writer = csv.DictWriter(buffer, fieldnames=list(CSV_COLUMNS), lineterminator="\n")
+    writer = csv.DictWriter(buffer, fieldnames=list(columns), lineterminator="\n")
     writer.writeheader()
     for row in rows:
-        writer.writerow({key: row.get(key, "") for key in CSV_COLUMNS})
+        writer.writerow({key: row.get(key, "") for key in columns})
     # utf-8-sig: the simulator reads the state CSV with a BOM-aware codec.
     path.write_text(buffer.getvalue(), encoding="utf-8-sig")
 
@@ -452,6 +458,112 @@ def add_population(
     }
 
 
+def _publish_import(city: CityBundle, staged: CityBundle) -> None:
+    """Replace complete files, publishing the receipt last. Roll back a failed swap."""
+    published = []
+    try:
+        for source in (staged.state_csv_path, staged.profiles_md_path, staged.manifest_path):
+            target = city.directory / source.name
+            backup = source.with_suffix(".bak") if target.exists() else None
+            if backup is not None:
+                shutil.copy2(target, backup)
+            source.replace(target)
+            published.append((target, backup))
+    except OSError:
+        for target, backup in reversed(published):
+            if backup is None:
+                target.unlink(missing_ok=True)
+            else:
+                backup.replace(target)
+        raise
+    city.manifest = staged.manifest
+
+
+def append_generated_population(city: CityBundle, sample: GeneratedPopulation, job_id: str) -> dict[str, Any]:
+    """Append the reviewed people once, including retries from other dashboard processes.
+
+    The city's roster assigns new IDs and districts, keeping households together.
+    Render the biography with original person IDs so household lookups still work,
+    then rebase the headings. No changes are made to the source sample or its graph.
+    """
+    if not sample.ok or any(issue.level == "error" for issue in sample.feasibility):
+        raise AgentError("这批人口未通过校验，请调整参数后重新生成")
+    if not sample.people or any(p.id != i for i, p in enumerate(sample.people, 1)):
+        raise AgentError("人口样本缺失或编号不完整，请重新生成")
+    with file_lock(str(city.directory / ".population.lock")):
+        current = load_bundle(city.directory)
+        if current.slug != city.slug:
+            raise AgentError("城市信息已发生变化，请刷新城市列表")
+        receipt = _append_sample(current, sample, job_id)
+        city.manifest = current.manifest
+        return receipt
+
+
+def _sample_fingerprint(sample: GeneratedPopulation) -> str:
+    """A fresh save may have a new job ID but exactly the same sampled people."""
+    digest = hashlib.sha256()
+    for person in sample.people:
+        data = json.dumps(vars(person), ensure_ascii=False, sort_keys=True, allow_nan=False)
+        digest.update(data.encode("utf-8"))
+    return digest.hexdigest()
+
+
+def _append_sample(city: CityBundle, sample: GeneratedPopulation, job_id: str) -> dict[str, Any]:
+    if city.state_csv_path.exists() != city.profiles_md_path.exists():
+        raise AgentError("城市的居民表和档案不完整，暂时无法追加")
+    rows = _read_rows(city.state_csv_path)
+    receipt = {"population_job_id": job_id, "added": 0, "total": len(rows), "rehomed": 0}
+    fingerprint = _sample_fingerprint(sample)
+    for entry in reversed(city.manifest.get("history", [])):
+        if entry.get("action") == "population.add" and entry.get("replace") is True:
+            break  # An explicit replacement retired the previous roster and its receipts.
+        if entry.get("population_job_id") == job_id or entry.get("sample_sha256") == fingerprint:
+            return {**receipt, "duplicate": True}
+
+    old_text = city.profiles_md_path.read_text(encoding="utf-8") if city.profiles_md_path.exists() else ""
+    row_ids = [int(row.get("id") or 0) for row in rows]
+    profile_ids = [int(i) for i in re.findall(r"^## Profile\s+(\d+)\s*[｜|]", old_text, re.M)]
+    if len(set(row_ids)) != len(rows) or sorted(row_ids) != sorted(profile_ids):
+        raise AgentError("城市的居民表和档案编号不一致，暂时无法追加")
+    offset = max(row_ids, default=0)
+    districts = city_districts(city)
+    rng = random.Random(sample.spec.seed)
+    homes = {h.id: rng.choice(districts) for h in sample.households}
+    people = []
+    for person in sample.people:
+        if person.household_id not in homes:
+            raise AgentError("人口样本缺失家庭信息，请重新生成")
+        district = homes[person.household_id]
+        residence = district + "·" + person.residence.rsplit("·", 1)[-1]
+        people.append(copy_with(person, district=district, residence=residence))
+
+    # The regular CSV exporter rounds for display. Keep full sampled values in the city seed.
+    fresh = list(csv.DictReader(io.StringIO(render_state_csv(people))))
+    for row, person in zip(fresh, people, strict=True):
+        row["id"] = str(offset + person.id)
+        row["monthly_income"] = str(person.income_monthly)
+        row.update({key: str(person.state[key]) for key in STATE_VAR_KEYS})
+    spec = copy_with(sample.spec, name=city.slug)
+    text = render_profiles_markdown(spec, people, sample.households)
+    if old_text:
+        _, blocks = _profile_blocks(text)
+        text = old_text.rstrip("\n") + "\n\n"
+        text += "".join(_renumber_block(block, offset + i) for i, block in enumerate(blocks, 1))
+
+    with TemporaryDirectory(dir=city.directory) as tmp:
+        staged = CityBundle(Path(tmp), deepcopy(city.manifest))
+        columns = tuple(dict.fromkeys([*(rows[0] if rows else ()), *CSV_COLUMNS]))
+        _write_rows(staged.state_csv_path, rows + fresh, columns)
+        staged.profiles_md_path.write_text(text, encoding="utf-8")
+        receipt.update(added=len(fresh), total=_sync_count(staged), rehomed=len(fresh))
+        staged.record(
+            "population.import", **receipt, sample_sha256=fingerprint, seed=spec.seed, first_id=offset + 1
+        )
+        staged.save()
+        _publish_import(city, staged)
+    return {**receipt, "duplicate": False}
+
+
 # ---------------------------------------------------------------------------
 # Single agent
 # ---------------------------------------------------------------------------
@@ -683,6 +795,7 @@ __all__ = [
     "AgentError",
     "add_agent",
     "add_population",
+    "append_generated_population",
     "city_districts",
     "migrate_agent",
     "rewrite_daily_life",

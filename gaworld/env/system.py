@@ -1,9 +1,12 @@
+import hashlib
 import json
 import random
 import re
 
 import requests
 
+from gaworld.cluster.environment import DayChannel, intraday_rules, tick_rules
+from gaworld.env.bulletin import format_event
 from gaworld.logging_setup import get_logger
 
 _LOG = get_logger("gaworld.environment")
@@ -58,8 +61,10 @@ class EnvironmentSystem:
         self.generator_description = str(
             generator_cfg.get("description", self.external_cfg.get("generator_description", ""))
         ).strip()
+        self.city_background = str(config.get("background") or "").strip()
         self.generator_history_days = max(0, int(generator_cfg.get("history_days", 3)))
-        seed = self.external_cfg.get("seed")
+        self._channel = DayChannel.from_config(config)
+        seed = self._channel.seed if self._channel else self.external_cfg.get("seed")
         self.rng = random.Random(seed) if seed is not None else random.Random()
 
         self.llm_fn = llm_fn
@@ -71,6 +76,8 @@ class EnvironmentSystem:
         self._recent_day_summaries = []
         self._weather_state = "clear"
         self._market_index = _safe_float(self.external_cfg.get("economic", {}).get("market_index_base", 100.0))
+        self._stable_event_ids = self._channel is not None
+        self._tick_engine = None
 
     def _extract_json_object(self, text):
         if not text:
@@ -120,7 +127,7 @@ class EnvironmentSystem:
     def _llm_generate_day_environment(self, day, day_context, span=None):
         if not self.llm_fn or self.generator_mode != "llm":
             return None
-        description = self.generator_description or "经济温和波动、天气多变、政策与技术持续调整的城市环境。"
+        description = self.generator_description or "日常城市生活。"
         history = self._recent_day_summaries[-self.generator_history_days:] if self.generator_history_days > 0 else []
         history_text = "；".join(history) if history else "无历史摘要"
         span = span if isinstance(span, dict) else {}
@@ -153,7 +160,10 @@ class EnvironmentSystem:
 你是城市模拟器的“外部环境生成器”。
 请根据给定环境描述与近期演化历史，生成“{period_phrase}”的外部环境与变化规则。
 
-环境描述：
+世界初始背景（地点与产业供参考，当前日期以时间信息为准）：
+{self.city_background or '未指定'}
+
+环境设定：
 {description}
 
 时间信息：
@@ -169,23 +179,26 @@ class EnvironmentSystem:
 
 仅输出 JSON 对象，格式：
 {{
-  "day_summary": "一句话总结{period_phrase}外部环境主线",
+  "day_summary": "一句话概括本期列出的变化，平稳时写环境平稳",
   "day_events": [
     {{
       "type": "natural|economic|political|technology",
       "topic": "weather/market/policy/adoption等",
       "name": "事件标题",
-      "description": "事件描述",
+      "description": "一句话写清在哪里、发生了什么可观察的变化",
       "severity": 0.0-1.0,
       "impact_tags": ["mobility","stress"]
     }}
   ]{schema_tail}
 }}
 要求：
-1) day_events 保持 1-4 条，覆盖你认为最重要的领域。
-2) 不要编造具体数值统计来源；只描述趋势和情境。
-3) 月/年跨度只生成结构性趋势，不要把某一天的天气或日内波动扩展成整段环境。
-4) 仅输出 JSON，不要其他文字。
+1) day_events 可有 0–4 条，平稳时可为空。按当地情况选题，各领域均可缺席。
+2) 只写模拟城市在本期发生的外部变化，局部事件写清影响范围。经济事件可写商品报价、供应或招聘条件的变化，
+   技术采用可写哪类机构在何处启用何种工具。每条都要有独立发生的事情，别把天气的可能后果拆成其他领域的新闻。
+3) 居民如何消费、收入有何变化、工具能否提升效率，留给居民模拟。事件和摘要都省去效果预测、利弊分析及虚构的统计来源。
+4) severity 是该事件在模拟城市中的影响强度（0 到 1）。范围小、扰动轻的事件取低值。
+5) 月/年跨度只生成结构性趋势，不要把某一天的天气或日内波动扩展成整段环境。
+6) 仅输出 JSON，不要其他文字。
 """
         try:
             task = "external_environment_period" if coarse else "external_environment"
@@ -231,7 +244,11 @@ class EnvironmentSystem:
         day=None,
         time_str=None,
     ):
-        event_id = f"{domain}-{topic}-{day or ''}-{time_str or start_time or ''}-{abs(hash(description)) % 100000}"
+        if self._stable_event_ids:
+            suffix = hashlib.sha256(str(description).encode()).hexdigest()[:16]
+        else:
+            suffix = abs(hash(description)) % 100000
+        event_id = f"{domain}-{topic}-{day or ''}-{time_str or start_time or ''}-{suffix}"
         return {
             "id": event_id,
             "type": str(domain),
@@ -379,7 +396,7 @@ class EnvironmentSystem:
                     "economic",
                     "market",
                     f"市场{direction}",
-                    f"主要指数日内{direction}{abs(pct):.2f}%，市场风险偏好出现变化。",
+                    f"模拟市场指数今日{direction}{abs(pct):.2f}%。",
                     severity=sev,
                     impact_tags=["econ_security", "risk_preference", "consumption"],
                     start_time=day_label,
@@ -399,7 +416,7 @@ class EnvironmentSystem:
                     "economic",
                     "macro",
                     macro,
-                    f"{macro}，居民对收入与物价的预期发生调整。",
+                    macro,
                     severity=0.58,
                     impact_tags=["econ_security", "stress"],
                     start_time=day_label,
@@ -462,7 +479,7 @@ class EnvironmentSystem:
                 "technology",
                 "adoption",
                 event_name,
-                f"{event_name}，工作与信息获取方式出现调整。",
+                event_name,
                 severity=0.46,
                 impact_tags=["platform_dependence", "mobility_intent", "risk_preference"],
                 start_time=f"Day {day} 全天",
@@ -590,20 +607,63 @@ class EnvironmentSystem:
         return events
 
     def _format_events(self, events):
-        if not events:
-            return ""
-        chunks = []
-        for ev in events:
-            severity = float(ev.get("severity", 0.0))
-            topic = ev.get("topic", "")
-            chunks.append(f"{ev.get('type', 'event')}/{topic}({severity:.2f}): {ev.get('description', '')}")
-        return " ; ".join(chunks)
+        return "；".join(format_event(ev) for ev in events)
 
     def start_day(self, day, day_context=None, agents=None, span=None):
+        channel = self._channel
+        if channel is None:
+            return self._generate_day(day, day_context, span)
+        days = max(1, int(_safe_float(span.get("days"), 1))) if isinstance(span, dict) else 1
+        snapshot = None if channel.publishing else channel.exchange(day, days)
+        if snapshot is not None:
+            try:
+                self._use_shared_day(snapshot)
+                return list(self._day_events)
+            except (KeyError, TypeError, ValueError, AttributeError):
+                _LOG.warning("第 %s 天的共享环境快照无效，本期按本地规则运行", day)
+
+        # A disconnected participant uses rules only. It never spends a model
+        # call for a second, conflicting account of the same day.
+        self._generate_day(day, day_context, span, allow_llm=channel.publishing)
+        snapshot = {
+            "day_events": self._day_events,
+            "day_context": self._day_context,
+            "runtime_state": self.export_runtime_state(),
+            "intraday_rules": intraday_rules(self._intraday_rules),
+            "tick_rules": tick_rules(self),
+            "tick_seed": channel.tick_seed(day),
+        }
+        self._use_shared_day(snapshot)
+        if channel.publishing:
+            channel.exchange(day, days, snapshot)
+        return list(self._day_events)
+
+    def _use_shared_day(self, snapshot):
+        # Use a separate engine on both sides: the hub's public tick settings
+        # replace local templates for this period only, including empty pools.
+        rules = snapshot["tick_rules"]
+        engine = EnvironmentSystem({k: rules[k] for k in ("environment", "external_environment", "anomaly")})
+        engine._stable_event_ids = True
+        engine._intraday_rules = intraday_rules(snapshot["intraday_rules"])
+        events, context, state = snapshot["day_events"], snapshot["day_context"], snapshot["runtime_state"]
+        if not isinstance(events, list) or not all(isinstance(row, dict) for row in events):
+            raise ValueError("Invalid shared events")
+        if not isinstance(context, str) or not isinstance(state, dict):
+            raise ValueError("Invalid shared day")
+        self._tick_seed = snapshot["tick_seed"]
+        self._tick_engine = engine
+        self._day_events = events
+        self._day_context = context
+        self._intraday_rules = engine._intraday_rules
+        self._current_events = []
+        self.import_runtime_state(state)
+
+    def _generate_day(self, day, day_context, span, *, allow_llm=True):
         if not self.enabled:
             self._day_events = []
             self._day_context = ""
             self._current_events = []
+            self._intraday_rules = {}
             return []
         events = []
         day_context = day_context or {}
@@ -612,7 +672,7 @@ class EnvironmentSystem:
         self._day_context = ""
         self._intraday_rules = {}
         generated = None
-        if self.external_enabled and self.generator_mode == "llm":
+        if allow_llm and self.external_enabled and self.generator_mode == "llm":
             generated = self._llm_generate_day_environment(day, day_context, span=span)
         if generated:
             events.extend(generated.get("day_events", []))
@@ -636,6 +696,12 @@ class EnvironmentSystem:
         return list(self._day_events)
 
     def tick(self, day, time_str, agents=None):
+        if self._tick_engine is not None:
+            # Shards have different daily schedules. An extra 08:03 tick on one
+            # machine must not change its 08:30 weather or tomorrow's market.
+            self._tick_engine.rng = random.Random(f"{self._tick_seed}:{day}:{time_str}")
+            self._current_events = self._tick_engine.tick(day, time_str)
+            return list(self._current_events)
         if not self.enabled:
             self._current_events = []
             return []
@@ -757,13 +823,7 @@ class RemoteEnvironmentClient:
         return self._day_context or "今日外部环境总体平稳。"
 
     def get_context_text(self):
-        tick_summary = []
-        for ev in self._current_events:
-            et = str(ev.get("type", "event"))
-            topic = str(ev.get("topic", "")).strip()
-            sev = float(ev.get("severity", 0.0))
-            desc = str(ev.get("description", ev.get("name", "")))
-            tick_summary.append(f"{et}/{topic}({sev:.2f}): {desc}")
+        tick_summary = "；".join(format_event(ev) for ev in self._current_events)
         if tick_summary:
-            return f"日级环境：{self.get_day_context_text()}；当前事件：{' ; '.join(tick_summary)}"
+            return f"日级环境：{self.get_day_context_text()}；当前事件：{tick_summary}"
         return f"日级环境：{self.get_day_context_text()}"

@@ -100,7 +100,7 @@
       <div class="li"><span class="swatch" style="background:#22d3a0"></span>居民</div>
     </div>
     <div id="token-bar">
-      <a id="back-btn" href="/site/citymap/index.html">← 回到旧视图</a>
+      <a id="back-btn" href="/site/citymap/index.html">← 打开地图与轨迹回放</a>
     </div>
   </div>
   <div id="side"></div>
@@ -123,13 +123,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     const a = document.createElement("a");
     a.href = gwURL("https://account.mapbox.com/access-tokens/");
     a.target = "_blank"; a.rel = "noopener noreferrer";
-    a.textContent = "获取 Mapbox token";
+    a.textContent = "获取 Mapbox 访问令牌";
     bar.appendChild(a);
   } else {
     const bar = document.getElementById("token-bar");
     const a = document.createElement("a");
     a.href = gwURL("?" + new URLSearchParams({ city, theme }).toString());
-    a.textContent = "切换到无 token 模式";
+    a.textContent = "切换到 MapLibre 地图";
     bar.appendChild(a);
   }
 

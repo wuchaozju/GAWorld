@@ -113,3 +113,27 @@ test('the resting disabled state survives a busy cycle', () => {
   assert.equal(btn.disabled, true, 'a button that started disabled stays disabled');
   assert.equal(btn.textContent, '运行仿真');
 });
+
+test('changing language shows the pending action until it finishes', () => {
+  const translations = { ...ZH };
+  const { setButtonBusy } = loadHelper(translations);
+  const btn = makeButton('运行仿真', 'btn.run_simulation');
+  const release = setButtonBusy(btn, 'btn.starting', '启动中…');
+  Object.assign(translations, { 'btn.starting': 'Starting…', 'btn.run_simulation': 'Run simulation' });
+  // applyTranslations reads the active data-i18n attribute on a locale change.
+  btn.textContent = translations[btn.getAttribute('data-i18n')];
+  assert.equal(btn.textContent, 'Starting…');
+  release();
+  assert.equal(btn.getAttribute('data-i18n'), 'btn.run_simulation');
+  assert.equal(btn.textContent, 'Run simulation');
+});
+
+test('a temporary translation key is removed from a plain-text action', () => {
+  const { setButtonBusy } = loadHelper(ZH);
+  const btn = makeButton('保存', null);
+  const release = setButtonBusy(btn, 'btn.starting', '启动中…');
+  assert.equal(btn.getAttribute('data-i18n'), 'btn.starting');
+  release();
+  assert.equal(btn.getAttribute('data-i18n'), null);
+  assert.equal(btn.textContent, '保存');
+});

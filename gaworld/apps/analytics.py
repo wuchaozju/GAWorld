@@ -18,6 +18,9 @@ from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from typing import Any
 
+from gaworld.city.indicators import city_history
+from gaworld.memory.experience import learned_habits
+
 # Per-series point cap. A 50-agent x 21-metric run over hundreds of ticks
 # serializes to megabytes otherwise, and no chart can show that many points.
 MAX_SERIES_POINTS = 400
@@ -300,7 +303,7 @@ def social(memory_dir: str, names: dict[int, str] | None = None) -> dict[str, An
         if not isinstance(payload, dict):
             continue
         for key, item in payload.items():
-            if not isinstance(item, dict):
+            if not isinstance(item, dict) or item.get("dormant"):
                 continue
             kind = item.get("kind") or "agent"
             profile = item.get("profile") if isinstance(item.get("profile"), dict) else {}
@@ -417,12 +420,8 @@ def behavior(memory_dir: str, names: dict[int, str] | None = None) -> dict[str, 
         if filename.startswith("agent_") and filename.endswith("_habits.json"):
             agent_id = _i(filename[len("agent_") : -len("_habits.json")])
             payload = _read_json(os.path.join(memory_dir, filename), {}) or {}
-            if not isinstance(payload, dict):
-                continue
-            for key, item in payload.items():
-                if not isinstance(item, dict):
-                    continue
-                parts = str(key).split("|")
+            for key, item in learned_habits(payload):
+                parts = str(key).split("|", 2)
                 period = parts[0] if parts else ""
                 context = parts[1] if len(parts) > 1 else ""
                 activity = parts[2] if len(parts) > 2 else ""
@@ -543,6 +542,8 @@ def overview(
     visualization_dir: str,
     diary_dir: str,
     names: dict[int, str] | None = None,
+    *,
+    include_city: bool = False,
 ) -> dict[str, Any]:
     """Headline numbers for the KPI strip, cheap enough to poll."""
     history = state_history(output_dir, names)
@@ -579,6 +580,7 @@ def overview(
     top_movers = sorted(movement.items(), key=lambda kv: abs(kv[1]), reverse=True)[:6]
 
     return {
+        **({"city_indicators": city_history(trace)} if include_city else {}),
         "agent_count": len(history["agents"]),
         "metric_count": len(history["metrics"]),
         "step_count": history["steps"],
@@ -662,7 +664,8 @@ def _city_metrics(city_dir: str) -> dict[str, Any]:
 
     life_events_path = os.path.join(city_dir, "life_events", "events.json")
     life_payload = _read_json(life_events_path, {}) or {}
-    life_count = len(life_payload.get("events") or []) if isinstance(life_payload, dict) else 0
+    events = (life_payload.get("events") or []) if isinstance(life_payload, dict) else []
+    life_count = sum(1 for event in events if isinstance(event, dict) and event.get("status") != "cancelled")
 
     intervention_rows = len(_read_csv(os.path.join(city_dir, "intervention", "intervention_metrics.csv")))
 

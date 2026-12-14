@@ -41,7 +41,7 @@
 
 2. `should_seek_knowledge(agent, context, *, budget_left, config) -> tuple[bool, str]`
    - **启发式门控，无 LLM**。返回 `(是否触发, 触发原因)`。
-   - 判定流程：先看是否有任一**硬条件**命中 —— 存在新鲜 env/life 事件、`stress >= stress_threshold`、估计好奇心 `>= curiosity_threshold`、存在显著 growth focus；任一命中后，再用单一概率 `trigger_chance_on_event` 掷骰决定是否真正触发（避免每次硬条件命中都触发，平滑频率）。
+   - 判定流程：先看是否有任一**硬条件**命中，存在新鲜 env/life 事件、`stress >= stress_threshold`、估计好奇心 `>= curiosity_threshold`、存在显著 growth focus；任一命中后，再用单一概率 `trigger_chance_on_event` 掷骰决定是否真正触发（避免每次硬条件命中都触发，平滑频率）。
    - 复用现有 `_estimate_curiosity`。
    - 额外约束：`budget_left > 0` 且 `event_driven.enabled`。
    - 随机性沿用现有代码的 `random` 用法，便于用 seed 做确定性测试。

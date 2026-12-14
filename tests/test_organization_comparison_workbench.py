@@ -242,6 +242,86 @@ def test_both_arms_receive_the_organization_rules_they_need():
     assert any("先各自写出证据再统一结论" in line for line in p["instructions"]["candidate"])
     assert any("层级组织" in line for line in p["instructions"]["baseline"])
     assert all(p["instructions"]["baseline"])
+    assert p["scope_factors"]["candidate"] == ["topology", "rules"]
+    assert p["scope"] == "whole_method"
+    assert not p["baseline"]["rules"]
+
+
+def test_old_factor_tables_preserve_separate_rules_and_network_draws():
+    from gaworld.collaboration.organization_methods import baseline
+    from gaworld.research.organization_intelligence.comparison import protocol
+
+    rule = {"text": "核对来源", "origin": "user", "quote": ""}
+    payload = {
+        "candidate": {**baseline("random", 2), "rules": [rule]},
+        "factors": {"topology": "candidate"},
+        "count": 1,
+    }
+    p = protocol.freeze(payload, [{"id": 1}, {"id": 2}], {"model": "test"})
+    assert p["candidate"]["rules"] == [rule]
+    assert not p["baseline"]["rules"]
+    assert [arm["seed_offset"] for arm in p["arms"]] == [0, 1]
+    assert p["scope_factors"]["candidate"] == ["topology", "rules"]
+    with pytest.raises(ValueError, match="至少"):
+        protocol.resolve_factors({"factors": {"topology": "same"}})
+
+
+def test_rules_compare_only_executed_text_and_can_be_held_equal_on_every_arm():
+    from gaworld.collaboration.organization_methods import baseline
+    from gaworld.research.organization_intelligence.comparison import protocol
+
+    first = {"text": "核对依据", "origin": "user", "quote": ""}
+    second = {"text": "先列出遗漏", "origin": "user", "quote": ""}
+    candidate = {**baseline("full", 2), "rules": [first, second]}
+    metadata = {**first, "text": "  核对依据  ", "origin": "source", "quote": "原始引文"}
+    control = {**baseline("full", 2), "rules": [metadata, {**first, "text": " "}, second]}
+    assert protocol.differing_factors(candidate, control) == []
+    control["rules"].reverse()
+    assert protocol.differing_factors(candidate, control) == ["rules"]
+    payload = {
+        "candidate": candidate,
+        "baseline": "custom",
+        "baseline_method": control,
+        "factors": {"rules": "candidate"},
+        "count": 1,
+    }
+    members = [{"id": 1}, {"id": 2}]
+    p = protocol.freeze(payload, members, {"model": "test"})
+    assert p["scope"] == "rules" and p["baseline"]["rules"] == control["rules"]
+    other = {**baseline("hierarchy", 2), "rules": [second]}
+    payload["candidates"] = [{"label": "另一种组织", "method": other}]
+    mixed = protocol.freeze(payload, members, {"model": "test"})
+    assert mixed["scope"] == "whole_method"
+    assert mixed["scope_factors"]["candidate-2"] == ["topology", "rules"]
+    payload["factors"] = {"rules": "same", "topology": "candidate"}
+    aligned = protocol.freeze(payload, members, {"model": "test"})
+    assert all(arm["method"]["rules"] == candidate["rules"] for arm in aligned["arms"])
+    assert aligned["scope_factors"]["candidate-2"] == ["topology"]
+    assert other["rules"] == [second]
+
+
+def test_rule_only_comparisons_require_different_instructions_and_lossless_sources():
+    from gaworld.collaboration.organization_methods import baseline
+    from gaworld.research.organization_intelligence.comparison import protocol
+
+    candidate = baseline("full", 2)
+    members = [{"id": 1}, {"id": 2}]
+    payload = {"candidate": candidate, "factors": {"rules": "candidate"}, "count": 1}
+    with pytest.raises(ValueError, match="规则文本"):
+        protocol.prepare(payload, members)
+    rule = {"text": "文" * 4000, "origin": "source", "quote": "引" * 4000}
+    candidate.update(rules=[rule], source={"title": "标题", "text": "源" * 60000})
+    p = protocol.freeze(payload, members, {"model": "test"})
+    assert p["candidate"] == candidate
+    assert p["instructions"]["candidate"][-1] == rule["text"]
+    for field in ("text", "quote"):
+        candidate["rules"] = [{**rule, field: rule[field] + "超"}]
+        with pytest.raises(ValueError, match="4000"):
+            protocol.prepare(payload, members)
+    candidate["rules"] = [rule]
+    candidate["source"]["text"] += "超"
+    with pytest.raises(ValueError, match="60000"):
+        protocol.prepare(payload, members)
 
 
 def test_resource_limits_follow_the_shape_of_the_method():

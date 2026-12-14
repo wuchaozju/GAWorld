@@ -16,12 +16,12 @@
     <header class="topbar">
       <div>
         <p class="eyebrow">GAWorld Town Village</p>
-        <h1 data-i18n="village.headline">像素小镇 · 生成式智能体回放</h1>
-        <p class="subcopy" data-i18n="village.sub">俯视村落、头顶气泡、活动场景卡片；建筑由 citymap 节点自动布局。</p>
+        <h1 data-i18n="village.headline">在像素小镇回看居民活动</h1>
+        <p class="subcopy" data-i18n="village.sub">从上方观察小镇。建筑位置来自城市地图，居民头顶的气泡显示当前活动。</p>
       </div>
       <div class="status-cluster">
         <span id="statusBadge" class="badge badge-live" data-i18n="village.awaiting_data">等待数据</span>
-        <span id="frameBadge" class="badge">Frame 0</span>
+        <span id="frameBadge" class="badge">—</span>
       </div>
     </header>
 
@@ -31,7 +31,7 @@
         <input id="dataPathInput" type="text" />
       </label>
       <button id="reloadBtn" class="button button-ghost" data-i18n="village.refresh">刷新</button>
-      <button id="playBtn" class="button button-primary" data-i18n="village.play">播放</button>
+      <button id="playBtn" disabled class="button button-primary" data-i18n="village.play">播放</button>
       <label class="toggle">
         <input id="liveToggle" type="checkbox" checked />
         <span data-i18n="village.live_poll">实时轮询</span>
@@ -42,7 +42,7 @@
       </label>
       <div class="view-toggle">
         <button id="viewVillageBtn" class="button button-ghost active" type="button" data-i18n="village.view_village">村落</button>
-        <button id="viewIndoorBtn" class="button button-ghost" type="button" data-i18n="village.view_indoor">室内</button>
+        <button id="viewIndoorBtn" disabled class="button button-ghost" type="button" data-i18n="village.view_indoor">室内</button>
       </div>
       <label class="toggle">
         <input id="continuousToggle" type="checkbox" />
@@ -93,7 +93,7 @@
           <input id="timelineSlider" type="range" min="0" max="0" value="0" />
           <div class="timeline-meta">
             <span id="timelineLabel" data-i18n="village.no_frames">暂无帧</span>
-            <span id="timelineHint" data-i18n="village.timeline_hint">拖动时间轴查看 agent 在小镇中的活动。</span>
+            <span id="timelineHint" data-i18n="village.timeline_hint">拖动时间轴，查看居民在不同时刻做了什么。</span>
           </div>
         </div>
       </section>
@@ -153,6 +153,7 @@
     </main>
   </div>
   <script src="/site/dashboard/i18n.js"></script>
+  <script src="../dashboard/street-route.js"></script>
   <script src="../vendor/phaser.min.js"></script>
   <script src="spatial-tree.js"></script>
   <script src="phaser-app.js"></script>

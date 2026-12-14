@@ -56,10 +56,10 @@ const store = {
   socialRemoved: [], // ids deleted from socialDraft, sent with the next save
   familyPreview: null, // server-side family preview for the current agent (step 5)
   familyDraft: null, // working copy of this agent's family override
-  familyLoading: false, // guards the lazy preview fetch against retry loops
   financeDraft: null, // working copy of the editable finance state (step 7)
   memGraph: null, // { svg, nodes } for the inline memory graph
   memGraphBig: null, // { svg, nodes } for the zoomed modal graph
+  memoryDraft: { kind: "memory", text: "" },
   memPick: null, // index into memGraph.nodes of the node whose body is shown
   big5: null, // { values, authored, paragraph, consistency, ... } from /api/agents/<id>/big5
   big5Draft: null, // working copy of the five z scores, edited by the step-2 sliders
@@ -80,8 +80,6 @@ const store = {
   predictCache: null, // { markdown, length, length_cjk, from_cache, path } from /api/agents/<id>/life-prediction
   predictLoading: false, // guards the lazy fetch against retry loops
   predictDraft: null, // { direction, randomness, turbulence }
-  predictTimer: null, // polling handle for the running job
-  predictWatchdog: null, // gives up on a job that never finishes
   /* Cross-city browsing. `cities` is the catalogue, `runningCity` the slug the
    * simulator is pointed at, `cityRef` the one being looked at. They differ
    * only in browse mode (the 城市 page's hand-off), which is read-only. */
@@ -127,7 +125,10 @@ function renderMarkdown(md) {
   for (const ln of lines) {
     const h = ln.match(/^(#{1,4})\s+(.*)$/);
     const li = ln.match(/^\s*[-*]\s+(.*)$/);
-    if (h) {
+    if (ln.startsWith("> ")) {
+      closeList();
+      html += `<blockquote>${inline(ln.slice(2))}</blockquote>`;
+    } else if (h) {
       closeList();
       const lvl = Math.min(h[1].length + 1, 5);
       html += `<h${lvl}>${inline(h[2])}</h${lvl}>`;
@@ -147,7 +148,7 @@ function renderMarkdown(md) {
 
 /* ---------- avatar ---------- */
 function placeholderAvatar(name) {
-  const ch = esc((name || "?").trim().slice(0, 1) || "?");
+  const ch = esc(Array.from((name || "?").trim())[0] || "?");
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'><rect width='120' height='120' fill='#e3ede4'/><text x='60' y='78' font-family='Georgia,serif' font-size='58' fill='#13795b' text-anchor='middle'>${ch}</text></svg>`;
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
@@ -167,42 +168,135 @@ function radarSVG(stateObj, withLabels) {
   let rings = "";
   [0.25, 0.5, 0.75, 1].forEach((f) => {
     const p = STATE_VARS.map((_, i) => pt(i, R * f).map((v) => v.toFixed(1)).join(",")).join(" ");
-    rings += `<polygon points="${p}" fill="none" stroke="#cbd7cd" stroke-width="1"/>`;
+    rings += `<polygon points="${p}" fill="none" stroke="var(--line-strong)" stroke-width="1"/>`;
   });
   let spokes = "", labels = "";
   STATE_VARS.forEach((v, i) => {
     const [x, y] = pt(i, R);
-    spokes += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#e0e8e0" stroke-width="1"/>`;
+    spokes += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>`;
     if (withLabels) {
       const [lx, ly] = pt(i, R + 15);
       const anchor = Math.abs(lx - cx) < 6 ? "middle" : (lx > cx ? "start" : "end");
-      labels += `<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" font-size="8.5" fill="#5c6860" text-anchor="${anchor}">${esc(varAxisLabel(v))}</text>`;
+      labels += `<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" font-size="8.5" fill="var(--muted)" text-anchor="${anchor}">${esc(varAxisLabel(v))}</text>`;
     }
   });
   const poly = STATE_VARS.map((v, i) => pt(i, R * clamp01(stateObj[v.key])).map((c) => c.toFixed(1)).join(",")).join(" ");
-  const dots = STATE_VARS.map((v, i) => { const [x, y] = pt(i, R * clamp01(stateObj[v.key])); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.2" fill="#13795b"/>`; }).join("");
-  const box = withLabels ? "-26 0 252 200" : "0 0 200 200";
-  return `<svg viewBox="${box}">${rings}${spokes}<polygon points="${poly}" fill="rgba(19,121,91,0.18)" stroke="#13795b" stroke-width="1.6"/>${dots}${labels}</svg>`;
+  const dots = STATE_VARS.map((v, i) => { const [x, y] = pt(i, R * clamp01(stateObj[v.key])); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.2" fill="var(--green)"/>`; }).join("");
+  const box = withLabels ? "-36 0 272 200" : "0 0 200 200";
+  return `<svg viewBox="${box}">${rings}${spokes}<polygon points="${poly}" fill="var(--green)" fill-opacity=".18" stroke="var(--green)" stroke-width="1.6"/>${dots}${labels}</svg>`;
 }
 
 /* ---------- data ---------- */
 async function loadAgents() {
   const payload = await api("/api/agents");
+  store.residentScope = payload.scope;
   store.agents = payload.agents || [];
   renderAgentOptions();
-  if (store.agents.length && store.currentId == null) {
-    store.currentId = store.agents[0].id;
-  }
-  $("#agentSelect").value = String(store.currentId);
 }
 
+// Filter the roster on confirmed attributes, even if another panel is dirty.
+function refreshRosterIdentity() {
+  const row = store.agents.find(a => Number(a.id) === store.currentId);
+  if (row) Object.assign(row, store.detail.identity);
+  renderAgentOptions();
+}
+
+function matchingStudioAgents() {
+  const { query, ...advanced } = store.filters;
+  const exactId = /^#(\d+)$/.exec(query || "");
+  if (exactId) {
+    return store.agents.filter(a => Number(a.id) === Number(exactId[1]) && GAWorldResidentFilters.matches(a, advanced));
+  }
+  return store.agents.filter(a => GAWorldResidentFilters.matches(a, store.filters));
+}
+
+function studioAgentIndex(agents) {
+  return store.creating ? -1 : agents.findIndex(a => String(a.id) === String(store.currentId));
+}
+
+// Filtering only changes the picker. The editor stays on the current draft
+// until the user explicitly chooses another resident.
 function renderAgentOptions() {
-  const filtered = store.agents.filter(a => GAWorldResidentFilters.matches(a, store.filters));
-  const currentIncluded = filtered.some(a => String(a.id) === String(store.currentId));
-  $("#agentSelect").innerHTML = gwHTML((!currentIncluded ? `<option value="">${esc(__("sample.choose"))}</option>` : "") + filtered.map(a => `<option value="${a.id}">${esc(a.id)} · ${esc(a.name)} · ${esc(a.student_status || "")}</option>`).join(""));
-  $("#agentSelect").value = currentIncluded ? String(store.currentId) : "";
-  const count = $("#studioFilterCount");
-  if (count) count.textContent = GAWorldResidentFilters.count(filtered.length, store.agents.length);
+  if (store.browsing) return;
+  const filtered = matchingStudioAgents();
+  const index = studioAgentIndex(filtered);
+  const select = $("#agentSelect");
+  let placeholder = "";
+  if (index < 0) {
+    const label = store.creating ? __("sd.new_resident")
+      : !store.agents.length ? __("studio.no_residents")
+      : !filtered.length ? __("studio.no_matches")
+      : store.currentId != null ? __("studio.outside_results") : __("sample.choose");
+    placeholder = `<option value="" disabled>${esc(label)}</option>`;
+  }
+  select.innerHTML = gwHTML(placeholder + filtered.map(a => {
+    // Jobs may contain an entire schedule. Keep the occupation in the
+    // picker and match against the complete record when searching.
+    const job = String(a.job || "").split(/[，,。；;\n]/, 1)[0].trim();
+    const status = a.student_status && a.student_status !== "未知" ? GAWorldResidentFilters.valueLabel(a.student_status) : "";
+    const label = [a.id, a.name, job.length > 28 ? job.slice(0, 27) + "…" : job, status];
+    return `<option value="${esc(a.id)}">${label.filter(Boolean).map(esc).join(" · ")}</option>`;
+  }).join(""));
+  select.value = index < 0 ? "" : String(store.currentId);
+  $("#agentPrev").disabled = index <= 0;
+  $("#agentNext").disabled = index + 1 >= filtered.length;
+  $("#studioFilterCount").textContent = __f("sample.count", { count: filtered.length, total: store.agents.length });
+  $("#studioResetFilters").disabled = !Object.values(store.filters).some(value => value != null && value !== "");
+}
+
+function resetStudioFilters() {
+  store.filters = {};
+  $("#studioSearch").value = "";
+  $("#studioFilters").querySelectorAll("[data-rf]").forEach(el => { el.value = ""; });
+  renderAgentOptions();
+}
+
+function bindStudioPicker() {
+  const host = $("#studioFilters");
+  const search = $("#studioSearch");
+  const toggle = $("#studioToggleFilters");
+  toggle.addEventListener("click", () => {
+    host.hidden = !host.hidden;
+    toggle.setAttribute("aria-expanded", String(!host.hidden));
+  });
+  const select = $("#agentSelect");
+  const controls = () => {
+    host.innerHTML = gwHTML(GAWorldResidentFilters.controls(store.educationSchema, store.filters, "studio", { query: false }));
+    renderAgentOptions();
+  };
+  controls();
+  document.addEventListener("locale-changed", controls);
+  const update = () => {
+    store.filters = { ...GAWorldResidentFilters.read(host), query: search.value.trim() };
+    renderAgentOptions();
+  };
+  search.addEventListener("input", update);
+  host.addEventListener("input", update);
+  host.addEventListener("change", update);
+  $("#studioResetFilters").addEventListener("click", resetStudioFilters);
+
+  // All navigation goes through the native picker's change handler, including
+  // its check for unsaved edits. A cancelled switch can restore the old value.
+  const choose = agent => {
+    if (!agent || store.browsing || select.disabled || String(agent.id) === String(store.currentId)) return;
+    select.value = String(agent.id);
+    select.dispatchEvent(new Event("change"));
+  };
+  const move = delta => {
+    const agents = matchingStudioAgents();
+    choose(agents[studioAgentIndex(agents) + delta]);
+  };
+  $("#agentPrev").addEventListener("click", () => move(-1));
+  $("#agentNext").addEventListener("click", () => move(1));
+  search.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    const query = search.value.trim().toLowerCase();
+    const agents = matchingStudioAgents();
+    choose(agents.find(a => String(a.id) === query)
+      || agents.find(a => String(a.name).toLowerCase() === query)
+      || agents[0]);
+  });
 }
 
 function educationSelect(key, value) {
@@ -270,7 +364,7 @@ function blankDraft() {
   STATE_VARS.forEach((v) => (state[v.key] = v.key === "emotion" ? 0.55 : 0.5));
   /* i18n-exempt-start: seed values written into the state CSV, not UI text */
   return {
-    identity: { id: null, name: "", gender: "女", age: 30, hukou: "本地", residence: "杭州", education:"未知", student_status:"未知", job:"" },
+    identity: { id: null, name: "", gender: "女", age: 30, hukou: "本地", residence: store.cityRef ? cityEntry(store.cityRef).name : "杭州", education:"未知", student_status:"未知", job:"" },
     /* i18n-exempt-end */
     state,
     profile_text: "",
@@ -278,45 +372,95 @@ function blankDraft() {
   };
 }
 
+let residentSelection = 0;
+let editorBusy = false;
+
+// Keep the loaded ID and its drafts together. Until a new detail is usable,
+// neither a write nor a second switch can use the intermediate selection.
+async function withEditorLock(action) {
+  if (editorBusy) return;
+  editorBusy = true;
+  const controls = document.querySelectorAll(".studio-top, .subject-buttons, #stepRail, .studio-grid, #pendingChanges");
+  controls.forEach(el => { el.inert = true; });
+  try {
+    return await action();
+  } finally {
+    controls.forEach(el => { el.inert = false; });
+    editorBusy = false;
+  }
+}
+
+function resetResident() {
+  ++residentSelection;
+  stopDocumentJobs();
+  window.StudioInterview?.detach();
+  window.showEducationPanel?.("residentEducation", null);
+  if (generateRun !== null) {
+    ++generateToken;
+    generateRun = null;
+    setGenerateBtn(false);
+  }
+  generateAgentId = null;
+  store.moltbook = null;
+  Object.assign(store, {
+    currentId: null, detail: null, creating: false, draft: null, personaSlug: null,
+    goalsDraft: null, socialDraft: null, socialRemoved: [], financeDraft: null,
+    stateDirty: false, profileEditing: false, profileEdit: "",
+    memoryDraft: { kind: "memory", text: "" }, memPick: null, memGraph: null, memGraphBig: null,
+    familyPreview: null, familyDraft: null,
+    big5: null, big5Draft: null, big5Dirty: false, big5Loading: false,
+    moltbookLoading: false,
+    autobioCache: null, autobioLoading: false,
+    predictCache: null, predictLoading: false, predictDraft: null,
+  });
+}
+
 async function selectAgent(id) {
-  store.creating = false;
+  const d = await api(`/api/agents/${Number(id)}/detail`);
+  if (!d.identity || !d.state || Number(d.identity.id) !== Number(id)) {
+    throw new Error(__("studio.invalid_detail"));
+  }
+  resetResident();
   store.currentId = Number(id);
-  $("#saveHint").textContent = __("sd.loading");
-  const d = await api(`/api/agents/${id}/detail`);
   store.detail = d;
   store.draft = draftFromDetail(d);
   store.goalsDraft = cloneGoals(d.goals);
   store.socialDraft = cloneRelations(d.social);
-  store.socialRemoved = [];
   store.financeDraft = cloneFinance(d.finance_state);
-  store.stateDirty = false;
-  store.profileEditing = false;
-  store.memPick = null;
-  store.familyPreview = null;
-  store.familyDraft = null;
-  store.moltbook = null; // fetched lazily by moltbookCard() when step 7 renders
-  store.autobioCache = null;
-  store.autobioLoading = false;
-  store.predictCache = null;
-  store.predictLoading = false;
-  // The three prediction inputs belong to one resident: a new resident must
-  // not inherit the previous one's 人生大致走向.
-  store.predictDraft = { direction: "", randomness: 50, turbulence: 50 };
-  $("#saveHint").textContent = __("sd.loaded");
+  renderAgentOptions();
+  window.StudioInterview?.attach(store.residentScope, store.currentId, d.identity.name);
   renderSubject();
   renderStep();
-  // The family preview is a second request; render once without it so the
-  // step is never blank, then again when it lands.
-  loadFamilyPreview().then(() => { if (store.step === 5) renderStep(); });
-  // Same pattern for the Big Five card: render step 2 without it rather than
-  // blocking the whole step on a second request, then again when it lands.
-  store.big5 = null;
-  store.big5Draft = null;
-  store.big5Dirty = false;
-  loadBig5().then(() => { if (store.step === 2) renderStep(); });
-  // Both long-form documents live in step 1 (身份), so they hydrate there.
-  loadAutobiography().then(() => { if (store.step === 1) renderStep(); });
-  loadLifePrediction().then(() => { if (store.step === 1) renderStep(); });
+  loadFamilyPreview(residentSelection);
+  loadBig5().then(ready => {
+    if (ready && store.step === 2) {
+      $(".b5-block").innerHTML = gwHTML(big5Card());
+      bindBig5Step();
+    }
+  });
+  loadAutobiography();
+  loadLifePrediction();
+}
+
+function showEmptyEditor() {
+  resetResident();
+  renderAgentOptions();
+  renderActionSubject("", null);
+  $(".subject").hidden = true;
+  renderStep();
+}
+
+async function changeResident(id) {
+  if (!store.browsing && !allowDiscard()) { renderAgentOptions(); return; }
+  foot(__("sd.loading"));
+  try {
+    await (store.browsing ? browseAgent(id) : selectAgent(id));
+    foot("");
+  } catch (err) {
+    if (store.browsing) $("#agentSelect").value = store.browsed?.agent?.id ?? "";
+    else renderAgentOptions();
+    foot(__("sd.load_failed") + err.message, "err");
+  }
 }
 
 /* ---------- cross-city browsing ----------
@@ -339,8 +483,13 @@ async function loadCities() {
   // being edited would be shown as read-only.
   if (!store.cities.some((c) => String(c.slug) === store.runningCity)) store.runningCity = "";
   if (!store.cityRef) store.cityRef = store.runningCity;
+  renderCityOptions();
+}
+
+function renderCityOptions() {
   const sel = $("#citySelect");
-  sel.innerHTML = gwHTML(cityView().cityOptions(store.cities, store.cityRef));
+  const cities = store.cities.map(c => c.slug === "" ? { ...c, name: __("city.default_world") } : c);
+  sel.innerHTML = gwHTML(cityView().cityOptions(cities, store.cityRef));
   sel.value = store.cityRef;
 }
 
@@ -351,6 +500,7 @@ function cityEntry(slug) {
 /** Edit `slug`, making it the running city first when it is not. A failed
  * switch puts the picker back on the city still being shown. */
 async function pickCity(slug, wantedId = null) {
+  if (!allowDiscard()) { $("#citySelect").value = store.cityRef; return; }
   const ref = String(slug || "");
   if (ref !== store.runningCity) {
     try {
@@ -360,17 +510,20 @@ async function pickCity(slug, wantedId = null) {
       throw err;
     }
   }
+  // After the switch, even a failed roster request must leave no editable
+  // data from the previous city. IDs are local to each city.
   store.cityRef = store.runningCity;
   $("#citySelect").value = store.cityRef;
   store.browsing = false;
-  store.creating = false;
-  store.personaSlug = null;
   store.browsed = null;
-  store.currentId = wantedId;
-  await loadAgents();
+  store.agents = [];
+  store.residentScope = null;
+  resetStudioFilters();
   setEditingChrome(true);
-  if (store.currentId != null) await selectAgent(store.currentId);
-  else renderStep();
+  showEmptyEditor();
+  await loadAgents();
+  const id = wantedId ?? store.agents[0]?.id;
+  if (id != null) await selectAgent(id);
 }
 
 /** Point the simulator (and every per-agent endpoint) at `slug`. */
@@ -410,32 +563,29 @@ function withBusy(btn, fn, busyKey, busyFallback) {
       ? setButtonBusy(btn, busyKey || "", busyFallback || "")
       : (() => { btn.disabled = true; return () => { btn.disabled = false; }; })();
     try {
-      await fn(event);
+      if (btn.closest?.(".resident-editor")) await withEditorLock(() => fn(event));
+      else await fn(event);
     } finally {
       release();
+      if (btn.id === "saveBtn") btn.disabled = store.browsing || !store.draft;
     }
   };
 }
 
 async function browseAgent(id) {
-  $("#saveHint").textContent = __("sd.loading");
   store.browsed = await api(
     "/api/city/agent?city=" + encodeURIComponent(store.cityRef) + "&id=" + encodeURIComponent(id)
   );
   $("#agentSelect").value = String(id);
-  $("#saveHint").textContent = __("sd.browse_readonly");
   renderSubject();
   renderStep();
 }
 
 /** Buttons that write are pointless (and misleading) while browsing. */
 function setEditingChrome(editable) {
-  const filters = $("#studioFilters");
-  if (filters) filters.closest("details").hidden = !editable;
-  if ($("#studioFilterCount")) $("#studioFilterCount").hidden = !editable;
-  ["saveBtn", "runBtn", "newAgentBtn", "distillBtn"].forEach((id) => {
-    const btn = document.getElementById(id);
-    if (btn) btn.disabled = !editable;
+  document.querySelectorAll(".picker-search, .picker-nav, .picker-refine").forEach(el => { el.hidden = !editable; });
+  ["saveBtn", "runBtn", "newAgentBtn", "distillBtn", "cohortBtn", "generatePersonaBtn"].forEach(id => {
+    $("#" + id).disabled = !editable;
   });
   // Bulk import stays enabled in browse mode: it operates on the *city*, not
   // on the agent currently being viewed, and disabling it would make the
@@ -486,54 +636,57 @@ function bindBrowseStep() {
 /** Make the city being browsed the running one, and edit it. */
 function useBrowsedCity() {
   const agent = store.browsed && store.browsed.agent;
-  pickCity(store.cityRef, agent ? agent.id : null).catch((err) => foot(err.message, "err"));
+  withEditorLock(() => pickCity(store.cityRef, agent ? agent.id : null)).catch((err) => foot(err.message, "err"));
 }
 
 function startCreate() {
+  if (!allowDiscard()) return false;
+  resetResident();
   store.creating = true;
-  store.personaSlug = null;
-  store.currentId = null;
-  store.detail = null;
   store.draft = blankDraft();
-  store.goalsDraft = null;
-  store.socialDraft = null;
-  store.socialRemoved = [];
-  store.financeDraft = null;
-  store.stateDirty = false;
-  store.profileEditing = false;
-  store.memPick = null;
-  store.familyPreview = null;
-  store.familyDraft = null;
   store.step = 1;
-  setActiveStepButton();
-  $("#saveHint").textContent = __("sd.new_unsaved");
+  renderAgentOptions();
   renderSubject();
   renderStep();
-  foot(__("sd.new_mode_hint"), "");
+  foot("");
+  return true;
 }
 
 /* ---------- subject rail ---------- */
-function renderSubject() {
+function renderActionSubject(name, id) {
+  $("#actionName").textContent = name || "—";
+  $("#actionName").title = name || "";
+  $("#actionId").textContent = id == null ? "" : `#${id}`;
+}
+
+function renderSubject(updateAvatar = true) {
+  $(".subject").hidden = false;
+  $(".resident-tools").hidden = store.browsing || store.creating;
+  $("#assignProject").disabled = store.browsing || store.creating || !store.detail;
+  window.showEducationPanel?.("residentEducation", !store.browsing && !store.creating && store.currentId
+    ? "/api/education/resident?id=" + encodeURIComponent(store.currentId) : null);
   if (store.browsing) {
     const agent = (store.browsed && store.browsed.agent) || null;
     const city = (store.browsed && store.browsed.city) || cityEntry(store.cityRef);
     setAvatar(null, agent ? agent.name : "");
     $("#subjectName").textContent = agent ? agent.name : "—";
+    renderActionSubject(agent?.name, agent?.id);
     $("#subjectMeta").textContent = agent
       ? [city.name, `#${agent.id}`, agent.gender, agent.age ? __f("sd.age_years", { n: agent.age }) : "", agent.residence].filter(Boolean).join(" · ")
       : city.name || "";
     const state = agent ? agent.state : {};
-    $("#miniRadar").outerHTML = gwHTML(`<svg id="miniRadar" viewBox="0 0 200 200">${radarSVG(state, false).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg>`);
+    $("#miniRadar").innerHTML = gwHTML(radarSVG(state, true));
     return;
   }
   const dr = store.draft;
   if (!dr) return;
   const idt = dr.identity;
-  setAvatar(store.creating ? null : store.currentId, idt.name);
+  if (updateAvatar || store.creating) setAvatar(store.creating ? null : store.currentId, idt.name);
   $("#subjectName").textContent = idt.name || (store.creating ? __("sd.new_resident") : "—");
-  const bits = [store.creating ? __("sd.no_id") : `ID ${store.currentId}`, idt.gender, idt.age ? __f("sd.age_years", { n: idt.age }) : "", idt.residence].filter(Boolean);
+  renderActionSubject($("#subjectName").textContent, store.currentId);
+  const bits = [GAWorldResidentFilters.valueLabel(idt.gender || ""), idt.age != null && idt.age !== "" ? __f("sd.age_years", { n: idt.age }) : "", idt.residence].filter(Boolean);
   $("#subjectMeta").textContent = bits.join(" · ");
-  $("#miniRadar").outerHTML = gwHTML(`<svg id="miniRadar" viewBox="0 0 200 200">${radarSVG(dr.state, false).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg>`);
+  $("#miniRadar").innerHTML = gwHTML(radarSVG(dr.state, true));
 }
 
 /* ---------- steps ---------- */
@@ -541,7 +694,8 @@ function setActiveStepButton() {
   document.querySelectorAll(".step").forEach((b) => {
     const n = Number(b.dataset.step);
     b.classList.toggle("is-active", n === store.step);
-    b.classList.toggle("is-done", n < store.step);
+    if (n === store.step) b.setAttribute("aria-current", "step");
+    else b.removeAttribute("aria-current");
   });
 }
 
@@ -549,9 +703,77 @@ function field(label, inputHTML) {
   return `<label class="field"><span>${esc(label)}</span>${inputHTML}</label>`;
 }
 
+// Separate saves have separate baselines. Reverting a field clears its marker,
+// and confirming an unrelated panel must not clear any outstanding draft.
+function pendingChanges() {
+  const { draft, detail, creating } = store;
+  if (store.browsing || !draft) return [];
+  const base = creating ? blankDraft() : detail;
+  const changes = [];
+  const add = (step, key, target) => changes.push({ step, key, target });
+  const differs = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+  if (differs(draft.identity, base.identity) || store.personaSlug ||
+      (creating && differs(draft.narrative, base.narrative))) add(1, "sd.identity", "[data-idt=name]");
+  if (store.profileEditing && store.profileEdit !== draft.profile_text) add(1, "sd.profile", "#confirmProfileBtn");
+  if (store.stateDirty || (creating && differs(draft.state, base.state))) add(2, "sd.state_vars", "#confirmStateBtn");
+  if (store.big5Dirty) add(2, "sd.big5", "#confirmBig5Btn");
+  if (store.memoryDraft.text.trim()) add(4, "sd.mem_title", "#memText");
+  if (store.socialDraft && (store.socialRemoved.length || differs(store.socialDraft, cloneRelations(base.social)))) {
+    add(5, "sd.relation", "#saveRelBtn");
+  }
+  if (store.familyDraft && differs(store.familyDraft, blankFamilyDraft(store.familyPreview?.override))) {
+    add(5, "sd.family", "#saveFamilyBtn");
+  }
+  if (store.goalsDraft && differs(store.goalsDraft, cloneGoals(base.goals))) add(6, "sd.goals_three_tier", "#saveGoalsBtn");
+  if (store.financeDraft && differs(store.financeDraft, cloneFinance(base.finance_state))) add(7, "sd.finance", "#saveFinBtn");
+  return changes;
+}
+
+function refreshChanges() {
+  const changes = pendingChanges();
+  const host = $("#pendingChanges");
+  host.hidden = !changes.length;
+  const hint = $("#saveHint");
+  const key = store.browsing ? "sd.browse_readonly" : store.creating ? "sd.new_unsaved"
+    : store.draft ? "studio.save_scope" : "studio.not_loaded";
+  hint.dataset.i18n = key;
+  hint.textContent = __(key);
+  const links = changes.map(({ step, key, target }) =>
+    `<button type="button" class="text-action" data-jump="${step}" data-target="${target}">${esc(__(key))}</button>`);
+  host.innerHTML = gwHTML(links.length ? `<span>${esc(__("studio.unsaved"))}</span> ${links.join(" ")}` : "");
+  document.querySelectorAll(".step").forEach(b => {
+    b.classList.toggle("has-edits", changes.some(c => c.step === Number(b.dataset.step)));
+  });
+}
+
+function allowDiscard(key = "studio.discard") {
+  const changes = pendingChanges();
+  if (!changes.length) return true;
+  return window.confirm(__f(key, { items: changes.map(c => __(c.key)).join(__("studio.item_sep")) }));
+}
+
+function goToStep(step, target) {
+  if (store.browsing || !store.draft) return;
+  store.step = step;
+  renderStep();
+  const tab = $("#stepRail .is-active");
+  tab.scrollIntoView({block: "nearest", inline: "nearest"});
+  if (target) {
+    const el = $(target);
+    el?.focus({preventScroll: true});
+    el?.scrollIntoView({block: "center"});
+  } else if (tab.getBoundingClientRect().top < $(".top-actions").getBoundingClientRect().bottom) {
+    tab.scrollIntoView({block: "start", inline: "nearest"});
+  }
+}
+
 function renderStep() {
+  refreshChanges();
+  $("#saveBtn").disabled = store.browsing || !store.draft;
+  $("#runBtn").disabled = store.browsing || store.creating || store.currentId == null;
+  $("#stepRail").hidden = store.browsing || !store.draft;
   if (store.browsing) { $("#stepBody").innerHTML = gwHTML(browseBody()); bindBrowseStep(); return; }
-  if (!store.draft) { $("#stepBody").innerHTML = gwHTML(`<p class="section-note">${esc(__("sd.pick_resident"))}</p>`); return; }
+  if (!store.draft) { $("#stepBody").innerHTML = gwHTML(`<p class="section-note">${esc(__(store.agents.length ? "sd.pick_resident" : "studio.new_empty"))}</p>`); return; }
   setActiveStepButton();
   const fn = [null, stepIdentity, stepState, stepSkills, stepMemory, stepSocial, stepBehavior, stepReview][store.step];
   $("#stepBody").innerHTML = gwHTML(fn());
@@ -599,7 +821,7 @@ function autobiographyCard() {
       <div class="autobio-out" id="autobioOut" ${hasCache ? "" : "hidden"}>
         <div class="autobio-meta" id="autobioMeta">${esc(cachedMeta)}</div>
         <div class="autobio-actions">
-          <a id="autobioDownload" class="button mini" href="${esc(dlHref)}" download="${esc(`agent-${store.currentId || 0}-autobiography.md`)}">${esc(__("sd.autobio_download"))}</a>
+          <a id="autobioDownload" class="button small" href="${esc(dlHref)}" download="${esc(`agent-${store.currentId || 0}-autobiography.md`)}">${esc(__("sd.autobio_download"))}</a>
         </div>
         <div class="profile-md md-body" id="autobioBody">${hasCache ? renderMarkdown(store.autobioCache.markdown) : ""}</div>
       </div>
@@ -621,7 +843,7 @@ function predictSlider(key, labelKey, loKey, hiKey) {
   return `
     <div class="slider-row" data-predict-row="${esc(key)}">
       <div class="slabel"><span>${esc(__(labelKey))}</span><span class="val">${value}</span></div>
-      <input type="range" min="0" max="100" step="1" value="${value}" data-predict-scale="${esc(key)}">
+      <input aria-label="${esc(__(labelKey))}" type="range" min="0" max="100" step="1" value="${value}" data-predict-scale="${esc(key)}">
       <div class="poles"><span>${esc(__(loKey))}</span><span>${esc(__(hiKey))}</span></div>
     </div>`;
 }
@@ -648,7 +870,7 @@ function lifePredictionCard() {
       <div class="autobio-out" id="predictOut" ${hasCache ? "" : "hidden"}>
         <div class="autobio-meta" id="predictMeta">${esc(cachedMeta)}</div>
         <div class="autobio-actions">
-          <a id="predictDownload" class="button mini" href="${esc(dlHref)}" download="${esc(`agent-${store.currentId || 0}-life-prediction.md`)}">${esc(__("sd.predict_download"))}</a>
+          <a id="predictDownload" class="button small" href="${esc(dlHref)}" download="${esc(`agent-${store.currentId || 0}-life-prediction.md`)}">${esc(__("sd.predict_download"))}</a>
         </div>
         <div class="profile-md md-body" id="predictBody">${hasCache ? renderMarkdown(store.predictCache.markdown) : ""}</div>
       </div>
@@ -659,15 +881,13 @@ function stepIdentity() {
   const i = store.draft.identity;
   const extra = store.creating
     ? `<div class="card"><h3>${esc(__("sd.seed_title"))}</h3>
-        ${field(__("sd.seed_job"), `<input data-nar="job" value="${esc(store.draft.narrative.job)}" placeholder="${esc(__("sd.seed_job_ph"))}">`)}
         ${field(__("sd.seed_personality"), `<textarea data-nar="personality" placeholder="${esc(__("sd.seed_personality_ph"))}">${esc(store.draft.narrative.personality)}</textarea>`)}
       </div>`
     : profileCard();
   return `
     <h2 class="section-title">${esc(__("sd.identity"))}</h2>
     <p class="section-note">${esc(__("sd.identity_note"))}</p>
-    <div class="cols side">
-      <div>
+    <div class="identity-columns">
         <div class="card">
           <h3>${esc(__("sd.basics"))}</h3>
           ${field(__("sd.name"), `<input data-idt="name" value="${esc(i.name)}">`)}
@@ -683,17 +903,12 @@ function stepIdentity() {
             ${field(__("sample.education"), educationSelect("education", i.education))}
             ${field(__("sample.student_status"), educationSelect("student_status", i.student_status))}
           </div>
-          ${field(__("sample.job"), `<input data-idt="job" value="${esc(i.job || "")}">`)}
+          ${field(__("sd.seed_job"), `<textarea rows="2" maxlength="200" data-idt="job" placeholder="${esc(__("sd.seed_job_ph"))}">${esc(i.job || "")}</textarea>`)}
           <p class="section-note">${esc(__("sample.education_note"))}</p>
         </div>
         ${extra}
-        ${studentSamplesCard()}
-      </div>
-      <div class="card">
-        <h3>${esc(__("sd.state_glance"))}</h3>
-        <div class="viz-wrap">${radarSVG(store.draft.state, true)}</div>
-      </div>
     </div>
+    ${studentSamplesCard()}
     <div class="docs-block">
       ${autobiographyCard()}
       ${lifePredictionCard()}
@@ -729,9 +944,15 @@ async function confirmProfile() {
     await api(`/api/agents/${store.currentId}/profile`, {
       method: "POST", body: JSON.stringify({ text: store.profileEdit }),
     });
-    store.detail = await api(`/api/agents/${store.currentId}/detail`);
-    store.draft.profile_text = store.detail.profile_text;
-    ["education", "student_status", "job"].forEach(key => { store.draft.identity[key] = store.detail.identity[key]; });
+    const updated = await api(`/api/agents/${store.currentId}/detail`);
+    // The profile endpoint also parses education and job. Only take those
+    // values back into fields which the user hasn't independently edited.
+    for (const key of ["education", "student_status", "job"]) {
+      if (store.draft.identity[key] === store.detail.identity[key]) store.draft.identity[key] = updated.identity[key];
+      store.detail.identity[key] = updated.identity[key];
+    }
+    store.draft.profile_text = store.detail.profile_text = updated.profile_text || "";
+    refreshRosterIdentity();
     store.profileEditing = false;
     foot(__("sd.profile_saved"), "ok");
     renderStep();
@@ -782,51 +1003,53 @@ function big5FlagInfo(flag) {
   };
 }
 
+/* The same id can be selected again, including in a different city. Check
+ * the selection generation before changing either the data or its busy flag. */
 async function loadBig5() {
-  if (store.creating || store.currentId == null || store.big5Loading) return;
+  if (store.creating || store.currentId == null || store.big5Loading) return false;
+  const selection = residentSelection;
   store.big5Loading = true;
+  let data;
   try {
-    store.big5 = await api(`/api/agents/${store.currentId}/big5`);
-    store.big5Draft = { ...store.big5.values };
-    store.big5Dirty = false;
+    data = await api(`/api/agents/${store.currentId}/big5`);
   } catch (err) {
-    store.big5 = { error: err.message };
-    store.big5Draft = null;
-  } finally {
-    store.big5Loading = false;
+    data = { error: err.message };
   }
+  if (selection !== residentSelection) return false;
+  store.big5Loading = false;
+  store.big5 = data;
+  store.big5Draft = data.error ? null : { ...data.values };
+  store.big5Dirty = false;
+  return true;
 }
 
-/* Hydrate the saved autobiography from disk so the panel keeps showing the
- * last essay across step switches. The GET endpoint returns 404 when there
- * is nothing on disk yet — that just means we have never run the job, which
- * is the natural "show the empty Start button" state. */
-async function loadAutobiography() {
-  if (store.creating || store.currentId == null || store.autobioLoading) return;
-  store.autobioLoading = true;
+async function loadDocument(kind, path) {
+  const loading = kind + "Loading", cache = kind + "Cache";
+  if (store.creating || store.currentId == null || store[loading]) return;
+  const selection = residentSelection, previous = store[cache];
+  store[loading] = true;
+  let data;
   try {
-    store.autobioCache = await api(`/api/agents/${store.currentId}/autobiography`);
-  } catch (err) {
-    /* 404: nothing saved yet — clear the cache so the button reads as
-     * "Start", not "Regenerate", until the user actually runs a job. */
-    store.autobioCache = null;
-  } finally {
-    store.autobioLoading = false;
+    data = await api(path);
+  } catch {
+    // The endpoint returns 404 for residents without a saved document.
+    data = null;
   }
+  if (selection !== residentSelection) return;
+  store[loading] = false;
+  // A composition started while the initial GET was in flight may already
+  // have delivered a newer version.
+  if (store[cache] !== previous) return;
+  store[cache] = data;
+  syncDocumentCard(kind, true);
 }
 
-/* Hydrate the saved life prediction from disk, exactly like the
- * autobiography above. */
-async function loadLifePrediction() {
-  if (store.creating || store.currentId == null || store.predictLoading) return;
-  store.predictLoading = true;
-  try {
-    store.predictCache = await api(`/api/agents/${store.currentId}/life-prediction`);
-  } catch (err) {
-    store.predictCache = null;
-  } finally {
-    store.predictLoading = false;
-  }
+function loadAutobiography() {
+  return loadDocument("autobio", `/api/agents/${store.currentId}/autobiography`);
+}
+
+function loadLifePrediction() {
+  return loadDocument("predict", `/api/agents/${store.currentId}/life-prediction`);
 }
 
 /* The trait names and pole descriptions travel in the payload in both
@@ -864,7 +1087,7 @@ function big5Card() {
         <span>${esc(big5Table(data, "names")[dim] || dim)} <span class="en">${dim.toUpperCase()}</span>${mark}</span>
         <span class="val${distinct ? " b5-distinct" : ""}">${z >= 0 ? "+" : ""}${z.toFixed(2)}</span>
       </div>
-      <div class="b5-track"><input type="range" min="${-clip}" max="${clip}" step="0.05" value="${z}" data-b5="${dim}"></div>
+      <div class="b5-track"><input aria-label="${esc(big5Table(data, "names")[dim] || dim)}" type="range" min="${-clip}" max="${clip}" step="0.05" value="${z}" data-b5="${dim}"></div>
       <div class="poles b5-poles"><span>${esc(poles[0])}</span><span class="b5-zero-label">0</span><span>${esc(poles[1])}</span></div>
     </div>`;
   }).join("");
@@ -911,11 +1134,11 @@ function fileBase(data) {
 }
 
 function markBig5Dirty() {
-  store.big5Dirty = true;
+  store.big5Dirty = BIG5_DIMS.some(key => Number(store.big5Draft[key]) !== Number(store.big5.values[key]));
   const hint = $("#big5Hint");
-  if (hint) hint.textContent = __("sd.unconfirmed");
+  if (hint) hint.textContent = __(store.big5Dirty ? "sd.unconfirmed" : "sd.matches_saved_scores");
   const btn = $("#confirmBig5Btn");
-  if (btn) btn.disabled = false;
+  if (btn) btn.disabled = !store.big5Dirty;
 }
 
 async function confirmBig5() {
@@ -938,8 +1161,8 @@ function stepState() {
   const st = store.draft.state;
   const rows = STATE_VARS.map((v) => `
     <div class="slider-row" data-var="${v.key}">
-      <div class="slabel"><span>${esc(varLabel(v))}${machineName(v)}</span><span class="val">${st[v.key].toFixed(2)}</span></div>
-      <input type="range" min="0" max="1" step="0.01" value="${st[v.key]}" data-state="${v.key}">
+      <div class="slabel"><span>${esc(varLabel(v))}${machineName(v)}</span><span class="val">${Number(st[v.key] ?? 0).toFixed(2)}</span></div>
+      <input aria-label="${esc(varLabel(v))}" type="range" min="0" max="1" step="0.01" value="${st[v.key]}" data-state="${v.key}">
       <div class="poles"><span>${poleLo(v)}</span><span>${poleHi(v)}</span></div>
     </div>`).join("");
   return `
@@ -958,11 +1181,12 @@ function stepState() {
 }
 
 function markStateDirty() {
-  store.stateDirty = true;
+  const original = store.creating ? blankDraft().state : store.detail.state;
+  store.stateDirty = STATE_VARS.some(v => store.draft.state[v.key] !== original[v.key]);
   const hint = $("#stateHint");
-  if (hint) hint.textContent = __("sd.unconfirmed");
+  if (hint) hint.textContent = __(store.stateDirty ? "sd.unconfirmed" : "sd.matches_saved");
   const btn = $("#confirmStateBtn");
-  if (btn) btn.disabled = false;
+  if (btn) btn.disabled = !store.stateDirty;
 }
 
 async function confirmState() {
@@ -1009,8 +1233,6 @@ function growthRows(growth) {
 function stepSkills() {
   const d = store.detail || {};
   const caps = d.capabilities;
-  const priv = d.private_skills || [];
-  const lib = d.skills || [];
   const cog = d.cognition;
 
   const capCard = `<div class="card"><h3>${esc(__("sd.caps"))} ${caps && caps.job_label ? `<span class="tag">${esc(caps.job_label)}</span>` : ""}</h3>
@@ -1018,12 +1240,6 @@ function stepSkills() {
       ? `${chips(caps.skills)}${(caps.deliverables || []).length ? `<p class="section-note">${esc(__("sd.deliverables"))}</p>${chips(caps.deliverables)}` : ""}
          ${caps.notes ? `<p class="section-note">${esc(caps.notes)}</p>` : ""}`
       : `<p class="section-note">${esc(__("sd.caps_empty"))}</p>`}</div>`;
-  const privCard = `<div class="card"><h3>${esc(__("sd.private_skills"))} <span class="tag">${esc(__f("sd.n_items", { n: priv.length }))}</span></h3>
-    ${priv.length
-      ? priv.map((s) => `<div class="bar-row"><div class="bl"><b>${esc(s.title)}</b><small>${esc(s.file)} · ${esc(__("sd.distilled"))}</small></div></div>`).join("")
-      : `<p class="section-note">${esc(__("sd.private_skills_empty"))}</p>`}</div>`;
-  const libCard = `<div class="card"><h3>${esc(__("sd.skill_library"))} <span class="tag">${esc(__f("sd.n_items", { n: lib.length }))}</span></h3>
-    ${lib.length ? chips(lib.map((s) => s.title)) : `<p class="section-note">${esc(__("sd.skill_library_empty"))}</p>`}</div>`;
   const cogCard = `<div class="card"><h3>${esc(__("sd.cog_index"))}</h3>
     ${cog
       ? `<div class="cog-score">${cog.score}</div>
@@ -1033,11 +1249,14 @@ function stepSkills() {
          <p class="section-note">${esc(__("sd.cog_note"))}</p>`
       : `<p class="section-note">${esc(__("sd.shown_after_load"))}</p>`}</div>`;
   return `
-    <h2 class="section-title">${esc(__("sd.skills_title"))}</h2>
-    <p class="section-note">${esc(__("sd.skills_note"))}</p>
+    <div class="sk-heading"><h2 class="section-title">${esc(__("sd.skills_title"))}</h2>
+      ${store.creating ? "" : `<button type="button" class="text-action" id="skillRefresh">${esc(__("sk.refresh"))}</button>`}
+    </div>
+    <p class="section-note">${esc(__(store.creating ? "sk.save_first" : "sd.skills_note"))}</p>
+    ${store.creating ? "" : `<div id="skillInspector" aria-label="${esc(__("sd.skills_title"))}" role="region"></div>`}
     <div class="cols two">
       <div>${capCard}<div class="card"><h3>${esc(__("sd.growth"))} <span class="tag">${esc(__f("sd.n_items", { n: ((d.growth || {}).items || []).length }))}</span></h3>${growthRows(d.growth)}</div></div>
-      <div>${cogCard}${privCard}${libCard}</div>
+      <div>${cogCard}</div>
     </div>`;
 }
 
@@ -1102,7 +1321,7 @@ function memoryGraphSVG(groups, size, maxLeaves) {
   const active = groups.filter((g) => g.items.length);
   const nodes = [];
   if (!active.length) {
-    return { svg: `<svg viewBox="0 0 ${size} ${size}"><text x="${cx}" y="${cy}" font-size="${size / 20}" fill="#5c6860" text-anchor="middle">${esc(__("sd.mem_empty"))}</text></svg>`, nodes, hidden: 0 };
+    return { svg: `<svg viewBox="0 0 ${size} ${size}"><text x="${cx}" y="${cy}" font-size="${size / 20}" fill="var(--muted)" text-anchor="middle">${esc(__("sd.mem_empty"))}</text></svg>`, nodes, hidden: 0 };
   }
   const hubR = size * 0.23, leafRa = size * 0.36, leafRb = size * 0.44;
   const leafSize = size > 400 ? 5.5 : 3.6;
@@ -1111,7 +1330,7 @@ function memoryGraphSVG(groups, size, maxLeaves) {
   active.forEach((g, gi) => {
     const a0 = (-90 + (gi * 360) / active.length) * (Math.PI / 180);
     const hx = cx + Math.cos(a0) * hubR, hy = cy + Math.sin(a0) * hubR;
-    edges += `<line x1="${cx}" y1="${cy}" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="#cbd7cd" stroke-width="1.2"/>`;
+    edges += `<line x1="${cx}" y1="${cy}" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="var(--line-strong)" stroke-width="1.2"/>`;
     const shown = g.items.slice(0, maxLeaves);
     hidden += g.items.length - shown.length;
     const span = ((Math.PI * 2) / active.length) * 0.8;
@@ -1122,7 +1341,7 @@ function memoryGraphSVG(groups, size, maxLeaves) {
       const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
       const idx = nodes.length;
       nodes.push({ title: item.title, text: item.text, group: g.label, color: g.color });
-      edges += `<line x1="${hx.toFixed(1)}" y1="${hy.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#e0e8e0" stroke-width="1"/>`;
+      edges += `<line x1="${hx.toFixed(1)}" y1="${hy.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>`;
       dots += `<circle class="mem-node" data-node="${idx}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${leafSize}" fill="${g.color}"><title>${esc(item.title)}</title></circle>`;
     });
     hubs += `<circle class="mem-hub" cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="${leafSize * 1.7}" fill="#fff" stroke="${g.color}" stroke-width="2"/>`;
@@ -1259,6 +1478,7 @@ async function addMemory() {
     store.detail.rag = res.rag;
     store.detail.memory_counts = Object.assign({}, store.detail.memory_counts, { long_term: res.count });
     store.memPick = null;
+    store.memoryDraft.text = "";
     renderStep();
     foot(kind === "rag" ? __("sd.rag_written") : __("sd.mem_written"), "ok");
   } catch (err) {
@@ -1313,7 +1533,7 @@ function dunbarSVG(relations) {
     rings += `<circle cx="130" cy="130" r="${t.r}" fill="none" stroke="${t.c}" stroke-width="1.4"/>`;
   });
   TIER_RINGS.forEach((t) => {
-    labels += `<text x="130" y="${130 - t.r + 12}" font-size="9" fill="#5c6860" text-anchor="middle">${esc(__(`std.tier.${t.key}`))} · ${counts[t.key]}/${t.cap}</text>`;
+    labels += `<text x="130" y="${130 - t.r + 12}" font-size="9" fill="var(--muted)" text-anchor="middle">${esc(__(`std.tier.${t.key}`))} · ${counts[t.key]}/${t.cap}</text>`;
   });
   let people = `<circle cx="130" cy="130" r="6" fill="#17211d"/>`;
   TIER_RINGS.forEach((t) => {
@@ -1429,15 +1649,20 @@ function familyDraftToOverride(d) {
   return out;
 }
 
-async function loadFamilyPreview() {
-  if (store.creating || store.currentId == null) { store.familyPreview = null; return; }
+async function loadFamilyPreview(selection) {
+  let payload;
   try {
-    const payload = await api(`/api/family/preview?agent_id=${store.currentId}`);
-    store.familyPreview = payload;
-    store.familyDraft = blankFamilyDraft(payload.override);
+    payload = await api(`/api/family/preview?agent_id=${store.currentId}`);
   } catch (err) {
-    store.familyPreview = { error: err.message };
-    store.familyDraft = blankFamilyDraft(null);
+    payload = { error: err.message };
+  }
+  if (selection !== residentSelection) return;
+  store.familyPreview = payload;
+  store.familyDraft = blankFamilyDraft(payload.override);
+  const panel = $("#familyPanel");
+  if (panel) {
+    panel.innerHTML = gwHTML(familyCard());
+    bindFamilyCard();
   }
 }
 
@@ -1692,7 +1917,7 @@ function stepSocial() {
       }).join("")}<p class="section-note" style="margin-top:10px">${esc(__("sd.social_evolves"))}</p></div>
     </div>
     <div class="card"><h3>${esc(__("sd.social_edit"))} <span class="tag">${relations.length}</span></h3>${editor}</div>
-    ${familyCard()}`;
+    <div id="familyPanel">${familyCard()}</div>`;
 }
 
 async function saveRelations() {
@@ -1820,8 +2045,8 @@ function stepBehavior() {
   const rows = BEHAVIOR_KEYS.map((key) => {
     const v = STATE_VARS.find((x) => x.key === key);
     return `<div class="slider-row" data-var="${key}">
-      <div class="slabel"><span>${esc(varLabel(v))}${machineName(v)}</span><span class="val">${st[key].toFixed(2)}</span></div>
-      <input type="range" min="0" max="1" step="0.01" value="${st[key]}" data-state="${key}">
+      <div class="slabel"><span>${esc(varLabel(v))}${machineName(v)}</span><span class="val">${Number(st[key] ?? 0).toFixed(2)}</span></div>
+      <input aria-label="${esc(varLabel(v))}" type="range" min="0" max="1" step="0.01" value="${st[key]}" data-state="${key}">
       <div class="poles"><span>${esc(poleLo(v))}</span><span>${esc(poleHi(v))}</span></div></div>`;
   }).join("");
   return `
@@ -1922,16 +2147,22 @@ const mbStatusLabel = (status) => ({
 }[status] || String(status || "?"));
 
 async function loadMoltbook() {
-  if (store.creating || store.currentId == null) { store.moltbook = null; return; }
-  const id = store.currentId;
+  if (store.creating || store.currentId == null || store.moltbookLoading) return;
+  const selection = residentSelection;
   store.moltbookLoading = true;
+  let data;
   try {
-    const payload = await api(`/api/moltbook/agent?id=${id}`);
-    if (store.currentId === id) store.moltbook = payload;
+    data = await api(`/api/moltbook/agent?id=${store.currentId}`);
   } catch (err) {
-    if (store.currentId === id) store.moltbook = { error: err.message };
-  } finally {
-    store.moltbookLoading = false;
+    data = { error: err.message };
+  }
+  if (selection !== residentSelection) return;
+  store.moltbookLoading = false;
+  store.moltbook = data;
+  const placeholder = $("#mbLoading");
+  if (placeholder) {
+    placeholder.outerHTML = gwHTML(moltbookCard());
+    bindMoltbookStep();
   }
 }
 
@@ -1952,10 +2183,9 @@ function moltbookCard() {
   }
   const mb = store.moltbook;
   if (!mb) {
-    // Same lazy pattern as the family and Big Five cards: render once
-    // without it so the step is never blank, again when it lands.
-    if (!store.moltbookLoading) loadMoltbook().then(() => { if (store.step === 7) renderStep(); });
-    return `<div class="card">${head}<p class="section-note">${esc(__("sd.mb_loading"))}</p></div>`;
+    // Leave the adjacent finance editor intact when the response arrives.
+    loadMoltbook();
+    return `<div class="card" id="mbLoading">${head}<p class="section-note">${esc(__("sd.mb_loading"))}</p></div>`;
   }
   if (mb.error) {
     return `<div class="card">${head}<p class="section-note">${esc(__("sd.mb_failed"))}${esc(mb.error)}</p></div>`;
@@ -2029,16 +2259,20 @@ async function refreshMoltbook() {
 
 function bindMoltbookStep() {
   const toggle = $("#mbToggle");
-  if (toggle) toggle.addEventListener("change", () => toggleMoltbook(toggle.checked));
+  if (toggle) toggle.addEventListener("change", () => withEditorLock(() => toggleMoltbook(toggle.checked)));
   const refresh = $("#mbRefreshBtn");
-  if (refresh) refresh.addEventListener("click", refreshMoltbook);
+  if (refresh) refresh.addEventListener("click", () => withEditorLock(refreshMoltbook));
 }
 
 function stepReview() {
   const i = store.draft.identity, st = store.draft.state;
-  const idRows = [["sd.name", i.name], ["sd.gender", i.gender], ["sd.age", i.age], ["sd.hukou", i.hukou], ["sd.residence", i.residence]]
+  const idRows = [
+    ["sd.name", i.name], ["sd.gender", i.gender], ["sd.age", i.age], ["sd.hukou", i.hukou],
+    ["sd.residence", i.residence], ["sample.education", i.education], ["sample.student_status", i.student_status],
+    ["sd.seed_job", i.job],
+  ]
     .map(([k, v]) => `<div><span class="k">${esc(__(k))}</span><span class="v">${esc(v)}</span></div>`).join("");
-  const stRows = STATE_VARS.map((v) => `<div><span class="k">${esc(varLabel(v))}</span><span class="v">${st[v.key].toFixed(2)}</span></div>`).join("");
+  const stRows = STATE_VARS.map((v) => `<div><span class="k">${esc(varLabel(v))}</span><span class="v">${Number(st[v.key] ?? 0).toFixed(2)}</span></div>`).join("");
   const finCard = financeCard();
   return `
     <h2 class="section-title">${esc(__("sd.review_title"))}</h2>
@@ -2050,16 +2284,9 @@ function stepReview() {
     </div>
     ${finCard}
     ${moltbookCard()}
-    <div class="card">
-      <h3>${esc(__("sd.interview"))}</h3>
-      <label class="field"><span>${esc(__("sd.interview_label"))}</span>
-        <input id="interviewQ" placeholder="${esc(__("sd.interview_ph"))}"></label>
-      <button id="interviewBtn" class="button" ${store.creating ? "disabled" : ""}>${esc(__("sd.interview_start"))}</button>
-      <div class="interview-out" id="interviewOut" hidden></div>
-    </div>
     <div class="deploy-actions">
       <button id="saveBtn2" class="button primary">${esc(store.creating ? __("sd.create_resident") : __("sd.save_changes"))}</button>
-      <button id="runBtn2" class="button steel" ${store.creating ? "disabled" : ""}>${esc(__("sd.run_with_resident"))}</button>
+      <button id="runBtn2" class="button steel" ${store.creating ? "disabled" : ""}>${esc(__("studio.run"))}</button>
     </div>`;
 }
 
@@ -2087,32 +2314,7 @@ function agentCardBlock(detail) {
 }
 
 /* ---------- step event binding ---------- */
-function bindStep() {
-  $("#stepBody").querySelectorAll("[data-idt]").forEach((el) => {
-    const update = () => {
-      const key = el.dataset.idt;
-      store.draft.identity[key] = key === "age" ? Number(el.value) : el.value;
-      renderSubject();
-    };
-    ["input", "change"].forEach(event => el.addEventListener(event, update));
-  });
-  const pEdit = $("#stepBody").querySelector("[data-profile-edit]");
-  if (pEdit) pEdit.addEventListener("input", () => { store.profileEdit = pEdit.value; });
-  const pBtn = $("#editProfileBtn");
-  if (pBtn) pBtn.addEventListener("click", () => {
-    store.profileEdit = store.draft.profile_text;
-    store.profileEditing = true;
-    renderStep();
-  });
-  const pCancel = $("#cancelProfileBtn");
-  if (pCancel) pCancel.addEventListener("click", () => {
-    store.profileEditing = false;
-    renderStep();
-  });
-  const pOk = $("#confirmProfileBtn"); if (pOk) pOk.addEventListener("click", withBusy(pOk, confirmProfile, "sd.saving_profile", "保存 Profile…"));
-  $("#stepBody").querySelectorAll("[data-nar]").forEach((el) => {
-    el.addEventListener("input", () => { store.draft.narrative[el.dataset.nar] = el.value; });
-  });
+function bindBig5Step() {
   $("#stepBody").querySelectorAll("[data-b5]").forEach((el) => {
     el.addEventListener("input", () => {
       const dim = el.dataset.b5;
@@ -2133,11 +2335,45 @@ function bindStep() {
   if (b5Ok) b5Ok.addEventListener("click", withBusy(b5Ok, confirmBig5, "sd.saving_big5", "写入人格分数…"));
   const b5Goto = $("#gotoProfileBtn");
   if (b5Goto) b5Goto.addEventListener("click", () => {
-    store.step = 1;
+    if (!store.profileEditing) store.profileEdit = store.draft.profile_text;
+    store.profileEditing = true;
+    goToStep(1, "[data-profile-edit]");
+  });
+}
+
+function bindStep() {
+  const inspector = $("#skillInspector");
+  if (inspector) StudioSkills.mount(inspector, $("#skillRefresh"), store.currentId, store.residentScope);
+  const assign = $("#assignProject");
+  if (assign) assign.onclick = () => window.openResidentProject(
+    store.detail.identity.id, store.detail.identity.name, store.cityRef
+  );
+  $("#stepBody").querySelectorAll("[data-idt]").forEach((el) => {
+    const update = () => {
+      const key = el.dataset.idt;
+      store.draft.identity[key] = key === "age" && el.value !== "" ? Number(el.value) : el.value;
+      renderSubject(false);
+    };
+    ["input", "change"].forEach(event => el.addEventListener(event, update));
+  });
+  const pEdit = $("#stepBody").querySelector("[data-profile-edit]");
+  if (pEdit) pEdit.addEventListener("input", () => { store.profileEdit = pEdit.value; });
+  const pBtn = $("#editProfileBtn");
+  if (pBtn) pBtn.addEventListener("click", () => {
     store.profileEdit = store.draft.profile_text;
     store.profileEditing = true;
     renderStep();
   });
+  const pCancel = $("#cancelProfileBtn");
+  if (pCancel) pCancel.addEventListener("click", () => {
+    store.profileEditing = false;
+    renderStep();
+  });
+  const pOk = $("#confirmProfileBtn"); if (pOk) pOk.addEventListener("click", withBusy(pOk, confirmProfile, "sd.saving_profile", "保存 Profile…"));
+  $("#stepBody").querySelectorAll("[data-nar]").forEach((el) => {
+    el.addEventListener("input", () => { store.draft.narrative[el.dataset.nar] = el.value; });
+  });
+  bindBig5Step();
   $("#stepBody").querySelectorAll("[data-state]").forEach((el) => {
     el.addEventListener("input", () => {
       const key = el.dataset.state;
@@ -2145,7 +2381,7 @@ function bindStep() {
       const row = el.closest(".slider-row");
       if (row) row.querySelector(".val").textContent = store.draft.state[key].toFixed(2);
       const big = $("#bigRadar"); if (big) big.innerHTML = gwHTML(radarSVG(store.draft.state, true));
-      renderSubject();
+      $("#miniRadar").innerHTML = gwHTML(radarSVG(store.draft.state, true));
       markStateDirty();
     });
   });
@@ -2182,8 +2418,7 @@ function bindStep() {
   bindSocialStep();
   bindFinanceStep();
   bindMoltbookStep();
-  const iBtn = $("#interviewBtn"); if (iBtn) iBtn.addEventListener("click", withBusy(iBtn, runInterview, "sd.interview_running", "采访中…"));
-  const aBtn = $("#autobioBtn"); if (aBtn) aBtn.addEventListener("click", withBusy(aBtn, runAutobiography, "sd.autobio_running", "自传生成中…"));
+  $("#autobioBtn")?.addEventListener("click", runAutobiography);
   const pDir = $("#predictDirection");
   if (pDir) pDir.addEventListener("input", () => { ensurePredictDraft().direction = pDir.value; });
   $("#stepBody").querySelectorAll("[data-predict-scale]").forEach((el) => {
@@ -2195,12 +2430,21 @@ function bindStep() {
       if (val) val.textContent = el.value;
     });
   });
-  const predBtn = $("#predictBtn"); if (predBtn) predBtn.addEventListener("click", withBusy(predBtn, runLifePrediction, "sd.predict_running", "人生预测生成中…"));
+  $("#predictBtn")?.addEventListener("click", runLifePrediction);
+  syncDocumentJobs();
   const s2 = $("#saveBtn2"); if (s2) s2.addEventListener("click", withBusy(s2, save, "sd.saving", "保存中…"));
-  const r2 = $("#runBtn2"); if (r2) r2.addEventListener("click", withBusy(r2, runSim, "studio.run", "运行中…"));
+  const r2 = $("#runBtn2"); if (r2) r2.addEventListener("click", withBusy(r2, runSim, "sd.run_submitting", "正在提交仿真…"));
 }
 
 function bindMemoryStep() {
+  const text = $("#memText"), kind = $("#memKind");
+  if (text) {
+    text.disabled = kind.disabled = store.creating;
+    text.value = store.memoryDraft.text;
+    kind.value = store.memoryDraft.kind;
+    text.addEventListener("input", () => { store.memoryDraft.text = text.value; });
+    kind.addEventListener("change", () => { store.memoryDraft.kind = kind.value; });
+  }
   const zoom = $("#memZoomBtn"); if (zoom) zoom.addEventListener("click", openMemoryModal);
   const add = $("#addMemBtn"); if (add) add.addEventListener("click", withBusy(add, addMemory, "sd.saving_memory", "写入记忆…"));
   const box = $("#memGraphBox");
@@ -2213,15 +2457,6 @@ function bindMemoryStep() {
 }
 
 function bindSocialStep() {
-  // Step 5 can be reached before the (async) preview has landed — or after a
-  // failed one. Kick it off lazily, guarded so a failure cannot loop.
-  if (!store.creating && store.currentId != null && !store.familyPreview && !store.familyLoading) {
-    store.familyLoading = true;
-    loadFamilyPreview().finally(() => {
-      store.familyLoading = false;
-      if (store.step === 5) renderStep();
-    });
-  }
   bindFamilyCard();
   const redrawRings = () => {
     const viz = $("#dunbarViz");
@@ -2296,10 +2531,11 @@ function bindFinanceStep() {
  * endpoint — see save(). */
 function applyPersona(persona) {
   const filled = window.GAWorldPersonaView.draftFromPersona(persona);
-  startCreate();
+  if (!startCreate()) return;
   store.draft.identity = { ...store.draft.identity, ...filled.identity };
   store.draft.state = { ...store.draft.state, ...filled.state };
   store.draft.narrative = filled.narrative;
+  store.draft.identity.job ||= filled.narrative.job;
   store.personaSlug = filled.slug || null;
   renderSubject();
   renderStep();
@@ -2328,6 +2564,7 @@ async function pollGenerateJob(jobId, token) {
   for (;;) {
     if (token !== generateToken) throw new Error("cancelled");
     const job = await api(`/api/persona-generate/jobs/${jobId}`);
+    if (token !== generateToken) throw new Error("cancelled");
     if (job.error) throw new Error(job.error);
     if (job.status === "failed") throw new Error(job.message || "job failed");
     if (job.status === "completed") return job.result || {};
@@ -2355,7 +2592,7 @@ async function generateWithLLM() {
       const started = await api("/api/persona-generate", { method: "POST", body: JSON.stringify({
         scope: "fast",
         seed: { name: i.name, gender: i.gender, age: i.age, hukou: i.hukou,
-          residence: i.residence, job: (store.draft.narrative || {}).job } }) });
+          residence: i.residence, job: i.job } }) });
       if (started.error) throw new Error(started.error);
       const created = await pollGenerateJob(started.job_id, token);
       agentId = generateAgentId = created.agent_id;
@@ -2370,13 +2607,12 @@ async function generateWithLLM() {
       ? __f("sd.gen_partial", { id: agentId }) + " " + failed.map((f) => f.error).join("；")
       : __f("sd.gen_done", { id: agentId }), failed.length ? "err" : "ok");
     generateAgentId = null; // done — the next press authors a fresh resident
-    store.creating = false;
-    store.personaSlug = null;
-    await loadAgents();
-    $("#agentSelect").value = String(agentId);
-    await selectAgent(agentId);
+    await withEditorLock(async () => {
+      await loadAgents();
+      if (token === generateToken && allowDiscard()) await selectAgent(agentId);
+    });
   } catch (err) {
-    if (err.message !== "cancelled") foot(__("sd.gen_failed") + err.message, "err");
+    if (token === generateToken && err.message !== "cancelled") foot(__("sd.gen_failed") + err.message, "err");
   } finally {
     if (generateRun === token) {
       generateRun = null;
@@ -2388,14 +2624,36 @@ async function generateWithLLM() {
 /* ---------- actions ---------- */
 /** Persist identity + state (and profile text). Returns true when it stuck. */
 async function save() {
-  if (!store.draft) return false;
+  if (!store.draft || store.browsing) return false;
   const i = store.draft.identity;
+  const changes = pendingChanges();
+  // /state also rewrites the structured lines in the profile. Resolve
+  // pending Markdown first so it cannot overwrite newer fields later.
+  if (changes.some(change => change.key === "sd.profile")) {
+    foot(__("studio.profile_pending"), "err");
+    return false;
+  }
+  if (!store.creating && changes.length && !changes.some(c => c.key === "sd.identity" || c.key === "sd.state_vars")) {
+    foot(__("studio.no_changes"));
+    return false;
+  }
+  if (!store.creating && i.name !== store.detail.identity.name && !String(i.name || "").trim()) {
+    foot(__("studio.invalid_name"), "err");
+    requestAnimationFrame(() => goToStep(1, "[data-idt=name]"));
+    return false;
+  }
+  const ageEdited = store.creating || i.age !== store.detail.identity.age;
+  if (ageEdited && (i.age === "" || !Number.isInteger(Number(i.age)) || i.age < 0 || i.age > 110)) {
+    foot(__("studio.invalid_age"), "err");
+    requestAnimationFrame(() => goToStep(1, "[data-idt=age]"));
+    return false;
+  }
   try {
     foot(__("sd.saving"));
     if (store.creating) {
       const body = { name: i.name, gender: i.gender, age: i.age, hukou: i.hukou, residence: i.residence,
         education:i.education, student_status:i.student_status,
-        state: store.draft.state, job: i.job || store.draft.narrative.job, personality: store.draft.narrative.personality };
+        state: store.draft.state, job: i.job, personality: store.draft.narrative.personality };
       /* A distilled draft is created through /api/persona/deploy instead: it
        * writes the same identity and state, plus the distilled thinking
        * framework into the profile and the OCEAN seeds into the Big Five CSV,
@@ -2405,27 +2663,32 @@ async function save() {
             slug: store.personaSlug, identity: body, state: store.draft.state }) })
         : await api("/api/agents", { method: "POST", body: JSON.stringify(body) });
       const newId = res.id != null ? res.id : res.agent_id;
-      foot(__f("sd.created", { id: newId, name: res.name }), "ok");
-      store.creating = false;
-      store.personaSlug = null;
-      await loadAgents();
-      $("#agentSelect").value = String(newId);
-      await selectAgent(newId);
+      // Creation has committed. A failed reload must not offer another
+      // create on the same draft or reuse a previous resident's ID.
+      showEmptyEditor();
+      try {
+        await loadAgents();
+        await selectAgent(newId);
+        foot(__f("sd.created", { id: newId, name: res.name }), "ok");
+      } catch {
+        foot(__f("studio.created_refresh_failed", { id: newId }), "err");
+      }
       return true;
-    }
-    if (store.detail && store.draft.profile_text && store.draft.profile_text !== store.detail.profile_text) {
-      await api(`/api/agents/${store.currentId}/profile`, { method: "POST", body: JSON.stringify({ text: store.draft.profile_text }) });
     }
     await api(`/api/agents/${store.currentId}/state`, { method: "POST", body: JSON.stringify({
       name: i.name, gender: i.gender, age: i.age, hukou: i.hukou, residence: i.residence,
       education:i.education, student_status:i.student_status, job:i.job, state: store.draft.state }) });
-    store.detail = await api(`/api/agents/${store.currentId}/detail`);
-    store.draft.profile_text = store.detail.profile_text;
-    $("#saveHint").textContent = __("sd.saved_tick");
+    const updated = await api(`/api/agents/${store.currentId}/detail`);
+    const { identity, state, profile_text } = updated;
+    Object.assign(store.detail, { identity, state, profile_text });
+    store.draft = draftFromDetail(updated);
+    store.profileEditing = false;
+    store.stateDirty = false;
+    renderSubject();
+    renderStep();
+    window.StudioInterview?.attach(store.residentScope, store.currentId, identity.name);
+    refreshRosterIdentity();
     foot(__("sd.saved_csv_profile"), "ok");
-    // refresh options label in case name changed
-    await loadAgents();
-    $("#agentSelect").value = String(store.currentId);
     return true;
   } catch (err) {
     foot(__("sd.save_failed") + err.message, "err");
@@ -2450,246 +2713,228 @@ async function saveGoals() {
   }
 }
 
+let runSubmitting = false;
+let leavingForRun = false;
 async function runSim() {
   if (store.creating || store.currentId == null) { foot(__("sd.save_first_run"), "err"); return; }
+  if (runSubmitting || store.browsing || !allowDiscard("studio.run_saved")) return;
+  const id = store.currentId;
+  const query = new URLSearchParams({ ...store.residentScope, studioRun: id });
+  runSubmitting = true;
   try {
     foot(__("sd.run_submitting"));
-    await api("/api/run/start", { method: "POST", body: JSON.stringify({ config: { agent_ids: [store.currentId] } }) });
-    foot(__f("sd.run_started", { id: store.currentId }), "ok");
-  } catch (err) { foot(__("sd.run_failed") + err.message, "err"); }
+    const status = await api("/api/run/start", { method: "POST", body: JSON.stringify({ config: { agent_ids: [id] } }) });
+    if (status.started_at && !status.queued) query.set("startedAt", status.started_at);
+    if (status.simulation_id && !status.queued) query.set("simulationId", status.simulation_id);
+    const route = "dashboard?" + query;
+    foot("");
+    if (window.frameElement && window.parent.GAWorldConsole) window.parent.location.hash = route;
+    else {
+      leavingForRun = true;
+      window.location.assign(gwURL("/console#" + route));
+    }
+  } catch (err) { leavingForRun = false; foot(__("sd.run_failed") + err.message, "err"); }
+  finally { runSubmitting = false; }
 }
 
-async function runInterview() {
-  const q = ($("#interviewQ") && $("#interviewQ").value || "").trim();
-  const out = $("#interviewOut");
-  if (!q) { foot(__("sd.interview_q_required"), "err"); return; }
-  out.hidden = false; out.textContent = __("sd.interview_running");
-  try {
-    const res = await api("/api/interview", { method: "POST", body: JSON.stringify({ agent_id: store.currentId, questions: [q] }) });
-    out.textContent = (res.stdout || res.stderr || __("sd.no_output")).trim();
-  } catch (err) { out.textContent = __("sd.interview_failed") + err.message; }
+/* Both long-form jobs belong to one resident selection. A switch detaches
+ * the browser's pollers; the server can still finish writing the documents. */
+const documentJobs = new Map();
+
+function stopDocumentJob(kind) {
+  const job = documentJobs.get(kind);
+  if (!job) return;
+  clearTimeout(job.timer);
+  clearTimeout(job.watchdog);
+  documentJobs.delete(kind);
 }
 
-/* Compose ~20k-character autobiographical Markdown from the panel's own
- * detail payload. The LLM call writes 15-30k output tokens and easily runs
- * for several minutes; we therefore treat it as a job (POST enqueues,
- * GET polls) so the dashboard's request handler never blocks and the panel
- * can show live progress. The shape is identical to ``interview_api``'s
- * jobs so the panel's mental model is the same. */
-async function runAutobiography() {
-  if (store.creating || store.currentId == null) {
-    foot(__("sd.autobio_no_agent"), "err"); return;
-  }
-  const btn = $("#autobioBtn");
-  const out = $("#autobioOut");
-  const meta = $("#autobioMeta");
-  const body = $("#autobioBody");
-  const dl = $("#autobioDownload");
-  if (!btn || !out) return;
-  btn.disabled = true;
-  out.hidden = false;
-  body.innerHTML = gwHTML("");
+function stopDocumentJobs() {
+  for (const kind of documentJobs.keys()) stopDocumentJob(kind);
+}
 
-  /* Reset stuck handlers if a previous run died before this one started. */
-  if (store.autobioTimer) { clearInterval(store.autobioTimer); store.autobioTimer = null; }
+/* Update only the result and its controls. Replacing all of step 1 on a
+ * background reply used to interrupt typing in the identity and prediction
+ * fields. Look up the current nodes in case the operator switched steps. */
+function syncDocumentCard(kind, updateBody = false, error = "") {
+  const btn = $("#" + kind + "Btn");
+  if (!btn || store.creating || store.currentId == null) return;
+  const job = documentJobs.get(kind), cache = store[kind + "Cache"];
+  const saved = !!cache?.markdown;
+  btn.disabled = !!job;
+  btn.setAttribute("aria-busy", String(!!job));
+  btn.textContent = __(`sd.${kind}_${job ? "running" : saved ? "regen" : "start"}`);
+  $("#" + kind + "Out").hidden = !job && !saved && !error;
+  $("#" + kind + "Download").hidden = !saved;
+  $("#" + kind + "Meta").textContent = error || job?.message ||
+    (saved ? __f(`sd.${kind}_loaded`, { cjk: cache.length_cjk || 0 }) : "");
+  if (updateBody) $("#" + kind + "Body").innerHTML = gwHTML(saved ? renderMarkdown(cache.markdown) : "");
+}
 
-  let job;
-  try {
-    job = await api(`/api/agents/${store.currentId}/autobiography`, {
-      method: "POST",
-      body: JSON.stringify({}),
-    });
-  } catch (err) {
-    btn.disabled = false;
-    meta.textContent = __("sd.autobio_failed") + err.message;
-    foot(__("sd.autobio_failed_short"), "err");
+function syncDocumentJobs() {
+  for (const kind of documentJobs.keys()) syncDocumentCard(kind);
+}
+
+async function runDocumentJob(kind, path, body) {
+  const id = store.currentId, selection = residentSelection;
+  if (store.creating || id == null || store.browsing) {
+    foot(__(`sd.${kind}_no_agent`), "err");
     return;
   }
-
-  meta.textContent = __("sd.autobio_running");
-  foot(__("sd.autobio_started"), "ok");
-
+  if (documentJobs.has(kind)) return;
+  const job = { message: __(`sd.${kind}_running`) };
+  documentJobs.set(kind, job);
+  const current = () => selection === residentSelection && documentJobs.get(kind) === job;
+  const fail = (message) => {
+    if (!current()) return;
+    stopDocumentJob(kind);
+    syncDocumentCard(kind, false, message);
+    foot(__(`sd.${kind}_failed_short`), "err");
+  };
+  syncDocumentCard(kind);
+  job.watchdog = setTimeout(() => fail(__(`sd.${kind}_timeout`)), 12 * 60 * 1000);
+  let queued;
+  try {
+    queued = await api(path, { method: "POST", body: JSON.stringify(body) });
+  } catch (err) {
+    fail(__(`sd.${kind}_failed`) + err.message);
+    return;
+  }
+  if (!current()) return;
+  if (!queued.job_id) {
+    fail(__(`sd.${kind}_failed_short`));
+    return;
+  }
+  foot(__(`sd.${kind}_started`), "ok");
   const startedMs = Date.now();
-  store.autobioTimer = setInterval(async () => {
+  const url = kind === "autobio"
+    ? `/api/agents/${id}/autobiography/jobs/${queued.job_id}`
+    : `/api/agents/${id}/life-prediction/jobs/${queued.job_id}`;
+
+  // Schedule after each response so a slow server cannot reorder two polls.
+  const poll = async () => {
+    if (!current()) return;
     let res;
     try {
-      res = await api(`/api/agents/${store.currentId}/autobiography/jobs/${job.job_id}`);
-    } catch (err) {
-      // Network blip — keep polling until the watchdog kicks in.
+      // The job API returns HTTP 200 and an error object for a failed
+      // composition. api() would throw and retry it as a network failure.
+      const response = await fetch(url, { cache: "no-store" });
+      if (response.status >= 500) throw new Error(`HTTP ${response.status}`);
+      res = await response.json();
+      if (!response.ok) {
+        fail(__(`sd.${kind}_failed`) + (res.message || res.error || `HTTP ${response.status}`));
+        return;
+      }
+    } catch {
+      if (current()) job.timer = setTimeout(poll, 3000);
       return;
     }
-    const elapsed = Math.round((Date.now() - startedMs) / 1000);
+    if (!current()) return;
     if (res.status === "done") {
-      finishAutobiography(res.result, { length: res.result.length_cjk || 0 });
+      if (!res.result?.markdown) {
+        fail(__(`sd.${kind}_failed_short`));
+        return;
+      }
+      stopDocumentJob(kind);
+      store[kind + "Cache"] = res.result;
+      syncDocumentCard(kind, true);
+      foot(__f(`sd.${kind}_done`, { length: res.result.length_cjk || 0 }), "ok");
     } else if (res.status === "error") {
-      meta.textContent = __("sd.autobio_failed") + (res.message || "");
-      body.innerHTML = gwHTML("");
-      foot(__("sd.autobio_failed_short"), "err");
-      clearInterval(store.autobioTimer); store.autobioTimer = null;
-      btn.disabled = false;
+      fail(__(`sd.${kind}_failed`) + (res.message || ""));
     } else {
-      // running: refresh progress line so the user sees the panel is alive.
-      meta.textContent = `${__("sd.autobio_running")}（${elapsed}s · ${res.message || ""}）`;
+      const elapsed = Math.round((Date.now() - startedMs) / 1000);
+      job.message = `${__(`sd.${kind}_running`)} (${elapsed}s · ${res.message || ""})`;
+      syncDocumentCard(kind);
+      job.timer = setTimeout(poll, 3000);
     }
-  }, 3000);
-
-  // Watchdog: if the backend never says done after 12 minutes, give up
-  // rather than spinning forever. 24k output tokens at the slowest model
-  // finishes inside that ceiling with plenty of margin.
-  store.autobioWatchdog = setTimeout(() => {
-    if (!store.autobioTimer) return;
-    clearInterval(store.autobioTimer); store.autobioTimer = null;
-    meta.textContent = __("sd.autobio_timeout");
-    foot(__("sd.autobio_failed_short"), "err");
-    btn.disabled = false;
-  }, 12 * 60 * 1000);
-}
-
-function finishAutobiography(result, meta) {
-  const btn = $("#autobioBtn");
-  const body = $("#autobioBody");
-  const dl = $("#autobioDownload");
-  const metaEl = $("#autobioMeta");
-  if (store.autobioTimer) { clearInterval(store.autobioTimer); store.autobioTimer = null; }
-  if (store.autobioWatchdog) { clearTimeout(store.autobioWatchdog); store.autobioWatchdog = null; }
-
-  /* Persist into the in-memory cache and re-render the step so the button
-   * flips to "Regenerate", the body stays put across step switches, and the
-   * download link points at the server endpoint (no Blob URL to outlive the
-   * next renderStep). */
-  store.autobioCache = {
-    markdown: result.markdown || "",
-    length: result.length || 0,
-    length_cjk: result.length_cjk || 0,
-    from_cache: false,
   };
-  if (dl) dl.removeAttribute("href");
-  renderStep();
-  foot(__f("sd.autobio_done", { length: result.length_cjk || 0 }), "ok");
+  job.timer = setTimeout(poll, 3000);
 }
 
-/* Compose the predicted life: the resident's own narration of everything
- * from now until death, steered by the three operator inputs.
- *
- * Same job shape as the autobiography (POST enqueues, GET polls), because
- * the cost is the same — one 20k-character model call that runs for minutes.
- * A synchronous handler would block the dashboard's request thread. */
-async function runLifePrediction() {
-  if (store.creating || store.currentId == null) {
-    foot(__("sd.predict_no_agent"), "err"); return;
-  }
-  const btn = $("#predictBtn");
-  const out = $("#predictOut");
-  const meta = $("#predictMeta");
-  const body = $("#predictBody");
-  if (!btn || !out) return;
+function runAutobiography() {
+  return runDocumentJob("autobio", `/api/agents/${store.currentId}/autobiography`, {});
+}
+
+function runLifePrediction() {
   const draft = ensurePredictDraft();
-  btn.disabled = true;
-  out.hidden = false;
-  body.innerHTML = gwHTML("");
-
-  /* Reset stuck handlers if a previous run died before this one started. */
-  if (store.predictTimer) { clearInterval(store.predictTimer); store.predictTimer = null; }
-
-  /* A knob that never got a number keeps the neutral middle instead of
-   * silently meaning "nothing can go wrong". */
   const knob = (value) => (Number.isFinite(Number(value)) ? Math.round(Number(value)) : 50);
-
-  let job;
-  try {
-    job = await api(`/api/agents/${store.currentId}/life-prediction`, {
-      method: "POST",
-      body: JSON.stringify({
-        direction: draft.direction || "",
-        randomness: knob(draft.randomness),
-        turbulence: knob(draft.turbulence),
-      }),
-    });
-  } catch (err) {
-    btn.disabled = false;
-    meta.textContent = __("sd.predict_failed") + err.message;
-    foot(__("sd.predict_failed_short"), "err");
-    return;
-  }
-
-  meta.textContent = __("sd.predict_running");
-  foot(__("sd.predict_started"), "ok");
-
-  const startedMs = Date.now();
-  store.predictTimer = setInterval(async () => {
-    let res;
-    try {
-      res = await api(`/api/agents/${store.currentId}/life-prediction/jobs/${job.job_id}`);
-    } catch (err) {
-      // Network blip — keep polling until the watchdog kicks in.
-      return;
-    }
-    const elapsed = Math.round((Date.now() - startedMs) / 1000);
-    if (res.status === "done") {
-      finishLifePrediction(res.result);
-    } else if (res.status === "error") {
-      meta.textContent = __("sd.predict_failed") + (res.message || "");
-      body.innerHTML = gwHTML("");
-      foot(__("sd.predict_failed_short"), "err");
-      clearInterval(store.predictTimer); store.predictTimer = null;
-      btn.disabled = false;
-    } else {
-      // running: refresh progress line so the user sees the panel is alive.
-      meta.textContent = `${__("sd.predict_running")}（${elapsed}s · ${res.message || ""}）`;
-    }
-  }, 3000);
-
-  // Watchdog: if the backend never says done after 12 minutes, give up
-  // rather than spinning forever. 24k output tokens at the slowest model
-  // finishes inside that ceiling with plenty of margin.
-  store.predictWatchdog = setTimeout(() => {
-    if (!store.predictTimer) return;
-    clearInterval(store.predictTimer); store.predictTimer = null;
-    meta.textContent = __("sd.predict_timeout");
-    foot(__("sd.predict_failed_short"), "err");
-    btn.disabled = false;
-  }, 12 * 60 * 1000);
-}
-
-function finishLifePrediction(result) {
-  if (store.predictTimer) { clearInterval(store.predictTimer); store.predictTimer = null; }
-  if (store.predictWatchdog) { clearTimeout(store.predictWatchdog); store.predictWatchdog = null; }
-
-  /* Same trick as the autobiography: the cache survives the re-render, so
-   * the button flips to "Regenerate" and the body stays on screen. */
-  store.predictCache = {
-    markdown: result.markdown || "",
-    length: result.length || 0,
-    length_cjk: result.length_cjk || 0,
-    from_cache: false,
-  };
-  renderStep();
-  foot(__f("sd.predict_done", { length: result.length_cjk || 0 }), "ok");
+  return runDocumentJob("predict", `/api/agents/${store.currentId}/life-prediction`, {
+    direction: draft.direction || "",
+    randomness: knob(draft.randomness),
+    turbulence: knob(draft.turbulence),
+  });
 }
 
 /* ---------- wire up ---------- */
 function init() {
+  const toolbar = $(".top-actions");
+  $("#pendingChanges").addEventListener("click", event => {
+    const button = event.target.closest("[data-jump]");
+    if (button) goToStep(Number(button.dataset.jump), button.dataset.target);
+  });
+  for (const type of ["input", "change"]) {
+    $("#stepBody").addEventListener(type, () => { foot(""); refreshChanges(); });
+  }
+  window.addEventListener("pageshow", () => { leavingForRun = false; });
+  window.addEventListener("beforeunload", event => {
+    if (pendingChanges().length && !leavingForRun) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
+  document.addEventListener("locale-changed", () => {
+    if (store.cities.length) renderCityOptions();
+    if (store.draft || store.browsed) { renderSubject(false); renderStep(); }
+  });
+  // The translated actions can wrap to two rows. Reserve their measured height
+  // for keyboard focus, browser validation and scrollIntoView in the editor.
+  const barSize = new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--studio-actions-height", toolbar.offsetHeight + "px");
+  });
+  barSize.observe(toolbar);
+  document.addEventListener("focusin", (event) => {
+    if (!event.target.closest(".studio-grid")) return;
+    if (event.target.getBoundingClientRect().top < toolbar.getBoundingClientRect().bottom) {
+      event.target.scrollIntoView({block: "start"});
+    }
+  });
+  const more = $(".studio-more");
+  more.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      more.open = false;
+      more.querySelector("summary").focus();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (!more.querySelector("summary").contains(event.target)) more.open = false;
+  });
   document.querySelectorAll(".step").forEach((b) => b.addEventListener("click", () => {
-    if (store.browsing) return; // the steps edit; browsing does not
-    store.step = Number(b.dataset.step); renderStep();
+    goToStep(Number(b.dataset.step));
   }));
-  $("#citySelect").addEventListener("change", (e) => pickCity(e.target.value).catch((err) => foot(err.message, "err")));
+  $("#citySelect").addEventListener("change", (e) => withEditorLock(() => pickCity(e.target.value)).catch((err) => foot(err.message, "err")));
   $("#agentSelect").addEventListener("change", (e) => {
     if (!e.target.value) return;
-    const pick = store.browsing ? browseAgent(e.target.value) : selectAgent(e.target.value);
-    pick.catch((err) => foot(err.message, "err"));
+    withEditorLock(() => changeResident(e.target.value));
   });
   $("#newAgentBtn").addEventListener("click", withBusy($("#newAgentBtn"), startCreate, "studio.new", "新建中…"));
   $("#saveBtn").addEventListener("click", withBusy($("#saveBtn"), save, "sd.saving", "保存中…"));
-  $("#runBtn").addEventListener("click", withBusy($("#runBtn"), runSim, "studio.run", "运行中…"));
+  $("#runBtn").addEventListener("click", withBusy($("#runBtn"), runSim, "sd.run_submitting", "正在提交仿真…"));
   document.addEventListener("persona:fill", (ev) => applyPersona(ev.detail));
-  $("#generatePersonaBtn").addEventListener("click", () => {
+  $("#generatePersonaBtn")?.addEventListener("click", () => {
     generateWithLLM().catch((err) => foot(err.message, "err"));
   });
   // Deploying straight from the panel skips the form, so the list it was
   // opened over is now one resident short of the truth.
   document.addEventListener("persona:deployed", (ev) => {
-    loadAgents().then(() => selectAgent(ev.detail.agent_id)).catch((err) => foot(err.message, "err"));
+    withEditorLock(() => loadAgents().then(() => changeResident(ev.detail.agent_id))).catch((err) => foot(err.message, "err"));
+  });
+  // 按群体生成 writes a whole batch into the running world; reload the list and
+  // land on the first new resident so the operator sees what was created.
+  document.addEventListener("cohort:generated", (ev) => {
+    const ids = (ev.detail || {}).agent_ids || [];
+    withEditorLock(() => loadAgents()
+      .then(() => (ids.length ? changeResident(ids[0]) : null)))
+      .catch((err) => foot(err.message, "err"));
   });
 
   /* `?city=&agent=` is how the 城市 page hands a resident over. The id alone
@@ -2699,26 +2944,34 @@ function init() {
   const wantedCity = params.get("city");
   const wantedAgent = params.get("agent");
 
-  Promise.all([loadCities(), api("/api/population/schema").then(schema => {
+  withEditorLock(() => Promise.all([loadCities(), api("/api/population/schema").then(schema => {
     store.educationSchema = schema;
-    const host = $("#studioFilters");
-    host.innerHTML = gwHTML(GAWorldResidentFilters.controls(schema, store.filters, "studio"));
-    ["input", "change"].forEach(event => host.addEventListener(event, () => { store.filters = GAWorldResidentFilters.read(host); renderAgentOptions(); }));
+    bindStudioPicker();
   })])
     .then(() => {
-      if (wantedCity != null && wantedCity !== store.runningCity) {
+      if (params.get("view") !== "interview" && wantedCity != null && wantedCity !== store.runningCity) {
         store.cityRef = wantedCity;
         store.browsing = true;
         $("#citySelect").value = wantedCity;
         setEditingChrome(false);
         return browseCity(wantedCity, wantedAgent);
       }
-      return loadAgents().then(() => {
-        const start = wantedAgent != null ? Number(wantedAgent) : store.currentId;
-        return start != null ? selectAgent(start) : renderStep();
+      return loadAgents().then(async () => {
+        const start = wantedAgent != null ? Number(wantedAgent) : store.agents[0]?.id;
+        if (params.get("view") === "interview" && (wantedCity !== store.residentScope?.city ||
+            params.get("world") !== store.residentScope?.world || !store.agents.some(a => Number(a.id) === start))) {
+          throw new Error(__("depth.changed"));
+        }
+        if (start == null) return showEmptyEditor();
+        if (params.get("view") === "skills") store.step = 3;
+        await selectAgent(start);
+        if (params.get("view") === "interview" && store.currentId === start) window.StudioInterview?.open();
       });
-    })
-    .catch((err) => foot(__("sd.load_failed") + err.message, "err"));
+    }))
+    .catch(err => {
+      if (!store.browsing && !store.draft) showEmptyEditor();
+      foot(__("sd.load_failed") + err.message, "err");
+    });
 }
 
 document.addEventListener("DOMContentLoaded", init);

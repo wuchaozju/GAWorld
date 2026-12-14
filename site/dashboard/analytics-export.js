@@ -42,9 +42,8 @@
 
   /* --------------------------------------------------------------- scope */
 
-  // What the user currently has selected, resolved against the payloads. The
-  // economy fallback mirrors renderEconomy(): when no selected agent has a
-  // ledger we show (and therefore export) every ledger rather than nothing.
+  // Selections apply only to resident series. The full wealth ranking and
+  // aggregate statistics keep their run-wide scope.
   function selection(state) {
     var history = state.history && state.history.available ? state.history : null;
     var economy = state.economy && state.economy.available ? state.economy : null;
@@ -56,18 +55,12 @@
           return (state.agents || []).indexOf(String(agent.id)) >= 0;
         })
       : [];
-    var ledgers = [];
-    if (economy) {
-      ledgers = economy.ledger.filter(function (item) {
-        return !(state.agents || []).length || state.agents.indexOf(String(item.id)) >= 0;
-      });
-      if (!ledgers.length) ledgers = economy.ledger;
-    }
+    var ledgers = economy ? (economy.ledger || []).filter(item => (state.agents || []).includes(String(item.id))) : [];
     return {
       metrics: metrics,
       agents: agents,
-      econSeries: economy
-        ? (state.econSeries || []).filter(function (key) { return economy.series_keys.indexOf(key) >= 0; })
+      econSeries: economy && economy.ledger?.length
+        ? (state.econSeries || []).filter(function (key) { return (economy.series_keys || []).indexOf(key) >= 0; })
         : [],
       ledgers: ledgers,
     };
@@ -81,12 +74,22 @@
     return run.label || run.id;
   }
 
+  function residentNames(pick) {
+    // Some runs have daily ledgers but no state-history CSV.
+    var names = new Map();
+    pick.agents.concat(pick.ledgers).forEach(function (row) {
+      var id = String(row.id);
+      if (!names.has(id)) names.set(id, row.name);
+    });
+    return Array.from(names.values());
+  }
+
   function scopeSummary(state, labels) {
     var pick = selection(state);
     return {
       run: runTitle(state, labels),
       metrics: pick.metrics.map(function (key) { return label(labels.metric, key); }),
-      agents: pick.agents.map(function (agent) { return agent.name; }),
+      agents: residentNames(pick),
       econ_series: pick.econSeries.map(function (key) { return label(labels.econ, key); }),
     };
   }
@@ -181,11 +184,11 @@
       var data = state.overview;
       var meta = data.sim_meta || {};
       rows = [
-        [t(labels, "an.kpi_agents"), data.agent_count],
+        [t(labels, "analytics.sampled_agents"), data.agent_count],
         [t(labels, "ax.metric_count"), data.metric_count],
         [t(labels, "an.kpi_steps"), data.step_count],
         [t(labels, "an.kpi_frames"), data.frame_count],
-        [t(labels, "an.kpi_events"), data.event_total],
+        [t(labels, "an.kpi_events") + " · " + t(labels, "analytics.events_per_frame"), data.event_total],
         [t(labels, "an.kpi_diary"), data.diary_count],
         [t(labels, "an.kpi_relations"), data.relationship_total],
         [t(labels, "ax.day_first"), data.day_span ? data.day_span.first : ""],
@@ -321,7 +324,11 @@
 
     if (state.events && state.events.available) {
       rows = [];
+      var policies = [];
       state.events.timeline.forEach(function (frame) {
+        if (frame.policy && Object.keys(frame.policy).length) {
+          policies.push([frame.day, frame.date, frame.policy.time, frame.policy.name, frame.policy.description]);
+        }
         frame.events.forEach(function (event) {
           rows.push([
             frame.day, frame.date, frame.weekday, frame.day_type, event.type, event.topic,
@@ -329,6 +336,10 @@
             (event.impact_tags || []).join("|"), event.description,
           ]);
         });
+      });
+      if (policies.length) files.push({
+        name: "policies.csv",
+        text: csv(["day", "date", "time", "name", "description"], policies),
       });
       files.push({
         name: "events.csv",
@@ -452,66 +463,105 @@
 
   /* ------------------------------------------------------------ markdown */
 
+  // Keep a resident name, warning or model-written observation on one line,
+  // even when the original text contains Markdown table delimiters.
+  function mdText(value) {
+    if (value == null || value === "") return "—";
+    return String(value).replace(/\s*[\r\n]+\s*/g, " ")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/([\\|`*\[\]])/g, "\\$1");
+  }
+
   function mdTable(header, rows, labels) {
     if (!rows.length) return t(labels, "ax.no_data") + "\n";
     return "| " + header.join(" | ") + " |\n"
       + "| " + header.map(function () { return "---"; }).join(" | ") + " |\n"
       + rows.map(function (row) {
-        return "| " + row.map(function (cell) {
-          return String(cell == null ? "" : cell).replace(/\|/g, "\\|");
-        }).join(" | ") + " |";
+        return "| " + row.map(mdText).join(" | ") + " |";
       }).join("\n") + "\n";
+  }
+
+  function deltaText(value, digits) {
+    if (!Number.isFinite(value)) return "—";
+    const rounded = Number(value.toFixed(digits));
+    return (rounded > 0 ? "+" : "") + rounded.toFixed(digits);
+  }
+
+  function ledgerRows(pick, labels) {
+    const rows = [];
+    for (const item of pick.ledgers) {
+      for (const key of pick.econSeries) {
+        const values = item[key] || [];
+        const days = item.days || [];
+        const observed = (_, index) => Number.isFinite(days[index]) && Number.isFinite(values[index]);
+        const first = days.findIndex(observed), last = days.findLastIndex(observed);
+        const digits = ["econ_security", "engel_coefficient"].includes(key) ? 3 : 2;
+        const comparable = first >= 0 && days[first] !== days[last];
+        const range = first < 0 ? "—" : comparable ? days[first] + " → " + days[last] : days[first];
+        rows.push([label(labels.econ, key), item.name, range, num(values[first], digits),
+          num(values[last], digits), comparable ? deltaText(values[last] - values[first], digits) : "—"]);
+      }
+    }
+    return rows;
   }
 
   function buildMarkdown(state, labels, stamp) {
     var pick = selection(state);
     var none = t(labels, "ax.none");
+    const english = labels.lang === "en";
+    const join = english ? ", " : "、";
+    const separator = english ? " · " : "：";
     var out = [
       "# " + t(labels, "ax.report_title"), "",
-      t(labels, "ax.run") + "：" + runTitle(state, labels), "",
-      t(labels, "ax.exported_at") + "：" + stamp, "",
+      t(labels, "ax.run") + separator + mdText(runTitle(state, labels)), "",
+      t(labels, "ax.exported_at") + separator + mdText(stamp), "",
     ];
 
-    out.push("**" + t(labels, "ax.scope") + "**：" + [
-      t(labels, "ax.scope_metrics") + " " + (pick.metrics.length ? pick.metrics.map(function (k) { return label(labels.metric, k); }).join("、") : none),
-      t(labels, "ax.scope_agents") + " " + (pick.agents.length ? pick.agents.map(function (a) { return a.name; }).join("、") : none),
-      t(labels, "ax.scope_econ") + " " + (pick.econSeries.length ? pick.econSeries.map(function (k) { return label(labels.econ, k); }).join("、") : none),
-    ].join("；"), "");
+    out.push("**" + t(labels, "ax.scope") + "**" + separator + [
+      t(labels, "ax.scope_metrics") + " " + mdText(pick.metrics.map(k => label(labels.metric, k)).join(join) || none),
+      t(labels, "ax.scope_agents") + " " + mdText(residentNames(pick).join(join) || none),
+      t(labels, "ax.scope_econ") + " " + mdText(pick.econSeries.map(k => label(labels.econ, k)).join(join) || none),
+    ].join(english ? " · " : "；"), "");
+    if (pick.metrics.length || pick.econSeries.length) out.push("> " + t(labels, "ax.scope_note"), "");
 
     var data = state.overview;
     if (data) {
       var meta = data.sim_meta || {};
       out.push("## " + t(labels, "ax.h_overview"), "");
       out.push(mdTable([t(labels, "ax.col_item"), t(labels, "ax.col_value")], [
-        [t(labels, "an.kpi_agents"), data.agent_count],
+        [t(labels, "analytics.sampled_agents"), data.agent_count],
         [t(labels, "ax.metric_count"), data.metric_count],
         [t(labels, "an.kpi_steps"), data.step_count],
         [t(labels, "an.kpi_frames"), data.frame_count],
-        [t(labels, "an.kpi_events"), data.event_total],
+        [t(labels, "an.kpi_events") + " · " + t(labels, "analytics.events_per_frame"), data.event_total],
         [t(labels, "an.kpi_diary"), data.diary_count],
         [t(labels, "an.kpi_relations"), data.relationship_total],
-        [t(labels, "ax.day_range"), data.day_span ? "Day " + data.day_span.first + " – " + data.day_span.last : "—"],
-        [t(labels, "ax.run_state"), t(labels, data.finished ? "an.runs_done" : "an.runs_partial")],
+        [t(labels, "ax.day_range"), data.day_span?.first == null ? "—" :
+          data.day_span.first === data.day_span.last ? data.day_span.first : data.day_span.first + " → " + data.day_span.last],
+        [t(labels, "ax.run_state"), t(labels, data.finished ? "results.finished" : "results.unfinished")],
         [t(labels, "an.meta_sim_days"), meta.sim_days == null ? "—" : meta.sim_days],
         [t(labels, "an.meta_map"), meta.map_path || "—"],
+        [t(labels, "an.meta_generated"), data.generated_at],
         [t(labels, "an.meta_updated"), data.last_updated || "—"],
       ], labels));
-      out.push("", "### " + t(labels, "ax.h_top_movers"), "");
+      out.push("", "### " + t(labels, "analytics.top_movers"), "");
+      if (data.top_movers?.length) out.push(t(labels, "analytics.mean_scope"), "");
       out.push(mdTable([t(labels, "ax.col_metric"), t(labels, "ax.col_mean_delta")], (data.top_movers || []).map(function (item) {
-        return [label(labels.metric, item.metric), (item.mean_delta > 0 ? "+" : "") + num(item.mean_delta, 3)];
+        return [label(labels.metric, item.metric), deltaText(item.mean_delta, 3)];
       }), labels));
     }
 
-    if (pick.metrics.length && pick.agents.length) {
-      out.push("", "## " + t(labels, "ax.h_state_delta"), "");
+    if (pick.metrics.length && state.agents?.length) {
+      out.push("", "## " + t(labels, "ax.h_state_delta"), "", t(labels, "ax.delta_note"), "");
       var rows = [];
       pick.metrics.forEach(function (metric) {
         pick.agents.forEach(function (agent) {
           var stats = (state.history.deltas[metric] || {})[String(agent.id)] || {};
+          const count = (state.history.series[metric]?.[agent.id] || []).filter(Number.isFinite).length;
           rows.push([
             label(labels.metric, metric), agent.name,
             num(stats.first, 3), num(stats.last, 3),
-            (stats.delta > 0 ? "+" : "") + num(stats.delta, 3),
+            count > 1 ? deltaText(stats.delta, 3) : "—",
             num(stats.mean, 3),
           ]);
         });
@@ -524,7 +574,14 @@
 
     if (state.economy && state.economy.available) {
       var macro = state.economy.macro || {};
-      out.push("", "## " + t(labels, "ax.h_economy"), "", "### " + t(labels, "ax.h_macro"), "");
+      out.push("", "## " + t(labels, "ax.h_economy"), "");
+      if (pick.econSeries.length && state.agents?.length) {
+        out.push("### " + t(labels, "ax.ledger"), "", t(labels, "analytics.econ_scope"), "");
+        if (!pick.metrics.length) out.push(t(labels, "ax.delta_note"), "");
+        out.push(mdTable([t(labels, "ax.col_metric"), t(labels, "ax.col_resident"), t(labels, "ax.day_range"),
+          t(labels, "ax.col_first"), t(labels, "ax.col_last"), "Δ"], ledgerRows(pick, labels), labels));
+      }
+      out.push("### " + t(labels, "ax.h_macro"), "");
       out.push(mdTable([t(labels, "ax.col_item"), t(labels, "ax.col_value")], [
         [t(labels, "an.macro_phase"), macro.phase || "—"],
         [t(labels, "an.macro_inflation"), macro.inflation_rate == null ? "—" : (macro.inflation_rate * 100).toFixed(2) + "%"],
@@ -572,7 +629,7 @@
     }
 
     if (state.events && state.events.available) {
-      out.push("", "## " + t(labels, "ax.h_events"), "");
+      out.push("", "## " + t(labels, "ax.h_events"), "", t(labels, "analytics.events_scope"), "");
       out.push(mdTable([t(labels, "ax.col_event_type"), t(labels, "ax.col_times")], Object.keys(state.events.type_counts).map(function (type) {
         return [type, state.events.type_counts[type]];
       }), labels));
@@ -582,6 +639,10 @@
       }), labels));
       var recent = [];
       state.events.timeline.slice(-30).reverse().forEach(function (frame) {
+        if (frame.policy && Object.keys(frame.policy).length) {
+          recent.push(["Day " + frame.day + " " + (frame.policy.time || ""), t(labels, "analytics.policy"),
+            frame.policy.name || frame.policy.description, "—", "—"]);
+        }
         frame.events.forEach(function (event) {
           recent.push(["Day " + frame.day, event.type, event.name, event.scope, num(event.severity, 2)]);
         });
@@ -645,7 +706,7 @@
       }
       if ((sys.health || {}).warnings && sys.health.warnings.length) {
         out.push("", "### " + t(labels, "ax.h_warnings"), "");
-        sys.health.warnings.forEach(function (w) { out.push("- " + w); });
+        sys.health.warnings.forEach(function (w) { out.push("- " + mdText(w)); });
       }
     }
 
@@ -660,38 +721,125 @@
     });
   }
 
-  // The page already renders every figure as inline SVG, so a snapshot of the
-  // live markup plus the inlined stylesheets is a complete offline report —
-  // no chart library, no network, printable straight to PDF.
+  // No scripts or online fonts. The snapshot must work on a phone and on paper,
+  // including long tables that were scrollable in the interactive workbench.
+  const REPORT_STYLES = `
+.hero::before{display:none}
+.an-report {
+  width: min(1120px, calc(100% - 32px));
+  display: block;
+  margin: 0 auto;
+  padding: 24px 0 44px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.an-report-header { padding: 22px 24px; background: var(--card); border-top: 5px solid var(--green); }
+.an-report h1 { margin: 0 0 16px; font: 650 clamp(23px, 3vw, 32px)/1.3 var(--font-serif); }
+.an-report-scope { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 24px; font-size: 14px; }
+.an-report-scope b { color: var(--muted); font-weight: 550; margin-right: 10px; }
+.an-report-scope div:first-child { grid-column: 1 / -1; font-weight: 650; }
+.an-report-header p { margin: 12px 0 0; font-size: 14px; }
+.an-report nav { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.an-report nav a { color: var(--green-deep); text-underline-offset: 4px; }
+.an-report .results-analysis-note, .an-report .kicker { display: none; }
+.an-report .panel { margin: 18px 0 0; border-radius: var(--radius-sm); box-shadow: none; scroll-margin-top: 12px; }
+.an-report .section-head { flex-wrap: wrap; gap: 6px 16px; }
+.an-report h2 { margin: 0; color: var(--green-deep); font-size: 22px; }
+.an-report .an-card-head { flex-wrap: wrap; }
+.an-report .an-card-head :is(h3,h4) { font-size: 16px; }
+.an-report :is(.an-kpi-label,.an-event,.an-meta dt,.an-meta dd,.an-table,.an-table th,.an-legend,.an-empty,.an-event-note,.an-readings table) { font-size: 14px; }
+.an-report :is(.an-kpi-hint,.an-badge,.an-event-meta) { font-size: 13px; }
+.an-report :is(.an-card,.an-kpi,.an-grid,.an-two) { min-width: 0; }
+.an-report :is(.an-table-wrap,.an-event-list,#anStateDelta,.an-readings) { max-height: none; }
+.an-report :is(.an-table,.an-readings) th { position: static; }
+.an-report .an-table td { padding-block: 9px; }
+.an-report .an-table tbody tr:nth-child(even) { background: var(--surface-alt); }
+.an-report .an-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,316px),1fr)); }
+.an-report .an-two { grid-template-columns: repeat(auto-fit,minmax(min(100%,380px),1fr)); }
+.an-report .an-graph { display: block; max-width: 840px; margin-inline: auto; }
+@media (max-width: 620px) {
+  .an-report { width: calc(100% - 20px); padding-top: 10px; }
+  .an-report .panel, .an-report-header { padding: 14px; }
+  .an-report .an-card { padding: 10px; }
+  .an-report-scope { grid-template-columns: minmax(0,1fr); }
+  .an-report .an-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .an-report .an-event { grid-template-columns: auto 10px minmax(0,1fr); }
+  .an-report .an-event-meta { grid-column: 3; white-space: normal; }
+}
+@media print {
+  @page { margin: 14mm; }
+  body { background: var(--card); }
+  .an-report { width: 100%; padding: 0; }
+  .an-report nav { display: none; }
+  .an-report-header, .an-report .panel { border: none; padding: 0; }
+  .an-report :is(h1,h2,h3,.section-head,.an-card-head) { break-after: avoid; }
+  .an-report :is(.an-card,.an-event,tr,.an-kpi,svg) { break-inside: avoid; }
+  .an-report :is(.an-table-wrap,.an-event-list,#cityTrend,#anStateDelta,.an-readings) { overflow: visible; }
+  .an-report .an-table th { white-space: normal; }
+  .an-report .an-grid, .an-report .an-two { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .an-report .an-swatch { print-color-adjust: exact; }
+}
+`;
+
+  function reportContents(bodyHtml, labels) {
+    // Derive destinations from the included panels. A run with no social
+    // snapshot must not get a link to a missing relationship graph.
+    const sections = {
+      anTopicOverview: "analytics.overview", anTopicCity: "cityobs.title",
+      anTopicHistory: "analytics.topic_history", anTopicEconomy: "analytics.economy",
+      anTopicSocial: "analytics.topic_social", anTopicBehavior: "analytics.topic_behavior",
+      anTopicEvents: "analytics.topic_events",
+    };
+    const links = [];
+    for (const [, id] of bodyHtml.matchAll(/<section\b[^>]*\bid="(anTopic[A-Za-z]+)"/g)) {
+      if (sections[id]) links.push('<a href="#' + id + '">' + escapeHtml(t(labels, sections[id])) + "</a>");
+    }
+    return links.length > 1 ? "<nav>" + links.join("") + "</nav>" : "";
+  }
+
   function buildHtmlReport(state, labels, stamp, bodyHtml, css) {
-    var scope = scopeSummary(state, labels);
-    var none = t(labels, "ax.none");
-    var lines = [
-      [t(labels, "ax.run"), scope.run],
-      [t(labels, "ax.exported_at"), stamp],
-      [t(labels, "ax.state_metrics"), scope.metrics.join("、") || none],
-      [t(labels, "ax.col_resident"), scope.agents.join("、") || none],
-      [t(labels, "ax.econ_metrics"), scope.econ_series.join("、") || none],
-    ];
-    return "<!doctype html>\n<html lang=\"" + (labels && labels.lang ? labels.lang : "zh-CN") + "\">\n<head>\n"
-      + '<meta charset="utf-8" />\n'
-      + '<meta name="viewport" content="width=device-width, initial-scale=1" />\n'
-      + "<title>" + escapeHtml(t(labels, "ax.report_title")) + " · " + escapeHtml(stamp) + "</title>\n"
-      + "<style>\n" + css + "\n"
-      + ".an-report-scope{display:grid;gap:6px;padding:14px 16px;margin-bottom:4px;"
-      + "border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--card);font-size:12px}\n"
-      + ".an-report-scope b{color:var(--muted);font-weight:600;margin-right:8px}\n"
-      + ".an-table-wrap,.an-event-list{max-height:none;overflow:visible}\n"
-      // The hero's decorative overlay is the one asset the stylesheets pull
-      // from the server; dropping it keeps the file from touching the network.
-      + ".hero::before{display:none}\n"
-      + "@media print{body{background:#fff}.panel,.an-card{break-inside:avoid}}\n"
-      + "</style>\n</head>\n<body>\n<main class=\"shell\">\n"
-      + '<div class="an-report-scope">'
-      + lines.map(function (pair) {
-        return "<div><b>" + escapeHtml(pair[0]) + "</b>" + escapeHtml(pair[1]) + "</div>";
-      }).join("")
-      + "</div>\n" + bodyHtml + "\n</main>\n</body>\n</html>\n";
+    const scope = scopeSummary(state, labels);
+    const none = t(labels, "ax.none");
+    const join = labels.lang === "en" ? ", " : "、";
+    const lines = [[t(labels, "ax.run"), scope.run]];
+    const generated = state.overview?.generated_at || state.runInfo?.generated_at;
+    if (generated) lines.push([t(labels, "an.meta_generated"), generated]);
+    lines.push([t(labels, "ax.exported_at"), stamp]);
+    if (scope.metrics.length || scope.econ_series.length) {
+      lines.push([t(labels, "ax.col_resident"), scope.agents.join(join) || none]);
+      if (scope.metrics.length) lines.push([t(labels, "ax.state_metrics"), scope.metrics.join(join)]);
+      if (scope.econ_series.length) lines.push([t(labels, "ax.econ_metrics"), scope.econ_series.join(join)]);
+    }
+    const title = escapeHtml(t(labels, "ax.report_title"));
+    const scopeRows = lines.map(function (pair) {
+      return "<div><b>" + escapeHtml(pair[0]) + "</b>" + escapeHtml(pair[1]) + "</div>";
+    }).join("");
+    const note = scope.metrics.length || scope.econ_series.length
+      ? "<p>" + escapeHtml(t(labels, "ax.scope_note")) + "</p>" : "";
+    return `<!doctype html>
+<html lang="${escapeHtml(labels.lang || "zh-CN")}">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${title} · ${escapeHtml(stamp)}</title>
+<style>
+${css}
+${REPORT_STYLES}
+</style>
+</head>
+<body>
+<main class="shell an-report">
+<header class="an-report-header">
+  <h1>${title}</h1>
+  <div class="an-report-scope">${scopeRows}</div>
+  ${note}
+  ${reportContents(bodyHtml, labels)}
+</header>
+<div id="resultsAnalysis">${bodyHtml}</div>
+</main>
+</body>
+</html>
+`;
   }
 
   /* ----------------------------------------------------------------- zip */

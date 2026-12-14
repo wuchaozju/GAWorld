@@ -263,13 +263,7 @@ def broadcast(store: AccountStore, user: dict[str, Any], payload: dict[str, Any]
             results.append({"id": world_id, "ok": False, "error": "没有这个世界"})
             continue
         with _inside(world):
-            cfg = world_paths.effective_config()
-            # Absolute, so the dashboard writes the very file the simulator
-            # (cwd = repo root) reads, wherever the dashboard was started.
-            life = dict(cfg.get("life_events") or {})
-            life["event_dir"] = os.path.join(world_paths.REPO_ROOT, str(life.get("event_dir") or "output/life_events"))
-            cfg["life_events"] = life
-            add_life_event(event, cfg)
+            add_life_event(event, world_paths.life_event_queue_config())
             running = bool(runs.run_status().get("running"))
         results.append(
             {"id": world_id, "name": world["name"] if world else "", "ok": True, "running": running}

@@ -126,10 +126,9 @@
     };
   }
 
-  /* A round costs one attempt per participating agent plus one judge call;
-   * the market mechanism adds a bid call for every resident still in the
-   * pool — the whole crowd gets to quote, not only the ones who end up
-   * working. A round can never involve more agents than the pool holds. */
+  /* Mirror CrowdsourcingRunner.run for successful calls, before retries.
+   * A market gets bids from every survivor. A debate with two finalists
+   * adds two critiques and a final judgement. Pruning affects later rounds. */
   function estimateCalls(options) {
     const opts = options || {};
     const strategy = String(opts.strategy || "").trim();
@@ -139,14 +138,38 @@
       0,
       Math.round(Number(opts.participantsPerRound) || 0),
     );
-    const participants = Math.min(requested, poolSize);
-    if (!rounds || !participants) {
+    if (!rounds || !requested || !poolSize) {
       return 0;
     }
-    const attempts = participants;
-    const judge = 1;
-    const bids = strategy === "market" ? poolSize : 0;
-    return rounds * (attempts + judge + bids);
+    function roundCost(pool) {
+      const attempts = Math.min(requested, pool);
+      const bids = strategy === "market" ? pool : 0;
+      const debate = strategy === "debate" && attempts >= 2 ? 3 : 0;
+      return attempts + 1 + bids + debate;
+    }
+    const keep = toPositiveInt(opts.keep) || 8;
+    const survivors = opts.pruneEnabled ? Math.min(keep, poolSize) : poolSize;
+    return roundCost(poolSize) + (rounds - 1) * roundCost(survivors);
+  }
+
+  function matchesAgent(agent, query) {
+    const term = String(query || "").trim().toLowerCase();
+    if (/^#\d+$/.test(term)) return String(agent.id) === term.slice(1);
+    return [agent.id, agent.name, agent.job].some(function (value) {
+      return String(value || "").toLowerCase().includes(term);
+    });
+  }
+
+  // Bulk actions on a filtered list must leave selections outside it intact.
+  function selectPool(selected, matches, limit, sampleSize, rng) {
+    if (sampleSize === undefined) {
+      return Array.from(new Set(selected.concat(matches))).slice(0, limit);
+    }
+    const visible = new Set(matches);
+    const outside = selected.filter(id => !visible.has(id));
+    const room = Math.max(0, limit - outside.length);
+    const picked = randomSample(matches, Math.min(room, sampleSize), rng);
+    return outside.concat(picked);
   }
 
   function randomSample(values, count, rng) {
@@ -183,7 +206,7 @@
     return {
       agent_id: agentId,
       value: toFiniteNumber(
-        firstDefined(raw, ["value", "bid", "amount", "price", "score"]),
+        firstDefined(raw, ["effective_bid", "value", "bid", "amount", "price", "score"]),
       ),
       confidence: toFiniteNumber(
         firstDefined(raw, ["confidence", "certainty", "confidence_score"]),
@@ -209,6 +232,7 @@
       answer: String(
         firstDefined(raw, ["answer", "text", "content", "response", "output"]) || "",
       ),
+      error: String(raw.error || ""),
       rationale: String(
         firstDefined(raw, ["rationale", "reason", "explanation", "why"]) || "",
       ),
@@ -234,7 +258,7 @@
         if (agentId === null || score === null) {
           return;
         }
-        result.push({agent_id: agentId, score: score});
+        result.push({agent_id: agentId, score: score, rationale: String(item.rationale || "")});
       });
       return result;
     }
@@ -343,15 +367,13 @@
       .map(normalizeAttempt)
       .filter(Boolean)
       .map(function (attempt) {
-        if (attempt.score !== null) {
-          return attempt;
-        }
         const match = scores.find(function (item) {
           return item.agent_id === attempt.agent_id;
         });
-        return Object.assign({}, attempt, {
-          score: match ? match.score : null,
-        });
+        return match ? Object.assign({}, attempt, {
+          score: attempt.score ?? match.score,
+          rationale: attempt.rationale || match.rationale || "",
+        }) : attempt;
       });
     const selected = normalizeIdList(source.selected);
     const survivors = normalizeIdList(source.survivors);
@@ -361,7 +383,7 @@
     if (agreement === null) {
       agreement = toFiniteNumber(source.agreement);
     }
-    let clearingPrice = toFiniteNumber(
+    let clearingPrice = toFiniteNumber(source.clearing_price) ?? toFiniteNumber(
       firstDefined(aggregate, ["clearing_price", "clearingPrice", "price"]),
     );
     if (clearingPrice === null) {
@@ -374,11 +396,17 @@
       "winner",
       "agent_id",
     ])) || toPositiveInt(source.aggregated_agent_id);
+    const method = String(aggregate.method || aggregate.mode || source.method || source.strategy || "").trim();
+    const votes = normalizeVotes(firstDefined(aggregate, ["votes", "vote_counts"]));
+    // The runner reports the size of the winning cluster for vote, and
+    // writes a placeholder 1 in the same field for the other strategies.
+    if (method === "vote" && winner && toPositiveInt(aggregate.votes)) {
+      votes.push({agent_id: winner, votes: Number(aggregate.votes)});
+    }
     return {
       index: Number.isInteger(index) ? index : 0,
-      method: String(
-        firstDefined(aggregate, ["method", "mode"]) || source.method || "",
-      ).trim(),
+      method: method,
+      judgeFallback: source.judged === false && attempts.some(item => item.answer.trim()),
       winner_agent_id: winner,
       agreement: agreement,
       clearingPrice: clearingPrice,
@@ -388,8 +416,16 @@
       bids: bids,
       attempts: attempts,
       scores: scores,
-      votes: normalizeVotes(firstDefined(aggregate, ["votes", "vote_counts"])),
+      votes: votes,
     };
+  }
+
+  // current_round is advanced before work starts. Only recorded rounds
+  // count as complete, and a repeated index on resume is still one round.
+  function completedRounds(session) {
+    const summaries = session && session.round_summaries;
+    if (!Array.isArray(summaries)) return 0;
+    return new Set(summaries.map(item => toPositiveInt(item.index)).filter(Boolean)).size;
   }
 
   function shouldPoll(session) {
@@ -414,8 +450,11 @@
     normalizeAgentIds: normalizeAgentIds,
     buildPayload: buildPayload,
     estimateCalls: estimateCalls,
+    matchesAgent: matchesAgent,
+    selectPool: selectPool,
     randomSample: randomSample,
     summarizeRound: summarizeRound,
+    completedRounds: completedRounds,
     shouldPoll: shouldPoll,
     formatStatus: formatStatus,
     formatMethod: formatMethod,

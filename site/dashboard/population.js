@@ -12,7 +12,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
  * - 图表全部手写 SVG。site/dashboard 没有构建步骤也没有 vendored 图表库，为几个坐标轴引入
  *   CDN 依赖会让 dashboard 失去离线可用性。
  * - 每个主操作都有**面板内的按钮**，不依赖页脚按钮改 label。靠 label 变化承载主操作
- *   是很差的可发现性——用户找不到就会以为功能坏了。
+ *   是很差的可发现性，用户找不到就会以为功能坏了。
  */
 (function () {
   "use strict";
@@ -22,6 +22,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     schema: null,
     spec: null,
     preview: null,
+    presetLoading: false,
+    stale: false,
     population: null,
     groupRun: null,
     verdict: null,
@@ -210,7 +212,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   /* -------------------------------------------------------------- 文案定义 */
 
   /** 「中文 English」双语标注。标签来自后端 schema 的 `labels`，
-   *  不在这里再抄一份——面板之前就是因为一半中文一半英文标识符才显得混乱。
+   *  不在这里再抄一份，面板之前就是因为一半中文一半英文标识符才显得混乱。
    *  `zhOnly` 用于图表这类空间紧张的地方，英文放在悬停里。 */
   function label(key, mode) {
     var l = (state.schema && state.schema.labels && state.schema.labels[key]) || null;
@@ -281,7 +283,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return (
       '<div class="pop-field"><label><span>' + esc(label) + help(knobHelp(path)) +
       '</span><span class="pop-value" data-out="' + path + '">' + esc(fmt ? fmt(value) : value) + "</span></label>" +
-      '<input type="range" data-path="' + path + '" data-fmt="' + (fmt === pct ? "pct" : fmt === money ? "money" : "raw") +
+      '<input type="range" aria-label="' + esc(label) + '" data-path="' + path + '" data-fmt="' + (fmt === pct ? "pct" : fmt === money ? "money" : "raw") +
       '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '" title="' + esc(knobHelp(path).replace(/\*\*/g, "")) + '" /></div>'
     );
   }
@@ -290,8 +292,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     var value = deepGet(state.spec, path);
     return (
       '<div class="pop-field"><label><span>' + esc(label) + help(knobHelp(path)) + "</span></label>" +
-      '<input type="number" data-path="' + path + '" min="' + min + '" max="' + max + '" step="' + step +
-      '" value="' + value + '" title="' + esc(knobHelp(path).replace(/\*\*/g, "")) + '" /></div>'
+      '<input type="number" required aria-label="' + esc(label) + '" data-path="' + path + '" min="' + min + '" max="' + max + '" step="' + step +
+      '" value="' + (Number.isFinite(value) ? value : "") + '" title="' + esc(knobHelp(path).replace(/\*\*/g, "")) + '" /></div>'
     );
   }
 
@@ -301,19 +303,30 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   /* --------------------------------------------------------------- step 1 */
 
+  function presetCard(spec, desc) {
+    if (!desc) return "";
+    // These are the current targets, including edits made in later steps.
+    const metrics = [
+      [__("pop.slider_median_age"), spec.demography.median_age],
+      [__("pop.slider_over_65"), pct(spec.demography.share_over_65)],
+      [__("pop.slider_employment"), pct(spec.education_work.employment_rate)],
+      [__("pop.slider_income"), money(spec.income.median_monthly)],
+    ];
+    return '<div class="pop-presetcard"><h3>' + esc(__("pop.preset_targets")) + "</h3>" +
+      '<dl class="pop-targets">' + metrics.map(([name, value]) =>
+        "<div><dt>" + esc(name) + "</dt><dd>" + esc(value) + "</dd></div>"
+      ).join("") + '</dl><p class="pop-usewhen"><b>' + esc(__("pop.presetcard_usewhen")) + "</b> " +
+      esc(__("pop.use_" + spec.preset, desc.use_when)) + "</p></div>";
+  }
+
   function renderStep1() {
+    var size = state.schema.ranges.size;
     var desc = (state.schema.preset_descriptions || {})[state.spec.preset];
     var presets = (state.schema.presets || []).map(function (p) {
       var d = (state.schema.preset_descriptions || {})[p] || {};
       return '<option value="' + esc(p) + '"' + (state.spec.preset === p ? " selected" : "") + ">" +
-        esc(d.title ? d.title + "（" + p + "）" : p) + "</option>";
+        esc(__("city.preset_" + p, d.title || p)) + "</option>";
     }).join("");
-
-    var descBox = desc
-      ? '<div class="pop-presetcard"><h4>' + esc(desc.title) + "</h4><p>" + esc(desc.summary) +
-        '</p><p class="pop-usewhen"><b>' + esc(__("pop.presetcard_usewhen")) + "</b>" +
-        esc(desc.use_when) + "</p></div>"
-      : "";
 
     return (
       '<div class="pop-card">' +
@@ -322,13 +335,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       '<div class="pop-grid">' +
       '<div class="pop-field"><label><span>' + esc(__("pop.field_preset")) + "</span>" +
         help(__("pop.field_preset_help")) + "</label>" +
-      '<select data-path="preset">' + presets + "</select></div>" +
-      fieldNumber("size", __("pop.field_size"), 20, 5000, 10) +
+      '<select aria-label="' + esc(__("pop.field_preset")) + '" data-path="preset">' + presets + "</select></div>" +
+      fieldNumber("size", __("pop.field_size"), size.min, size.max, 1) +
       fieldNumber("seed", __("pop.field_seed"), 0, 2147483647, 1) +
       '<div class="pop-field"><label><span>' + esc(__("pop.field_name")) + "</span>" +
         help(knobHelp("name")) + "</label>" +
-      '<input type="text" data-path="name" value="' + esc(state.spec.name) + '" /></div>' +
-      "</div>" + descBox +
+      '<input type="text" aria-label="' + esc(__("pop.field_name")) + '" data-path="name" value="' + esc(state.spec.name) + '" /></div>' +
+      "</div>" + presetCard(state.spec, desc) +
       '<div class="pop-seedbox"><b>' + esc(__("pop.seedbox_title")) + "</b>" +
       esc(__("pop.seedbox_body")) + "</div>" +
       actionBar('<button class="btn" data-go="2">' + esc(__("pop.next_structure")) + "</button>") +
@@ -366,11 +379,11 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         "</button>" +
         (state.population
           ? '<button class="btn ghost" data-go="3">' + esc(__("pop.next_states")) + "</button>" : "") +
-        '<span class="pop-actionhint">' +
-        esc(__(state.population ? "pop.generated_hint" : "pop.generate_hint")) +
+        '<span class="pop-actionhint" id="popGenerationHint">' +
+        esc(__(state.stale ? "pop.batch_stale" : state.population ? "pop.generated_hint" : "pop.generate_hint")) +
         "</span>"
       ) +
-      "</div>" + (state.population ? achievedCard() + rosterCard() : "")
+      "</div>" + (state.population ? '<div id="popBatchResults" class="pop-panel">' + achievedCard() + rosterCard() + "</div>" : "")
     );
   }
 
@@ -541,9 +554,17 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
    *  CSV column order and the profile template stay declared once, in
    *  `gaworld/population/writer.py`. */
   function downloadExport(fmt) {
+    var jobId = state.populationJobId;
+    if (!jobId || state.busy) return;
     setProgress(__("pop.download_preparing"), 0.5);
-    api("GET", "/api/population/export?format=" + encodeURIComponent(fmt)).then(function (res) {
-      if (res.error) return fail(res.error);
+    var url = "/api/population/export?format=" + encodeURIComponent(fmt) + "&population_job_id=" + encodeURIComponent(jobId);
+    api("GET", url).then(async function (res) {
+      // Older dashboards exported their most recent job without identifying
+      // it in the response. Check that fallback before offering a download.
+      var source = res.population_job_id;
+      if (!source && !res.error) source = (await api("GET", "/api/population/last")).job_id;
+      if (state.populationJobId !== jobId || state.busy) return;
+      if (res.error || source !== jobId) return setProgress(res.error || __("pop.result_missing"), 0, true);
       saveFile(res.filename, res.content, res.content_type, res.bom);
       setProgress(__f("pop.download_done", { filename: res.filename }), 1);
     });
@@ -573,12 +594,12 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       return '<div class="pop-field"><label><span>' + esc(label(k, "zh")) +
         ' <em class="pop-key">' + esc(k) + "</em>" + help(stateHelp(k)) +
         '</span><span class="pop-value" data-out="' + path + '">' + value + "</span></label>" +
-        '<input type="range" data-path="' + path + '" data-fmt="raw" min="0" max="1" step="0.01" value="' + value +
+        '<input type="range" aria-label="' + esc(label(k, "zh")) + '" data-path="' + path + '" data-fmt="raw" min="0" max="1" step="0.01" value="' + value +
         '" title="' + esc(stateHelp(k)) + '" /></div>';
     }).join("");
 
     var radar = state.population
-      ? '<div class="pop-chart" style="max-width:340px"><h4>' + esc(__("pop.radar_title")) + "</h4>" +
+      ? '<div id="popBatchResults" class="pop-chart" style="max-width:340px"><h4>' + esc(__("pop.radar_title")) + "</h4>" +
         stateRadar(state.population.report.charts.state_distribution, keys) +
         '<p class="pop-chart-note">' + esc(__("pop.radar_note")) + "</p></div>"
       : '<p class="pop-hint">' + esc(__("pop.radar_pending")) + "</p>";
@@ -601,6 +622,18 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   /* --------------------------------------------------------------- step 4 */
 
+  function runWarnings() {
+    var r = state.run;
+    var warn = r.coupling === 0 ? '<p class="pop-warn">' + __("pop.coupling_off_warn") + "</p>" : "";
+    if (r.useLlm) {
+      warn += '<p class="pop-warn">' + esc(__f("pop.cost_warn", {
+        briefs: Math.round(state.spec.size / 13) * r.days,
+        extra: r.budget ? __f("pop.cost_extra", { days: r.budget * r.days }) : "",
+      })) + "</p>";
+    }
+    return warn;
+  }
+
   function renderStep4() {
     var r = state.run;
     var providers = state.schema.providers || [];
@@ -612,21 +645,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       })
     ).join("");
 
-    var warn = r.coupling === 0
-      ? '<p class="pop-warn">' + __("pop.coupling_off_warn") + "</p>"
-      : "";
-
-    var costHint = r.useLlm
-      ? '<p class="pop-warn">' + esc(__f("pop.cost_warn", {
-          briefs: Math.round(state.spec.size / 13) * r.days,
-          extra: r.budget ? __f("pop.cost_extra", { days: r.budget * r.days }) : "",
-        })) + "</p>"
-      : "";
-
     return (
       '<div class="pop-card"><h2>' + esc(__("pop.step4_title")) + "</h2>" +
       '<p class="pop-lede">' + esc(__("pop.step4_lede")) + "</p>" +
-      warn + costHint +
+      '<p class="pop-hint">' + esc(__("pop.cohort_axes")) +
+        esc((state.schema.cohort_axes || []).map(function (axis) {
+          return (state.schema.cohort_axis_labels || {})[axis] || axis;
+        }).join("、")) + "</p>" +
+      '<div id="popRunWarnings" aria-live="polite">' + runWarnings() + "</div>" +
       '<div class="pop-grid">' +
       runSlider("days", __("pop.slider_days"), 1, 60, 1, r.days) +
       runSlider("budget", __("pop.slider_budget"), 0, 200, 1, r.budget) +
@@ -634,13 +660,13 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       runSlider("coupling", __("pop.slider_coupling"), 0, 1.5, 0.05, r.coupling, function (v) { return Number(v).toFixed(2); }) +
       '<div class="pop-field"><label><span>' + esc(__("pop.field_use_llm")) + "</span>" +
         help(runHelp("useLlm")) + "</label>" +
-      '<select data-run="useLlm"><option value="0"' + (r.useLlm ? "" : " selected") + ">" +
+      '<select aria-label="' + esc(__("pop.field_use_llm")) + '" data-run="useLlm"><option value="0"' + (r.useLlm ? "" : " selected") + ">" +
         esc(__("pop.use_llm_no")) + "</option>" +
       '<option value="1"' + (r.useLlm ? " selected" : "") + ">" +
         esc(__("pop.use_llm_yes")) + "</option></select></div>" +
       '<div class="pop-field"><label><span>' + esc(__("pop.field_provider")) + "</span>" +
         help(runHelp("provider")) + "</label>" +
-      '<select data-run="provider"' + (r.useLlm ? "" : " disabled") + ">" + providerOptions + "</select>" +
+      '<select aria-label="' + esc(__("pop.field_provider")) + '" data-run="provider"' + (r.useLlm ? "" : " disabled") + ">" + providerOptions + "</select>" +
       '<span class="pop-note">' + esc(__(r.useLlm ? "pop.provider_note_on" : "pop.provider_note_off")) +
         "</span></div>" +
       "</div>" +
@@ -650,7 +676,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
         (state.groupRun
           ? '<button class="btn ghost" data-go="5">' + esc(__("pop.next_check")) + "</button>" : "") +
         '<span class="pop-actionhint">' +
-        (state.population ? "" : esc(__("pop.no_population_warn"))) + "</span>"
+        (state.population || state.stale ? "" : esc(__("pop.no_population_warn"))) + "</span>"
       ) +
       "</div>" + (state.groupRun ? groupResultCard() : "")
     );
@@ -659,7 +685,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function runSlider(key, label, min, max, step, value, fmt) {
     return '<div class="pop-field"><label><span>' + esc(label) + help(runHelp(key)) +
       '</span><span class="pop-value">' + esc(fmt ? fmt(value) : value) + "</span></label>" +
-      '<input type="range" data-run="' + key + '" min="' + min + '" max="' + max + '" step="' + step +
+      '<input type="range" aria-label="' + esc(label) + '" data-run="' + key + '" min="' + min + '" max="' + max + '" step="' + step +
       '" value="' + value + '" title="' + esc(runHelp(key)) + '" /></div>';
   }
 
@@ -835,19 +861,18 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     return LAYER_IDS.indexOf(id) >= 0 ? __("pop.q_" + id.toLowerCase()) : "";
   }
 
-  /** 差在哪一边——「传不动」和「传得太猛」是两种完全不同的毛病，
-   *  但都只表现为一个 z 值，所以这里从每个指标的实测 Moran's I 反推方向。 */
+  /** Compare association strength. Moran's I alone cannot show social transmission. */
   function moranDirection(d) {
     var keys = (d.failures && d.failures.length ? d.failures : d.discriminating_keys) || [];
     if (!keys.length || !d.by_key) return "";
     var k = keys[0], e = d.by_key[k];
     if (!e) return "";
-    var weaker = Math.abs(e.group_morans_i) < Math.abs(e.reference_morans_i);
+    var diff = Math.abs(e.group_morans_i) - Math.abs(e.reference_morans_i);
     return __f("pop.moran_example", {
       metric: esc(label(k, "zh")),
       reference: e.reference_morans_i.toFixed(3),
       group: e.group_morans_i.toFixed(3),
-      verdict: __(weaker ? "pop.moran_weak" : "pop.moran_strong"),
+      verdict: __(diff === 0 ? "pop.moran_equal" : diff < 0 ? "pop.moran_weak" : "pop.moran_strong"),
     });
   }
 
@@ -870,12 +895,18 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     }
     if (l.layer === "L4" && d.reference_ate !== undefined) {
       var relErr = (d.magnitude_relative_error * 100).toFixed(0);
+      var sign;
+      if (d.reference_ate === 0 || d.group_ate === 0) {
+        sign = __(d.reference_ate === d.group_ate ? "pop.l4_both_zero" : "pop.l4_zero");
+      } else {
+        sign = d.same_sign
+          ? __f("pop.l4_same_sign", { direction: __(d.reference_ate < 0 ? "pop.l4_down" : "pop.l4_up") })
+          : __("pop.l4_opposite");
+      }
       return '<div class="pop-layer-fact">' + __f("pop.l4_detail", {
         reference: d.reference_ate.toFixed(3),
         group: d.group_ate.toFixed(3),
-        sign: d.same_sign
-          ? __f("pop.l4_same_sign", { direction: __(d.reference_ate < 0 ? "pop.l4_down" : "pop.l4_up") })
-          : __("pop.l4_opposite"),
+        sign: sign,
         err: relErr,
         retained: (d.heterogeneity_retained_ratio * 100).toFixed(0),
       }) + "</div>";
@@ -908,6 +939,10 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function renderIssues() {
     var el = $("popIssues");
     if (!el) return;
+    if (state.schema && !validNumbers()) {
+      el.innerHTML = gwHTML('<div class="pop-issue error">' + esc(__("pop.bad_numbers")) + "</div>");
+      return;
+    }
     if (!state.preview) {
       el.innerHTML = gwHTML('<p class="pop-hint">' + esc(__("pop.checking")) + "</p>");
       return;
@@ -932,9 +967,19 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     el.innerHTML = gwHTML(html);
   }
 
+  function needsRegeneration() {
+    return state.stale || state.population?.ok === false ||
+      Boolean(state.population?.feasibility?.some(function (issue) { return issue.level === "error"; }));
+  }
+
   function renderSummary() {
     var el = $("popSummary");
     if (!el) return;
+    if (needsRegeneration()) {
+      var message = __(state.stale ? "pop.batch_stale" : "pop.batch_invalid");
+      el.innerHTML = gwHTML('<p class="pop-warn" role="status">' + esc(message) + "</p>");
+      return;
+    }
     if (!state.population) {
       el.innerHTML = gwHTML('<p class="pop-hint">' + __("pop.not_generated") + "</p>");
       return;
@@ -951,17 +996,57 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       "</dl>");
   }
 
+  function validNumbers() {
+    if (!state.spec) return false;
+    var size = state.schema.ranges.size;
+    return Number.isInteger(state.spec.size) && state.spec.size >= size.min && state.spec.size <= size.max &&
+      Number.isInteger(state.spec.seed) && state.spec.seed >= 0 && state.spec.seed <= 2147483647;
+  }
+
+  function canSubmit() {
+    return state.schema && state.schema.can_write_population !== false &&
+      !state.busy && !state.presetLoading && validNumbers() && !state.preview?.has_errors;
+  }
+
+  // The city receives only a completed job reference. Draft inputs never
+  // identify a population, even if their size still matches a past result.
+  function updateAvailability() {
+    var panel = $("popPanel");
+    var allowed = canSubmit();
+    var needsBatch = needsRegeneration();
+    ["popGenerate", "popRegen"].forEach(function (id) {
+      if ($(id)) $(id).disabled = !allowed;
+    });
+    ["popWrite", "popRunGroup", "popValidate"].forEach(function (id) {
+      if ($(id)) $(id).disabled = !allowed || needsBatch;
+    });
+    panel.querySelectorAll("[data-path], [data-run], [data-export]").forEach(function (input) {
+      input.disabled = state.busy || (state.presetLoading && input.dataset.path !== "preset") ||
+        (input.dataset.run === "provider" && !state.run.useLlm);
+    });
+    globalThis.GAWorldCityViews?.populationChanged?.({
+      jobId: state.populationJobId,
+      count: state.population?.report.size || 0,
+      ready: Boolean(allowed && !needsBatch && state.populationJobId && state.population?.ok),
+      busy: state.busy || state.presetLoading,
+    });
+  }
+
   function render() {
     var renderers = { 1: renderStep1, 2: renderStep2, 3: renderStep3, 4: renderStep4, 5: renderStep5 };
     var readonly = state.schema && state.schema.can_write_population === false;
     var notice = readonly ? '<div class="pop-card"><p class="pop-hint">' + esc(__("pop.world_required")) +
-      ' <a href="' + esc(gwURL("/console#population")) + '" target="_top">' + esc(__("pop.select_world")) + '</a></p></div>' : "";
+      ' <a href="' + esc(gwURL("/console#city?tab=population")) + '" target="_top">' + esc(__("pop.select_world")) + '</a></p></div>' : "";
+    if (state.step >= 4 && needsRegeneration()) {
+      notice += '<div class="pop-card"><p class="pop-warn">' +
+        esc(__(state.stale ? "pop.batch_stale" : "pop.batch_invalid")) + '</p>' +
+        '<button class="btn" data-go="2">' + esc(__("population.step2")) + "</button></div>";
+    }
     $("popPanel").innerHTML = gwHTML(notice + (renderers[state.step] || renderStep1)());
-    if (readonly) ["popGenerate", "popRunGroup", "popValidate", "popWrite"].forEach(function (id) {
-      if ($(id)) $(id).disabled = true;
-    });
+    updateAvailability();
     Array.prototype.forEach.call(document.querySelectorAll("#popSteps .step"), function (btn) {
       btn.classList.toggle("is-active", Number(btn.dataset.step) === state.step);
+      btn.setAttribute("aria-current", Number(btn.dataset.step) === state.step ? "step" : "false");
     });
     var prev = $("popPrev"), next = $("popNext");
     if (prev) prev.disabled = state.step === 1;
@@ -983,11 +1068,23 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
   /* --------------------------------------------------------------- events */
 
-  var previewTimer = null;
-  function schedulePreview() {
+  var previewTimer = null, previewVersion = 0;
+  function resetPreview() {
     clearTimeout(previewTimer);
+    state.preview = null;
+    return ++previewVersion;
+  }
+
+  function schedulePreview() {
+    // Invalidate the preceding response immediately, even while a replacement
+    // request is still waiting for the debounce timer.
+    var version = resetPreview();
+    renderIssues();
+    updateAvailability();
+    if (!validNumbers()) return;
     previewTimer = setTimeout(function () {
       api("POST", "/api/population/preview", { spec: state.spec }).then(function (res) {
+        if (version !== previewVersion) return;
         if (res.error) {
           var el = $("popIssues");
           if (el) el.innerHTML = gwHTML('<div class="pop-issue error">' + __("pop.precheck_failed") +
@@ -995,10 +1092,59 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
           return;
         }
         state.preview = res;
-        state.spec = res.spec;
         renderIssues();
+        updateAvailability();
       });
     }, 180);
+  }
+
+  function invalidateBatch() {
+    if (!state.population) return;
+    state.stale = true;
+    state.population = null;
+    state.populationJobId = "";
+    state.groupRun = null;
+    state.verdict = null;
+    state.written = [];
+    // Keep the live input mounted during drags and typing.
+    $("popBatchResults")?.remove();
+    if ($("popGenerationHint")) $("popGenerationHint").textContent = __("pop.batch_stale");
+    setProgress("", 0);
+    renderSummary();
+  }
+
+  function changePreset(preset) {
+    var version = resetPreview();
+    state.presetLoading = true;
+    updateAvailability();
+    renderIssues();
+    var spec = { preset: preset, size: state.spec.size, seed: state.spec.seed, name: state.spec.name };
+    api("POST", "/api/population/preview", { spec: spec }).then(function (res) {
+      if (version !== previewVersion) return;
+      state.presetLoading = false;
+      if (res.error) {
+        render();
+        schedulePreview();
+        return setProgress(res.error, 0, true);
+      }
+      invalidateBatch();
+      state.spec = Object.assign(res.spec, spec);
+      state.preview = res;
+      render();
+    });
+  }
+
+  // Only manual step changes reposition the wizard. A background job finishing
+  // or a preview update must not interrupt someone reading the current page.
+  function goToStep(step) {
+    var next = Math.max(1, Math.min(5, step));
+    if (next === state.step) return;
+    state.step = next;
+    if (state.schema) render();
+    var steps = $("popSteps");
+    if (steps && steps.getBoundingClientRect().top < 0) {
+      steps.scrollIntoView({ block: "start", inline: "nearest" });
+    }
   }
 
   function bindPanel() {
@@ -1006,22 +1152,18 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
 
     Array.prototype.forEach.call(panel.querySelectorAll("[data-path]"), function (input) {
       input.addEventListener("input", function () {
+        if (state.busy) return;
         var path = input.dataset.path;
-        var value = input.type === "range" || input.type === "number" ? Number(input.value) : input.value;
+        if (path === "preset") return changePreset(input.value);
+        if (state.presetLoading) return;
+        var value = input.type === "range" || input.type === "number" ? input.valueAsNumber : input.value;
+        if (value === deepGet(state.spec, path)) return;
+        invalidateBatch();
         deepSet(state.spec, path, value);
         var out = panel.querySelector('[data-out="' + path + '"]');
         if (out) {
           var f = input.dataset.fmt;
           out.textContent = f === "pct" ? pct(value) : f === "money" ? money(value) : value;
-        }
-        if (path === "preset") {
-          api("POST", "/api/population/preview", { preset: value }).then(function (res) {
-            if (res.error) return fail(res.error);
-            state.spec = res.spec;
-            state.preview = res;
-            render();
-          });
-          return;
         }
         schedulePreview();
       });
@@ -1045,14 +1187,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
           out.textContent = key === "audit" ? pct(state.run[key])
             : key === "coupling" ? state.run[key].toFixed(2) : state.run[key];
         }
-        if (key === "coupling" || key === "days" || key === "budget") render();
+        if (key === "days") $("popRunGroup").textContent = __f("pop.run_n_days", { days: state.run.days });
+        $("popRunWarnings").innerHTML = gwHTML(runWarnings());
       });
     });
 
     Array.prototype.forEach.call(panel.querySelectorAll("[data-go]"), function (btn) {
       btn.addEventListener("click", function () {
-        state.step = Number(btn.dataset.go);
-        render();
+        goToStep(Number(btn.dataset.go));
       });
     });
 
@@ -1073,21 +1215,23 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       });
     }
 
-    bind("popGenerate", generate);
-    bind("popRegen", generate);
+    bind("popGenerate", function () { generate(); });
+    bind("popRegen", function () { generate(); });
     bind("popRunGroup", runGroup);
     bind("popValidate", runValidation);
     bind("popWrite", writePopulation);
+  }
+
+  function bindEnrichment() {
     bind("enrichStartBtn", startEnrichment);
     bind("enrichRetryBtn", retryFailedEnrichment);
-    var enrichScope = $("enrichScope");
-    if (enrichScope) {
-      enrichScope.addEventListener("change", function () {
-        var isFocal = enrichScope.value === "focal_n";
-        $("enrichN").style.display = isFocal ? "" : "none";
-        $("enrichIds").style.display = enrichScope.value === "selected" ? "" : "none";
-      });
-    }
+    $("enrichScope")?.addEventListener("change", showEnrichScope);
+  }
+
+  function showEnrichScope() {
+    var scope = $("enrichScope").value;
+    $("enrichN").style.display = scope === "focal_n" ? "" : "none";
+    $("enrichIds").style.display = scope === "selected" ? "" : "none";
   }
 
   /* ------------------------------------------------- LLM 丰富画像 -------- */
@@ -1095,7 +1239,26 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
    * CSV's structural facts are locked server-side and every failure is
    * reported per agent, so retrying means re-posting exactly the failed
    * ids. */
-  var enrichJob = null;
+  var enrichJob = null, enrichBusy = false;
+  var activeCity, rosterVersion = 0;
+
+  // IDs are local to a roster. Neither a draft nor a failed job's retry
+  // list can be carried over to a different city or replacement roster.
+  function activeCityChanged(slug, replaced = false) {
+    if (!replaced && activeCity === slug) return;
+    activeCity = slug;
+    rosterVersion++;
+    enrichJob = null;
+    if (!$("enrichScope")) return;
+    $("enrichScope").value = "selected";
+    $("enrichIds").value = "";
+    $("enrichN").value = "5";
+    $("enrichProvider").value = "";
+    showEnrichScope();
+    $("enrichRetryBtn").style.display = "none";
+    setEnrichStatus($("enrichStatus"), "");
+    renderEnrichAgents({});
+  }
 
   function enrichOptions() {
     var scope = ($("enrichScope") || {}).value || "selected";
@@ -1104,57 +1267,57 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     if (provider) body.provider = provider;
     if (scope === "selected") {
       body.ids = ($("enrichIds").value || "").split(/[，,\s]+/).filter(Boolean).map(Number);
-      if (!body.ids.length) return null;
+      if (!body.ids.length || body.ids.some(function (id) { return !Number.isInteger(id) || id < 1; })) return null;
+      body.ids = Array.from(new Set(body.ids));
     } else if (scope === "focal_n") {
       body.n = Math.max(1, Number($("enrichN").value) || 1);
     }
     return body;
   }
 
-  function pollEnrichJob(jobId, onDone) {
-    api("GET", "/api/persona-generate/jobs/" + jobId).then(function (job) {
-      if (job.error || !job.status) {
-        return setEnrichStatus($("enrichStatus"), job.error || "任务丢失");
-      }
-      setEnrichStatus($("enrichStatus"), job.message || job.status, false, job.progress);
-      if (job.status === "running") {
-        setTimeout(function () { pollEnrichJob(jobId, onDone); }, 800);
+  async function startEnrichmentRun(body) {
+    if (enrichBusy) return;
+    var version = rosterVersion;
+    enrichBusy = true;
+    $("enrichStartBtn").disabled = $("enrichRetryBtn").disabled = true;
+    var status = $("enrichStatus");
+    try {
+      var res = await api("POST", "/api/persona-generate", body);
+      if (res.error) {
+        if (version === rosterVersion) setEnrichStatus(status, res.error, true);
         return;
       }
-      if (job.status === "failed") {
-        renderEnrichAgents(job.result || {});
-        return setEnrichStatus($("enrichStatus"), job.message || "任务失败", true);
-      }
-      onDone(job.result || {});
-    });
-  }
-
-  function startEnrichmentRun(body) {
-    api("POST", "/api/persona-generate", body).then(function (res) {
-      if (res.error) return setEnrichStatus($("enrichStatus"), res.error, true);
-      setEnrichStatus($("enrichStatus"), "已启动，正在调用模型…", false, 0.05);
-      pollEnrichJob(res.job_id, function (result) {
-        enrichJob = result;
-        renderEnrichAgents(result);
-        var failed = result.failed || [];
-        $("enrichRetryBtn").style.display = failed.length ? "" : "none";
-        setEnrichStatus(
-          $("enrichStatus"),
-          failed.length
-            ? "完成：" + (result.enriched || []).length + " 人成功，" + failed.length + " 人失败。"
-            : "完成：" + (result.enriched || []).length + " 人已丰富。",
-          failed.length > 0
-        );
-      });
-    });
+      var job;
+      do {
+        job = await api("GET", "/api/persona-generate/jobs/" + encodeURIComponent(res.job_id));
+        if (job.error || !job.status || job.status === "failed") {
+          if (version === rosterVersion) setEnrichStatus(status, job.message || job.error || __("pop.result_missing"), true);
+          return;
+        }
+        if (version === rosterVersion) setEnrichStatus(status, job.message || job.status, false, job.progress);
+        if (job.status === "running") await new Promise(function (resolve) { setTimeout(resolve, 800); });
+      } while (job.status === "running");
+      if (version !== rosterVersion) return;
+      enrichJob = job.result || {};
+      renderEnrichAgents(enrichJob);
+      var failed = enrichJob.failed || [];
+      $("enrichRetryBtn").style.display = failed.length ? "" : "none";
+      var count = (enrichJob.enriched || []).length;
+      setEnrichStatus(status, failed.length
+        ? __f("pop.profiles_partial", { count: count, failed: failed.length })
+        : __f("pop.profiles_done", { count: count }), failed.length > 0);
+    } finally {
+      enrichBusy = false;
+      $("enrichStartBtn").disabled = $("enrichRetryBtn").disabled = false;
+    }
   }
 
   function startEnrichment() {
     var body = enrichOptions();
-    if (!body) return setEnrichStatus($("enrichStatus"), "请先填写居民编号", true);
+    if (!body) return setEnrichStatus($("enrichStatus"), __("city.enrich_invalid_ids"), true);
     if (body.scope === "all") {
       // 成本警告：all 按居民人数逐个调用模型，不确认就不发。
-      if (!window.confirm("将对全部居民逐个调用模型（每人一次）。继续？")) return;
+      if (!window.confirm(__("city.enrich_confirm_all"))) return;
     }
     startEnrichmentRun(body);
   }
@@ -1168,7 +1331,7 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   function setEnrichStatus(el, text, isErr, progress) {
     if (!el) return;
     el.textContent = text + (typeof progress === "number" ? "（" + Math.round(progress * 100) + "%）" : "");
-    el.style.color = isErr ? "#b91c1c" : "";
+    el.classList.toggle("pop-progress-err", Boolean(isErr));
   }
 
   function renderEnrichAgents(result) {
@@ -1176,12 +1339,12 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     if (!el) return;
     var rows = [];
     (result.enriched || []).forEach(function (e) {
-      rows.push("<div>#" + e.id + " ✓ 已丰富（" + (e.fields || []).join("、") + "）</div>");
+      rows.push("<div>#" + esc(e.id) + " ✓ " + esc(tr("profile_written", "已写入档案")) + "（" + esc((e.fields || []).join("、")) + "）</div>");
     });
     (result.failed || []).forEach(function (f) {
-      rows.push("<div style=\"color:#b91c1c\">#" + f.id + " ✗ " + esc(f.error) + "</div>");
+      rows.push('<div class="pop-progress-err">#' + esc(f.id) + " ✗ " + esc(f.error) + "</div>");
     });
-    el.innerHTML = rows.join("");
+    el.innerHTML = gwHTML(rows.join(""));
   }
 
   function bind(id, fn) {
@@ -1202,35 +1365,49 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
     progress.appendChild(button);
   }
 
+  function adoptPopulation(result, jobId) {
+    state.population = result;
+    state.stale = false;
+    state.spec = result.spec || state.spec;
+    state.populationJobId = jobId;
+    state.written = result.written || [];
+    state.roster = { query: "", limit: ROSTER_PAGE, open: null };
+    schedulePreview();
+  }
+
   function finishJob(job, meta) {
     state.busy = false;
     var result = job.result;
     if (!result) return fail(tr("result_missing", "任务结果不可用，请检查服务器日志。"));
     if (meta.kind === "pop") {
-      state.population = result;
-      state.spec = result.spec || state.spec;
-      state.populationJobId = job.id || meta.job_id;
+      adoptPopulation(result, job.id || meta.job_id);
       state.groupRun = null; state.verdict = null;
-      state.written = result.written || [];
-      state.roster = { query: "", limit: ROSTER_PAGE, open: null };
       state.step = Math.max(2, state.step);
       render(); setProgress("", 0);
       var after = afterPopulation; afterPopulation = null;
-      if (after) after();
+      if (after && result.ok) after();
     } else {
       if (meta.kind === "group") { state.groupRun = result; state.step = 4; }
       if (meta.kind === "validate") { state.verdict = result; state.step = 5; }
-      render(); setProgress("", 0);
       if (!state.population && meta.population_job_id) {
+        // A restored group run needs its own original population. Do not
+        // accept draft edits until the matching snapshot arrives.
+        state.busy = true;
+        render();
         api("GET", "/api/population/jobs/" + encodeURIComponent(meta.population_job_id)).then(function (prior) {
           var active = tracker.snapshot();
-          if (!active || active.job_id !== meta.job_id || prior.error || !prior.result) return;
-          state.population = prior.result;
-          state.spec = prior.result.spec || state.spec;
-          state.populationJobId = prior.id;
-          render();
+          if (!active || active.job_id !== meta.job_id) return;
+          if (prior.error || !prior.result || prior.id !== meta.population_job_id) {
+            state.stale = true;
+            return fail(prior.error || __("pop.result_missing"));
+          }
+          state.busy = false;
+          adoptPopulation(prior.result, prior.id);
+          render(); setProgress("", 0);
         });
+        return;
       }
+      render(); setProgress("", 0);
     }
   }
 
@@ -1264,14 +1441,14 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function generate(after) {
-    if (state.busy) return;
+    if (!canSubmit()) return;
     state.busy = true; afterPopulation = after || null;
     render(); setProgress(__f("pop.generating_n", { count: state.spec.size }), 0.1);
     submit("pop", "/api/population/generate", { spec: state.spec });
   }
 
   function runGroup() {
-    if (state.busy) return;
+    if (!canSubmit() || needsRegeneration()) return;
     if (!state.population) { generate(runGroup); return; }
     state.busy = true; render();
     setProgress(__f("pop.simulating_n", { days: state.run.days }), 0.1);
@@ -1284,7 +1461,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function runValidation() {
-    if (state.busy) return;
+    if (!canSubmit() || needsRegeneration()) return;
+    if (!state.population) { generate(runValidation); return; }
     state.busy = true; render(); setProgress(__("pop.running_control"), 0.1);
     submit("validate", "/api/population/validate", {
       population_job_id: state.populationJobId,
@@ -1294,15 +1472,24 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   }
 
   function writePopulation() {
-    if (state.busy) return;
+    if (!canSubmit() || needsRegeneration()) return;
     state.busy = true; render(); setProgress(__("pop.writing_files"), 0.1);
     submit("pop", "/api/population/generate", { spec: state.spec, write: true });
   }
 
   /* ----------------------------------------------------------------- boot */
 
+  function renderMeta() {
+    var meta = $("popTopMeta");
+    if (meta) meta.textContent = __f("pop.models_available", { count: (state.schema.providers || []).length });
+  }
+
+  var loading = false;
   function boot() {
+    if (loading || state.schema) return;
+    loading = true;
     api("GET", "/api/population/schema").then(function (schema) {
+      loading = false;
       if (schema.error) {
         $("popPanel").innerHTML = gwHTML('<div class="pop-card"><h2>' + esc(__("pop.load_failed_title")) +
           '</h2><p class="pop-warn">' + esc(schema.error) + "</p><p>" +
@@ -1313,40 +1500,39 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
       state.spec = schema.defaults;
       var preferred = (schema.providers || []).find(function (provider) { return provider.is_default; });
       if (preferred) state.run.provider = preferred.name;
-      var meta = $("popTopMeta");
-      if (meta) {
-        meta.innerHTML =
-          gwHTML(esc(__f("pop.models_available", { count: (schema.providers || []).length })) +
-          "<br/>" + esc(__("pop.cohort_axes")) +
-          esc((schema.cohort_axes || []).map(function (a) {
-            return (schema.cohort_axis_labels || {})[a] || a;
-          }).join("、")));
-      }
+      renderMeta();
       render();
       schedulePreview();
       createTracker().restore();
     });
-
-    bind("popPrev", function () {
-      state.step = Math.max(1, state.step - 1);
-      render();
-    });
-    bind("popNext", function () {
-      state.step = Math.min(5, state.step + 1);
-      render();
-    });
-    Array.prototype.forEach.call(document.querySelectorAll("#popSteps .step"), function (btn) {
-      btn.addEventListener("click", function () {
-        state.step = Number(btn.dataset.step);
-        render();
-      });
-    });
   }
 
+  function bindControls() {
+    // The city pane owns the live-world profile editor, independent of
+    // whether the population wizard has been opened.
+    bindEnrichment();
+    bind("popPrev", function () { goToStep(state.step - 1); });
+    bind("popNext", function () { goToStep(state.step + 1); });
+    Array.prototype.forEach.call(document.querySelectorAll("#popSteps .step"), function (btn) {
+      btn.addEventListener("click", function () {
+        goToStep(Number(btn.dataset.step));
+      });
+    });
+    if (!integrated) boot();
+  }
+
+  var integrated = typeof window !== "undefined" && Boolean($("populationPane"));
+  if (integrated) {
+    window.GAWorldPopulation = {
+      show: boot,
+      enrichmentBusy: function () { return enrichBusy; },
+      activeCityChanged: activeCityChanged,
+    };
+  }
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
+    document.addEventListener("DOMContentLoaded", bindControls);
   } else {
-    boot();
+    bindControls();
   }
 
   /* The whole wizard is drawn from JS, so a language switch just re-runs the
@@ -1355,18 +1541,8 @@ var gwURL = globalThis.GAWorldURL ? globalThis.GAWorldURL.url : function (value)
   if (typeof document !== "undefined") {
     document.addEventListener("locale-changed", function () {
       if (!state.schema) return;
-      var meta = $("popTopMeta");
-      if (meta) {
-        meta.innerHTML =
-          gwHTML(esc(__f("pop.models_available", { count: (state.schema.providers || []).length })) +
-          "<br/>" + esc(__("pop.cohort_axes")) +
-          esc((state.schema.cohort_axes || []).map(function (a) {
-            return (state.schema.cohort_axis_labels || {})[a] || a;
-          }).join("、")));
-      }
+      renderMeta();
       render();
-      renderIssues();
-      renderSummary();
     });
   }
 

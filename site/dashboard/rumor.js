@@ -179,7 +179,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           state.picked.delete(id);
           box.checked = false;
           setStatus(
-            t("rumor.too_many", "最多 {max} 人").replace("{max}", state.maxAgents),
+            __f("rumor.too_many", { max: state.maxAgents }),
             true
           );
           return;
@@ -280,7 +280,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       body.custom = { title: $("#rCustomTitle").value.trim(), text: $("#rCustomText").value };
     }
 
-    $("#rRunBtn").disabled = true;
     state.runRelease = setButtonBusy($("#rRunBtn"), "rumor.running", "传开中…");
     setProgress(0);
     setStatus(t("rumor.running", "传开中…"));
@@ -353,14 +352,14 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
 
     const spread = stats.total ? Math.round((stats.reached / stats.total) * 100) : 0;
     $("#rOverall").innerHTML = gwHTML([
-      metric(t("rumor.m_reach", "触达"), stats.reached + "/" + stats.total, "· " + spread + "%"),
+      metric(t("rumor.m_reach", "听过传闻的人"), stats.reached + "/" + stats.total, "· " + spread + "%"),
       metric(t("rumor.m_believers", "相信"), stats.believers, ""),
       metric(t("rumor.entertainment", "娱乐玩梗转发"), stats.entertainment_forwarders, ""),
       metric(t("rumor.nonbelieving", "不相信仍转发"), stats.nonbelieving_forwarders, ""),
       metric(t("rumor.belief_forwarders", "因相信内容转发"), stats.belief_forwarders, ""),
-      metric(t("rumor.m_belief", "平均信任度"), stats.avg_belief, "%"),
+      metric(t("rumor.m_belief", "平均相信程度"), stats.avg_belief, "%"),
       metric(
-        t("rumor.m_super", "最大传播者"),
+        t("rumor.m_super", "传给新人最多的居民"),
         stats.superspreader ? stats.superspreader.name : "—",
         stats.superspreader ? "×" + stats.superspreader.n : ""
       ),
@@ -458,7 +457,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           <circle cx="${p.x}" cy="${p.y}" r="${NODE_R}"></circle>
           <text x="${p.x}" y="${p.y + 3.5}" text-anchor="middle">${esc(label)}</text>
           <title>#${node.agent_id} ${esc(node.name)}${node.job ? " · " + esc(node.job) : ""}${
-            run && heard ? ` · ${t("rumor.belief", "信")} ${node.belief}% · ${esc(node.action || "")}` : ""
+            run && heard ? ` · ${t("rumor.belief", "相信程度")} ${node.belief}% · ${esc(node.action || "")}` : ""
           }</title>
         </g>`;
       })
@@ -522,7 +521,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
           ${(node.events || []).length ? `<details><summary>${esc(t("rumor.turns", "每轮发言与收到的消息"))}</summary>${node.events.map(e => `<p>${e.round+1} · ${esc(e.action)} · ${esc(e.motive)} · ${esc(e.say)}</p>${(e.received || []).map(m => `<p>#${m.sender == null ? "—" : m.sender}：${esc(m.text || "")} (${esc(m.motive || "")})</p>`).join("")}`).join("")}</details>` : ""}
           ${node.say ? `<p class="say">「${esc(node.say)}」</p>` : ""}
           <footer>
-            <span class="belief ${node.believes ? "is-believer" : "is-doubter"}">${esc(t("rumor.belief", "信"))} ${node.belief}%</span>
+            <span class="belief ${node.believes ? "is-believer" : "is-doubter"}">${esc(t("rumor.belief", "相信程度"))} ${node.belief}%</span>
             ${node.spoke_rounds.length > 1 ? `<span class="help">${esc(t("rumor.changed", "被辟谣后改口"))}</span>` : ""}
           </footer>
         </article>`;
