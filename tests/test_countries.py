@@ -208,7 +208,7 @@ def test_city_and_cluster_keep_same_standard_for_an_entire_run(tmp_path, monkeyp
             "revision": 1,
             "city": "",
             "standards": [{"lever": "pension_daily", "daily": 5}],
-        }
+        },
     }
     monkeypatch.setattr(cluster_api, "_repo", lambda: str(tmp_path))
     monkeypatch.setattr(world_paths, "effective_config", lambda: live)
