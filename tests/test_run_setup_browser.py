@@ -131,6 +131,7 @@ def test_invalid_organization_handoff_is_consumed_without_partial_changes(dashbo
     page, _, writes = dashboard
     send_organization_members(page, **changes)
     page.reload()
+    page.wait_for_function("state.pollTimer !== null")
     page.locator("#organizationRosterNotice.issue", has_text=warning).wait_for()
     assert page.locator("#agentIdsInput").input_value() == "7"
     assert page.evaluate('sessionStorage.getItem("gaworld.organizationRoster")') is None

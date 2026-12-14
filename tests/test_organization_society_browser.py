@@ -73,6 +73,7 @@ def test_found_and_leave_from_dashboard(tmp_path, monkeypatch):
                     svc.finish_day(day)
                 svc.process_day(day + 1)
                 find("#orgRefresh").click()
+                pw.expect(find("#orgRefresh")).to_be_enabled()
 
             find("#orgFoundPanel summary").click()
             for key, value in {

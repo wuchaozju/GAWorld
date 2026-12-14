@@ -656,7 +656,7 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   };
   if (typeof document === "undefined") return;
 
-  var selected = null, selectedOrg = null, canWrite = false, timer = null, loading = false, refreshRequested = false;
+  var selected = null, selectedOrg = null, canWrite = false, timer = null, refreshing = null, refreshRequested = false;
   var overview = {}, commands = [], pendingKey = null, receiptLimit = 15;
   var exportMeta = null, exporting = false;
   var governanceEnabled = false, participationEnabled = false, agreementsEnabled = false, businessEnabled = false, operationKey = "";
@@ -904,8 +904,18 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
   }
   async function refresh(forceRoster = false) {
     if (el("orgCommunity").hidden) return;
-    if (loading) { refreshRequested = true; return; }
-    loading = true;
+    if (refreshing) { refreshRequested = true; return refreshing; }
+    // Callers may edit the freshly rendered form once their refresh resolves.
+    refreshing = (async () => {
+      do {
+        refreshRequested = false;
+        await refreshOnce(forceRoster);
+        forceRoster = true;
+      } while (refreshRequested && !el("orgCommunity").hidden);
+    })();
+    try { await refreshing; } finally { refreshing = null; }
+  }
+  async function refreshOnce(forceRoster) {
     try {
       var results = await Promise.all([api("/api/organizations"), api("/api/organizations/commands"),
         globalThis.OrgResidents?.load(forceRoster)]);
@@ -952,10 +962,6 @@ var gwHTML = globalThis.GAWorldURL ? globalThis.GAWorldURL.html : function (valu
       status(error.message, true);
       clearTimeout(timer);
       if (!globalThis.frameElement?.hidden && commands.some(c => c.status === "pending")) timer = setTimeout(refresh, 5000);
-    }
-    finally {
-      loading = false;
-      if (refreshRequested) { refreshRequested = false; refresh(true); }
     }
   }
   function values(form) { var result = {}; new FormData(form).forEach(function (value, key) { result[key] = value; }); return result; }
