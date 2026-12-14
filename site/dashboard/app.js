@@ -2636,7 +2636,9 @@ document.addEventListener("locale-changed", function () {
 // Re-render dynamic UI when language changes (on document — see above; on
 // window this never fired, leaving the empty map labelled "trace.waiting")
 document.addEventListener("locale-changed", function () {
-  refreshStatus().catch(() => {});
+  // During startup the first status read gates the one-shot roster handoff.
+  // Do not supersede it for translation before it has supplied any state.
+  if (state.status || state.pollTimer !== null) refreshStatus().catch(() => {});
   loadLifeEvents().catch(() => {});
   lifePanel.relabel();
   loadMemory().then(() => { if (!els.rawModal.hidden) renderRawModal(); }).catch(() => {});

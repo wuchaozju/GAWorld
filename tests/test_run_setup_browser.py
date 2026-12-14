@@ -148,6 +148,25 @@ def test_organization_members_cannot_change_a_running_roster(dashboard):
     assert not writes
 
 
+def test_locale_change_during_initial_status_does_not_consume_handoff_as_busy(dashboard):
+    page, _, writes = dashboard
+    page.add_init_script("""{
+        const get = window.fetch.bind(window); window.initialStatusReads = 0;
+        window.fetch = (...args) => {
+            if (String(args[0]).includes('/api/run/status') && ++window.initialStatusReads === 1) {
+                document.dispatchEvent(new Event('locale-changed'));
+            }
+            return get(...args);
+        };
+    }""")
+    send_organization_members(page, ids=[2, 99])
+    page.reload()
+    page.locator("#organizationRosterNotice.issue", has_text="名册已变化").wait_for()
+    assert page.evaluate("window.initialStatusReads") == 1
+    assert page.locator("#agentIdsInput").input_value() == "7"
+    assert not writes
+
+
 def test_cached_dashboard_preserves_all_mode_invalid_edits_and_changed_world(dashboard):
     page, _, writes = dashboard
     page.route("**/site/dashboard/organizations.html", lambda route: route.fulfill(body="Organizations"))

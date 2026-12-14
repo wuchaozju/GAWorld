@@ -1,6 +1,7 @@
 import copy
 import importlib.util
 import json
+import threading
 
 import pytest
 
@@ -286,10 +287,13 @@ def test_pause_after_inflight_answer_then_resume_reuses_answer(env, monkeypatch)
     assert code == 201, value
     url = api.PREFIX + "/" + value["id"]
     submitted = []
+    dispatch = threading.Lock()
 
     def call(prompt, **kw):
-        submitted.append(prompt)
-        if len(submitted) == 1:
+        with dispatch:
+            first = not submitted
+            submitted.append(prompt)
+        if first:
             paused, code = api.handle_post(url + "/pause", {})
             assert code == 200 and paused["control"] == "pause"
         return '{"answer":"A"}'
@@ -298,17 +302,24 @@ def test_pause_after_inflight_answer_then_resume_reuses_answer(env, monkeypatch)
     assert api.handle_post(url + "/run", {})[1] == 202
     paused = api.database().get(value["id"])
     assert paused["status"] == "paused"
-    cell = next(iter(paused["states"]))
-    assert len(api.database().load_state(value["id"], cell)["calls"]) == 1
+    # Parallel lanes can checkpoint in a different order from request dispatch.
+    paid = {
+        cell: [c["prompt"] for c in api.database().load_state(value["id"], cell)["calls"]]
+        for cell in paused["states"]
+    }
+    assert sorted(p for prompts in paid.values() for p in prompts) == sorted(submitted)
+    assert submitted
     before = len(submitted)
     assert api.handle_post(url + "/resume", {})[1] == 202
     complete = api.database().get(value["id"])
     assert complete["status"] == "completed"
     assert len(complete["rows"]) == 4
     # The answer that was already paid for is not asked for twice.
-    evidence = api.database().load_state(value["id"], cell)
-    assert evidence["calls"][0]["prompt"] == submitted[0]
-    assert sum(a["prompt"] == submitted[0] for a in evidence["attempts"]) == 1
+    for cell, prompts in paid.items():
+        evidence = api.database().load_state(value["id"], cell)
+        assert [c["prompt"] for c in evidence["calls"][: len(prompts)]] == prompts
+        for prompt in set(prompts):
+            assert sum(a["prompt"] == prompt for a in evidence["attempts"]) == prompts.count(prompt)
     assert len(submitted) > before
 
 
